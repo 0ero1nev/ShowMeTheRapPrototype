@@ -230,6 +230,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private GUIStyle tooltipStyle;
     private Texture2D whiteTexture;
     private Texture2D noiseTexture;
+    private Texture2D recordingDeskTexture;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
     private readonly Color warning = new Color(1f, 0.20f, 0.28f);
 
@@ -254,6 +255,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalSource.volume = 1f;
         padSource.volume = .82f;
         beatClips = new AudioClip[beatNames.Length];
+        recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
         LoadRealDrumKit();
         BuildPadPreviewClips();
         ApplyStarterPattern();
@@ -336,8 +338,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = new Color(0.018f, 0.018f, 0.022f);
         GUI.DrawTexture(new Rect(0, 0, 1180, 760), whiteTexture);
 
+        var beforeBeatDesk = showingPrologue || stage == Stage.Brief;
+        if (beforeBeatDesk && recordingDeskTexture != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(0, 108, 1180, 568), recordingDeskTexture,
+                ScaleMode.ScaleAndCrop);
+            GUI.color = new Color(.015f, .008f, .025f, showingPrologue ? .28f : .18f);
+            GUI.DrawTexture(new Rect(0, 108, 1180, 568), whiteTexture);
+        }
+
         // Y2K 地下杂志式网格与扫描线。
-        GUI.color = new Color(0.52f, 0.44f, 0.70f, 0.10f);
+        GUI.color = new Color(0.52f, 0.44f, 0.70f, beforeBeatDesk ? 0.045f : 0.10f);
         for (var x = 22; x < 1180; x += 42)
             GUI.DrawTexture(new Rect(x, 0, 1, 760), whiteTexture);
         for (var y = 18; y < 760; y += 42)
