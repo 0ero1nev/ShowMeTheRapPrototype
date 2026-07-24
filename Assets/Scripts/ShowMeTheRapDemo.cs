@@ -174,8 +174,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool storeOpen;
     private int storePage;
     private bool bassTrackUnlocked;
+    private int melodyInstrument;
+    private readonly bool[] melodyInstrumentUnlocked = { true, false, false, false };
+    private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他" };
     private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
-    private readonly bool[] storePurchased = new bool[6];
+    private readonly bool[] storePurchased = new bool[9];
     private readonly string[] storeNames =
     {
         "LONDON FOG DRILL KIT",
@@ -183,7 +186,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "SLEEP MODE // 无署名 BEAT",
         "BASEMENT CHROME KIT",
         "Y2K CYBER ANGEL PACK",
-        "808 BASS TRACK // EXPANSION"
+        "808 BASS TRACK // EXPANSION",
+        "DUSTY ELECTRIC PIANO",
+        "地下室葫芦丝",
+        "二手木吉他"
     };
     private readonly string[] storeDescriptions =
     {
@@ -192,9 +198,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "从旧硬盘恢复的三年前工程。作者栏损坏，只剩“02”。购买后可直接加载。",
         "冷硬 Kick、金属 Snare、失真 808，以及像坏掉地下室音箱一样的空间。解锁原创「Basement Chrome」。",
         "玻璃 Pluck、数码闪光和旧 MP3 播放器里的弹跳鼓组。解锁原创「Y2K 数码亚比」。",
-        "不是换音色：给编曲器永久增加第 5 行独立 808 轨。附赠一套会震桌子的示范 Pattern。"
+        "不是换音色：给编曲器永久增加第 5 行独立 808 轨。附赠一套会震桌子的示范 Pattern。",
+        "带灰尘感的柔和电钢琴。适合失恋、友情和凌晨便利店。",
+        "气声、簧片感和一点不合时宜的民族气质。适合把任何主题突然吹得很深情。",
+        "短促拨弦和旧琴箱共鸣。适合 Lo-fi、Boom Bap，以及假装自己会弹吉他。"
     };
-    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0 };
+    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -221,6 +230,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float[][] styleHats;
     private float[][] styleAccents;
     private float[][] styleBassSamples;
+    private float[] electricPianoWave;
+    private float[] hulusiWave;
+    private float[] acousticGuitarWave;
     private bool realKitLoaded;
     private int currentBeatStep = -1;
     private int rhythmCombo;
@@ -670,14 +682,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var owned = storePurchased[i];
             var canAfford = cash >= storePrices[i];
             var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4;
-            var canSwitchSound = owned && isSoundPack;
-            GUI.enabled = canSwitchSound || (!owned && canAfford);
-            var buttonText = owned ? (canSwitchSound ? "切换试听" : "已拥有") :
+            var isMelodyInstrument = i >= 6;
+            var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument);
+            GUI.enabled = canSwitchPurchase || (!owned && canAfford);
+            var buttonText = owned ? (canSwitchPurchase ?
+                    (isMelodyInstrument ? "切换旋律" : "切换试听") : "已拥有") :
                 storePrices[i] == 0 ? "免费领取并试听" :
                 canAfford ? $"购买　¥{storePrices[i]}" : $"余额不足　¥{storePrices[i]}";
             if (GUI.Button(new Rect(card.x + 22, card.y + 123, 244, 44), buttonText, buttonStyle))
             {
-                if (owned) PreviewStoreSound(i);
+                if (owned && isMelodyInstrument) SelectMelodyInstrument(i - 5);
+                else if (owned) PreviewStoreSound(i);
                 else BuyStoreItem(i);
             }
             GUI.enabled = true;
@@ -714,6 +729,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (index == 1) soundUnlocked[4] = true;
         if (index == 3) soundUnlocked[5] = true;
         if (index == 4) soundUnlocked[6] = true;
+        if (index >= 6)
+        {
+            var instrumentIndex = index - 5;
+            melodyInstrumentUnlocked[instrumentIndex] = true;
+            SelectMelodyInstrument(instrumentIndex);
+            return;
+        }
         if (index == 5)
         {
             UnlockBassTrack();
@@ -730,6 +752,34 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         status = $"{storeNames[index]} 已免费解锁" +
                  (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听");
+    }
+
+    private void SelectMelodyInstrument(int instrumentIndex)
+    {
+        if (instrumentIndex < 0 || instrumentIndex >= melodyInstrumentUnlocked.Length ||
+            !melodyInstrumentUnlocked[instrumentIndex]) return;
+        melodyInstrument = instrumentIndex;
+        if (stage == Stage.Beat)
+        {
+            RebuildBeat();
+            status = $"旋律乐器已切换：{melodyInstrumentNames[melodyInstrument]} · 正在试听";
+        }
+        else
+        {
+            status = $"旋律乐器已选择：{melodyInstrumentNames[melodyInstrument]}";
+        }
+    }
+
+    private void CycleMelodyInstrument()
+    {
+        for (var offset = 1; offset <= melodyInstrumentUnlocked.Length; offset++)
+        {
+            var candidate = (melodyInstrument + offset) % melodyInstrumentUnlocked.Length;
+            if (!melodyInstrumentUnlocked[candidate]) continue;
+            SelectMelodyInstrument(candidate);
+            return;
+        }
+        status = "还没有其他旋律乐器 · 去 SHOP 第 2/3 页免费领取";
     }
 
     private void UnlockBassTrack()
@@ -867,6 +917,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         if (GUILayout.Button($"换套音色 [{UnlockedSoundCount()}/{soundUnlocked.Length}]", buttonStyle, GUILayout.Height(52)))
             SelectNextUnlockedSound();
+        if (GUILayout.Button($"旋律：{melodyInstrumentNames[melodyInstrument]}", buttonStyle, GUILayout.Height(52)))
+            CycleMelodyInstrument();
         GUILayout.EndHorizontal();
         GUILayout.EndVertical();
         GUILayout.Space(16);
@@ -1520,6 +1572,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             "bass_hard_c", "bass_voxy_c", "bass_trance_c", "bass_hard_c",
             "bass_voxy_c", "bass_hard_c", "bass_trance_c"
         });
+        electricPianoWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/epiano");
+        acousticGuitarWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/aguitar");
+        hulusiWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/flute");
         realKitLoaded = kitKick != null && kitSnare != null && kitHat != null && kit808 != null;
     }
 
@@ -1882,6 +1937,28 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                            Mathf.Sin(2f * Mathf.PI * note * 1.007f * t) * .30f +
                            Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .18f;
 
+                if (melodyInstrument == 1)
+                {
+                    var pianoDecay = Mathf.Exp(-melodyAgeSteps * .34f);
+                    lead = ReadWavetable(electricPianoWave, note, t) * .72f +
+                           ReadWavetable(electricPianoWave, note * 2f, t) * .18f;
+                    melodyEnvelope *= pianoDecay;
+                }
+                else if (melodyInstrument == 2)
+                {
+                    var breathVibrato = 1f + Mathf.Sin(2f * Mathf.PI * 5.2f * t) * .008f;
+                    lead = ReadWavetable(hulusiWave, note * breathVibrato, t) * .82f +
+                           Mathf.Sin(2f * Mathf.PI * note * .5f * t) * .12f;
+                    melodyEnvelope *= Mathf.Clamp01(melodyAgeSeconds * 4f);
+                }
+                else if (melodyInstrument == 3)
+                {
+                    var guitarDecay = Mathf.Exp(-melodyAgeSteps * .62f);
+                    lead = ReadWavetable(acousticGuitarWave, note, t) * .76f +
+                           ReadWavetable(acousticGuitarWave, note * 2f, t) * .14f;
+                    melodyEnvelope *= guitarDecay;
+                }
+
                 var chordThird = note * (style == 1 || style == 4 ? 1.25992f : 1.18921f);
                 var chordFifth = note * 1.49831f;
                 var chord = Mathf.Sin(2f * Mathf.PI * chordThird * t) * .20f +
@@ -1942,6 +2019,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private static float ReadSample(float[] sample, int index)
     {
         return sample != null && index >= 0 && index < sample.Length ? sample[index] : 0f;
+    }
+
+    private static float ReadWavetable(float[] wavetable, float frequency, float time)
+    {
+        if (wavetable == null || wavetable.Length == 0)
+            return Mathf.Sin(2f * Mathf.PI * frequency * time);
+        var phase = time * frequency;
+        phase -= Mathf.Floor(phase);
+        var position = phase * wavetable.Length;
+        var first = Mathf.FloorToInt(position) % wavetable.Length;
+        var second = (first + 1) % wavetable.Length;
+        return Mathf.Lerp(wavetable[first], wavetable[second], position - Mathf.Floor(position));
     }
 
     private void InitStyles()
