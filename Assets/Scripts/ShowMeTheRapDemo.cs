@@ -193,7 +193,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "DUSTY ELECTRIC PIANO",
         "地下室葫芦丝",
         "二手木吉他",
-        "AUTO-TONE // 人声改造"
+        "AUTO TUNE // 人声改造"
     };
     private readonly string[] storeDescriptions =
     {
@@ -744,7 +744,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             autoToneUnlocked = true;
             autoToneEnabled = true;
             autoToneClip = null;
-            status = "AUTO-TONE 已解锁并启用 · 录音页可随时 A/B 对比";
+            status = "AUTO TUNE 已解锁并启用 · 录音页可随时 A/B 对比";
             return;
         }
         if (index >= 6 && index <= 8)
@@ -778,8 +778,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         autoToneEnabled = !autoToneEnabled;
         if (autoToneEnabled) autoToneClip = null;
         status = autoToneEnabled
-            ? "AUTO-TONE // ON · 下次试听使用硬修音版本"
-            : "AUTO-TONE // OFF · 已恢复原始 Take";
+            ? "AUTO TUNE // ON · 下次试听使用硬修音版本"
+            : "AUTO TUNE // OFF · 已恢复原始 Take";
     }
 
     private void SelectMelodyInstrument(int instrumentIndex)
@@ -1168,7 +1168,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 GUILayout.Label($"TAKE CHECK　{vocalClip.length:0.0}s", subtitleStyle);
                 GUILayout.Label("先听一遍。满意再交给 AI，不满意就重录。", smallStyle);
                 if (autoToneUnlocked &&
-                    GUILayout.Button(autoToneEnabled ? "AUTO-TONE // ON" : "AUTO-TONE // OFF",
+                    GUILayout.Button(autoToneEnabled ? "AUTO TUNE // ON" : "AUTO TUNE // OFF",
                         buttonStyle, GUILayout.Height(38)))
                     ToggleAutoTone();
                 GUILayout.Space(8);
@@ -1543,11 +1543,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (mixProgress < .25f) return "检测设备延迟……";
         if (mixProgress < .52f) return "把明显抢拍的句子推回节奏……";
         if (mixProgress < .78f) return autoToneEnabled && autoToneUnlocked
-            ? "AUTO-TONE：把人声音高吸附到当前 Beat 调性……"
+            ? "AUTO TUNE：把人声音高吸附到当前 Beat 调性……"
             : "压缩人声，给808让出一点生存空间……";
         if (mixProgress < 1f) return "母带处理中，正在说服它像一首歌……";
         return autoToneEnabled && autoToneUnlocked
-            ? "节奏扶正 ✓　AUTO-TONE ✓　低音保护 ✓　人格保留 41%"
+            ? "节奏扶正 ✓　AUTO TUNE ✓　低音保护 ✓　人格保留 41%"
             : "节奏扶正 ✓　人声增亮 ✓　低音保护 ✓　人格保留 67%";
     }
 
@@ -1971,7 +1971,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 -.96f, .96f);
         }
 
-        var clip = AudioClip.Create("AUTO-TONE Take", processed.Length, 1, source.frequency, false);
+        var clip = AudioClip.Create("AUTO TUNE Take", processed.Length, 1, source.frequency, false);
         clip.SetData(processed, 0);
         return clip;
     }
