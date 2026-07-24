@@ -43,6 +43,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly int[] beatBpms = { 138, 92, 154, 142, 98, 146, 128 };
     private readonly float[] bassRoots = { 43.65f, 49f, 55f, 41.20f, 55f, 46.25f, 51.91f };
     private readonly float[] bassIntervals = { 1f, 1.12246f, .8909f, 1.33484f };
+    private readonly float[] melodyRoots = { 110f, 98f, 123.47f, 87.31f, 130.81f, 73.42f, 164.81f };
+    private readonly float[] melodySustainSteps = { 5.5f, 8f, 6f, 4.5f, 7f, 8f, 5f };
+    private readonly int[] melodicDegrees = { 0, 3, 7, 10, 12, 7, 5, 3 };
+    private readonly int[,] chordProgressions =
+    {
+        { 0, -4, 3, -2 },   // Trap: i - VI - III - VII
+        { 0, 5, 3, 7 },     // Boom Bap: warm lifted movement
+        { 0, 3, 7, 5 },     // PluggnB
+        { 0, -2, -4, -2 },  // Drill: descending tension
+        { 0, 5, 7, 3 },     // G-Funk
+        { 0, -4, -2, -5 },  // Basement Chrome
+        { 0, 7, 3, 10 }     // Y2K Cyber
+    };
     private readonly Color[] beatColors =
     {
         new Color(0.55f, 0.31f, 1f),
@@ -1810,52 +1823,85 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     value += Mathf.Sin(2f * Mathf.PI * 6200f * t) * sparkleEnv * .025f;
                 }
             }
-            if (sequence[3, step])
+            if (sequence[3, step] && activeAccent != null)
+                value += ReadSample(activeAccent, eventSample) *
+                         (style == 2 || style == 6 ? .20f : .11f);
+
+            // Turn isolated grid triggers into a connected four-bar musical phrase.
+            var melodyAgeSteps = 99f;
+            var melodyTriggerStep = step;
+            var melodyBackSteps = 0;
+            for (var back = 0; back < 16; back++)
             {
-                var melodyEnv = Mathf.Exp(-stepPhase * 3.5f);
-                if (activeAccent != null)
-                    value += ReadSample(activeAccent, eventSample) *
-                             (style == 2 || style == 6 ? .20f : .11f);
-                float[] notes;
-                if (style == 0) notes = new[] { 220f, 261.63f, 293.66f, 329.63f };
-                else if (style == 1) notes = new[] { 196f, 220f, 261.63f, 293.66f };
-                else if (style == 2) notes = new[] { 246.94f, 293.66f, 329.63f, 369.99f };
-                else if (style == 3) notes = new[] { 174.61f, 196f, 207.65f, 233.08f };
-                else if (style == 4) notes = new[] { 261.63f, 329.63f, 392f, 440f };
-                else if (style == 5) notes = new[] { 146.83f, 155.56f, 196f, 207.65f };
-                else notes = new[] { 329.63f, 392f, 493.88f, 587.33f };
-                var note = notes[(step / 2) % notes.Length];
-                var bassFrequency = style == 4 ? note / 2f : note / 4f;
-                if (style == 3)
-                    bassFrequency *= 1f + Mathf.Clamp01(stepPhase * 1.8f) * .16f;
-                if (activeBass != null)
+                var candidate = (step - back + 16) % 16;
+                if (!sequence[3, candidate]) continue;
+                melodyAgeSteps = back + stepPhase;
+                melodyTriggerStep = candidate;
+                melodyBackSteps = back;
+                break;
+            }
+            if (melodyAgeSteps < melodySustainSteps[style])
+            {
+                var absoluteStep = Mathf.FloorToInt(beat * 4f);
+                var triggerAbsoluteStep = absoluteStep - melodyBackSteps;
+                var triggerBar = ((triggerAbsoluteStep / 16) % 4 + 4) % 4;
+                var degreeIndex = (melodyTriggerStep / 2 + triggerBar * 2) % melodicDegrees.Length;
+                var semitones = chordProgressions[style, triggerBar] + melodicDegrees[degreeIndex];
+                var note = melodyRoots[style] * Mathf.Pow(2f, semitones / 12f);
+                var melodyAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
+                var attack = Mathf.Clamp01(melodyAgeSeconds * (style == 1 || style == 5 ? 5f : 18f));
+                var decay = Mathf.Exp(-melodyAgeSteps *
+                                      (style == 1 || style == 5 ? .17f : style == 6 ? .58f : .32f));
+                var melodyEnvelope = attack * decay;
+
+                var fundamental = Mathf.Sin(2f * Mathf.PI * note * t);
+                var lead = fundamental;
+                if (style == 0)
+                    lead = fundamental * .72f +
+                           Mathf.Sin(2f * Mathf.PI * note * 2.01f * t) * .20f +
+                           Mathf.Sin(2f * Mathf.PI * note * 3.99f * t) * .08f;
+                else if (style == 1)
+                    lead = fundamental * .55f +
+                           Mathf.Sin(2f * Mathf.PI * note * 1.003f * t) * .22f +
+                           Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .14f;
+                else if (style == 2)
+                    lead = fundamental * .48f +
+                           Mathf.Sin(2f * Mathf.PI * note * 2.01f * t) * .34f +
+                           Mathf.Sin(2f * Mathf.PI * note * .5f * t) * .18f;
+                else if (style == 3)
+                    lead = fundamental * .62f +
+                           Mathf.Sin(2f * Mathf.PI * note * 2.67f * t) * .25f;
+                else if (style == 4)
+                    lead = fundamental * .82f +
+                           Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .10f;
+                else if (style == 5)
+                    lead = Mathf.Sign(fundamental) * .42f +
+                           Mathf.Sin(2f * Mathf.PI * note * .501f * t) * .30f;
+                else
+                    lead = fundamental * .42f +
+                           Mathf.Sin(2f * Mathf.PI * note * 1.007f * t) * .30f +
+                           Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .18f;
+
+                var chordThird = note * (style == 1 || style == 4 ? 1.25992f : 1.18921f);
+                var chordFifth = note * 1.49831f;
+                var chord = Mathf.Sin(2f * Mathf.PI * chordThird * t) * .20f +
+                            Mathf.Sin(2f * Mathf.PI * chordFifth * t) * .15f;
+                var echo = melodyAgeSteps > 2f
+                    ? Mathf.Sin(2f * Mathf.PI * note * t) *
+                      Mathf.Exp(-(melodyAgeSteps - 2f) * .7f) * .16f
+                    : 0f;
+                value += (lead + chord + echo) * melodyEnvelope *
+                         (style == 3 ? .075f : style == 5 ? .065f : .09f);
+
+                var bassFrequency = note / (style == 4 ? 2f : 4f);
+                value += Mathf.Sin(2f * Mathf.PI * bassFrequency * t) *
+                         melodyEnvelope * (style == 1 ? .045f : .075f);
+                if (sequence[3, step] && activeBass != null)
                 {
                     var pitchRatio = Mathf.Clamp(bassFrequency / 65.41f, .55f, 2f);
                     value += ReadSample(activeBass, Mathf.FloorToInt(eventSample * pitchRatio)) *
-                             melodyEnv * (style == 0 ? .15f : style == 6 ? .13f : .10f);
+                             melodyEnvelope * .11f;
                 }
-                else
-                {
-                    value += Mathf.Sin(2f * Mathf.PI * bassFrequency * t) * melodyEnv *
-                             (style == 1 ? .055f : .12f);
-                }
-
-                // Keep the lead deliberately quiet and dark so the player's voice remains the focus.
-                var lead = Mathf.Sin(2f * Mathf.PI * note * t);
-                if (style == 2) lead += Mathf.Sin(2f * Mathf.PI * note * 2.01f * t) * .42f;
-                if (style == 4) lead += Mathf.Sin(2f * Mathf.PI * note * 3f * t) * .22f;
-                if (style == 5)
-                    lead = Mathf.Sign(lead) * .58f + Mathf.Sin(2f * Mathf.PI * note * .501f * t) * .22f;
-                if (style == 6)
-                {
-                    var pluckEnv = Mathf.Exp(-stepPhase * 8.5f);
-                    lead = Mathf.Sin(2f * Mathf.PI * note * t) * .72f +
-                           Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .20f +
-                           Mathf.Sin(2f * Mathf.PI * note * 4.01f * t) * .08f;
-                    value += lead * pluckEnv * .11f;
-                }
-                else
-                    value += lead * melodyEnv * (style == 0 ? .045f : style == 5 ? .055f : .075f);
             }
             if (bassTrackUnlocked)
             {
