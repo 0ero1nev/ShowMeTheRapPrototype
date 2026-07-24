@@ -191,6 +191,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool storeOpen;
     private bool notebookOpen;
     private bool microphoneInspectOpen;
+    private float studioDialogueStartedAt;
     private string studioToast = "";
     private float studioToastUntil;
     private int storePage;
@@ -627,13 +628,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     new GUIContent("", "麦克风｜一支已经被挂上二手网站的旧麦克风。"), GUIStyle.none))
             {
                 microphoneInspectOpen = true;
+                studioDialogueStartedAt = Time.unscaledTime;
             }
             if (GUI.Button(notebook,
                     new GUIContent("", "歌词本｜查看当前歌词草稿，以及没人承认是谁写下的旧句子。"), GUIStyle.none))
             {
                 notebookOpen = true;
-                studioToast = "歌词本已打开";
-                studioToastUntil = Time.unscaledTime + 2f;
+                studioDialogueStartedAt = Time.unscaledTime;
             }
         }
 
@@ -669,26 +670,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawMicrophoneInspection()
     {
-        GUI.color = new Color(0f, 0f, 0f, .42f);
-        GUI.DrawTexture(new Rect(0, 0, 1180, 760), whiteTexture);
-        var panel = new Rect(168, 238, 530, 250);
-        GUI.color = new Color(.035f, .025f, .052f, .98f);
-        GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = acid;
-        GUI.DrawTexture(new Rect(panel.x, panel.y, 6, panel.height), whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(panel.x + 30, panel.y + 24, 450, 42), "旧麦克风", titleStyle);
-        GUI.Label(new Rect(panel.x + 32, panel.y + 78, 458, 100),
-            "一支旧得不太行的麦克风。\n\n" +
-            "二手平台的买家说可以延迟几天发货。\n" +
-            "所以你还可以用它，再发一首歌。",
-            bodyStyle);
-        if (GUI.Button(new Rect(panel.x + 350, panel.y + 184, 142, 44), "知道了", buttonStyle))
-        {
-            microphoneInspectOpen = false;
-            studioToast = "麦克风仍留在桌边 · 买家暂时没有催发货";
-            studioToastUntil = Time.unscaledTime + 2.8f;
-        }
+        DrawStudioDialogue(
+            "旧麦克风",
+            "一支旧得不太行的麦克风。\n二手平台的买家说可以延迟几天发货。\n所以你还可以用它，再发一首歌。",
+            true);
     }
 
     private void DrawWorldHotspot(Rect rect, string title, string hint)
@@ -705,46 +690,56 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawStudioNotebook()
     {
-        GUI.color = new Color(0f, 0f, 0f, .68f);
-        GUI.DrawTexture(new Rect(0, 0, 1180, 760), whiteTexture);
-        var panel = new Rect(246, 106, 688, 548);
-        GUI.color = new Color(.085f, .055f, .065f, .99f);
+        DrawStudioDialogue(
+            "旧歌词本",
+            "纸页上挤着好几种完全不同的字迹。\n大部分都被污渍遮住了。\n只看清一句：UNDERGO, LET'S GO.",
+            false);
+    }
+
+    private void DrawStudioDialogue(string objectName, string text, bool microphoneDialogue)
+    {
+        const float charactersPerSecond = 18f;
+        var elapsed = Mathf.Max(0f, Time.unscaledTime - studioDialogueStartedAt);
+        var visibleCount = Mathf.Clamp(Mathf.FloorToInt(elapsed * charactersPerSecond), 0, text.Length);
+        var complete = visibleCount >= text.Length;
+        var panel = new Rect(58, 566, 1064, 150);
+
+        GUI.color = new Color(.01f, .008f, .018f, .98f);
         GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = new Color(.72f, .58f, .38f);
-        GUI.DrawTexture(new Rect(panel.x + 18, panel.y + 18, panel.width - 36, panel.height - 36), whiteTexture);
-        GUI.color = new Color(.10f, .065f, .075f);
-        GUI.DrawTexture(new Rect(panel.x + 28, panel.y + 28, panel.width - 56, panel.height - 56), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(panel.x + 48, panel.y + 44, 500, 42), "一本旧歌词本", titleStyle);
-        GUI.Label(new Rect(panel.x + 50, panel.y + 94, 580, 58),
-            "纸页上挤着好几种完全不同的字迹。\n大部分内容被酒渍、烟灰和某种无法确认的酱遮住了。",
-            bodyStyle);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 4), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.yMax - 4, panel.width, 4), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, 4, panel.height), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.xMax - 4, panel.y, 4, panel.height), whiteTexture);
 
-        GUI.color = new Color(.52f, .42f, .29f, .42f);
-        GUI.DrawTexture(new Rect(panel.x + 76, panel.y + 166, 470, 18), whiteTexture);
-        GUI.DrawTexture(new Rect(panel.x + 108, panel.y + 205, 430, 14), whiteTexture);
-        GUI.DrawTexture(new Rect(panel.x + 64, panel.y + 246, 512, 20), whiteTexture);
-        GUI.DrawTexture(new Rect(panel.x + 132, panel.y + 292, 390, 15), whiteTexture);
-        GUI.color = new Color(.035f, .022f, .028f, .86f);
-        GUI.DrawTexture(new Rect(panel.x + 84, panel.y + 154, 136, 92), whiteTexture);
-        GUI.DrawTexture(new Rect(panel.x + 438, panel.y + 212, 122, 116), whiteTexture);
-        GUI.DrawTexture(new Rect(panel.x + 246, panel.y + 270, 178, 76), whiteTexture);
-
+        GUI.color = new Color(.72f, .70f, .80f);
+        GUI.Label(new Rect(panel.x + 28, panel.y + 14, 250, 24), objectName, smallStyle);
         GUI.color = Color.white;
-        GUI.Label(new Rect(panel.x + 92, panel.y + 174, 438, 30),
-            "/////  //////  //////////", smallStyle);
-        GUI.Label(new Rect(panel.x + 150, panel.y + 222, 400, 28),
-            "××××××　////　×××××", subtitleStyle);
-        GUI.Label(new Rect(panel.x + 96, panel.y + 350, 510, 62),
-            "UNDERGO, LET'S GO.", titleStyle);
-        GUI.Label(new Rect(panel.x + 52, panel.y + 430, 570, 42),
-            "只有这一句没有被遮住。看起来每一种字迹都描过一遍。",
-            smallStyle);
-        if (GUI.Button(new Rect(panel.x + 482, panel.y + 478, 150, 48), "合上歌词本", buttonStyle))
+        GUI.Label(new Rect(panel.x + 34, panel.y + 42, panel.width - 72, 88),
+            "＊ " + text.Substring(0, visibleCount), bodyStyle);
+
+        if (complete)
         {
-            notebookOpen = false;
-            studioToast = "歌词本已放回原位";
-            studioToastUntil = Time.unscaledTime + 2.4f;
+            var blink = Mathf.FloorToInt(Time.unscaledTime * 3f) % 2 == 0;
+            if (blink)
+                GUI.Label(new Rect(panel.xMax - 48, panel.yMax - 38, 22, 24), "▼", subtitleStyle);
+        }
+
+        GUI.color = Color.white;
+        if (GUI.Button(panel, GUIContent.none, GUIStyle.none))
+        {
+            if (!complete)
+            {
+                studioDialogueStartedAt = Time.unscaledTime - text.Length / charactersPerSecond;
+            }
+            else if (microphoneDialogue)
+            {
+                microphoneInspectOpen = false;
+            }
+            else
+            {
+                notebookOpen = false;
+            }
         }
     }
 
