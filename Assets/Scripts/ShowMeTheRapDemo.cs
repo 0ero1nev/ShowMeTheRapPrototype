@@ -51,6 +51,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly int[] recommendedBeats = { 2, 2, 0, 0, 1, 2, 1, 1, 0, 0 };
 
     private readonly string[] trackNames = { "KICK", "SNARE", "HI-HAT", "MELODY" };
+    private readonly string[] padKeys = { "A", "S", "D", "F" };
     private readonly string[] trackDescriptions =
     {
         "底鼓｜低沉的“咚”。决定 Beat 的重心。\n新手建议：先放在第 1、9 格。",
@@ -182,13 +183,23 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private AudioClip vocalClip;
     private AudioSource beatSource;
     private AudioSource vocalSource;
+    private AudioSource padSource;
     private AudioClip[] beatClips;
+    private AudioClip[] padPreviewClips;
     private float[] kitKick;
     private float[] kitSnare;
     private float[] kitHat;
     private float[] kit808;
     private float[] kitBass;
     private bool realKitLoaded;
+    private int currentBeatStep = -1;
+    private int rhythmCombo;
+    private int rhythmBestCombo;
+    private int rhythmScore;
+    private int rhythmHits;
+    private string rhythmJudgement = "READY";
+    private float rhythmJudgementUntil;
+    private readonly float[] padFlashUntil = new float[4];
     private bool isMixing;
     private float mixProgress;
     private int cash = 120;
@@ -231,11 +242,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             gameObject.AddComponent<AudioListener>();
         beatSource = gameObject.AddComponent<AudioSource>();
         vocalSource = gameObject.AddComponent<AudioSource>();
+        padSource = gameObject.AddComponent<AudioSource>();
         beatSource.loop = true;
         beatSource.volume = 0.55f;
         vocalSource.volume = 1f;
+        padSource.volume = .82f;
         beatClips = new AudioClip[beatNames.Length];
         LoadRealDrumKit();
+        BuildPadPreviewClips();
         ApplyStarterPattern();
         lyrics = SuggestedLyrics();
         SelectBeat(0, false);
@@ -252,6 +266,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         if (isRecording && Time.time - recordStartedAt >= 12f)
             StopRecording();
+        UpdateBeatGame();
     }
 
     private void OnGUI()
@@ -544,6 +559,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             phoneOpen = false;
             stage = Stage.Beat;
+            ResetRhythmSession();
             ApplyThemeBeat();
             status = $"已匹配 {beatNames[beatIndex]} · 你仍然可以手动换风格";
         }
@@ -668,24 +684,41 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawBeat()
     {
         GUILayout.BeginHorizontal();
-        GUILayout.Label("点击格子，做一个能托住四句话的 Beat", subtitleStyle);
+        GUILayout.Label("跟着播放头打鼓，也可以直接点击格子", subtitleStyle);
         GUILayout.FlexibleSpace();
         var engineLabel = realKitLoaded ? "CC0 REAL SAMPLE KIT" : "SYNTH FALLBACK";
         GUILayout.Label($"{beatBpms[beatIndex]} BPM · {beatNames[beatIndex]} · {engineLabel}", smallStyle);
         GUILayout.EndHorizontal();
-        GUILayout.Space(12);
-        GUILayout.BeginVertical(cardStyle, GUILayout.Height(340));
+        GUILayout.BeginHorizontal();
+        GUILayout.Label($"LIVE PAD　[A] KICK　[S] SNARE　[D] HAT　[F] MELODY", smallStyle);
+        GUILayout.FlexibleSpace();
+        var judgementColor = rhythmJudgement == "PERFECT" ? acid :
+            rhythmJudgement == "GOOD" ? new Color(0.28f, 0.72f, 1f) : warning;
+        var oldContentColor = GUI.contentColor;
+        GUI.contentColor = judgementColor;
+        GUILayout.Label($"{rhythmJudgement}　COMBO {rhythmCombo}　GROOVE {RhythmGroove():0}%", subtitleStyle);
+        GUI.contentColor = oldContentColor;
+        GUILayout.EndHorizontal();
+        GUILayout.Space(6);
+        GUILayout.BeginVertical(cardStyle, GUILayout.Height(390));
+        DrawBeatPlayhead();
         for (var track = 0; track < 4; track++)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(new GUIContent(trackNames[track] + "  [?]", trackDescriptions[track]),
+            var flashed = Time.unscaledTime < padFlashUntil[track];
+            var trackLabel = flashed ? $"▶ {trackNames[track]} [{padKeys[track]}]" :
+                $"{trackNames[track]} [{padKeys[track]}]";
+            GUILayout.Label(new GUIContent(trackLabel, trackDescriptions[track]),
                 smallStyle, GUILayout.Width(88), GUILayout.Height(50));
             for (var step = 0; step < 16; step++)
             {
                 var old = GUI.backgroundColor;
-                GUI.backgroundColor = pattern[track, step]
-                    ? acid
-                    : (step % 4 == 0 ? new Color(.30f, .28f, .38f) : new Color(.19f, .18f, .24f));
+                var isPlayhead = step == currentBeatStep;
+                GUI.backgroundColor = isPlayhead
+                    ? (pattern[track, step] ? Color.white : beatColors[beatIndex])
+                    : pattern[track, step]
+                        ? acid
+                        : (step % 4 == 0 ? new Color(.30f, .28f, .38f) : new Color(.19f, .18f, .24f));
                 if (GUILayout.Button(pattern[track, step] ? "●" : "", buttonStyle,
                         GUILayout.Width(48), GUILayout.Height(46)))
                 {
@@ -699,6 +732,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         GUILayout.FlexibleSpace();
         GUILayout.BeginHorizontal();
+        if (GUILayout.Button(beatSource.isPlaying ? "Ⅱ 暂停" : "▶ 继续", buttonStyle, GUILayout.Height(52)))
+        {
+            if (beatSource.isPlaying)
+            {
+                beatSource.Pause();
+                status = "Beat 已暂停 · 先想清楚下一颗鼓放哪里";
+            }
+            else
+            {
+                beatSource.UnPause();
+                status = "Beat 继续 · A / S / D / F 开始打击";
+            }
+        }
         if (GUILayout.Button("匹配当前主题", buttonStyle, GUILayout.Height(52)))
         {
             ApplyThemeBeat();
@@ -718,6 +764,125 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             stage = Stage.Lyrics;
             status = "不用押韵。写日记、背菜单、乱说都可以。";
         }
+    }
+
+    private void DrawBeatPlayhead()
+    {
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("PLAY", smallStyle, GUILayout.Width(88), GUILayout.Height(24));
+        for (var step = 0; step < 16; step++)
+        {
+            var old = GUI.backgroundColor;
+            GUI.backgroundColor = step == currentBeatStep
+                ? beatColors[beatIndex]
+                : (step % 4 == 0 ? new Color(.28f, .26f, .34f) : new Color(.13f, .12f, .17f));
+            GUILayout.Label(step == currentBeatStep ? "▼" : (step + 1).ToString(),
+                tagStyle, GUILayout.Width(48), GUILayout.Height(24));
+            GUI.backgroundColor = old;
+        }
+        GUILayout.EndHorizontal();
+        GUILayout.Space(5);
+    }
+
+    private void UpdateBeatGame()
+    {
+        if (showingPrologue || stage != Stage.Beat || phoneOpen || storeOpen ||
+            beatSource == null || beatSource.clip == null || !beatSource.isPlaying)
+        {
+            currentBeatStep = -1;
+            return;
+        }
+
+        var secondsPerBeat = 60f / beatBpms[beatIndex];
+        var stepPosition = beatSource.time / secondsPerBeat * 4f;
+        currentBeatStep = Mathf.FloorToInt(stepPosition) % 16;
+
+        if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.Alpha1)) HitLivePad(0, stepPosition);
+        if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.Alpha2)) HitLivePad(1, stepPosition);
+        if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.Alpha3)) HitLivePad(2, stepPosition);
+        if (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.Alpha4)) HitLivePad(3, stepPosition);
+
+        if (Time.unscaledTime > rhythmJudgementUntil)
+            rhythmJudgement = rhythmHits == 0 ? "READY" : "KEEP GOING";
+    }
+
+    private void HitLivePad(int track, float stepPosition)
+    {
+        var nearestAbsoluteStep = Mathf.RoundToInt(stepPosition);
+        var targetStep = ((nearestAbsoluteStep % 16) + 16) % 16;
+        var secondsPerStep = 60f / beatBpms[beatIndex] / 4f;
+        var timingError = Mathf.Abs(stepPosition - nearestAbsoluteStep) * secondsPerStep;
+
+        pattern[track, targetStep] = true;
+        if (padPreviewClips != null && track < padPreviewClips.Length && padPreviewClips[track] != null)
+            padSource.PlayOneShot(padPreviewClips[track]);
+        padFlashUntil[track] = Time.unscaledTime + .14f;
+        rhythmHits++;
+        if (timingError <= .025f)
+        {
+            rhythmJudgement = "PERFECT";
+            rhythmCombo++;
+            rhythmScore += 100 + Mathf.Min(rhythmCombo, 20) * 3;
+        }
+        else if (timingError <= .055f)
+        {
+            rhythmJudgement = "GOOD";
+            rhythmCombo++;
+            rhythmScore += 60 + Mathf.Min(rhythmCombo, 20);
+        }
+        else
+        {
+            rhythmJudgement = stepPosition < nearestAbsoluteStep ? "EARLY" : "LATE";
+            rhythmCombo = 0;
+            rhythmScore += 15;
+        }
+        rhythmBestCombo = Mathf.Max(rhythmBestCombo, rhythmCombo);
+        rhythmJudgementUntil = Time.unscaledTime + .55f;
+        RebuildBeat();
+        status = $"{trackNames[track]} 落在第 {targetStep + 1} 格 · {rhythmJudgement} · BEST {rhythmBestCombo}";
+    }
+
+    private float RhythmGroove()
+    {
+        if (rhythmHits == 0) return 0f;
+        return Mathf.Clamp(rhythmScore / (rhythmHits * 100f) * 100f, 0f, 100f);
+    }
+
+    private void BuildPadPreviewClips()
+    {
+        padPreviewClips = new[]
+        {
+            CreatePreviewClip("Pad Kick", kitKick, 44100),
+            CreatePreviewClip("Pad Snare", kitSnare, 44100),
+            CreatePreviewClip("Pad Hat", kitHat, 22050),
+            CreatePreviewClip("Pad Melody", kitBass, 26460)
+        };
+    }
+
+    private static AudioClip CreatePreviewClip(string clipName, float[] source, int maximumSamples)
+    {
+        if (source == null || source.Length == 0) return null;
+        var length = Mathf.Min(source.Length, maximumSamples);
+        var preview = new float[length];
+        Array.Copy(source, preview, length);
+        var fadeSamples = Mathf.Min(2205, length);
+        for (var i = 0; i < fadeSamples; i++)
+            preview[length - 1 - i] *= i / (float)fadeSamples;
+        var clip = AudioClip.Create(clipName, length, 1, 44100, false);
+        clip.SetData(preview, 0);
+        return clip;
+    }
+
+    private void ResetRhythmSession()
+    {
+        currentBeatStep = -1;
+        rhythmCombo = 0;
+        rhythmBestCombo = 0;
+        rhythmScore = 0;
+        rhythmHits = 0;
+        rhythmJudgement = "READY";
+        rhythmJudgementUntil = 0f;
+        Array.Clear(padFlashUntil, 0, padFlashUntil.Length);
     }
 
     private void DrawLyrics()
