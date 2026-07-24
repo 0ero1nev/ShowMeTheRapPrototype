@@ -288,6 +288,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool careerEventResolved;
     private int careerEventIndex = -1;
     private string careerEventResult = "";
+    private bool specialDissActive;
+    private const string DissOpponent = "RUSTY KID";
+    private const string DissKeyword = "假项链";
+    private const string DissDossier =
+        "节目组档案：RUSTY KID\n" +
+        "· 自称来自北区，旧校服却印着南区校徽\n" +
+        "· 每张照片都戴同一条“限量”金链\n" +
+        "· 去年说永不接广告，上月代言了增高鞋垫\n" +
+        "· 最怕别人提他的本名：小豪";
     private GUIStyle titleStyle;
     private GUIStyle subtitleStyle;
     private GUIStyle bodyStyle;
@@ -709,11 +718,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
-        GUI.Label(new Rect(phone.x + 28, phone.y + 178, 316, 122), eventBodies[index], bodyStyle);
+        GUI.Label(new Rect(phone.x + 28, phone.y + 178, 316, index == 1 ? 76 : 122), eventBodies[index], bodyStyle);
         GUI.color = new Color(.16f, .10f, .24f);
-        GUI.DrawTexture(new Rect(phone.x + 28, phone.y + 310, 316, 70), whiteTexture);
+        GUI.DrawTexture(new Rect(phone.x + 28, phone.y + (index == 1 ? 252 : 310), 316, index == 1 ? 128 : 70), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(phone.x + 40, phone.y + 326, 292, 42), eventRewards[index], smallStyle);
+        GUI.Label(new Rect(phone.x + 40, phone.y + (index == 1 ? 263 : 326), 292, index == 1 ? 106 : 42),
+            index == 1 ? "节目规则：Beat 由节目组提供\n对手档案将在接受后解锁\n你需要自己寻找攻击点\n对方也会调查你的过去" : eventRewards[index], smallStyle);
         if (GUI.Button(new Rect(phone.x + 28, phone.y + 407, 152, 58), "婉拒", buttonStyle))
             ResolveCareerEvent(false);
         if (GUI.Button(new Rect(phone.x + 192, phone.y + 407, 152, 58), "参加 →", buttonStyle))
@@ -724,6 +734,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void ResolveCareerEvent(bool accepted)
     {
+        if (accepted && careerEventIndex == 1)
+        {
+            StartDissProgram();
+            return;
+        }
         careerEventResolved = true;
         if (!accepted)
         {
@@ -763,6 +778,25 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 "厂牌决定把它称为病毒营销。\n\n现金 +¥260　粉丝 +24　厂牌生命 +8";
         }
         status = "活动完成 · 职业生涯新增一段无法删除的互联网记录";
+    }
+
+    private void StartDissProgram()
+    {
+        careerEventPending = false;
+        careerEventResolved = false;
+        phoneOpen = false;
+        specialDissActive = true;
+        stage = Stage.Lyrics;
+        beatIndex = soundUnlocked[3] ? 3 : 0;
+        ApplyStylePattern(beatIndex);
+        RebuildBeat();
+        beatSource.Play();
+        lyrics =
+            "你说限量但它看着像批发\n" +
+            "北区的故事配南区校徽吗\n" +
+            "广告不接却把鞋垫穿到大\n" +
+            "小豪别急 这一拍还没落下";
+        status = $"节目组已匹配 {DissOpponent} · 指定 Beat 正在播放";
     }
 
     private void QueueCareerEvent()
@@ -1305,13 +1339,28 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawLyrics()
     {
-        GUILayout.Label("写四句，或者把脑子里第一件事说出来", subtitleStyle);
+        GUILayout.Label(specialDissActive
+            ? $"DISS PROGRAM // VS. {DissOpponent}　节目指定 Beat"
+            : "写四句，或者把脑子里第一件事说出来", subtitleStyle);
         GUILayout.Space(14);
-        lyrics = GUILayout.TextArea(lyrics, bodyStyle, GUILayout.Height(310));
+        if (specialDissActive)
+        {
+            GUILayout.BeginVertical(cardStyle, GUILayout.Height(126));
+            GUILayout.Label(DissDossier, smallStyle);
+            GUILayout.EndVertical();
+            GUILayout.Space(8);
+        }
+        lyrics = GUILayout.TextArea(lyrics, bodyStyle, GUILayout.Height(specialDissActive ? 176 : 310));
         GUILayout.Space(12);
-        GUILayout.Label($"任务关键词：{keywords[briefIndex]}　　当前字数：{lyrics.Length}", smallStyle);
+        GUILayout.Label($"任务关键词：{CurrentKeyword()}　　当前字数：{lyrics.Length}", smallStyle);
         GUILayout.Space(20);
         GUILayout.BeginHorizontal();
+        if (specialDissActive && GUILayout.Button(
+                beatSource.isPlaying ? "暂停指定 Beat" : "播放指定 Beat", buttonStyle, GUILayout.Height(58)))
+        {
+            if (beatSource.isPlaying) beatSource.Pause();
+            else beatSource.UnPause();
+        }
         if (GUILayout.Button("给我一版歌词", buttonStyle, GUILayout.Height(58)))
             lyrics = SuggestedLyrics();
         if (GUILayout.Button("进入录音棚 →", buttonStyle, GUILayout.Height(58)))
@@ -1610,6 +1659,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         releaseGeneration++;
         liveComments.Clear();
+        if (specialDissActive)
+        {
+            liveComments.Add($"@{DissOpponent}：你那七个人的厂牌群，现在还剩几个在线？");
+            liveComments.Add("@地下档案馆：他说你组合散了以后半年没开麦，真的假的");
+            liveComments.Add("路人：等下，他第三句是不是提到了那张没发完的 mixtape");
+        }
         liveComments.Add($"热评：{DisplayPlayerId()} 第一次听像事故，第三次听已经开始跟唱。");
         liveComments.Add(commentTemplates[(briefIndex + beatIndex + 1) % commentTemplates.Length]);
         liveComments.Add("前排");
@@ -1640,10 +1695,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             "不要重复事实；口语化；四条语气必须不同；最多一条使用比喻；可以有一条只写几个字。\n" +
             "账号任选：@beat警察只谈节奏，@厂牌财务只谈钱，@地下档案馆翻旧账，普通路人随口说。\n" +
             $"玩家ID：{DisplayPlayerId()}\n" +
-            $"主题：{briefTitles[briefIndex]}；情绪：{briefMoods[briefIndex]}\n" +
-            $"任务：{briefs[briefIndex]}\n" +
-            $"必须词：{keywords[briefIndex]}\n" +
-            $"是否完成必须词：{safeLyrics.Contains(keywords[briefIndex])}\n" +
+            $"主题：{CurrentBriefTitle()}；情绪：{CurrentBriefMood()}\n" +
+            $"任务：{CurrentBriefDescription()}\n" +
+            $"必须词：{CurrentKeyword()}\n" +
+            $"是否完成必须词：{safeLyrics.Contains(CurrentKeyword())}\n" +
+            (specialDissActive ? $"Diss对手：{DissOpponent}；对手正在暗示玩家旧组合解散后曾长期停麦，但不要解释完整背景。\n" : "") +
             $"Beat：{beatNames[beatIndex]}，{beatBpms[beatIndex]} BPM\n" +
             $"玩家行头：{EquippedGearSummary()}\n" +
             $"评分：{rating}/100；播放：{plays}；AI修正：{Mathf.Clamp(103 - rating, 18, 91)}%\n" +
@@ -1742,7 +1798,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void GenerateRelease()
     {
-        var keywordBonus = lyrics.Contains(keywords[briefIndex]) ? 9 : 0;
+        var keywordBonus = lyrics.Contains(CurrentKeyword()) ? 9 : 0;
         var lengthBonus = Mathf.Clamp(lyrics.Length / 8, 5, 20);
         rating = 55 + keywordBonus + lengthBonus + beatIndex * 3 + (gearEquipped[2] ? 5 : 0);
         rating = Mathf.Clamp(rating, 58, 93);
@@ -1766,8 +1822,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private string LeadReview()
     {
-        if (!lyrics.Contains(keywords[briefIndex]))
-            return $"A&R：要求你唱“{keywords[briefIndex]}”，你一句没提。态度很地下，执行很地底。";
+        if (!lyrics.Contains(CurrentKeyword()))
+            return $"A&R：要求你唱“{CurrentKeyword()}”，你一句没提。态度很地下，执行很地底。";
+        if (specialDissActive)
+            return rating >= 76
+                ? $"节目导演：{DissOpponent} 的档案你用了三条，唯独没提高鞋垫。克制得像有律师在场。"
+                : "节目导演：攻击点很多，但你的 Punchline 像在排队进场。对手已经开始截表情包。";
         if (lyrics.Length < 28)
             return "制作总监：歌词不多，但每个字都像按字收费。极简主义部门表示认可。";
         if (briefIndex == 0)
@@ -1782,12 +1842,34 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return "A&R：前两句都在互损，最后一句差点说出舍不得。好在你及时把情绪压回去了。";
         if (briefIndex == 5)
             return "厂牌财务：这首不能立刻解决欠租，但建议发行后先打电话回家。评级不重要。";
-        return $"A&R：你把“{keywords[briefIndex]}”唱出了年度预算会的紧张感。第三句经过抢救，现在已经能独立呼吸。";
+        return $"A&R：你把“{CurrentKeyword()}”唱出了年度预算会的紧张感。第三句经过抢救，现在已经能独立呼吸。";
     }
 
     private string SuggestedLyrics()
     {
+        if (specialDissActive)
+            return "链子说限量 包装写着批发\n北区的传说穿着南区校花\n广告从不接 除非鞋垫加价\n小豪别关麦 轮到你回答";
         return suggestedVerses[briefIndex];
+    }
+
+    private string CurrentKeyword()
+    {
+        return specialDissActive ? DissKeyword : keywords[briefIndex];
+    }
+
+    private string CurrentBriefTitle()
+    {
+        return specialDissActive ? $"DISS PROGRAM：VS. {DissOpponent}" : briefTitles[briefIndex];
+    }
+
+    private string CurrentBriefMood()
+    {
+        return specialDissActive ? "节目效果 / 有律师在场" : briefMoods[briefIndex];
+    }
+
+    private string CurrentBriefDescription()
+    {
+        return specialDissActive ? $"使用节目组 Beat，根据档案回击 {DissOpponent}。" : briefs[briefIndex];
     }
 
     private void SelectBeat(int index, bool playPreview = true)
@@ -1898,6 +1980,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalTimingOffset = -.08f;
         SelectBeat(beatIndex, false);
         QueueCareerEvent();
+        specialDissActive = false;
         status = careerEventPending
             ? "手机正在震动 · 这次不是创作委托，是活动邀约"
             : "新委托已送达。职业生涯暂时没有结束。";
