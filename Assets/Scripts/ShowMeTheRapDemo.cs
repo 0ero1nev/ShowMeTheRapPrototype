@@ -56,7 +56,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly float[] bassIntervals = { 1f, 1.12246f, .8909f, 1.33484f };
     private readonly float[] melodyRoots = { 110f, 98f, 123.47f, 87.31f, 130.81f, 73.42f, 164.81f };
     private readonly float[] melodySustainSteps = { 5.5f, 8f, 6f, 4.5f, 7f, 8f, 5f };
-    private readonly int[] melodicDegrees = { 0, 3, 7, 10, 12, 7, 5, 3 };
     private readonly int[] pitchScaleDegrees = { 0, 2, 3, 5, 7, 8, 10 };
     private readonly int[,] chordProgressions =
     {
@@ -92,6 +91,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "808 低音｜会震动的长低音，让鼓点突然像一首完整的歌。\n建议先跟着 Kick 放，再删掉一半。"
     };
     private readonly bool[,] pattern = new bool[5, 16];
+    private readonly int[] melodyPitches = new int[16];
+    private readonly int[] melodyLengths = new int[16];
+    private readonly int[] safeMelodyDegrees = { 0, 3, 5, 7, 10 };
+    private int beatEditorTab;
+    private int melodyDragStart = -1;
 
     private readonly string[] briefTitles =
     {
@@ -344,6 +348,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         LoadRealDrumKit();
         BuildPadPreviewClips();
         ApplyStarterPattern();
+        for (var step = 0; step < melodyPitches.Length; step++)
+            melodyPitches[step] = -1;
+        SyncMelodyRollFromPattern();
         lyrics = SuggestedLyrics();
         SelectBeat(0, false);
         StartCoroutine(WarmupLocalAi());
@@ -1123,52 +1130,69 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Label($"{rhythmJudgement}　COMBO {rhythmCombo}　GROOVE {RhythmGroove():0}%", subtitleStyle);
         GUI.contentColor = oldContentColor;
         GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
+        var oldTabColor = GUI.backgroundColor;
+        GUI.backgroundColor = beatEditorTab == 0 ? acid : new Color(.22f, .20f, .28f);
+        if (GUILayout.Button("DRUM MACHINE // 点节奏", buttonStyle, GUILayout.Height(36)))
+            beatEditorTab = 0;
+        GUI.backgroundColor = beatEditorTab == 1 ? acid : new Color(.22f, .20f, .28f);
+        if (GUILayout.Button("MELODY ROLL // 拉音程", buttonStyle, GUILayout.Height(36)))
+            beatEditorTab = 1;
+        GUI.backgroundColor = oldTabColor;
+        GUILayout.EndHorizontal();
         GUILayout.Space(6);
         GUILayout.BeginVertical(cardStyle, GUILayout.Height(390));
-        GUILayout.Label("操作规则 // 亮起的格子会在播放头经过时发声　·　每 4 格是一拍　·　右侧调节该行音量",
-            smallStyle);
-        DrawBeatPlayhead();
-        var visibleTrackCount = bassTrackUnlocked ? 5 : 4;
-        var trackRowHeight = bassTrackUnlocked ? 40f : 50f;
-        var stepButtonHeight = bassTrackUnlocked ? 37f : 46f;
-        for (var track = 0; track < visibleTrackCount; track++)
+        if (beatEditorTab == 1)
         {
-            GUILayout.BeginHorizontal();
-            var flashed = Time.unscaledTime < padFlashUntil[track];
-            var trackLabel = flashed
-                ? $"▶ {trackNames[track]} [{padKeys[track]}]\n{trackRoles[track]}"
-                : $"{trackNames[track]} [{padKeys[track]}]\n{trackRoles[track]}";
-            GUILayout.Label(new GUIContent(trackLabel, trackDescriptions[track]),
-                smallStyle, GUILayout.Width(112), GUILayout.Height(trackRowHeight));
-            for (var step = 0; step < 16; step++)
+            DrawMelodyRoll();
+        }
+        else
+        {
+            GUILayout.Label("操作规则 // 亮起的格子会在播放头经过时发声　·　每 4 格是一拍　·　右侧调节该行音量",
+                smallStyle);
+            DrawBeatPlayhead();
+            var visibleTracks = bassTrackUnlocked ? new[] { 0, 1, 2, 4 } : new[] { 0, 1, 2 };
+            var trackRowHeight = bassTrackUnlocked ? 58f : 70f;
+            var stepButtonHeight = bassTrackUnlocked ? 52f : 64f;
+            foreach (var track in visibleTracks)
             {
-                var old = GUI.backgroundColor;
-                var isPlayhead = step == currentBeatStep;
-                GUI.backgroundColor = isPlayhead
-                    ? (pattern[track, step] ? Color.white : beatColors[beatIndex])
-                    : pattern[track, step]
-                        ? acid
-                        : (step % 4 == 0 ? new Color(.30f, .28f, .38f) : new Color(.19f, .18f, .24f));
-                if (GUILayout.Button(pattern[track, step] ? "●" : "", buttonStyle,
-                        GUILayout.Width(42), GUILayout.Height(stepButtonHeight)))
+                GUILayout.BeginHorizontal();
+                var flashed = Time.unscaledTime < padFlashUntil[track];
+                var trackLabel = flashed
+                    ? $"▶ {trackNames[track]} [{padKeys[track]}]\n{trackRoles[track]}"
+                    : $"{trackNames[track]} [{padKeys[track]}]\n{trackRoles[track]}";
+                GUILayout.Label(new GUIContent(trackLabel, trackDescriptions[track]),
+                    smallStyle, GUILayout.Width(112), GUILayout.Height(trackRowHeight));
+                for (var step = 0; step < 16; step++)
                 {
-                    pattern[track, step] = !pattern[track, step];
-                    padFlashUntil[track] = Time.unscaledTime + .28f;
-                    var editAction = pattern[track, step] ? "已添加" : "已移除";
-                    RebuildBeat(step);
-                    status = $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格";
+                    var old = GUI.backgroundColor;
+                    var isPlayhead = step == currentBeatStep;
+                    GUI.backgroundColor = isPlayhead
+                        ? (pattern[track, step] ? Color.white : beatColors[beatIndex])
+                        : pattern[track, step]
+                            ? acid
+                            : (step % 4 == 0 ? new Color(.30f, .28f, .38f) : new Color(.19f, .18f, .24f));
+                    if (GUILayout.Button(pattern[track, step] ? "●" : "", buttonStyle,
+                            GUILayout.Width(42), GUILayout.Height(stepButtonHeight)))
+                    {
+                        pattern[track, step] = !pattern[track, step];
+                        padFlashUntil[track] = Time.unscaledTime + .28f;
+                        var editAction = pattern[track, step] ? "已添加" : "已移除";
+                        RebuildBeat(step);
+                        status = $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格";
+                    }
+                    GUI.backgroundColor = old;
                 }
-                GUI.backgroundColor = old;
+                var oldVolume = trackVolumes[track];
+                trackVolumes[track] = GUILayout.HorizontalSlider(
+                    trackVolumes[track], 0f, 1.8f, GUILayout.Width(78), GUILayout.Height(trackRowHeight));
+                GUILayout.Label($"{Mathf.RoundToInt(trackVolumes[track] * 100f)}%",
+                    smallStyle, GUILayout.Width(42), GUILayout.Height(trackRowHeight));
+                if (Mathf.Abs(oldVolume - trackVolumes[track]) > .001f)
+                    trackMixDirty = true;
+                GUILayout.EndHorizontal();
+                GUILayout.Space(5);
             }
-            var oldVolume = trackVolumes[track];
-            trackVolumes[track] = GUILayout.HorizontalSlider(
-                trackVolumes[track], 0f, 1.8f, GUILayout.Width(78), GUILayout.Height(trackRowHeight));
-            GUILayout.Label($"{Mathf.RoundToInt(trackVolumes[track] * 100f)}%",
-                smallStyle, GUILayout.Width(42), GUILayout.Height(trackRowHeight));
-            if (Mathf.Abs(oldVolume - trackVolumes[track]) > .001f)
-                trackMixDirty = true;
-            GUILayout.EndHorizontal();
-            GUILayout.Space(bassTrackUnlocked ? 3 : 7);
         }
         GUILayout.FlexibleSpace();
         GUILayout.BeginHorizontal();
@@ -1228,6 +1252,140 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Label("音量", smallStyle, GUILayout.Width(120), GUILayout.Height(24));
         GUILayout.EndHorizontal();
         GUILayout.Space(5);
+    }
+
+    private void DrawMelodyRoll()
+    {
+        GUILayout.Label(
+            "按住空白处向右拖：创建并拉长音符　·　上下拖：改变高低　·　右键：删除　·　五条音高都在安全调式内",
+            smallStyle);
+        var roll = GUILayoutUtility.GetRect(1000, 258, GUILayout.ExpandWidth(true));
+        const float labelWidth = 108f;
+        const float footerWidth = 122f;
+        var grid = new Rect(roll.x + labelWidth, roll.y + 2,
+            roll.width - labelWidth - footerWidth, 240f);
+        var cellWidth = grid.width / 16f;
+        var rowHeight = grid.height / 5f;
+        var pitchLabels = new[] { "高 / 明亮", "偏高", "中", "偏低", "低 / 阴暗" };
+
+        for (var row = 0; row < 5; row++)
+        {
+            var pitch = 4 - row;
+            GUI.color = row % 2 == 0 ? new Color(.11f, .085f, .14f) : new Color(.075f, .06f, .10f);
+            GUI.DrawTexture(new Rect(grid.x, grid.y + row * rowHeight, grid.width, rowHeight), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(roll.x, grid.y + row * rowHeight + 10, labelWidth - 8, 28),
+                pitchLabels[row], smallStyle);
+            for (var step = 0; step < 16; step++)
+            {
+                GUI.color = step % 4 == 0
+                    ? new Color(.65f, .48f, .86f, .34f)
+                    : new Color(.50f, .45f, .62f, .16f);
+                GUI.DrawTexture(new Rect(grid.x + step * cellWidth, grid.y + row * rowHeight,
+                    1f, rowHeight), whiteTexture);
+            }
+            GUI.color = new Color(.55f, .48f, .66f, .26f);
+            GUI.DrawTexture(new Rect(grid.x, grid.y + row * rowHeight, grid.width, 1f), whiteTexture);
+        }
+
+        for (var step = 0; step < 16; step++)
+        {
+            if (melodyPitches[step] < 0 || melodyLengths[step] <= 0) continue;
+            var pitch = Mathf.Clamp(melodyPitches[step], 0, 4);
+            var row = 4 - pitch;
+            var note = new Rect(
+                grid.x + step * cellWidth + 2,
+                grid.y + row * rowHeight + 5,
+                Mathf.Min(melodyLengths[step], 16 - step) * cellWidth - 4,
+                rowHeight - 10);
+            GUI.color = step == melodyDragStart ? Color.white : beatColors[beatIndex];
+            GUI.DrawTexture(note, whiteTexture);
+            GUI.color = Color.black;
+            GUI.Label(new Rect(note.x + 6, note.y + 4, note.width - 10, note.height - 6),
+                note.width > 70f ? $"音 {pitch + 1}　{melodyLengths[step]}格" : "◆", tagStyle);
+        }
+
+        if (currentBeatStep >= 0)
+        {
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(grid.x + currentBeatStep * cellWidth, grid.y, 3f, grid.height), whiteTexture);
+        }
+        GUI.color = Color.white;
+
+        var currentEvent = Event.current;
+        if (grid.Contains(currentEvent.mousePosition) &&
+            (currentEvent.type == EventType.MouseDown || currentEvent.type == EventType.MouseDrag))
+        {
+            var pointedStep = Mathf.Clamp(Mathf.FloorToInt((currentEvent.mousePosition.x - grid.x) / cellWidth), 0, 15);
+            var pointedRow = Mathf.Clamp(Mathf.FloorToInt((currentEvent.mousePosition.y - grid.y) / rowHeight), 0, 4);
+            var pointedPitch = 4 - pointedRow;
+            if (currentEvent.type == EventType.MouseDown && currentEvent.button == 1)
+            {
+                var existing = FindMelodyNoteAt(pointedStep, pointedPitch);
+                if (existing >= 0)
+                {
+                    pattern[3, existing] = false;
+                    melodyPitches[existing] = -1;
+                    melodyLengths[existing] = 0;
+                    RebuildBeat(existing);
+                    status = $"已删除第 {existing / 4 + 1} 拍的旋律音符";
+                }
+                currentEvent.Use();
+            }
+            else if (currentEvent.button == 0)
+            {
+                if (currentEvent.type == EventType.MouseDown)
+                {
+                    melodyDragStart = FindMelodyNoteAt(pointedStep, pointedPitch);
+                    if (melodyDragStart < 0)
+                    {
+                        melodyDragStart = pointedStep;
+                        pattern[3, melodyDragStart] = true;
+                        melodyLengths[melodyDragStart] = 1;
+                    }
+                }
+                if (melodyDragStart >= 0)
+                {
+                    melodyPitches[melodyDragStart] = pointedPitch;
+                    melodyLengths[melodyDragStart] =
+                        Mathf.Clamp(pointedStep - melodyDragStart + 1, 1, 16 - melodyDragStart);
+                    pattern[3, melodyDragStart] = true;
+                }
+                currentEvent.Use();
+            }
+        }
+        if (currentEvent.type == EventType.MouseUp && melodyDragStart >= 0)
+        {
+            var completedStep = melodyDragStart;
+            melodyDragStart = -1;
+            RebuildBeat(completedStep);
+            status = $"旋律音符已保存：第 {completedStep / 4 + 1} 拍开始，长度 {melodyLengths[completedStep]} 格";
+            currentEvent.Use();
+        }
+
+        GUI.Label(new Rect(grid.x + grid.width + 12, grid.y + 8, footerWidth - 12, 26),
+            "MELODY 音量", smallStyle);
+        var oldVolume = trackVolumes[3];
+        trackVolumes[3] = GUI.HorizontalSlider(
+            new Rect(grid.x + grid.width + 12, grid.y + 42, footerWidth - 20, 24),
+            trackVolumes[3], 0f, 1.8f);
+        GUI.Label(new Rect(grid.x + grid.width + 12, grid.y + 70, footerWidth - 12, 28),
+            $"{Mathf.RoundToInt(trackVolumes[3] * 100f)}%", subtitleStyle);
+        if (Mathf.Abs(oldVolume - trackVolumes[3]) > .001f)
+            trackMixDirty = true;
+        GUI.Label(new Rect(grid.x + grid.width + 12, grid.y + 126, footerWidth - 12, 80),
+            "越高越明亮\n越低越阴暗\n拖得越长\n持续越久", smallStyle);
+    }
+
+    private int FindMelodyNoteAt(int step, int pitch)
+    {
+        for (var start = 0; start < 16; start++)
+        {
+            if (melodyPitches[start] != pitch || melodyLengths[start] <= 0) continue;
+            if (step >= start && step < start + melodyLengths[start])
+                return start;
+        }
+        return -1;
     }
 
     private void UpdateBeatGame()
@@ -2147,6 +2305,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void RebuildBeat(int auditionStep = -1)
     {
         if (beatSource == null) return;
+        SyncMelodyRollFromPattern();
         var previousTime = beatSource.clip != null ? beatSource.time : 0f;
         beatClips[beatIndex] = CreateBeat(beatBpms[beatIndex], beatIndex, pattern);
         beatSource.clip = beatClips[beatIndex];
@@ -2164,6 +2323,23 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         beatSource.Play();
         status = "Beat已更新 · 所有格子都会自动卡在节拍上";
+    }
+
+    private void SyncMelodyRollFromPattern()
+    {
+        for (var step = 0; step < 16; step++)
+        {
+            if (!pattern[3, step])
+            {
+                melodyPitches[step] = -1;
+                melodyLengths[step] = 0;
+                continue;
+            }
+            if (melodyPitches[step] < 0)
+                melodyPitches[step] = (step / 2) % safeMelodyDegrees.Length;
+            if (melodyLengths[step] <= 0)
+                melodyLengths[step] = 2;
+        }
     }
 
     private void CreateFallbackVocal()
@@ -2470,7 +2646,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 melodyBackSteps = back;
                 break;
             }
-            if (melodyInstrument == 4 && melodyAgeSteps < 2.35f && neonDustLoop != null)
+            var melodyNoteLength = melodyTriggerStep >= 0 && melodyTriggerStep < melodyLengths.Length &&
+                                   melodyLengths[melodyTriggerStep] > 0
+                ? melodyLengths[melodyTriggerStep]
+                : Mathf.RoundToInt(melodySustainSteps[style]);
+            if (melodyInstrument == 4 && melodyAgeSteps < melodyNoteLength && neonDustLoop != null)
             {
                 // Preserve the harmony of the original four-bar AI phrase. Grid cells gate
                 // consecutive slices instead of repitching an already harmonized sample.
@@ -2479,17 +2659,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     Mathf.FloorToInt(normalizedPhraseTime * neonDustLoop.Length),
                     0, neonDustLoop.Length - 1);
                 var sliceAttack = Mathf.Clamp01(melodyAgeSteps * 9f);
-                var sliceRelease = Mathf.Clamp01((2.35f - melodyAgeSteps) * 3.8f);
+                var sliceRelease = Mathf.Clamp01((melodyNoteLength - melodyAgeSteps) * 3.8f);
                 value += ReadSample(neonDustLoop, sourceIndex) *
                          sliceAttack * sliceRelease * .52f;
             }
-            if (melodyInstrument != 4 && melodyAgeSteps < melodySustainSteps[style])
+            if (melodyInstrument != 4 && melodyAgeSteps < melodyNoteLength)
             {
                 var absoluteStep = Mathf.FloorToInt(beat * 4f);
                 var triggerAbsoluteStep = absoluteStep - melodyBackSteps;
                 var triggerBar = ((triggerAbsoluteStep / 16) % 4 + 4) % 4;
-                var degreeIndex = (melodyTriggerStep / 2 + triggerBar * 2) % melodicDegrees.Length;
-                var semitones = chordProgressions[style, triggerBar] + melodicDegrees[degreeIndex];
+                var pitchLane = melodyPitches[melodyTriggerStep] >= 0
+                    ? Mathf.Clamp(melodyPitches[melodyTriggerStep], 0, safeMelodyDegrees.Length - 1)
+                    : (melodyTriggerStep / 2) % safeMelodyDegrees.Length;
+                var semitones = chordProgressions[style, triggerBar] + safeMelodyDegrees[pitchLane];
                 var note = melodyRoots[style] * Mathf.Pow(2f, semitones / 12f);
                 var melodyAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
                 var attack = Mathf.Clamp01(melodyAgeSeconds * (style == 1 || style == 5 ? 5f : 18f));
