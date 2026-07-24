@@ -157,7 +157,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool taskUnread = true;
     private bool storeOpen;
     private int storePage;
-    private readonly bool[] soundUnlocked = { true, true, true, false, false, false, false };
+    private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
     private readonly bool[] storePurchased = new bool[5];
     private readonly string[] storeNames =
     {
@@ -175,7 +175,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "冷硬 Kick、金属 Snare、失真 808，以及像坏掉地下室音箱一样的空间。解锁原创「Basement Chrome」。",
         "玻璃 Pluck、数码闪光和旧 MP3 播放器里的弹跳鼓组。解锁原创「Y2K 数码亚比」。"
     };
-    private readonly int[] storePrices = { 80, 140, 320, 180, 240 };
+    private readonly int[] storePrices = { 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -645,11 +645,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
             var owned = storePurchased[i];
             var canAfford = cash >= storePrices[i];
-            GUI.enabled = !owned && canAfford;
-            var buttonText = owned ? "已拥有" :
+            var canSwitchSound = owned && i != 2;
+            GUI.enabled = canSwitchSound || (!owned && canAfford);
+            var buttonText = owned ? (canSwitchSound ? "切换试听" : "已拥有") :
+                storePrices[i] == 0 ? "免费领取并试听" :
                 canAfford ? $"购买　¥{storePrices[i]}" : $"余额不足　¥{storePrices[i]}";
             if (GUI.Button(new Rect(card.x + 22, card.y + 123, 244, 44), buttonText, buttonStyle))
-                BuyStoreItem(i);
+            {
+                if (owned) PreviewStoreSound(i);
+                else BuyStoreItem(i);
+            }
             GUI.enabled = true;
 
             if (owned && i == 2 &&
@@ -687,9 +692,34 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (index == 2)
         {
             ApplyProducerPattern();
-            RebuildBeat();
+            if (stage == Stage.Beat) RebuildBeat();
         }
-        status = $"{storeNames[index]} 已购买并解锁";
+        else
+        {
+            PreviewStoreSound(index);
+        }
+        status = $"{storeNames[index]} 已免费解锁" +
+                 (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听");
+    }
+
+    private void PreviewStoreSound(int storeIndex)
+    {
+        var soundIndex = storeIndex == 0 ? 3 :
+            storeIndex == 1 ? 4 :
+            storeIndex == 3 ? 5 :
+            storeIndex == 4 ? 6 : -1;
+        if (soundIndex < 0) return;
+        beatIndex = soundIndex;
+        ApplyStylePattern(beatIndex);
+        if (stage == Stage.Beat)
+        {
+            RebuildBeat();
+            status = $"已切换为 {beatNames[beatIndex]} · 正在试听";
+        }
+        else
+        {
+            status = $"已选择 {beatNames[beatIndex]} · 进入编曲页后播放";
+        }
     }
 
     private int UnlockedSoundCount()
