@@ -226,6 +226,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource padSource;
     private AudioClip[] beatClips;
     private AudioClip[] padPreviewClips;
+    private int padPreviewStyle = -1;
     private float[] kitKick;
     private float[] kitSnare;
     private float[] kitHat;
@@ -786,6 +787,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (instrumentIndex < 0 || instrumentIndex >= melodyInstrumentUnlocked.Length ||
             !melodyInstrumentUnlocked[instrumentIndex]) return;
         melodyInstrument = instrumentIndex;
+        padPreviewStyle = -1;
         if (stage == Stage.Beat)
         {
             RebuildBeat();
@@ -911,7 +913,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         GUILayout.Width(48), GUILayout.Height(stepButtonHeight)))
                 {
                     pattern[track, step] = !pattern[track, step];
+                    PreviewEditedTrack(track);
+                    var editAction = pattern[track, step] ? "已添加" : "已移除";
                     RebuildBeat();
+                    status = $"{trackNames[track]} {editAction}第 {step + 1} 格 · 已立即预听，循环同步更新";
                 }
                 GUI.backgroundColor = old;
             }
@@ -1042,14 +1047,59 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void BuildPadPreviewClips()
     {
+        if (padPreviewClips != null && padPreviewStyle == beatIndex) return;
+        var previewKick = StyleSample(styleKicks, beatIndex, kitKick);
+        var previewSnare = StyleSample(styleSnares, beatIndex, kitSnare);
+        var previewHat = StyleSample(styleHats, beatIndex, kitHat);
+        var previewMelody = StyleSample(styleAccents, beatIndex, kitBass);
+        var previewBass = StyleSample(styleBassSamples, beatIndex, kit808);
+        var melodyClip = melodyInstrument == 0
+            ? CreatePreviewClip("Pad Melody", previewMelody, 44100)
+            : CreateInstrumentPreviewClip();
         padPreviewClips = new[]
         {
-            CreatePreviewClip("Pad Kick", kitKick, 44100),
-            CreatePreviewClip("Pad Snare", kitSnare, 44100),
-            CreatePreviewClip("Pad Hat", kitHat, 22050),
-            CreatePreviewClip("Pad Melody", kitBass, 26460),
-            CreatePreviewClip("Pad 808", kit808, 44100)
+            CreatePreviewClip("Pad Kick", previewKick, 44100),
+            CreatePreviewClip("Pad Snare", previewSnare, 44100),
+            CreatePreviewClip("Pad Hat", previewHat, 22050),
+            melodyClip,
+            CreatePreviewClip("Pad 808", previewBass, 44100)
         };
+        padPreviewStyle = beatIndex;
+    }
+
+    private void PreviewEditedTrack(int track)
+    {
+        BuildPadPreviewClips();
+        if (padPreviewClips == null || track < 0 || track >= padPreviewClips.Length ||
+            padPreviewClips[track] == null) return;
+        padSource.Stop();
+        padSource.PlayOneShot(padPreviewClips[track], track == 2 ? .78f : 1f);
+        padFlashUntil[track] = Time.unscaledTime + .20f;
+    }
+
+    private AudioClip CreateInstrumentPreviewClip()
+    {
+        const int rate = 44100;
+        var length = Mathf.RoundToInt(rate * .72f);
+        var data = new float[length];
+        var wave = melodyInstrument == 1 ? electricPianoWave :
+            melodyInstrument == 2 ? hulusiWave : acousticGuitarWave;
+        var frequency = melodyRoots[beatIndex] * 2f;
+        for (var sample = 0; sample < length; sample++)
+        {
+            var t = sample / (float)rate;
+            var envelope = melodyInstrument == 2
+                ? Mathf.Min(1f, t * 8f) * Mathf.Min(1f, (length - sample) / (rate * .16f))
+                : Mathf.Exp(-t * (melodyInstrument == 1 ? 3.2f : 5.5f));
+            var vibrato = melodyInstrument == 2
+                ? 1f + Mathf.Sin(2f * Mathf.PI * 5.2f * t) * .008f
+                : 1f;
+            data[sample] = ReadWavetable(wave, frequency * vibrato, t) * envelope * .72f;
+        }
+        var clip = AudioClip.Create($"Pad {melodyInstrumentNames[melodyInstrument]}",
+            length, 1, rate, false);
+        clip.SetData(data, 0);
+        return clip;
     }
 
     private static AudioClip CreatePreviewClip(string clipName, float[] source, int maximumSamples)
