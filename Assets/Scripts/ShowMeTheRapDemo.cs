@@ -913,10 +913,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         GUILayout.Width(48), GUILayout.Height(stepButtonHeight)))
                 {
                     pattern[track, step] = !pattern[track, step];
-                    PreviewEditedTrack(track);
+                    padFlashUntil[track] = Time.unscaledTime + .28f;
                     var editAction = pattern[track, step] ? "已添加" : "已移除";
-                    RebuildBeat();
-                    status = $"{trackNames[track]} {editAction}第 {step + 1} 格 · 已立即预听，循环同步更新";
+                    RebuildBeat(step);
+                    status = $"{trackNames[track]} {editAction}第 {step + 1} 格 · 从前两格开始试听节奏位置";
                 }
                 GUI.backgroundColor = old;
             }
@@ -1065,16 +1065,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             CreatePreviewClip("Pad 808", previewBass, 44100)
         };
         padPreviewStyle = beatIndex;
-    }
-
-    private void PreviewEditedTrack(int track)
-    {
-        BuildPadPreviewClips();
-        if (padPreviewClips == null || track < 0 || track >= padPreviewClips.Length ||
-            padPreviewClips[track] == null) return;
-        padSource.Stop();
-        padSource.PlayOneShot(padPreviewClips[track], track == 2 ? .78f : 1f);
-        padFlashUntil[track] = Time.unscaledTime + .20f;
     }
 
     private AudioClip CreateInstrumentPreviewClip()
@@ -1840,13 +1830,24 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
-    private void RebuildBeat()
+    private void RebuildBeat(int auditionStep = -1)
     {
         if (beatSource == null) return;
         var previousTime = beatSource.clip != null ? beatSource.time : 0f;
         beatClips[beatIndex] = CreateBeat(beatBpms[beatIndex], beatIndex, pattern);
         beatSource.clip = beatClips[beatIndex];
-        beatSource.time = Mathf.Min(previousTime, beatSource.clip.length - .01f);
+        if (auditionStep >= 0)
+        {
+            var secondsPerStep = 60f / beatBpms[beatIndex] / 4f;
+            var targetStepInSecondBar = 16 + Mathf.Clamp(auditionStep, 0, 15);
+            var previewStartStep = Mathf.Max(0, targetStepInSecondBar - 2);
+            beatSource.time = Mathf.Min(previewStartStep * secondsPerStep,
+                beatSource.clip.length - .01f);
+        }
+        else
+        {
+            beatSource.time = Mathf.Min(previousTime, beatSource.clip.length - .01f);
+        }
         beatSource.Play();
         status = "Beat已更新 · 所有格子都会自动卡在节拍上";
     }
