@@ -203,6 +203,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float[] kitHat;
     private float[] kit808;
     private float[] kitBass;
+    private float[][] styleKicks;
+    private float[][] styleSnares;
+    private float[][] styleHats;
+    private float[][] styleAccents;
+    private float[][] styleBassSamples;
     private bool realKitLoaded;
     private int currentBeatStep = -1;
     private int rhythmCombo;
@@ -1478,7 +1483,46 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         kitHat = LoadMonoSample("Audio/Kits/CC0Indigo/Hat");
         kit808 = LoadMonoSample("Audio/Kits/CC0Indigo/808");
         kitBass = LoadMonoSample("Audio/Kits/CC0Indigo/Bass");
+        styleKicks = LoadStyleSamples(new[]
+        {
+            "bd_808", "bd_boom", "bd_fat", "bd_tek", "bd_haus", "bd_boom", "bd_tek"
+        });
+        styleSnares = LoadStyleSamples(new[]
+        {
+            "elec_hi_snare", "drum_snare_hard", "elec_filt_snare", "sn_dub",
+            "sn_zome", "glitch_perc3", "elec_hi_snare"
+        });
+        styleHats = LoadStyleSamples(new[]
+        {
+            "drum_cymbal_closed", "drum_cymbal_closed", "elec_cymbal",
+            "elec_cymbal", "drum_cymbal_closed", "glitch_robot1", "elec_cymbal"
+        });
+        styleAccents = LoadStyleSamples(new[]
+        {
+            "elec_chime", "elec_twang", "elec_chime", "glitch_perc3",
+            "elec_twang", "glitch_robot1", "elec_chime"
+        });
+        styleBassSamples = LoadStyleSamples(new[]
+        {
+            "bass_hard_c", "bass_voxy_c", "bass_trance_c", "bass_hard_c",
+            "bass_voxy_c", "bass_hard_c", "bass_trance_c"
+        });
         realKitLoaded = kitKick != null && kitSnare != null && kitHat != null && kit808 != null;
+    }
+
+    private static float[][] LoadStyleSamples(string[] names)
+    {
+        var samples = new float[names.Length][];
+        for (var i = 0; i < names.Length; i++)
+            samples[i] = LoadMonoSample($"Audio/Kits/SamplePi/{names[i]}");
+        return samples;
+    }
+
+    private static float[] StyleSample(float[][] samples, int style, float[] fallback)
+    {
+        return samples != null && style >= 0 && style < samples.Length && samples[style] != null
+            ? samples[style]
+            : fallback;
     }
 
     private static float[] LoadMonoSample(string resourcePath)
@@ -1692,6 +1736,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var duration = secondsPerBeat * 4f * bars;
         var samples = new float[Mathf.CeilToInt(duration * rate)];
         var random = new System.Random(1708 + style * 97);
+        var activeKick = StyleSample(styleKicks, style, kitKick);
+        var activeSnare = StyleSample(styleSnares, style, kitSnare);
+        var activeHat = StyleSample(styleHats, style, kitHat);
+        var activeAccent = StyleSample(styleAccents, style, null);
+        var activeBass = StyleSample(styleBassSamples, style, kitBass);
         for (var i = 0; i < samples.Length; i++)
         {
             var t = i / (float)rate;
@@ -1703,9 +1752,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
             if (sequence[0, step])
             {
-                if (realKitLoaded)
+                if (activeKick != null)
                 {
-                    value += ReadSample(kitKick, eventSample) *
+                    value += ReadSample(activeKick, eventSample) *
                              (style == 1 ? .72f : style == 5 ? .94f : style == 6 ? .78f : .88f);
                     if (style == 0 || style == 2 || style == 3 || style == 5)
                         value += ReadSample(kit808, eventSample) * (style == 5 ? .52f : .38f);
@@ -1721,8 +1770,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             }
             if (sequence[1, step])
             {
-                if (realKitLoaded)
-                    value += ReadSample(kitSnare, eventSample) * (style == 0 ? .82f : .68f);
+                if (activeSnare != null)
+                    value += ReadSample(activeSnare, eventSample) *
+                             (style == 0 ? .86f : style == 5 ? .78f : .72f);
                 else
                 {
                     var env = Mathf.Exp(-stepPhase * (style == 1 ? 27f : 35f));
@@ -1747,8 +1797,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (sequence[2, step])
             {
                 var hatVelocity = step % 4 == 0 ? .24f : .16f;
-                if (realKitLoaded)
-                    value += ReadSample(kitHat, eventSample) * hatVelocity;
+                if (activeHat != null)
+                    value += ReadSample(activeHat, eventSample) * hatVelocity;
                 else
                 {
                     var env = Mathf.Exp(-stepPhase * 55f);
@@ -1763,6 +1813,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (sequence[3, step])
             {
                 var melodyEnv = Mathf.Exp(-stepPhase * 3.5f);
+                if (activeAccent != null)
+                    value += ReadSample(activeAccent, eventSample) *
+                             (style == 2 || style == 6 ? .20f : .11f);
                 float[] notes;
                 if (style == 0) notes = new[] { 220f, 261.63f, 293.66f, 329.63f };
                 else if (style == 1) notes = new[] { 196f, 220f, 261.63f, 293.66f };
@@ -1775,11 +1828,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 var bassFrequency = style == 4 ? note / 2f : note / 4f;
                 if (style == 3)
                     bassFrequency *= 1f + Mathf.Clamp01(stepPhase * 1.8f) * .16f;
-                if (realKitLoaded && kitBass != null)
+                if (activeBass != null)
                 {
                     var pitchRatio = Mathf.Clamp(bassFrequency / 65.41f, .55f, 2f);
-                    value += ReadSample(kitBass, Mathf.FloorToInt(eventSample * pitchRatio)) *
-                             melodyEnv * (style == 0 ? .13f : .09f);
+                    value += ReadSample(activeBass, Mathf.FloorToInt(eventSample * pitchRatio)) *
+                             melodyEnv * (style == 0 ? .15f : style == 6 ? .13f : .10f);
                 }
                 else
                 {
