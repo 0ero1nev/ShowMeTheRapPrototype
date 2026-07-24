@@ -325,6 +325,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D whiteTexture;
     private Texture2D noiseTexture;
     private Texture2D recordingDeskTexture;
+    private Texture2D studioInteractableOutlineTexture;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
     private readonly Color warning = new Color(1f, 0.20f, 0.28f);
 
@@ -350,6 +351,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         padSource.volume = .82f;
         beatClips = new AudioClip[beatNames.Length];
         recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
+        studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
         LoadRealDrumKit();
         BuildPadPreviewClips();
         ApplyStarterPattern();
@@ -617,6 +619,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         if (!blocked)
         {
+            DrawStudioInteractableOutlines(microphone, notebook);
             DrawWorldHotspot(microphone, "麦克风", "录音入口");
             DrawWorldHotspot(notebook, "歌词本", "歌词与旧笔记");
 
@@ -652,6 +655,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
+    private void DrawStudioInteractableOutlines(Rect microphone, Rect notebook)
+    {
+        if (studioInteractableOutlineTexture == null) return;
+
+        var mouse = Event.current.mousePosition;
+        var hovering = microphone.Contains(mouse) || notebook.Contains(mouse);
+        var pulse = hovering ? .82f + Mathf.Sin(Time.unscaledTime * 7f) * .18f : .58f;
+        GUI.color = new Color(1f, 1f, 1f, pulse);
+        GUI.DrawTexture(new Rect(0, 0, 1180, 760), studioInteractableOutlineTexture, ScaleMode.ScaleToFit);
+        GUI.color = Color.white;
+    }
+
     private void DrawMicrophoneInspection()
     {
         GUI.color = new Color(0f, 0f, 0f, .42f);
@@ -679,13 +694,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawWorldHotspot(Rect rect, string title, string hint)
     {
         if (!rect.Contains(Event.current.mousePosition)) return;
-        GUI.color = new Color(acid.r, acid.g, acid.b, .92f);
-        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 3), whiteTexture);
-        GUI.DrawTexture(new Rect(rect.x, rect.yMax - 3, rect.width, 3), whiteTexture);
-        GUI.DrawTexture(new Rect(rect.x, rect.y, 3, rect.height), whiteTexture);
-        GUI.DrawTexture(new Rect(rect.xMax - 3, rect.y, 3, rect.height), whiteTexture);
         GUI.color = new Color(.025f, .018f, .04f, .92f);
         GUI.DrawTexture(new Rect(rect.x, rect.y - 47, 172, 42), whiteTexture);
+        GUI.color = Color.white;
+        GUI.DrawTexture(new Rect(rect.x, rect.y - 47, 4, 42), whiteTexture);
         GUI.color = Color.white;
         GUI.Label(new Rect(rect.x + 10, rect.y - 43, 158, 20), title, subtitleStyle);
         GUI.Label(new Rect(rect.x + 10, rect.y - 23, 158, 18), hint, smallStyle);
