@@ -193,7 +193,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly bool[] melodyInstrumentUnlocked = { true, false, false, false };
     private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他" };
     private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
-    private readonly bool[] storePurchased = new bool[10];
+    private readonly bool[] storePurchased = new bool[13];
+    private readonly bool[] gearEquipped = new bool[3];
     private readonly string[] storeNames =
     {
         "LONDON FOG DRILL KIT",
@@ -205,7 +206,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "DUSTY ELECTRIC PIANO",
         "地下室葫芦丝",
         "二手木吉他",
-        "AUTO TUNE // 人声改造"
+        "AUTO TUNE // 人声改造",
+        "假钻金链 // 视觉增幅器",
+        "劳力士（卖家自称）",
+        "匪帮头巾 // 便利店限定"
     };
     private readonly string[] storeDescriptions =
     {
@@ -218,9 +222,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "带灰尘感的柔和电钢琴。适合失恋、友情和凌晨便利店。",
         "气声、簧片感和一点不合时宜的民族气质。适合把任何主题突然吹得很深情。",
         "短促拨弦和旧琴箱共鸣。适合 Lo-fi、Boom Bap，以及假装自己会弹吉他。",
-        "本地硬修音：检测人声能量，将音高载波吸附到 Beat 调性，并加入机器人质感。录音页可随时关闭。"
+        "本地硬修音：将人声吸附到 Beat 调性并保留音色。录音页可随时关闭。",
+        "镜头里至少值三张专辑。装备后模拟播放量 +8%，脖子负担 +40%。",
+        "没人能看清表盘，但厂牌报价立刻自信。装备后本次发行收入 +12%。",
+        "无法证明你来自哪个街区。装备后厂牌评分 +5，家人担忧 +20。"
     };
-    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -264,6 +271,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool isMixing;
     private float mixProgress;
     private int cash = 120;
+    private int releaseIncome;
     private int fans = 3;
     private int labelHealth = 18;
     private int daysLeft = 7;
@@ -671,7 +679,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
 
         GUI.Label(new Rect(panel.x + 28, panel.y + 17, 570, 38),
-            "AFTERBLUE BLACK MARKET // 声音商店", subtitleStyle);
+            "AFTERBLUE BLACK MARKET // 声音与行头", subtitleStyle);
         GUI.Label(new Rect(panel.x + 700, panel.y + 17, 150, 38), $"余额 ¥{cash}", subtitleStyle);
         if (GUI.Button(new Rect(panel.x + 878, panel.y + 13, 48, 42), "×", buttonStyle))
         {
@@ -703,17 +711,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4;
             var isMelodyInstrument = i >= 6 && i <= 8;
             var isVocalEffect = i == 9;
-            var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument || isVocalEffect);
+            var isGear = i >= 10 && i <= 12;
+            var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument || isVocalEffect || isGear);
             GUI.enabled = canSwitchPurchase || (!owned && canAfford);
             var buttonText = owned ? (canSwitchPurchase ?
                     (isMelodyInstrument ? "切换旋律" :
-                        isVocalEffect ? (autoToneEnabled ? "关闭效果" : "启用效果") : "切换试听") : "已拥有") :
+                        isVocalEffect ? (autoToneEnabled ? "关闭效果" : "启用效果") :
+                        isGear ? (gearEquipped[i - 10] ? "卸下道具" : "装备道具") : "切换试听") : "已拥有") :
                 storePrices[i] == 0 ? "免费领取并试听" :
                 canAfford ? $"购买　¥{storePrices[i]}" : $"余额不足　¥{storePrices[i]}";
             if (GUI.Button(new Rect(card.x + 22, card.y + 123, 244, 44), buttonText, buttonStyle))
             {
                 if (owned && isVocalEffect) ToggleAutoTone();
                 else if (owned && isMelodyInstrument) SelectMelodyInstrument(i - 5);
+                else if (owned && isGear) ToggleGear(i - 10);
                 else if (owned) PreviewStoreSound(i);
                 else BuyStoreItem(i);
             }
@@ -747,6 +758,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return;
         cash -= storePrices[index];
         storePurchased[index] = true;
+        if (index >= 10 && index <= 12)
+        {
+            gearEquipped[index - 10] = true;
+            status = $"{storeNames[index]} 已装备 · {GearEffectText(index - 10)}";
+            return;
+        }
         if (index == 0) soundUnlocked[3] = true;
         if (index == 1) soundUnlocked[4] = true;
         if (index == 3) soundUnlocked[5] = true;
@@ -782,6 +799,31 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         status = $"{storeNames[index]} 已免费解锁" +
                  (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听");
+    }
+
+    private void ToggleGear(int gearIndex)
+    {
+        if (gearIndex < 0 || gearIndex >= gearEquipped.Length || !storePurchased[gearIndex + 10]) return;
+        gearEquipped[gearIndex] = !gearEquipped[gearIndex];
+        status = gearEquipped[gearIndex]
+            ? $"{storeNames[gearIndex + 10]} 已装备 · {GearEffectText(gearIndex)}"
+            : $"{storeNames[gearIndex + 10]} 已卸下 · 数据暂时恢复诚实";
+    }
+
+    private static string GearEffectText(int gearIndex)
+    {
+        if (gearIndex == 0) return "模拟播放 +8%";
+        if (gearIndex == 1) return "发行收入 +12%";
+        return "厂牌评分 +5";
+    }
+
+    private string EquippedGearSummary()
+    {
+        var equipped = new List<string>();
+        if (gearEquipped[0]) equipped.Add("金链 +8%播放");
+        if (gearEquipped[1]) equipped.Add("名表 +12%收入");
+        if (gearEquipped[2]) equipped.Add("头巾 +5评分");
+        return equipped.Count == 0 ? "未装备行头 · 纯靠作品硬撑" : string.Join("　/　", equipped.ToArray());
     }
 
     private void ToggleAutoTone()
@@ -1260,7 +1302,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Space(8);
         GUILayout.Label($"综合评级  {rating}/100", bodyStyle);
         GUILayout.Label($"模拟播放  {plays:N0}", bodyStyle);
-        GUILayout.Label($"本次收入  ¥{Mathf.Max(38, plays / 23)}", bodyStyle);
+        GUILayout.Label($"本次收入  ¥{releaseIncome}", bodyStyle);
+        GUILayout.Label($"行头加成  {EquippedGearSummary()}", smallStyle);
         GUILayout.Space(18);
         GUILayout.Label(LeadReview(), bodyStyle);
         GUILayout.FlexibleSpace();
@@ -1471,6 +1514,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             $"必须词：{keywords[briefIndex]}\n" +
             $"是否完成必须词：{safeLyrics.Contains(keywords[briefIndex])}\n" +
             $"Beat：{beatNames[beatIndex]}，{beatBpms[beatIndex]} BPM\n" +
+            $"玩家行头：{EquippedGearSummary()}\n" +
             $"评分：{rating}/100；播放：{plays}；AI修正：{Mathf.Clamp(103 - rating, 18, 91)}%\n" +
             $"歌词：{safeLyrics}\n" +
             "只输出4行评论。";
@@ -1569,11 +1613,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         var keywordBonus = lyrics.Contains(keywords[briefIndex]) ? 9 : 0;
         var lengthBonus = Mathf.Clamp(lyrics.Length / 8, 5, 20);
-        rating = 55 + keywordBonus + lengthBonus + beatIndex * 3;
+        rating = 55 + keywordBonus + lengthBonus + beatIndex * 3 + (gearEquipped[2] ? 5 : 0);
         rating = Mathf.Clamp(rating, 58, 93);
         plays = 620 + rating * rating + (briefIndex + 1) * 731;
-        var income = Mathf.Max(38, plays / 23);
-        cash += income;
+        if (gearEquipped[0]) plays = Mathf.RoundToInt(plays * 1.08f);
+        releaseIncome = Mathf.Max(38, plays / 23);
+        if (gearEquipped[1]) releaseIncome = Mathf.RoundToInt(releaseIncome * 1.12f);
+        cash += releaseIncome;
         fans += Mathf.Max(4, plays / 420);
         labelHealth = Mathf.Clamp(labelHealth + Mathf.Max(4, rating / 8), 0, 100);
         daysLeft = Mathf.Max(0, daysLeft - 1);
