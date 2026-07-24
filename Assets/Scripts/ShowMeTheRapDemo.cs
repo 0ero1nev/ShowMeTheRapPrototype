@@ -1,12 +1,23 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
 public sealed class ShowMeTheRapDemo : MonoBehaviour
 {
+    [DllImport("SignalsmithUnity", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sm_pitch_correct(
+        float[] input,
+        int sampleCount,
+        int sampleRate,
+        float[] correctionSemitones,
+        int correctionCount,
+        int correctionHop,
+        float[] output);
+
     [Serializable]
     private sealed class OllamaOptions
     {
@@ -177,6 +188,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool bassTrackUnlocked;
     private bool autoToneUnlocked;
     private bool autoToneEnabled;
+    private string autoToneEngineStatus = "SIGNALSMITH DSP 待机";
     private int melodyInstrument;
     private readonly bool[] melodyInstrumentUnlocked = { true, false, false, false };
     private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他" };
@@ -1171,6 +1183,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     GUILayout.Button(autoToneEnabled ? "AUTO TUNE // ON" : "AUTO TUNE // OFF",
                         buttonStyle, GUILayout.Height(38)))
                     ToggleAutoTone();
+                if (autoToneUnlocked && autoToneEnabled)
+                    GUILayout.Label(autoToneEngineStatus, smallStyle);
                 GUILayout.Space(8);
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("只听人声", buttonStyle, GUILayout.Height(48)))
@@ -1910,6 +1924,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         const int frameSize = 1024;
         var frameCount = Mathf.CeilToInt(mono.Length / (float)frameSize);
         var targetFrequencies = new float[frameCount];
+        var correctionSemitones = new float[frameCount];
         var lastFrequency = melodyRoots[beatIndex] * 2f;
         for (var frame = 0; frame < frameCount; frame++)
         {
@@ -1926,10 +1941,41 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             }
             var estimated = crossings * source.frequency / (float)Mathf.Max(1, end - start);
             if (energy / Mathf.Max(1, end - start) > .008f && estimated >= 65f && estimated <= 700f)
+            {
                 lastFrequency = QuantizeFrequencyToBeat(estimated);
+                correctionSemitones[frame] = Mathf.Clamp(
+                    12f * Mathf.Log(lastFrequency / estimated, 2f), -6f, 6f);
+            }
+            else
+            {
+                correctionSemitones[frame] = frame > 0 ? correctionSemitones[frame - 1] : 0f;
+            }
             targetFrequencies[frame] = lastFrequency;
         }
 
+        var pitchCorrected = new float[mono.Length];
+        try
+        {
+            if (sm_pitch_correct(mono, mono.Length, source.frequency,
+                    correctionSemitones, correctionSemitones.Length, frameSize, pitchCorrected) == 1)
+            {
+                autoToneEngineStatus = "SIGNALSMITH DSP · FORMANT LOCK";
+                var finished = FinishMelodicTrapVocal(mono, pitchCorrected, source.frequency);
+                var correctedClip = AudioClip.Create("AUTO TUNE Take · Signalsmith",
+                    finished.Length, 1, source.frequency, false);
+                correctedClip.SetData(finished, 0);
+                return correctedClip;
+            }
+        }
+        catch (Exception exception) when (
+            exception is DllNotFoundException ||
+            exception is EntryPointNotFoundException ||
+            exception is BadImageFormatException)
+        {
+            autoToneEngineStatus = "DSP 插件不可用 · 使用旧版回退";
+        }
+
+        autoToneEngineStatus = "DSP 回退模式";
         var processed = new float[mono.Length];
         var phase = 0f;
         var envelope = 0f;
@@ -1973,6 +2019,27 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var clip = AudioClip.Create("AUTO TUNE Take", processed.Length, 1, source.frequency, false);
         clip.SetData(processed, 0);
         return clip;
+    }
+
+    private static float[] FinishMelodicTrapVocal(float[] original, float[] corrected, int sampleRate)
+    {
+        var result = new float[corrected.Length];
+        var shortDelay = Mathf.RoundToInt(sampleRate * .085f);
+        var spaceDelay = Mathf.RoundToInt(sampleRate * .19f);
+        var lowPass = 0f;
+        for (var sample = 0; sample < corrected.Length; sample++)
+        {
+            lowPass = Mathf.Lerp(lowPass, corrected[sample], .16f);
+            var presence = corrected[sample] - lowPass;
+            var tunedLead = (float)Math.Tanh(corrected[sample] * 1.72f) * .78f;
+            var identity = original[sample] * .16f;
+            var doubleVoice = sample >= shortDelay ? result[sample - shortDelay] * .105f : 0f;
+            var darkSpace = sample >= spaceDelay ? result[sample - spaceDelay] * .055f : 0f;
+            result[sample] = Mathf.Clamp(
+                tunedLead + identity + presence * .12f + doubleVoice + darkSpace,
+                -.97f, .97f);
+        }
+        return result;
     }
 
     private float QuantizeFrequencyToBeat(float frequency)
