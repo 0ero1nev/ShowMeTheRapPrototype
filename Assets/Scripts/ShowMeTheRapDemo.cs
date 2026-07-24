@@ -46,6 +46,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly float[] melodyRoots = { 110f, 98f, 123.47f, 87.31f, 130.81f, 73.42f, 164.81f };
     private readonly float[] melodySustainSteps = { 5.5f, 8f, 6f, 4.5f, 7f, 8f, 5f };
     private readonly int[] melodicDegrees = { 0, 3, 7, 10, 12, 7, 5, 3 };
+    private readonly int[] pitchScaleDegrees = { 0, 2, 3, 5, 7, 8, 10 };
     private readonly int[,] chordProgressions =
     {
         { 0, -4, 3, -2 },   // Trap: i - VI - III - VII
@@ -174,11 +175,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool storeOpen;
     private int storePage;
     private bool bassTrackUnlocked;
+    private bool autoToneUnlocked;
+    private bool autoToneEnabled;
     private int melodyInstrument;
     private readonly bool[] melodyInstrumentUnlocked = { true, false, false, false };
     private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他" };
     private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
-    private readonly bool[] storePurchased = new bool[9];
+    private readonly bool[] storePurchased = new bool[10];
     private readonly string[] storeNames =
     {
         "LONDON FOG DRILL KIT",
@@ -189,7 +192,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "808 BASS TRACK // EXPANSION",
         "DUSTY ELECTRIC PIANO",
         "地下室葫芦丝",
-        "二手木吉他"
+        "二手木吉他",
+        "AUTO-TONE // 人声改造"
     };
     private readonly string[] storeDescriptions =
     {
@@ -201,9 +205,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "不是换音色：给编曲器永久增加第 5 行独立 808 轨。附赠一套会震桌子的示范 Pattern。",
         "带灰尘感的柔和电钢琴。适合失恋、友情和凌晨便利店。",
         "气声、簧片感和一点不合时宜的民族气质。适合把任何主题突然吹得很深情。",
-        "短促拨弦和旧琴箱共鸣。适合 Lo-fi、Boom Bap，以及假装自己会弹吉他。"
+        "短促拨弦和旧琴箱共鸣。适合 Lo-fi、Boom Bap，以及假装自己会弹吉他。",
+        "本地硬修音：检测人声能量，将音高载波吸附到 Beat 调性，并加入机器人质感。录音页可随时关闭。"
     };
-    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -215,6 +220,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float recordStartedAt;
     private float vocalTimingOffset = -.08f;
     private AudioClip vocalClip;
+    private AudioClip autoToneClip;
     private AudioSource beatSource;
     private AudioSource vocalSource;
     private AudioSource padSource;
@@ -682,16 +688,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var owned = storePurchased[i];
             var canAfford = cash >= storePrices[i];
             var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4;
-            var isMelodyInstrument = i >= 6;
-            var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument);
+            var isMelodyInstrument = i >= 6 && i <= 8;
+            var isVocalEffect = i == 9;
+            var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument || isVocalEffect);
             GUI.enabled = canSwitchPurchase || (!owned && canAfford);
             var buttonText = owned ? (canSwitchPurchase ?
-                    (isMelodyInstrument ? "切换旋律" : "切换试听") : "已拥有") :
+                    (isMelodyInstrument ? "切换旋律" :
+                        isVocalEffect ? (autoToneEnabled ? "关闭效果" : "启用效果") : "切换试听") : "已拥有") :
                 storePrices[i] == 0 ? "免费领取并试听" :
                 canAfford ? $"购买　¥{storePrices[i]}" : $"余额不足　¥{storePrices[i]}";
             if (GUI.Button(new Rect(card.x + 22, card.y + 123, 244, 44), buttonText, buttonStyle))
             {
-                if (owned && isMelodyInstrument) SelectMelodyInstrument(i - 5);
+                if (owned && isVocalEffect) ToggleAutoTone();
+                else if (owned && isMelodyInstrument) SelectMelodyInstrument(i - 5);
                 else if (owned) PreviewStoreSound(i);
                 else BuyStoreItem(i);
             }
@@ -729,7 +738,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (index == 1) soundUnlocked[4] = true;
         if (index == 3) soundUnlocked[5] = true;
         if (index == 4) soundUnlocked[6] = true;
-        if (index >= 6)
+        if (index == 9)
+        {
+            autoToneUnlocked = true;
+            autoToneEnabled = true;
+            autoToneClip = null;
+            status = "AUTO-TONE 已解锁并启用 · 录音页可随时 A/B 对比";
+            return;
+        }
+        if (index >= 6 && index <= 8)
         {
             var instrumentIndex = index - 5;
             melodyInstrumentUnlocked[instrumentIndex] = true;
@@ -752,6 +769,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         status = $"{storeNames[index]} 已免费解锁" +
                  (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听");
+    }
+
+    private void ToggleAutoTone()
+    {
+        if (!autoToneUnlocked) return;
+        autoToneEnabled = !autoToneEnabled;
+        if (autoToneEnabled) autoToneClip = null;
+        status = autoToneEnabled
+            ? "AUTO-TONE // ON · 下次试听使用硬修音版本"
+            : "AUTO-TONE // OFF · 已恢复原始 Take";
     }
 
     private void SelectMelodyInstrument(int instrumentIndex)
@@ -1100,6 +1127,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 GUILayout.Label($"TAKE CHECK　{vocalClip.length:0.0}s", subtitleStyle);
                 GUILayout.Label("先听一遍。满意再交给 AI，不满意就重录。", smallStyle);
+                if (autoToneUnlocked &&
+                    GUILayout.Button(autoToneEnabled ? "AUTO-TONE // ON" : "AUTO-TONE // OFF",
+                        buttonStyle, GUILayout.Height(38)))
+                    ToggleAutoTone();
                 GUILayout.Space(8);
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("只听人声", buttonStyle, GUILayout.Height(48)))
@@ -1209,6 +1240,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         beatSource.Stop();
+        autoToneClip = null;
         vocalClip = Microphone.Start(null, false, 18, 44100);
         isArmingRecording = true;
         isRecording = false;
@@ -1262,6 +1294,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         vocalClip = TrimClipRange(vocalClip, recordingStartSample, position);
+        autoToneClip = null;
         status = "Take已保存 · 起点已对齐 Beat 第一拍";
     }
 
@@ -1280,7 +1313,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         beatSource.Stop();
         vocalSource.Stop();
         beatSource.volume = 0.42f;
-        vocalSource.clip = vocalClip;
+        vocalSource.clip = ActiveVocalClip();
         vocalSource.volume = 0.92f;
         vocalSource.pitch = 1f;
         beatSource.time = 0f;
@@ -1305,7 +1338,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         beatSource.volume = .55f;
         vocalSource.volume = 1f;
         beatSource.time = 0f;
-        vocalSource.clip = vocalClip;
+        vocalSource.clip = ActiveVocalClip();
         vocalSource.time = vocalTimingOffset < 0f ? -vocalTimingOffset : 0f;
         var dspStart = AudioSettings.dspTime + .1d;
         beatSource.PlayScheduled(dspStart);
@@ -1318,7 +1351,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (vocalClip == null) return;
         beatSource.Stop();
         vocalSource.Stop();
-        vocalSource.clip = vocalClip;
+        vocalSource.clip = ActiveVocalClip();
         vocalSource.volume = 1f;
         vocalSource.time = 0f;
         vocalSource.Play();
@@ -1469,9 +1502,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         if (mixProgress < .25f) return "检测设备延迟……";
         if (mixProgress < .52f) return "把明显抢拍的句子推回节奏……";
-        if (mixProgress < .78f) return "压缩人声，给808让出一点生存空间……";
+        if (mixProgress < .78f) return autoToneEnabled && autoToneUnlocked
+            ? "AUTO-TONE：把人声音高吸附到当前 Beat 调性……"
+            : "压缩人声，给808让出一点生存空间……";
         if (mixProgress < 1f) return "母带处理中，正在说服它像一首歌……";
-        return "节奏扶正 ✓　人声增亮 ✓　低音保护 ✓　人格保留 67%";
+        return autoToneEnabled && autoToneUnlocked
+            ? "节奏扶正 ✓　AUTO-TONE ✓　低音保护 ✓　人格保留 41%"
+            : "节奏扶正 ✓　人声增亮 ✓　低音保护 ✓　人格保留 67%";
     }
 
     private void GenerateRelease()
@@ -1623,6 +1660,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         briefIndex = (briefIndex + 1) % briefs.Length;
         lyrics = SuggestedLyrics();
         vocalClip = null;
+        autoToneClip = null;
         vocalSource.Stop();
         mixProgress = 0f;
         isMixing = false;
@@ -1778,6 +1816,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         vocalClip = AudioClip.Create("Simulated Take", samples.Length, 1, rate, false);
         vocalClip.SetData(samples, 0);
+        autoToneClip = null;
         status = "模拟Take已生成，可继续验证完整流程";
     }
 
@@ -1793,6 +1832,96 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var clip = AudioClip.Create("Recorded Verse", lengthSamples, source.channels, source.frequency, false);
         clip.SetData(data, 0);
         return clip;
+    }
+
+    private AudioClip ActiveVocalClip()
+    {
+        if (!autoToneUnlocked || !autoToneEnabled || vocalClip == null)
+            return vocalClip;
+        if (autoToneClip == null)
+            autoToneClip = CreateAutoToneClip(vocalClip);
+        return autoToneClip;
+    }
+
+    private AudioClip CreateAutoToneClip(AudioClip source)
+    {
+        var interleaved = new float[source.samples * source.channels];
+        source.GetData(interleaved, 0);
+        var mono = new float[source.samples];
+        for (var sample = 0; sample < source.samples; sample++)
+        {
+            var sum = 0f;
+            for (var channel = 0; channel < source.channels; channel++)
+                sum += interleaved[sample * source.channels + channel];
+            mono[sample] = sum / source.channels;
+        }
+
+        const int frameSize = 1024;
+        var frameCount = Mathf.CeilToInt(mono.Length / (float)frameSize);
+        var targetFrequencies = new float[frameCount];
+        var lastFrequency = melodyRoots[beatIndex] * 2f;
+        for (var frame = 0; frame < frameCount; frame++)
+        {
+            var start = frame * frameSize;
+            var end = Mathf.Min(start + frameSize, mono.Length);
+            var crossings = 0;
+            var energy = 0f;
+            for (var sample = start + 1; sample < end; sample++)
+            {
+                energy += Mathf.Abs(mono[sample]);
+                if (mono[sample - 1] <= 0f && mono[sample] > 0f &&
+                    Mathf.Abs(mono[sample] - mono[sample - 1]) > .006f)
+                    crossings++;
+            }
+            var estimated = crossings * source.frequency / (float)Mathf.Max(1, end - start);
+            if (energy / Mathf.Max(1, end - start) > .008f && estimated >= 65f && estimated <= 700f)
+                lastFrequency = QuantizeFrequencyToBeat(estimated);
+            targetFrequencies[frame] = lastFrequency;
+        }
+
+        var processed = new float[mono.Length];
+        var phase = 0f;
+        var envelope = 0f;
+        var smoothedFrequency = targetFrequencies.Length > 0 ? targetFrequencies[0] : 110f;
+        for (var sample = 0; sample < mono.Length; sample++)
+        {
+            var frame = Mathf.Min(sample / frameSize, targetFrequencies.Length - 1);
+            smoothedFrequency = Mathf.Lerp(smoothedFrequency, targetFrequencies[frame], .018f);
+            phase += smoothedFrequency / source.frequency;
+            phase -= Mathf.Floor(phase);
+            envelope = Mathf.Lerp(envelope, Mathf.Abs(mono[sample]), .035f);
+            var carrier = Mathf.Sin(phase * Mathf.PI * 2f);
+            var roboticLayer = carrier * Mathf.Sqrt(envelope) * .48f;
+            var compressedVoice = (float)Math.Tanh(mono[sample] * 2.25f) * .68f;
+            var shimmer = sample > 1323 ? processed[sample - 1323] * .10f : 0f;
+            processed[sample] = Mathf.Clamp(compressedVoice + roboticLayer + shimmer, -.96f, .96f);
+        }
+
+        var clip = AudioClip.Create("AUTO-TONE Take", processed.Length, 1, source.frequency, false);
+        clip.SetData(processed, 0);
+        return clip;
+    }
+
+    private float QuantizeFrequencyToBeat(float frequency)
+    {
+        var midi = Mathf.RoundToInt(69f + 12f * Mathf.Log(frequency / 440f, 2f));
+        var rootMidi = Mathf.RoundToInt(69f + 12f *
+                                       Mathf.Log(Mathf.Max(20f, melodyRoots[beatIndex]) / 440f, 2f));
+        var bestMidi = midi;
+        var bestDistance = 99;
+        for (var candidate = midi - 6; candidate <= midi + 6; candidate++)
+        {
+            var degree = ((candidate - rootMidi) % 12 + 12) % 12;
+            var allowed = false;
+            for (var i = 0; i < pitchScaleDegrees.Length; i++)
+                if (degree == pitchScaleDegrees[i]) allowed = true;
+            if (!allowed) continue;
+            var distance = Mathf.Abs(candidate - midi);
+            if (distance >= bestDistance) continue;
+            bestDistance = distance;
+            bestMidi = candidate;
+        }
+        return 440f * Mathf.Pow(2f, (bestMidi - 69f) / 12f);
     }
 
     private AudioClip CreateBeat(int bpm, int style, bool[,] sequence)
