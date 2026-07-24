@@ -1949,16 +1949,25 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var sineCarrier = Mathf.Sin(phase * Mathf.PI * 2f);
             var sawCarrier = phase * 2f - 1f;
             var octaveCarrier = Mathf.Sin(phase * Mathf.PI * 4f);
-            var carrier = sineCarrier * .52f + sawCarrier * .31f + octaveCarrier * .17f;
+            var pulseCarrier = sineCarrier >= 0f ? 1f : -1f;
+            var carrier = sineCarrier * .34f + sawCarrier * .27f +
+                          octaveCarrier * .18f + pulseCarrier * .21f;
             carrier = Mathf.Round(carrier * 28f) / 28f;
 
-            var roboticLayer = carrier * Mathf.Sqrt(envelope) * .92f;
-            var compressedVoice = (float)Math.Tanh(mono[sample] * 3.1f) * .28f;
-            var crispConsonants = consonants * .46f;
-            var shortDouble = sample > 882 ? processed[sample - 882] * .13f : 0f;
-            var shimmer = sample > 1764 ? processed[sample - 1764] * .08f : 0f;
+            // Full-wet resynthesis: the original voice controls articulation, but no longer
+            // supplies the tonal body. This should feel like a different electronic throat.
+            var voiceGate = Mathf.Clamp01((envelope - .003f) * 70f);
+            var roboticLayer = carrier * Mathf.Pow(envelope, .38f) * voiceGate * 1.18f;
+            var formantMotion = Mathf.Sin(phase * Mathf.PI * 6f +
+                                         Mathf.Clamp(mono[sample] * 4f, -1f, 1f)) *
+                                Mathf.Sqrt(envelope) * voiceGate * .18f;
+            var compressedVoice = (float)Math.Tanh(mono[sample] * 3.1f) * .045f;
+            var crispConsonants = consonants * .30f;
+            var shortDouble = sample > 882 ? processed[sample - 882] * .16f : 0f;
+            var shimmer = sample > 1764 ? processed[sample - 1764] * .10f : 0f;
             processed[sample] = Mathf.Clamp(
-                compressedVoice + roboticLayer + crispConsonants + shortDouble + shimmer,
+                compressedVoice + roboticLayer + formantMotion +
+                crispConsonants + shortDouble + shimmer,
                 -.96f, .96f);
         }
 
