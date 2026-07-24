@@ -190,10 +190,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool autoToneEnabled;
     private string autoToneEngineStatus = "SIGNALSMITH DSP 待机";
     private int melodyInstrument;
-    private readonly bool[] melodyInstrumentUnlocked = { true, false, false, false };
-    private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他" };
+    private readonly bool[] melodyInstrumentUnlocked = { true, false, false, false, false };
+    private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他", "NEON DUST AI SAMPLE" };
     private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
-    private readonly bool[] storePurchased = new bool[13];
+    private readonly bool[] storePurchased = new bool[14];
     private readonly bool[] gearEquipped = new bool[3];
     private readonly string[] storeNames =
     {
@@ -209,7 +209,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "AUTO TUNE // 人声改造",
         "假钻金链 // 视觉增幅器",
         "劳力士（卖家自称）",
-        "匪帮头巾 // 便利店限定"
+        "匪帮头巾 // 便利店限定",
+        "NEON DUST // AI 音色切片"
     };
     private readonly string[] storeDescriptions =
     {
@@ -225,9 +226,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "本地硬修音：将人声吸附到 Beat 调性并保留音色。录音页可随时关闭。",
         "镜头里至少值三张专辑。装备后模拟播放量 +8%，脖子负担 +40%。",
         "没人能看清表盘，但厂牌报价立刻自信。装备后本次发行收入 +12%。",
-        "无法证明你来自哪个街区。装备后厂牌评分 +5，家人担忧 +20。"
+        "无法证明你来自哪个街区。装备后厂牌评分 +5，家人担忧 +20。",
+        "从你提供的 AI Beat 分离并重制的朦胧旋律切片。不是换皮：每颗 MELODY 格都会触发真实采样。"
     };
-    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -259,6 +261,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float[] electricPianoWave;
     private float[] hulusiWave;
     private float[] acousticGuitarWave;
+    private float[] neonDustWave;
     private bool realKitLoaded;
     private int currentBeatStep = -1;
     private int rhythmCombo;
@@ -874,7 +877,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var owned = storePurchased[i];
             var canAfford = cash >= storePrices[i];
             var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4;
-            var isMelodyInstrument = i >= 6 && i <= 8;
+            var isMelodyInstrument = (i >= 6 && i <= 8) || i == 13;
             var isVocalEffect = i == 9;
             var isGear = i >= 10 && i <= 12;
             var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument || isVocalEffect || isGear);
@@ -888,7 +891,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (GUI.Button(new Rect(card.x + 22, card.y + 123, 244, 44), buttonText, buttonStyle))
             {
                 if (owned && isVocalEffect) ToggleAutoTone();
-                else if (owned && isMelodyInstrument) SelectMelodyInstrument(i - 5);
+                else if (owned && isMelodyInstrument) SelectMelodyInstrument(StoreMelodyInstrumentIndex(i));
                 else if (owned && isGear) ToggleGear(i - 10);
                 else if (owned) PreviewStoreSound(i);
                 else BuyStoreItem(i);
@@ -941,9 +944,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             status = "AUTO TUNE 已解锁并启用 · 录音页可随时 A/B 对比";
             return;
         }
-        if (index >= 6 && index <= 8)
+        if ((index >= 6 && index <= 8) || index == 13)
         {
-            var instrumentIndex = index - 5;
+            var instrumentIndex = StoreMelodyInstrumentIndex(index);
             melodyInstrumentUnlocked[instrumentIndex] = true;
             SelectMelodyInstrument(instrumentIndex);
             return;
@@ -964,6 +967,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         status = $"{storeNames[index]} 已免费解锁" +
                  (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听");
+    }
+
+    private static int StoreMelodyInstrumentIndex(int storeIndex)
+    {
+        return storeIndex == 13 ? 4 : storeIndex - 5;
     }
 
     private void ToggleGear(int gearIndex)
@@ -1292,7 +1300,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var length = Mathf.RoundToInt(rate * .72f);
         var data = new float[length];
         var wave = melodyInstrument == 1 ? electricPianoWave :
-            melodyInstrument == 2 ? hulusiWave : acousticGuitarWave;
+            melodyInstrument == 2 ? hulusiWave :
+            melodyInstrument == 3 ? acousticGuitarWave : neonDustWave;
         var frequency = melodyRoots[beatIndex] * 2f;
         for (var sample = 0; sample < length; sample++)
         {
@@ -1303,7 +1312,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var vibrato = melodyInstrument == 2
                 ? 1f + Mathf.Sin(2f * Mathf.PI * 5.2f * t) * .008f
                 : 1f;
-            data[sample] = ReadWavetable(wave, frequency * vibrato, t) * envelope * .72f;
+            data[sample] = melodyInstrument == 4
+                ? ReadSample(wave, sample) * envelope * .88f
+                : ReadWavetable(wave, frequency * vibrato, t) * envelope * .72f;
         }
         var clip = AudioClip.Create($"Pad {melodyInstrumentNames[melodyInstrument]}",
             length, 1, rate, false);
@@ -1925,6 +1936,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         electricPianoWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/epiano");
         acousticGuitarWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/aguitar");
         hulusiWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/flute");
+        neonDustWave = LoadMonoSample("Audio/Kits/UserAI/NeonDustOneShot");
         realKitLoaded = kitKick != null && kitSnare != null && kitHat != null && kit808 != null;
     }
 
@@ -2490,6 +2502,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                            ReadWavetable(acousticGuitarWave, note * 2f, t) * .14f;
                     melodyEnvelope *= guitarDecay;
                 }
+                else if (melodyInstrument == 4)
+                {
+                    var sourcePitch = 174.61f;
+                    var pitchRatio = Mathf.Clamp(note / sourcePitch, .58f, 2.1f);
+                    var sourceIndex = Mathf.FloorToInt(melodyAgeSeconds * rate * pitchRatio);
+                    lead = ReadSample(neonDustWave, sourceIndex) * .94f;
+                    melodyEnvelope *= Mathf.Min(1f, melodyAgeSeconds * 24f);
+                }
 
                 var chordThird = note * (style == 1 || style == 4 ? 1.25992f : 1.18921f);
                 var chordFifth = note * 1.49831f;
@@ -2499,6 +2519,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     ? Mathf.Sin(2f * Mathf.PI * note * t) *
                       Mathf.Exp(-(melodyAgeSteps - 2f) * .7f) * .16f
                     : 0f;
+                if (melodyInstrument == 4)
+                {
+                    chord = 0f;
+                    echo *= .35f;
+                }
                 value += (lead + chord + echo) * melodyEnvelope *
                          (style == 3 ? .075f : style == 5 ? .065f : .09f);
 
