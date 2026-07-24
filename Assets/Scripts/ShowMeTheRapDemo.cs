@@ -1950,21 +1950,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var sawCarrier = phase * 2f - 1f;
             var octaveCarrier = Mathf.Sin(phase * Mathf.PI * 4f);
             var pulseCarrier = sineCarrier >= 0f ? 1f : -1f;
-            var carrier = sineCarrier * .34f + sawCarrier * .27f +
-                          octaveCarrier * .18f + pulseCarrier * .21f;
-            carrier = Mathf.Round(carrier * 28f) / 28f;
+            var carrier = sineCarrier * .56f + sawCarrier * .20f +
+                          octaveCarrier * .16f + pulseCarrier * .08f;
+            carrier = Mathf.Round(carrier * 42f) / 42f;
 
-            // Full-wet resynthesis: the original voice controls articulation, but no longer
-            // supplies the tonal body. This should feel like a different electronic throat.
+            // Keep the rapper recognizable while a tightly quantized carrier colors the vowels.
             var voiceGate = Mathf.Clamp01((envelope - .003f) * 70f);
-            var roboticLayer = carrier * Mathf.Pow(envelope, .38f) * voiceGate * 1.18f;
+            var roboticLayer = carrier * Mathf.Pow(envelope, .44f) * voiceGate * .54f;
             var formantMotion = Mathf.Sin(phase * Mathf.PI * 6f +
                                          Mathf.Clamp(mono[sample] * 4f, -1f, 1f)) *
-                                Mathf.Sqrt(envelope) * voiceGate * .18f;
-            var compressedVoice = (float)Math.Tanh(mono[sample] * 3.1f) * .045f;
-            var crispConsonants = consonants * .30f;
-            var shortDouble = sample > 882 ? processed[sample - 882] * .16f : 0f;
-            var shimmer = sample > 1764 ? processed[sample - 1764] * .10f : 0f;
+                                Mathf.Sqrt(envelope) * voiceGate * .07f;
+            var compressedVoice = (float)Math.Tanh(mono[sample] * 2.55f) * .48f;
+            var crispConsonants = consonants * .38f;
+            var shortDouble = sample > 882 ? processed[sample - 882] * .075f : 0f;
+            var shimmer = sample > 1764 ? processed[sample - 1764] * .035f : 0f;
             processed[sample] = Mathf.Clamp(
                 compressedVoice + roboticLayer + formantMotion +
                 crispConsonants + shortDouble + shimmer,
