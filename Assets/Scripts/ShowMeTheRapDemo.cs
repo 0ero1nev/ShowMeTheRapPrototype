@@ -42,8 +42,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         public string response;
     }
 
-    private const string LabelName = "AFTERBLUE RECORDS";
-    private const string LabelNameCn = "余蓝唱片";
+    private const string LabelName = "UNDERGO RECORDS";
+    private const string LabelNameCn = "UNDERGO 唱片";
     private enum Stage { Brief, Beat, Lyrics, Record, Mix, Release }
 
     private readonly string[] beatNames =
@@ -512,7 +512,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         GUI.Label(new Rect(64, 26, 680, 54), showingPrologue ? LabelName : "SHOW ME THE RAP", titleStyle);
         GUI.Label(new Rect(66, 82, 720, 28),
-            showingPrologue ? $"{LabelNameCn} · 03:17 AM // INCOMING CALL" : $"AFTERBLUE / {DisplayPlayerId()} 的发行事故", subtitleStyle);
+            showingPrologue ? $"{LabelNameCn} · 03:17 AM // INCOMING CALL" : $"UNDERGO / {DisplayPlayerId()} 的发行事故", subtitleStyle);
         GUI.color = acid;
         GUI.DrawTexture(new Rect(900, 30, 214, 42), whiteTexture);
         GUI.color = Color.black;
@@ -545,7 +545,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUILayout.Space(22);
             GUILayout.Label(
                 "老板没有问你睡没睡，也没有解释为什么自己凌晨三点还醒着。\n\n" +
-                "“七天内再不发一支单曲，AFTERBLUE 最后一支麦克风就要挂二手网站。财务已经拍完照片了。”\n\n" +
+                "“七天内再不发一支单曲，UNDERGO 最后一支麦克风就要挂二手网站。财务已经拍完照片了。”\n\n" +
                 "电话那头传来财务的声音：“包装盒还在，能多卖二十。”",
                 bodyStyle);
             GUILayout.FlexibleSpace();
@@ -565,7 +565,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             playerId = GUILayout.TextField(playerId, 18, bodyStyle, GUILayout.Height(54));
             GUILayout.Label(string.IsNullOrWhiteSpace(playerId)
                 ? "留空将使用厂牌临时工编号：NO.7"
-                : $"发行署名预览：{playerId.Trim().ToUpperInvariant()} / AFTERBLUE",
+                : $"发行署名预览：{playerId.Trim().ToUpperInvariant()} / UNDERGO",
                 smallStyle);
             GUILayout.FlexibleSpace();
         }
@@ -703,18 +703,31 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = new Color(.10f, .065f, .075f);
         GUI.DrawTexture(new Rect(panel.x + 28, panel.y + 28, panel.width - 56, panel.height - 56), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(panel.x + 48, panel.y + 44, 500, 42), "桌边的旧歌词本", titleStyle);
-        GUI.Label(new Rect(panel.x + 50, panel.y + 94, 580, 30),
-            $"{DisplayPlayerId()} // 当前草稿", subtitleStyle);
-        GUI.Label(new Rect(panel.x + 52, panel.y + 138, 570, 186), lyrics, bodyStyle);
-        GUI.color = new Color(.72f, .58f, .38f, .32f);
-        GUI.DrawTexture(new Rect(panel.x + 48, panel.y + 338, 584, 2), whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(panel.x + 52, panel.y + 352, 570, 80),
-            "最后一页夹着一句被划掉的话：\n“FINAL_v27 不是最终版。等他回来再补最后四句。”",
+        GUI.Label(new Rect(panel.x + 48, panel.y + 44, 500, 42), "一本旧歌词本", titleStyle);
+        GUI.Label(new Rect(panel.x + 50, panel.y + 94, 580, 58),
+            "纸页上挤着好几种完全不同的字迹。\n大部分内容被酒渍、烟灰和某种无法确认的酱遮住了。",
             bodyStyle);
-        GUI.Label(new Rect(panel.x + 52, panel.y + 442, 570, 28),
-            "墨水已经褪色，署名的位置被烟头烫穿了。", smallStyle);
+
+        GUI.color = new Color(.52f, .42f, .29f, .42f);
+        GUI.DrawTexture(new Rect(panel.x + 76, panel.y + 166, 470, 18), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x + 108, panel.y + 205, 430, 14), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x + 64, panel.y + 246, 512, 20), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x + 132, panel.y + 292, 390, 15), whiteTexture);
+        GUI.color = new Color(.035f, .022f, .028f, .86f);
+        GUI.DrawTexture(new Rect(panel.x + 84, panel.y + 154, 136, 92), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x + 438, panel.y + 212, 122, 116), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x + 246, panel.y + 270, 178, 76), whiteTexture);
+
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 92, panel.y + 174, 438, 30),
+            "/////  //////  //////////", smallStyle);
+        GUI.Label(new Rect(panel.x + 150, panel.y + 222, 400, 28),
+            "××××××　////　×××××", subtitleStyle);
+        GUI.Label(new Rect(panel.x + 96, panel.y + 350, 510, 62),
+            "UNDERGO, LET'S GO.", titleStyle);
+        GUI.Label(new Rect(panel.x + 52, panel.y + 430, 570, 42),
+            "只有这一句没有被遮住。看起来每一种字迹都描过一遍。",
+            smallStyle);
         if (GUI.Button(new Rect(panel.x + 482, panel.y + 478, 150, 48), "合上歌词本", buttonStyle))
         {
             notebookOpen = false;
@@ -735,7 +748,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.EndHorizontal();
         GUILayout.Space(18);
         GUILayout.BeginVertical(sceneCardStyle, GUILayout.Height(310));
-        GUILayout.Label($"{DisplayPlayerId()}，欢迎来到今天的 AFTERBLUE。", titleStyle);
+        GUILayout.Label($"{DisplayPlayerId()}，欢迎来到今天的 UNDERGO。", titleStyle);
         GUILayout.Label(
             "空调依然坏着。财务在计算卖掉饮水机能撑几天，老板正在假装没有看见房东的信息。\n\n" +
             "你的旧手机突然开始震动。看来有人愿意把工作交给一家生命值只剩 18% 的厂牌。",
@@ -760,7 +773,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             phoneOpen = true;
             taskUnread = false;
-            status = "手机已打开 · AFTERBLUE 内部通讯";
+            status = "手机已打开 · UNDERGO 内部通讯";
         }
         GUI.backgroundColor = old;
 
@@ -791,7 +804,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = acid;
         GUI.DrawTexture(new Rect(phone.x + 14, phone.y + 28, phone.width - 28, 48), whiteTexture);
         GUI.color = Color.black;
-        GUI.Label(new Rect(phone.x + 28, phone.y + 38, 230, 28), "AFTERBLUE // JOBS", tagStyle);
+        GUI.Label(new Rect(phone.x + 28, phone.y + 38, 230, 28), "UNDERGO // JOBS", tagStyle);
         GUI.Label(new Rect(phone.x + 276, phone.y + 38, 60, 28), "03:17", tagStyle);
         GUI.color = Color.white;
         if (GUI.Button(new Rect(phone.x + phone.width - 51, phone.y - 4, 43, 35), "×", buttonStyle))
@@ -992,7 +1005,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             storeOpen = true;
             phoneOpen = false;
-            status = "AFTERBLUE 地下商城 · 售后由卖家心情决定";
+            status = "UNDERGO 地下商城 · 售后由卖家心情决定";
         }
         GUI.backgroundColor = oldBackground;
         if (notebookOpen || microphoneInspectOpen) return;
@@ -1011,7 +1024,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
 
         GUI.Label(new Rect(panel.x + 28, panel.y + 17, 570, 38),
-            "AFTERBLUE BLACK MARKET // 声音与行头", subtitleStyle);
+            "UNDERGO BLACK MARKET // 声音与行头", subtitleStyle);
         GUI.Label(new Rect(panel.x + 700, panel.y + 17, 150, 38), $"余额 ¥{cash}", subtitleStyle);
         if (GUI.Button(new Rect(panel.x + 878, panel.y + 13, 48, 42), "×", buttonStyle))
         {
