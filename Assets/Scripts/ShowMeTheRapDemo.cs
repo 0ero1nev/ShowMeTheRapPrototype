@@ -38,9 +38,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] beatNames =
     {
         "冷蓝 Trap", "便利店 Boom Bap", "失控 PluggnB", "雨夜 UK Drill", "旧敞篷 G-Funk",
-        "Basement Chrome"
+        "Basement Chrome", "Y2K 数码亚比"
     };
-    private readonly int[] beatBpms = { 138, 92, 154, 142, 98, 146 };
+    private readonly int[] beatBpms = { 138, 92, 154, 142, 98, 146, 128 };
     private readonly Color[] beatColors =
     {
         new Color(0.55f, 0.31f, 1f),
@@ -48,7 +48,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         new Color(0.15f, 0.84f, 0.72f),
         new Color(0.20f, 0.48f, 1f),
         new Color(1f, 0.78f, 0.12f),
-        new Color(0.48f, 0.70f, 0.92f)
+        new Color(0.48f, 0.70f, 0.92f),
+        new Color(1f, 0.30f, 0.76f)
     };
     private readonly int[] recommendedBeats = { 2, 2, 0, 0, 1, 2, 1, 1, 0, 0 };
 
@@ -155,23 +156,26 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool phoneOpen;
     private bool taskUnread = true;
     private bool storeOpen;
-    private readonly bool[] soundUnlocked = { true, true, true, false, false, false };
-    private readonly bool[] storePurchased = new bool[4];
+    private int storePage;
+    private readonly bool[] soundUnlocked = { true, true, true, false, false, false, false };
+    private readonly bool[] storePurchased = new bool[5];
     private readonly string[] storeNames =
     {
         "LONDON FOG DRILL KIT",
         "SUNSET G-FUNK PACK",
         "SLEEP MODE // 无署名 BEAT",
-        "BASEMENT CHROME KIT"
+        "BASEMENT CHROME KIT",
+        "Y2K CYBER ANGEL PACK"
     };
     private readonly string[] storeDescriptions =
     {
         "滑音低音、阴暗钢琴和不肯落在正拍的 Kick。解锁「雨夜 UK Drill」。",
         "Funk Bass、口哨 Lead 和一辆并不存在的旧敞篷。解锁「旧敞篷 G-Funk」。",
         "从旧硬盘恢复的三年前工程。作者栏损坏，只剩“02”。购买后可直接加载。",
-        "冷硬 Kick、金属 Snare、失真 808，以及像坏掉地下室音箱一样的空间。解锁原创「Basement Chrome」。"
+        "冷硬 Kick、金属 Snare、失真 808，以及像坏掉地下室音箱一样的空间。解锁原创「Basement Chrome」。",
+        "玻璃 Pluck、数码闪光和旧 MP3 播放器里的弹跳鼓组。解锁原创「Y2K 数码亚比」。"
     };
-    private readonly int[] storePrices = { 80, 140, 320, 180 };
+    private readonly int[] storePrices = { 80, 140, 320, 180, 240 };
     private int briefIndex;
     private int beatIndex;
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -607,10 +611,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             status = "商店已关闭 · 贫穷仍在后台运行";
         }
 
-        for (var i = 0; i < storeNames.Length; i++)
+        const int itemsPerPage = 4;
+        var pageCount = Mathf.CeilToInt(storeNames.Length / (float)itemsPerPage);
+        storePage = Mathf.Clamp(storePage, 0, pageCount - 1);
+        var firstItem = storePage * itemsPerPage;
+        var lastItem = Mathf.Min(firstItem + itemsPerPage, storeNames.Length);
+        for (var i = firstItem; i < lastItem; i++)
         {
-            var column = i % 2;
-            var row = i / 2;
+            var visibleIndex = i - firstItem;
+            var column = visibleIndex % 2;
+            var row = visibleIndex / 2;
             var card = new Rect(panel.x + 28 + column * 445, panel.y + 86 + row * 205, 420, 182);
             GUI.color = new Color(.10f, .075f, .13f, .98f);
             GUI.DrawTexture(card, whiteTexture);
@@ -638,8 +648,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 status = "UNKNOWN_02 的 Pattern 已载入 · 工程备注只有“别删”";
             }
         }
-        GUI.Label(new Rect(panel.x + 28, panel.y + 502, 850, 28),
+        GUI.Label(new Rect(panel.x + 28, panel.y + 502, 620, 28),
             "购买协议：音色可以退款，但行业尊严不支持退款。", smallStyle);
+        GUI.enabled = storePage > 0;
+        if (GUI.Button(new Rect(panel.x + 690, panel.y + 494, 72, 38), "←", buttonStyle))
+            storePage--;
+        GUI.enabled = storePage < pageCount - 1;
+        if (GUI.Button(new Rect(panel.x + 838, panel.y + 494, 72, 38), "→", buttonStyle))
+            storePage++;
+        GUI.enabled = true;
+        GUI.Label(new Rect(panel.x + 767, panel.y + 498, 66, 30),
+            $"{storePage + 1}/{pageCount}", smallStyle);
     }
 
     private void BuyStoreItem(int index)
@@ -651,6 +670,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (index == 0) soundUnlocked[3] = true;
         if (index == 1) soundUnlocked[4] = true;
         if (index == 3) soundUnlocked[5] = true;
+        if (index == 4) soundUnlocked[6] = true;
         if (index == 2)
         {
             ApplyProducerPattern();
@@ -1490,7 +1510,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             for (var step = 0; step < 16; step += 2) pattern[2, step] = true;
             pattern[3, 0] = pattern[3, 4] = pattern[3, 8] = pattern[3, 12] = true;
         }
-        else // Basement Chrome
+        else if (style == 5) // Basement Chrome
         {
             pattern[0, 0] = pattern[0, 3] = pattern[0, 7] =
                 pattern[0, 10] = pattern[0, 14] = true;
@@ -1498,6 +1518,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             for (var step = 0; step < 16; step += 2) pattern[2, step] = true;
             pattern[2, 11] = pattern[2, 15] = true;
             pattern[3, 0] = pattern[3, 6] = pattern[3, 11] = true;
+        }
+        else // Y2K Cyber
+        {
+            pattern[0, 0] = pattern[0, 6] = pattern[0, 10] = pattern[0, 15] = true;
+            pattern[1, 4] = pattern[1, 12] = true;
+            pattern[2, 0] = pattern[2, 2] = pattern[2, 4] = pattern[2, 6] =
+                pattern[2, 8] = pattern[2, 10] = pattern[2, 12] = pattern[2, 14] = true;
+            pattern[3, 0] = pattern[3, 3] = pattern[3, 7] =
+                pattern[3, 10] = pattern[3, 14] = true;
         }
     }
 
@@ -1590,7 +1619,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 if (realKitLoaded)
                 {
                     value += ReadSample(kitKick, eventSample) *
-                             (style == 1 ? .72f : style == 5 ? .94f : .88f);
+                             (style == 1 ? .72f : style == 5 ? .94f : style == 6 ? .78f : .88f);
                     if (style == 0 || style == 2 || style == 3 || style == 5)
                         value += ReadSample(kit808, eventSample) * (style == 5 ? .52f : .38f);
                 }
@@ -1622,6 +1651,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                                      Mathf.Sin(2f * Mathf.PI * 731f * t) * .55f;
                     value += chromeRing * chromeEnv * .16f;
                 }
+                if (style == 6)
+                {
+                    var digitalEnv = Mathf.Exp(-stepPhase * 31f);
+                    value += Mathf.Sin(2f * Mathf.PI * 238f * t) * digitalEnv * .10f;
+                }
             }
             if (sequence[2, step])
             {
@@ -1633,6 +1667,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     var env = Mathf.Exp(-stepPhase * 55f);
                     value += ((float)random.NextDouble() * 2f - 1f) * env * 0.065f;
                 }
+                if (style == 6)
+                {
+                    var sparkleEnv = Mathf.Exp(-stepPhase * 70f);
+                    value += Mathf.Sin(2f * Mathf.PI * 6200f * t) * sparkleEnv * .025f;
+                }
             }
             if (sequence[3, step])
             {
@@ -1643,7 +1682,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 else if (style == 2) notes = new[] { 246.94f, 293.66f, 329.63f, 369.99f };
                 else if (style == 3) notes = new[] { 174.61f, 196f, 207.65f, 233.08f };
                 else if (style == 4) notes = new[] { 261.63f, 329.63f, 392f, 440f };
-                else notes = new[] { 146.83f, 155.56f, 196f, 207.65f };
+                else if (style == 5) notes = new[] { 146.83f, 155.56f, 196f, 207.65f };
+                else notes = new[] { 329.63f, 392f, 493.88f, 587.33f };
                 var note = notes[(step / 2) % notes.Length];
                 var bassFrequency = style == 4 ? note / 2f : note / 4f;
                 if (style == 3)
@@ -1666,7 +1706,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 if (style == 4) lead += Mathf.Sin(2f * Mathf.PI * note * 3f * t) * .22f;
                 if (style == 5)
                     lead = Mathf.Sign(lead) * .58f + Mathf.Sin(2f * Mathf.PI * note * .501f * t) * .22f;
-                value += lead * melodyEnv * (style == 0 ? .045f : style == 5 ? .055f : .075f);
+                if (style == 6)
+                {
+                    var pluckEnv = Mathf.Exp(-stepPhase * 8.5f);
+                    lead = Mathf.Sin(2f * Mathf.PI * note * t) * .72f +
+                           Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .20f +
+                           Mathf.Sin(2f * Mathf.PI * note * 4.01f * t) * .08f;
+                    value += lead * pluckEnv * .11f;
+                }
+                else
+                    value += lead * melodyEnv * (style == 0 ? .045f : style == 5 ? .055f : .075f);
             }
             // Gentle console-style saturation glues the one-shots together without flattening them.
             samples[i] = (float)Math.Tanh(value * (style == 5 ? 1.62f : 1.24f)) *
