@@ -41,6 +41,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "Basement Chrome", "Y2K 数码亚比"
     };
     private readonly int[] beatBpms = { 138, 92, 154, 142, 98, 146, 128 };
+    private readonly float[] bassRoots = { 43.65f, 49f, 55f, 41.20f, 55f, 46.25f, 51.91f };
+    private readonly float[] bassIntervals = { 1f, 1.12246f, .8909f, 1.33484f };
     private readonly Color[] beatColors =
     {
         new Color(0.55f, 0.31f, 1f),
@@ -53,16 +55,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     };
     private readonly int[] recommendedBeats = { 2, 2, 0, 0, 1, 2, 1, 1, 0, 0 };
 
-    private readonly string[] trackNames = { "KICK", "SNARE", "HI-HAT", "MELODY" };
-    private readonly string[] padKeys = { "A", "S", "D", "F" };
+    private readonly string[] trackNames = { "KICK", "SNARE", "HI-HAT", "MELODY", "808 BASS" };
+    private readonly string[] padKeys = { "A", "S", "D", "F", "G" };
     private readonly string[] trackDescriptions =
     {
         "底鼓｜低沉的“咚”。决定 Beat 的重心。\n新手建议：先放在第 1、9 格。",
         "军鼓｜清脆的“啪”。让人听出主要节拍。\n新手建议：放在第 5、13 格。",
         "踩镲｜短促的“呲”。负责速度感和律动。\n新手建议：先隔一格放一个。",
-        "旋律｜歌曲里最容易被记住的音符。\n所有音符都已限制在同一调内，随便点也不会太离谱。"
+        "旋律｜歌曲里最容易被记住的音符。\n所有音符都已限制在同一调内，随便点也不会太离谱。",
+        "808 低音｜会震动的长低音，让鼓点突然像一首完整的歌。\n建议先跟着 Kick 放，再删掉一半。"
     };
-    private readonly bool[,] pattern = new bool[4, 16];
+    private readonly bool[,] pattern = new bool[5, 16];
 
     private readonly string[] briefTitles =
     {
@@ -157,15 +160,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool taskUnread = true;
     private bool storeOpen;
     private int storePage;
+    private bool bassTrackUnlocked;
     private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
-    private readonly bool[] storePurchased = new bool[5];
+    private readonly bool[] storePurchased = new bool[6];
     private readonly string[] storeNames =
     {
         "LONDON FOG DRILL KIT",
         "SUNSET G-FUNK PACK",
         "SLEEP MODE // 无署名 BEAT",
         "BASEMENT CHROME KIT",
-        "Y2K CYBER ANGEL PACK"
+        "Y2K CYBER ANGEL PACK",
+        "808 BASS TRACK // EXPANSION"
     };
     private readonly string[] storeDescriptions =
     {
@@ -173,9 +178,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "Funk Bass、口哨 Lead 和一辆并不存在的旧敞篷。解锁「旧敞篷 G-Funk」。",
         "从旧硬盘恢复的三年前工程。作者栏损坏，只剩“02”。购买后可直接加载。",
         "冷硬 Kick、金属 Snare、失真 808，以及像坏掉地下室音箱一样的空间。解锁原创「Basement Chrome」。",
-        "玻璃 Pluck、数码闪光和旧 MP3 播放器里的弹跳鼓组。解锁原创「Y2K 数码亚比」。"
+        "玻璃 Pluck、数码闪光和旧 MP3 播放器里的弹跳鼓组。解锁原创「Y2K 数码亚比」。",
+        "不是换音色：给编曲器永久增加第 5 行独立 808 轨。附赠一套会震桌子的示范 Pattern。"
     };
-    private readonly int[] storePrices = { 0, 0, 0, 0, 0 };
+    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -205,7 +211,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private int rhythmHits;
     private string rhythmJudgement = "READY";
     private float rhythmJudgementUntil;
-    private readonly float[] padFlashUntil = new float[4];
+    private readonly float[] padFlashUntil = new float[5];
     private bool isMixing;
     private float mixProgress;
     private int cash = 120;
@@ -645,7 +651,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
             var owned = storePurchased[i];
             var canAfford = cash >= storePrices[i];
-            var canSwitchSound = owned && i != 2;
+            var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4;
+            var canSwitchSound = owned && isSoundPack;
             GUI.enabled = canSwitchSound || (!owned && canAfford);
             var buttonText = owned ? (canSwitchSound ? "切换试听" : "已拥有") :
                 storePrices[i] == 0 ? "免费领取并试听" :
@@ -689,6 +696,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (index == 1) soundUnlocked[4] = true;
         if (index == 3) soundUnlocked[5] = true;
         if (index == 4) soundUnlocked[6] = true;
+        if (index == 5)
+        {
+            UnlockBassTrack();
+            return;
+        }
         if (index == 2)
         {
             ApplyProducerPattern();
@@ -700,6 +712,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         status = $"{storeNames[index]} 已免费解锁" +
                  (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听");
+    }
+
+    private void UnlockBassTrack()
+    {
+        bassTrackUnlocked = true;
+        pattern[4, 0] = pattern[4, 3] = pattern[4, 7] =
+            pattern[4, 10] = pattern[4, 14] = true;
+        stage = Stage.Beat;
+        storeOpen = false;
+        ResetRhythmSession();
+        RebuildBeat();
+        status = "NEW TRACK UNLOCKED // 808 BASS · 第 5 行已加入并载入示范 Pattern";
     }
 
     private void PreviewStoreSound(int storeIndex)
@@ -754,7 +778,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Label($"{beatBpms[beatIndex]} BPM · {beatNames[beatIndex]} · {engineLabel}", smallStyle);
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
-        GUILayout.Label($"LIVE PAD　[A] KICK　[S] SNARE　[D] HAT　[F] MELODY", smallStyle);
+        GUILayout.Label(bassTrackUnlocked
+            ? "LIVE PAD　[A] KICK　[S] SNARE　[D] HAT　[F] MELODY　[G] 808"
+            : "LIVE PAD　[A] KICK　[S] SNARE　[D] HAT　[F] MELODY", smallStyle);
         GUILayout.FlexibleSpace();
         var judgementColor = rhythmJudgement == "PERFECT" ? acid :
             rhythmJudgement == "GOOD" ? new Color(0.28f, 0.72f, 1f) : warning;
@@ -766,14 +792,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Space(6);
         GUILayout.BeginVertical(cardStyle, GUILayout.Height(390));
         DrawBeatPlayhead();
-        for (var track = 0; track < 4; track++)
+        var visibleTrackCount = bassTrackUnlocked ? 5 : 4;
+        var trackRowHeight = bassTrackUnlocked ? 40f : 50f;
+        var stepButtonHeight = bassTrackUnlocked ? 37f : 46f;
+        for (var track = 0; track < visibleTrackCount; track++)
         {
             GUILayout.BeginHorizontal();
             var flashed = Time.unscaledTime < padFlashUntil[track];
             var trackLabel = flashed ? $"▶ {trackNames[track]} [{padKeys[track]}]" :
                 $"{trackNames[track]} [{padKeys[track]}]";
             GUILayout.Label(new GUIContent(trackLabel, trackDescriptions[track]),
-                smallStyle, GUILayout.Width(88), GUILayout.Height(50));
+                smallStyle, GUILayout.Width(88), GUILayout.Height(trackRowHeight));
             for (var step = 0; step < 16; step++)
             {
                 var old = GUI.backgroundColor;
@@ -784,7 +813,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         ? acid
                         : (step % 4 == 0 ? new Color(.30f, .28f, .38f) : new Color(.19f, .18f, .24f));
                 if (GUILayout.Button(pattern[track, step] ? "●" : "", buttonStyle,
-                        GUILayout.Width(48), GUILayout.Height(46)))
+                        GUILayout.Width(48), GUILayout.Height(stepButtonHeight)))
                 {
                     pattern[track, step] = !pattern[track, step];
                     RebuildBeat();
@@ -792,7 +821,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 GUI.backgroundColor = old;
             }
             GUILayout.EndHorizontal();
-            GUILayout.Space(7);
+            GUILayout.Space(bassTrackUnlocked ? 3 : 7);
         }
         GUILayout.FlexibleSpace();
         GUILayout.BeginHorizontal();
@@ -865,6 +894,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.Alpha2)) HitLivePad(1, stepPosition);
         if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.Alpha3)) HitLivePad(2, stepPosition);
         if (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.Alpha4)) HitLivePad(3, stepPosition);
+        if (bassTrackUnlocked &&
+            (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.Alpha5))) HitLivePad(4, stepPosition);
 
         if (Time.unscaledTime > rhythmJudgementUntil)
             rhythmJudgement = rhythmHits == 0 ? "READY" : "KEEP GOING";
@@ -919,7 +950,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             CreatePreviewClip("Pad Kick", kitKick, 44100),
             CreatePreviewClip("Pad Snare", kitSnare, 44100),
             CreatePreviewClip("Pad Hat", kitHat, 22050),
-            CreatePreviewClip("Pad Melody", kitBass, 26460)
+            CreatePreviewClip("Pad Melody", kitBass, 26460),
+            CreatePreviewClip("Pad 808", kit808, 44100)
         };
     }
 
@@ -1571,6 +1603,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             pattern[3, 0] = pattern[3, 3] = pattern[3, 7] =
                 pattern[3, 10] = pattern[3, 14] = true;
         }
+        if (bassTrackUnlocked)
+            ApplyBassDemoPattern();
     }
 
     private void ApplyProducerPattern()
@@ -1581,6 +1615,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         for (var step = 0; step < 16; step++)
             pattern[2, step] = step % 2 == 0 || step == 7 || step == 15;
         pattern[3, 0] = pattern[3, 5] = pattern[3, 8] = pattern[3, 14] = true;
+        if (bassTrackUnlocked)
+            ApplyBassDemoPattern();
+    }
+
+    private void ApplyBassDemoPattern()
+    {
+        pattern[4, 0] = pattern[4, 3] = pattern[4, 7] =
+            pattern[4, 10] = pattern[4, 14] = true;
     }
 
     private void RandomizePattern()
@@ -1593,6 +1635,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (step != 0 && UnityEngine.Random.value < .22f) pattern[0, step] = true;
             if (step % 2 == 0 || UnityEngine.Random.value < .18f) pattern[2, step] = true;
             if (UnityEngine.Random.value < .24f) pattern[3, step] = true;
+            if (bassTrackUnlocked && (pattern[0, step] || UnityEngine.Random.value < .10f))
+                pattern[4, step] = true;
         }
     }
 
@@ -1759,6 +1803,33 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 }
                 else
                     value += lead * melodyEnv * (style == 0 ? .045f : style == 5 ? .055f : .075f);
+            }
+            if (bassTrackUnlocked)
+            {
+                var bassAgeSteps = 99f;
+                var bassTriggerStep = step;
+                for (var back = 0; back < 16; back++)
+                {
+                    var candidate = (step - back + 16) % 16;
+                    if (!sequence[4, candidate]) continue;
+                    bassAgeSteps = back + stepPhase;
+                    bassTriggerStep = candidate;
+                    break;
+                }
+                if (bassAgeSteps < 3.2f)
+                {
+                    var bassAgeSeconds = bassAgeSteps * secondsPerBeat / 4f;
+                    var bassEnvelope = Mathf.Exp(-bassAgeSteps * .72f);
+                    var bassFrequency = bassRoots[Mathf.Clamp(style, 0, bassRoots.Length - 1)] *
+                                        bassIntervals[(bassTriggerStep / 3) % bassIntervals.Length];
+                    var slide = 1f + Mathf.Exp(-bassAgeSeconds * 18f) * .12f;
+                    var bassWave = Mathf.Sin(2f * Mathf.PI * bassFrequency * slide * t);
+                    bassWave += Mathf.Sin(2f * Mathf.PI * bassFrequency * 2f * t) * .18f;
+                    value += (float)Math.Tanh(bassWave * 1.35f) * bassEnvelope * .34f;
+                    if (realKitLoaded && kit808 != null)
+                        value += ReadSample(kit808, Mathf.FloorToInt(bassAgeSeconds * rate)) *
+                                 bassEnvelope * .20f;
+                }
             }
             // Gentle console-style saturation glues the one-shots together without flattening them.
             samples[i] = (float)Math.Tanh(value * (style == 5 ? 1.62f : 1.24f)) *
