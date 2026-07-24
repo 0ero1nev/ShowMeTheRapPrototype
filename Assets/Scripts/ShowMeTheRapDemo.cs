@@ -189,6 +189,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool phoneOpen;
     private bool taskUnread = true;
     private bool storeOpen;
+    private bool notebookOpen;
+    private string studioToast = "";
+    private float studioToastUntil;
     private int storePage;
     private bool bassTrackUnlocked;
     private bool autoToneUnlocked;
@@ -379,6 +382,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void OnGUI()
     {
         InitStyles();
+        var studioHub = !showingPrologue && stage == Stage.Brief;
         var scale = Mathf.Min(Screen.width / 1180f, Screen.height / 760f);
         var oldMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.TRS(
@@ -387,46 +391,57 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             new Vector3(scale, scale, 1));
 
         DrawBackground();
-        DrawHeader();
-        if (!showingPrologue)
+        if (!studioHub)
+            DrawHeader();
+        if (!showingPrologue && !studioHub)
             DrawProgress();
 
-        GUI.enabled = !phoneOpen && !storeOpen;
-        GUILayout.BeginArea(new Rect(64, showingPrologue ? 134 : 150, 1052, showingPrologue ? 560 : 530));
-        if (showingPrologue)
+        if (studioHub)
         {
-            DrawPrologue();
+            DrawStudioHubInteractables();
         }
-        else switch (stage)
+        else
         {
-            case Stage.Brief: DrawBrief(); break;
-            case Stage.Beat: DrawBeat(); break;
-            case Stage.Lyrics: DrawLyrics(); break;
-            case Stage.Record: DrawRecord(); break;
-            case Stage.Mix: DrawMix(); break;
-            case Stage.Release: DrawRelease(); break;
+            GUI.enabled = !phoneOpen && !storeOpen;
+            GUILayout.BeginArea(new Rect(64, showingPrologue ? 134 : 150, 1052, showingPrologue ? 560 : 530));
+            if (showingPrologue)
+            {
+                DrawPrologue();
+            }
+            else switch (stage)
+            {
+                case Stage.Brief: DrawBrief(); break;
+                case Stage.Beat: DrawBeat(); break;
+                case Stage.Lyrics: DrawLyrics(); break;
+                case Stage.Record: DrawRecord(); break;
+                case Stage.Mix: DrawMix(); break;
+                case Stage.Release: DrawRelease(); break;
+            }
+            GUILayout.EndArea();
+            GUI.enabled = true;
         }
-        GUILayout.EndArea();
-        GUI.enabled = true;
 
         if (!showingPrologue && stage == Stage.Brief)
             DrawPhone();
         if (!showingPrologue)
             DrawStore();
 
-        GUI.Label(new Rect(65, 710, 700, 28), status, smallStyle);
-        GUI.Label(new Rect(920, 710, 196, 28), $"¥ {cash}    粉丝 {fans}", smallStyle);
-        if (!showingPrologue)
+        if (!studioHub)
         {
-            var oldBackground = GUI.backgroundColor;
-            GUI.backgroundColor = localAiEnabled ? acid : new Color(.24f, .23f, .28f);
-            if (GUI.Button(new Rect(780, 704, 126, 34),
-                    localAiEnabled ? "AI // ON" : "AI // OFF", buttonStyle))
+            GUI.Label(new Rect(65, 710, 700, 28), status, smallStyle);
+            GUI.Label(new Rect(920, 710, 196, 28), $"¥ {cash}    粉丝 {fans}", smallStyle);
+            if (!showingPrologue)
             {
-                localAiEnabled = !localAiEnabled;
-                aiCommentStatus = localAiEnabled ? "本地 AI 已启用" : "本地 AI 已关闭";
+                var oldBackground = GUI.backgroundColor;
+                GUI.backgroundColor = localAiEnabled ? acid : new Color(.24f, .23f, .28f);
+                if (GUI.Button(new Rect(780, 704, 126, 34),
+                        localAiEnabled ? "AI // ON" : "AI // OFF", buttonStyle))
+                {
+                    localAiEnabled = !localAiEnabled;
+                    aiCommentStatus = localAiEnabled ? "本地 AI 已启用" : "本地 AI 已关闭";
+                }
+                GUI.backgroundColor = oldBackground;
             }
-            GUI.backgroundColor = oldBackground;
         }
         DrawTooltip();
         GUI.matrix = oldMatrix;
@@ -436,6 +451,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         GUI.color = new Color(0.018f, 0.018f, 0.022f);
         GUI.DrawTexture(new Rect(0, 0, 1180, 760), whiteTexture);
+
+        var studioHub = !showingPrologue && stage == Stage.Brief;
+        if (studioHub && recordingDeskTexture != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(0, 0, 1180, 760), recordingDeskTexture, ScaleMode.ScaleToFit);
+            GUI.color = new Color(.02f, .008f, .035f, .08f);
+            GUI.DrawTexture(new Rect(0, 0, 1180, 760), whiteTexture);
+            GUI.color = new Color(0f, 0f, 0f, .11f);
+            for (var y = 1; y < 760; y += 4)
+                GUI.DrawTexture(new Rect(0, y, 1180, 1), whiteTexture);
+            GUI.color = Color.white;
+            return;
+        }
 
         var beforeBeatDesk = showingPrologue || stage == Stage.Brief;
         if (beforeBeatDesk && recordingDeskTexture != null)
@@ -579,6 +608,97 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
     }
 
+    private void DrawStudioHubInteractables()
+    {
+        var microphone = new Rect(18, 205, 118, 292);
+        var notebook = new Rect(970, 452, 205, 142);
+        var blocked = phoneOpen || storeOpen || notebookOpen;
+
+        if (!blocked)
+        {
+            DrawWorldHotspot(microphone, "麦克风", "录音入口");
+            DrawWorldHotspot(notebook, "歌词本", "歌词与旧笔记");
+
+            if (GUI.Button(microphone,
+                    new GUIContent("", "麦克风｜真正开始录音前，先从手机接下委托。"), GUIStyle.none))
+            {
+                phoneOpen = true;
+                taskUnread = false;
+                studioToast = "麦克风没有 Beat 不肯上班 · 已替你打开任务手机";
+                studioToastUntil = Time.unscaledTime + 3.2f;
+            }
+            if (GUI.Button(notebook,
+                    new GUIContent("", "歌词本｜查看当前歌词草稿，以及没人承认是谁写下的旧句子。"), GUIStyle.none))
+            {
+                notebookOpen = true;
+                studioToast = "歌词本已打开";
+                studioToastUntil = Time.unscaledTime + 2f;
+            }
+        }
+
+        if (notebookOpen)
+            DrawStudioNotebook();
+
+        if (!string.IsNullOrEmpty(studioToast) && Time.unscaledTime < studioToastUntil &&
+            !phoneOpen && !storeOpen && !notebookOpen)
+        {
+            var toast = new Rect(330, 650, 520, 48);
+            GUI.color = new Color(.035f, .025f, .052f, .94f);
+            GUI.DrawTexture(toast, whiteTexture);
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(toast.x, toast.y, 5, toast.height), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(toast.x + 18, toast.y + 10, toast.width - 30, 30), studioToast, smallStyle);
+        }
+    }
+
+    private void DrawWorldHotspot(Rect rect, string title, string hint)
+    {
+        if (!rect.Contains(Event.current.mousePosition)) return;
+        GUI.color = new Color(acid.r, acid.g, acid.b, .92f);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 3), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax - 3, rect.width, 3), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, 3, rect.height), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.xMax - 3, rect.y, 3, rect.height), whiteTexture);
+        GUI.color = new Color(.025f, .018f, .04f, .92f);
+        GUI.DrawTexture(new Rect(rect.x, rect.y - 47, 172, 42), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + 10, rect.y - 43, 158, 20), title, subtitleStyle);
+        GUI.Label(new Rect(rect.x + 10, rect.y - 23, 158, 18), hint, smallStyle);
+    }
+
+    private void DrawStudioNotebook()
+    {
+        GUI.color = new Color(0f, 0f, 0f, .68f);
+        GUI.DrawTexture(new Rect(0, 0, 1180, 760), whiteTexture);
+        var panel = new Rect(246, 106, 688, 548);
+        GUI.color = new Color(.085f, .055f, .065f, .99f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(.72f, .58f, .38f);
+        GUI.DrawTexture(new Rect(panel.x + 18, panel.y + 18, panel.width - 36, panel.height - 36), whiteTexture);
+        GUI.color = new Color(.10f, .065f, .075f);
+        GUI.DrawTexture(new Rect(panel.x + 28, panel.y + 28, panel.width - 56, panel.height - 56), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 48, panel.y + 44, 500, 42), "桌边的旧歌词本", titleStyle);
+        GUI.Label(new Rect(panel.x + 50, panel.y + 94, 580, 30),
+            $"{DisplayPlayerId()} // 当前草稿", subtitleStyle);
+        GUI.Label(new Rect(panel.x + 52, panel.y + 138, 570, 186), lyrics, bodyStyle);
+        GUI.color = new Color(.72f, .58f, .38f, .32f);
+        GUI.DrawTexture(new Rect(panel.x + 48, panel.y + 338, 584, 2), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 52, panel.y + 352, 570, 80),
+            "最后一页夹着一句被划掉的话：\n“FINAL_v27 不是最终版。等他回来再补最后四句。”",
+            bodyStyle);
+        GUI.Label(new Rect(panel.x + 52, panel.y + 442, 570, 28),
+            "墨水已经褪色，署名的位置被烟头烫穿了。", smallStyle);
+        if (GUI.Button(new Rect(panel.x + 482, panel.y + 478, 150, 48), "合上歌词本", buttonStyle))
+        {
+            notebookOpen = false;
+            studioToast = "歌词本已放回原位";
+            studioToastUntil = Time.unscaledTime + 2.4f;
+        }
+    }
+
     private void DrawBrief()
     {
         GUILayout.BeginHorizontal();
@@ -607,7 +727,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawPhone()
     {
-        if (storeOpen) return;
+        if (storeOpen || notebookOpen) return;
         var shake = taskUnread && !phoneOpen ? Mathf.Sin(Time.unscaledTime * 38f) * 5f : 0f;
         var launcher = new Rect(1080 + shake, 112, 62, 68);
         var old = GUI.backgroundColor;
@@ -843,13 +963,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var launcher = new Rect(1004, 112, 66, 68);
         var oldBackground = GUI.backgroundColor;
         GUI.backgroundColor = new Color(.34f, .13f, .20f);
-        if (!storeOpen && !phoneOpen && GUI.Button(launcher, "SHOP\n¥", buttonStyle))
+        if (!storeOpen && !phoneOpen && !notebookOpen && GUI.Button(launcher, "SHOP\n¥", buttonStyle))
         {
             storeOpen = true;
             phoneOpen = false;
             status = "AFTERBLUE 地下商城 · 售后由卖家心情决定";
         }
         GUI.backgroundColor = oldBackground;
+        if (notebookOpen) return;
         if (!storeOpen) return;
 
         GUI.color = new Color(0f, 0f, 0f, .72f);
