@@ -37,16 +37,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private readonly string[] beatNames =
     {
-        "冷蓝 Trap", "便利店 Boom Bap", "失控 PluggnB", "雨夜 UK Drill", "旧敞篷 G-Funk"
+        "冷蓝 Trap", "便利店 Boom Bap", "失控 PluggnB", "雨夜 UK Drill", "旧敞篷 G-Funk",
+        "Basement Chrome"
     };
-    private readonly int[] beatBpms = { 138, 92, 154, 142, 98 };
+    private readonly int[] beatBpms = { 138, 92, 154, 142, 98, 146 };
     private readonly Color[] beatColors =
     {
         new Color(0.55f, 0.31f, 1f),
         new Color(1f, 0.46f, 0.19f),
         new Color(0.15f, 0.84f, 0.72f),
         new Color(0.20f, 0.48f, 1f),
-        new Color(1f, 0.78f, 0.12f)
+        new Color(1f, 0.78f, 0.12f),
+        new Color(0.48f, 0.70f, 0.92f)
     };
     private readonly int[] recommendedBeats = { 2, 2, 0, 0, 1, 2, 1, 1, 0, 0 };
 
@@ -153,23 +155,23 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool phoneOpen;
     private bool taskUnread = true;
     private bool storeOpen;
-    private readonly bool[] soundUnlocked = { true, true, true, false, false };
+    private readonly bool[] soundUnlocked = { true, true, true, false, false, false };
     private readonly bool[] storePurchased = new bool[4];
     private readonly string[] storeNames =
     {
         "LONDON FOG DRILL KIT",
         "SUNSET G-FUNK PACK",
         "SLEEP MODE // 无署名 BEAT",
-        "地下室坏麦克风预设"
+        "BASEMENT CHROME KIT"
     };
     private readonly string[] storeDescriptions =
     {
         "滑音低音、阴暗钢琴和不肯落在正拍的 Kick。解锁「雨夜 UK Drill」。",
         "Funk Bass、口哨 Lead 和一辆并不存在的旧敞篷。解锁「旧敞篷 G-Funk」。",
         "从旧硬盘恢复的三年前工程。作者栏损坏，只剩“02”。购买后可直接加载。",
-        "失真、底噪和一种交不起房租的空间感。Demo 中作为收藏品展示。"
+        "冷硬 Kick、金属 Snare、失真 808，以及像坏掉地下室音箱一样的空间。解锁原创「Basement Chrome」。"
     };
-    private readonly int[] storePrices = { 80, 140, 320, 220 };
+    private readonly int[] storePrices = { 80, 140, 320, 180 };
     private int briefIndex;
     private int beatIndex;
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -648,14 +650,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         storePurchased[index] = true;
         if (index == 0) soundUnlocked[3] = true;
         if (index == 1) soundUnlocked[4] = true;
+        if (index == 3) soundUnlocked[5] = true;
         if (index == 2)
         {
             ApplyProducerPattern();
             RebuildBeat();
         }
-        status = index == 3
-            ? "坏麦克风预设已收藏 · 正式版将加入人声效果链"
-            : $"{storeNames[index]} 已购买并解锁";
+        status = $"{storeNames[index]} 已购买并解锁";
     }
 
     private int UnlockedSoundCount()
@@ -1482,12 +1483,21 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 pattern[2, 10] = pattern[2, 13] = true;
             pattern[3, 0] = pattern[3, 8] = pattern[3, 11] = true;
         }
-        else // G-Funk
+        else if (style == 4) // G-Funk
         {
             pattern[0, 0] = pattern[0, 7] = pattern[0, 10] = true;
             pattern[1, 4] = pattern[1, 12] = true;
             for (var step = 0; step < 16; step += 2) pattern[2, step] = true;
             pattern[3, 0] = pattern[3, 4] = pattern[3, 8] = pattern[3, 12] = true;
+        }
+        else // Basement Chrome
+        {
+            pattern[0, 0] = pattern[0, 3] = pattern[0, 7] =
+                pattern[0, 10] = pattern[0, 14] = true;
+            pattern[1, 4] = pattern[1, 12] = true;
+            for (var step = 0; step < 16; step += 2) pattern[2, step] = true;
+            pattern[2, 11] = pattern[2, 15] = true;
+            pattern[3, 0] = pattern[3, 6] = pattern[3, 11] = true;
         }
     }
 
@@ -1579,14 +1589,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 if (realKitLoaded)
                 {
-                    value += ReadSample(kitKick, eventSample) * (style == 1 ? .72f : .88f);
-                    if (style == 0 || style == 2 || style == 3)
-                        value += ReadSample(kit808, eventSample) * .38f;
+                    value += ReadSample(kitKick, eventSample) *
+                             (style == 1 ? .72f : style == 5 ? .94f : .88f);
+                    if (style == 0 || style == 2 || style == 3 || style == 5)
+                        value += ReadSample(kit808, eventSample) * (style == 5 ? .52f : .38f);
                 }
                 else
                 {
                     var kickBase = style == 0 ? 48f : style == 1 ? 62f :
-                        style == 2 ? 54f : style == 3 ? 44f : 68f;
+                        style == 2 ? 54f : style == 3 ? 44f : style == 5 ? 46f : 68f;
                     var env = Mathf.Exp(-stepPhase * (style == 1 ? 28f : 22f));
                     value += Mathf.Sin(2f * Mathf.PI * (kickBase - stepPhase * 18f) * t) *
                              env * (style == 1 ? .56f : .68f);
@@ -1603,6 +1614,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     value += ((float)random.NextDouble() * 2f - 1f) * env * noiseAmount;
                     if (style == 2 || style == 4)
                         value += Mathf.Sin(2f * Mathf.PI * 190f * t) * env * .12f;
+                }
+                if (style == 5)
+                {
+                    var chromeEnv = Mathf.Exp(-stepPhase * 46f);
+                    var chromeRing = Mathf.Sin(2f * Mathf.PI * 487f * t) +
+                                     Mathf.Sin(2f * Mathf.PI * 731f * t) * .55f;
+                    value += chromeRing * chromeEnv * .16f;
                 }
             }
             if (sequence[2, step])
@@ -1624,7 +1642,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 else if (style == 1) notes = new[] { 196f, 220f, 261.63f, 293.66f };
                 else if (style == 2) notes = new[] { 246.94f, 293.66f, 329.63f, 369.99f };
                 else if (style == 3) notes = new[] { 174.61f, 196f, 207.65f, 233.08f };
-                else notes = new[] { 261.63f, 329.63f, 392f, 440f };
+                else if (style == 4) notes = new[] { 261.63f, 329.63f, 392f, 440f };
+                else notes = new[] { 146.83f, 155.56f, 196f, 207.65f };
                 var note = notes[(step / 2) % notes.Length];
                 var bassFrequency = style == 4 ? note / 2f : note / 4f;
                 if (style == 3)
@@ -1645,10 +1664,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 var lead = Mathf.Sin(2f * Mathf.PI * note * t);
                 if (style == 2) lead += Mathf.Sin(2f * Mathf.PI * note * 2.01f * t) * .42f;
                 if (style == 4) lead += Mathf.Sin(2f * Mathf.PI * note * 3f * t) * .22f;
-                value += lead * melodyEnv * (style == 0 ? .045f : .075f);
+                if (style == 5)
+                    lead = Mathf.Sign(lead) * .58f + Mathf.Sin(2f * Mathf.PI * note * .501f * t) * .22f;
+                value += lead * melodyEnv * (style == 0 ? .045f : style == 5 ? .055f : .075f);
             }
             // Gentle console-style saturation glues the one-shots together without flattening them.
-            samples[i] = (float)Math.Tanh(value * 1.24f) * .82f;
+            samples[i] = (float)Math.Tanh(value * (style == 5 ? 1.62f : 1.24f)) *
+                         (style == 5 ? .76f : .82f);
         }
         var clip = AudioClip.Create($"Beat {style}", samples.Length, 1, rate, false);
         clip.SetData(samples, 0);
