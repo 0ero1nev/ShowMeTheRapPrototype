@@ -283,6 +283,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string aiCommentStatus = "本地 AI 待机";
     private int releaseGeneration;
     private Vector2 commentsScroll;
+    private readonly bool[] careerEventSeen = new bool[3];
+    private bool careerEventPending;
+    private bool careerEventResolved;
+    private int careerEventIndex = -1;
+    private string careerEventResult = "";
     private GUIStyle titleStyle;
     private GUIStyle subtitleStyle;
     private GUIStyle bodyStyle;
@@ -621,6 +626,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             status = "手机已收起 · 委托仍在等待回复";
         }
 
+        if (careerEventPending)
+        {
+            DrawCareerEventPhone(phone);
+            GUI.color = Color.black;
+            GUI.DrawTexture(new Rect(phone.x + 144, phone.y + 554, 84, 5), whiteTexture);
+            GUI.color = Color.white;
+            return;
+        }
+
         GUI.Label(new Rect(phone.x + 30, phone.y + 88, 290, 24), "未知联系人　● 刚刚", smallStyle);
         GUI.Label(new Rect(phone.x + 28, phone.y + 116, 316, 34), briefTitles[briefIndex], subtitleStyle);
         GUI.Label(new Rect(phone.x + 28, phone.y + 148, 316, 96), briefs[briefIndex], bodyStyle);
@@ -650,6 +664,123 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.black;
         GUI.DrawTexture(new Rect(phone.x + 144, phone.y + 554, 84, 5), whiteTexture);
         GUI.color = Color.white;
+    }
+
+    private void DrawCareerEventPhone(Rect phone)
+    {
+        var eventTitles = new[]
+        {
+            "地下电台 Freestyle 邀约",
+            "DISS 战：对面先发了一段",
+            "《不要停拍》节目试录"
+        };
+        var eventSenders = new[] { "@B1MENT_RADIO", "未知号码（头像戴头巾）", "节目导演 · 已读不回你三次" };
+        var eventBodies = new[]
+        {
+            "今晚地下室直播。没有台本，没有提词器，麦克风上可能还有上一位选手的口红。敢来吗？",
+            "有人在新歌里用了十一秒评价你的发型，并宣布你不敢回应。厂牌老板已经把链接转发了八次。",
+            "网络 Freestyle 节目缺一位选手。导演说看中了你的临场能力，财务说看中了通告费。"
+        };
+        var eventRewards = new[]
+        {
+            "可能获得：¥80 / 粉丝 / 一段模糊录像",
+            "可能获得：热度 / 黑粉 / 永久搜索联想",
+            "可能获得：¥260 / 大量曝光 / 被做成表情包"
+        };
+
+        var index = Mathf.Clamp(careerEventIndex, 0, eventTitles.Length - 1);
+        GUI.Label(new Rect(phone.x + 30, phone.y + 88, 300, 24), eventSenders[index] + "　● 刚刚", smallStyle);
+        GUI.Label(new Rect(phone.x + 28, phone.y + 116, 316, 58), eventTitles[index], subtitleStyle);
+
+        if (careerEventResolved)
+        {
+            GUI.color = new Color(.16f, .10f, .24f);
+            GUI.DrawTexture(new Rect(phone.x + 28, phone.y + 186, 316, 210), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(phone.x + 42, phone.y + 202, 286, 174), careerEventResult, bodyStyle);
+            if (GUI.Button(new Rect(phone.x + 28, phone.y + 420, 316, 58), "收起战报，继续做歌 →", buttonStyle))
+            {
+                careerEventPending = false;
+                careerEventResolved = false;
+                phoneOpen = false;
+                taskUnread = true;
+                status = "活动结束 · 新的创作委托已进入收件箱";
+            }
+            return;
+        }
+
+        GUI.Label(new Rect(phone.x + 28, phone.y + 178, 316, 122), eventBodies[index], bodyStyle);
+        GUI.color = new Color(.16f, .10f, .24f);
+        GUI.DrawTexture(new Rect(phone.x + 28, phone.y + 310, 316, 70), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(phone.x + 40, phone.y + 326, 292, 42), eventRewards[index], smallStyle);
+        if (GUI.Button(new Rect(phone.x + 28, phone.y + 407, 152, 58), "婉拒", buttonStyle))
+            ResolveCareerEvent(false);
+        if (GUI.Button(new Rect(phone.x + 192, phone.y + 407, 152, 58), "参加 →", buttonStyle))
+            ResolveCareerEvent(true);
+        GUI.Label(new Rect(phone.x + 28, phone.y + 484, 316, 34),
+            "活动会改变现金、粉丝或厂牌声誉", smallStyle);
+    }
+
+    private void ResolveCareerEvent(bool accepted)
+    {
+        careerEventResolved = true;
+        if (!accepted)
+        {
+            careerEventResult = careerEventIndex == 1
+                ? "你决定保持沉默。\n\n对方宣布自己获胜，评论区宣布双方都输了。\n\n粉丝 -2　厂牌尊严 +0"
+                : "你拒绝了邀请。\n\n财务把“档期冲突”翻译成了“他当时在睡觉”。\n\n没有损失，也没有人记住这一天。";
+            if (careerEventIndex == 1) fans = Mathf.Max(0, fans - 2);
+            status = "活动已婉拒 · 经纪人正在编造档期冲突";
+            return;
+        }
+
+        if (careerEventIndex == 0)
+        {
+            cash += 80;
+            fans += 7;
+            labelHealth = Mathf.Clamp(labelHealth + 3, 0, 100);
+            careerEventResult =
+                "你连续 Freestyle 了四十五秒，其中十二秒在寻找下一个韵脚。\n\n" +
+                "模糊录像意外传播。\n\n现金 +¥80　粉丝 +7　厂牌生命 +3";
+        }
+        else if (careerEventIndex == 1)
+        {
+            var won = rating >= 76 || RhythmGroove() >= 65f;
+            fans += won ? 16 : 6;
+            labelHealth = Mathf.Clamp(labelHealth + (won ? 5 : -2), 0, 100);
+            careerEventResult = won
+                ? "你的回应在二十四小时内完成。\n\n对方说“不回应了”，随后连续发了六条动态。\n\n粉丝 +16　厂牌生命 +5"
+                : "第三句 Punchline 没有人听懂，包括你自己。\n\n好消息是争议仍然带来了流量。\n\n粉丝 +6　厂牌生命 -2";
+        }
+        else
+        {
+            cash += 260;
+            fans += 24;
+            labelHealth = Mathf.Clamp(labelHealth + 8, 0, 100);
+            careerEventResult =
+                "节目播出后，你的忘词片段比完整表演多了三倍播放。\n\n" +
+                "厂牌决定把它称为病毒营销。\n\n现金 +¥260　粉丝 +24　厂牌生命 +8";
+        }
+        status = "活动完成 · 职业生涯新增一段无法删除的互联网记录";
+    }
+
+    private void QueueCareerEvent()
+    {
+        careerEventIndex = -1;
+        if (!careerEventSeen[0] && fans >= 12)
+            careerEventIndex = 0;
+        else if (!careerEventSeen[1] && rating >= 72)
+            careerEventIndex = 1;
+        else if (!careerEventSeen[2] && fans >= 35 && labelHealth >= 30)
+            careerEventIndex = 2;
+
+        if (careerEventIndex < 0) return;
+        careerEventSeen[careerEventIndex] = true;
+        careerEventPending = true;
+        careerEventResolved = false;
+        careerEventResult = "";
+        taskUnread = true;
     }
 
     private void DrawStore()
@@ -1766,7 +1897,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         isMixing = false;
         vocalTimingOffset = -.08f;
         SelectBeat(beatIndex, false);
-        status = "新委托已送达。职业生涯暂时没有结束。";
+        QueueCareerEvent();
+        status = careerEventPending
+            ? "手机正在震动 · 这次不是创作委托，是活动邀约"
+            : "新委托已送达。职业生涯暂时没有结束。";
     }
 
     private void ApplyStarterPattern()
