@@ -1933,19 +1933,33 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var processed = new float[mono.Length];
         var phase = 0f;
         var envelope = 0f;
+        var lowPassVoice = 0f;
         var smoothedFrequency = targetFrequencies.Length > 0 ? targetFrequencies[0] : 110f;
         for (var sample = 0; sample < mono.Length; sample++)
         {
             var frame = Mathf.Min(sample / frameSize, targetFrequencies.Length - 1);
-            smoothedFrequency = Mathf.Lerp(smoothedFrequency, targetFrequencies[frame], .018f);
+            // Fast stepping is intentional: this is the obvious Korean rage-rap / cyber vocal mode.
+            smoothedFrequency = Mathf.Lerp(smoothedFrequency, targetFrequencies[frame], .11f);
             phase += smoothedFrequency / source.frequency;
             phase -= Mathf.Floor(phase);
             envelope = Mathf.Lerp(envelope, Mathf.Abs(mono[sample]), .035f);
-            var carrier = Mathf.Sin(phase * Mathf.PI * 2f);
-            var roboticLayer = carrier * Mathf.Sqrt(envelope) * .48f;
-            var compressedVoice = (float)Math.Tanh(mono[sample] * 2.25f) * .68f;
-            var shimmer = sample > 1323 ? processed[sample - 1323] * .10f : 0f;
-            processed[sample] = Mathf.Clamp(compressedVoice + roboticLayer + shimmer, -.96f, .96f);
+            lowPassVoice = Mathf.Lerp(lowPassVoice, mono[sample], .075f);
+            var consonants = mono[sample] - lowPassVoice;
+
+            var sineCarrier = Mathf.Sin(phase * Mathf.PI * 2f);
+            var sawCarrier = phase * 2f - 1f;
+            var octaveCarrier = Mathf.Sin(phase * Mathf.PI * 4f);
+            var carrier = sineCarrier * .52f + sawCarrier * .31f + octaveCarrier * .17f;
+            carrier = Mathf.Round(carrier * 28f) / 28f;
+
+            var roboticLayer = carrier * Mathf.Sqrt(envelope) * .92f;
+            var compressedVoice = (float)Math.Tanh(mono[sample] * 3.1f) * .28f;
+            var crispConsonants = consonants * .46f;
+            var shortDouble = sample > 882 ? processed[sample - 882] * .13f : 0f;
+            var shimmer = sample > 1764 ? processed[sample - 1764] * .08f : 0f;
+            processed[sample] = Mathf.Clamp(
+                compressedVoice + roboticLayer + crispConsonants + shortDouble + shimmer,
+                -.96f, .96f);
         }
 
         var clip = AudioClip.Create("AUTO-TONE Take", processed.Length, 1, source.frequency, false);
