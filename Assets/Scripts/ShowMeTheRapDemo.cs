@@ -268,6 +268,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float[] acousticGuitarWave;
     private float[] neonDustWave;
     private float[] neonDustLoop;
+    private float[][] neonDustPitchLoops;
     private bool realKitLoaded;
     private int currentBeatStep = -1;
     private int rhythmCombo;
@@ -2120,6 +2121,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         hulusiWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/flute");
         neonDustWave = LoadMonoSample("Audio/Kits/UserAI/NeonDustOneShot");
         neonDustLoop = LoadMonoSample("Audio/Kits/UserAI/NeonDustReferenceLoop");
+        neonDustPitchLoops = new float[5][];
+        for (var pitch = 0; pitch < neonDustPitchLoops.Length; pitch++)
+            neonDustPitchLoops[pitch] = LoadMonoSample($"Audio/Kits/UserAI/NeonDustPitch{pitch}");
         realKitLoaded = kitKick != null && kitSnare != null && kitHat != null && kit808 != null;
     }
 
@@ -2650,17 +2654,25 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                                    melodyLengths[melodyTriggerStep] > 0
                 ? melodyLengths[melodyTriggerStep]
                 : Mathf.RoundToInt(melodySustainSteps[style]);
-            if (melodyInstrument == 4 && melodyAgeSteps < melodyNoteLength && neonDustLoop != null)
+            var activePitchLane = melodyPitches[melodyTriggerStep] >= 0
+                ? Mathf.Clamp(melodyPitches[melodyTriggerStep], 0, 4)
+                : 2;
+            var activeNeonLoop = neonDustPitchLoops != null &&
+                                activePitchLane < neonDustPitchLoops.Length &&
+                                neonDustPitchLoops[activePitchLane] != null
+                ? neonDustPitchLoops[activePitchLane]
+                : neonDustLoop;
+            if (melodyInstrument == 4 && melodyAgeSteps < melodyNoteLength && activeNeonLoop != null)
             {
                 // Preserve the harmony of the original four-bar AI phrase. Grid cells gate
                 // consecutive slices instead of repitching an already harmonized sample.
                 var normalizedPhraseTime = t / Mathf.Max(.01f, duration);
                 var sourceIndex = Mathf.Clamp(
-                    Mathf.FloorToInt(normalizedPhraseTime * neonDustLoop.Length),
-                    0, neonDustLoop.Length - 1);
+                    Mathf.FloorToInt(normalizedPhraseTime * activeNeonLoop.Length),
+                    0, activeNeonLoop.Length - 1);
                 var sliceAttack = Mathf.Clamp01(melodyAgeSteps * 9f);
                 var sliceRelease = Mathf.Clamp01((melodyNoteLength - melodyAgeSteps) * 3.8f);
-                value += ReadSample(neonDustLoop, sourceIndex) *
+                value += ReadSample(activeNeonLoop, sourceIndex) *
                          sliceAttack * sliceRelease * .52f;
             }
             if (melodyInstrument != 4 && melodyAgeSteps < melodyNoteLength)
