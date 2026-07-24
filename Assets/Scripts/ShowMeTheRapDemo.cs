@@ -81,6 +81,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly int[] recommendedBeats = { 2, 2, 0, 0, 1, 2, 1, 1, 0, 0 };
 
     private readonly string[] trackNames = { "KICK", "SNARE", "HI-HAT", "MELODY", "808 BASS" };
+    private readonly string[] trackRoles = { "重拍 / 冲击", "第 2·4 拍", "速度 / 律动", "旋律起点", "低音 / 震感" };
     private readonly string[] padKeys = { "A", "S", "D", "F", "G" };
     private readonly string[] trackDescriptions =
     {
@@ -1123,6 +1124,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.EndHorizontal();
         GUILayout.Space(6);
         GUILayout.BeginVertical(cardStyle, GUILayout.Height(390));
+        GUILayout.Label("操作规则 // 亮起的格子会在播放头经过时发声　·　每 4 格是一拍　·　右侧调节该行音量",
+            smallStyle);
         DrawBeatPlayhead();
         var visibleTrackCount = bassTrackUnlocked ? 5 : 4;
         var trackRowHeight = bassTrackUnlocked ? 40f : 50f;
@@ -1131,10 +1134,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             GUILayout.BeginHorizontal();
             var flashed = Time.unscaledTime < padFlashUntil[track];
-            var trackLabel = flashed ? $"▶ {trackNames[track]} [{padKeys[track]}]" :
-                $"{trackNames[track]} [{padKeys[track]}]";
+            var trackLabel = flashed
+                ? $"▶ {trackNames[track]} [{padKeys[track]}]\n{trackRoles[track]}"
+                : $"{trackNames[track]} [{padKeys[track]}]\n{trackRoles[track]}";
             GUILayout.Label(new GUIContent(trackLabel, trackDescriptions[track]),
-                smallStyle, GUILayout.Width(88), GUILayout.Height(trackRowHeight));
+                smallStyle, GUILayout.Width(112), GUILayout.Height(trackRowHeight));
             for (var step = 0; step < 16; step++)
             {
                 var old = GUI.backgroundColor;
@@ -1145,19 +1149,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         ? acid
                         : (step % 4 == 0 ? new Color(.30f, .28f, .38f) : new Color(.19f, .18f, .24f));
                 if (GUILayout.Button(pattern[track, step] ? "●" : "", buttonStyle,
-                        GUILayout.Width(44), GUILayout.Height(stepButtonHeight)))
+                        GUILayout.Width(42), GUILayout.Height(stepButtonHeight)))
                 {
                     pattern[track, step] = !pattern[track, step];
                     padFlashUntil[track] = Time.unscaledTime + .28f;
                     var editAction = pattern[track, step] ? "已添加" : "已移除";
                     RebuildBeat(step);
-                    status = $"{trackNames[track]} {editAction}第 {step + 1} 格 · 从前两格开始试听节奏位置";
+                    status = $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格";
                 }
                 GUI.backgroundColor = old;
             }
             var oldVolume = trackVolumes[track];
             trackVolumes[track] = GUILayout.HorizontalSlider(
-                trackVolumes[track], 0f, 1.8f, GUILayout.Width(92), GUILayout.Height(trackRowHeight));
+                trackVolumes[track], 0f, 1.8f, GUILayout.Width(78), GUILayout.Height(trackRowHeight));
             GUILayout.Label($"{Mathf.RoundToInt(trackVolumes[track] * 100f)}%",
                 smallStyle, GUILayout.Width(42), GUILayout.Height(trackRowHeight));
             if (Mathf.Abs(oldVolume - trackVolumes[track]) > .001f)
@@ -1206,17 +1210,21 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawBeatPlayhead()
     {
         GUILayout.BeginHorizontal();
-        GUILayout.Label("PLAY", smallStyle, GUILayout.Width(88), GUILayout.Height(24));
+        GUILayout.Label("时间 →", smallStyle, GUILayout.Width(112), GUILayout.Height(24));
         for (var step = 0; step < 16; step++)
         {
             var old = GUI.backgroundColor;
             GUI.backgroundColor = step == currentBeatStep
                 ? beatColors[beatIndex]
-                : (step % 4 == 0 ? new Color(.28f, .26f, .34f) : new Color(.13f, .12f, .17f));
-            GUILayout.Label(step == currentBeatStep ? "▼" : (step + 1).ToString(),
-                tagStyle, GUILayout.Width(44), GUILayout.Height(24));
+                : (step % 4 == 0 ? new Color(.38f, .30f, .48f) : new Color(.13f, .12f, .17f));
+            var marker = step % 4 == 0 ? $"拍{step / 4 + 1}" :
+                step % 4 == 2 ? "&" : "·";
+            GUILayout.Label(new GUIContent(step == currentBeatStep ? "▼" : marker,
+                    $"第 {step / 4 + 1} 拍 · 第 {step % 4 + 1} 小格"),
+                tagStyle, GUILayout.Width(42), GUILayout.Height(24));
             GUI.backgroundColor = old;
         }
+        GUILayout.Label("音量", smallStyle, GUILayout.Width(120), GUILayout.Height(24));
         GUILayout.EndHorizontal();
         GUILayout.Space(5);
     }
