@@ -668,8 +668,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             "二手平台的买家说可以延迟几天发货。\n" +
             "所以你还可以用它，再发一首歌。",
             bodyStyle);
-        GUI.Label(new Rect(panel.x + 32, panel.y + 184, 280, 28),
-            "剩余使用次数：大概 1", smallStyle);
         if (GUI.Button(new Rect(panel.x + 350, panel.y + 184, 142, 44), "知道了", buttonStyle))
         {
             microphoneInspectOpen = false;
