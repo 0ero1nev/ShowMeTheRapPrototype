@@ -271,6 +271,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string rhythmJudgement = "READY";
     private float rhythmJudgementUntil;
     private readonly float[] padFlashUntil = new float[5];
+    private readonly float[] trackVolumes = { 1f, .9f, .82f, 1.35f, 1f };
+    private bool trackMixDirty;
     private bool isMixing;
     private float mixProgress;
     private int cash = 120;
@@ -355,6 +357,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         if (isRecording && Time.time - recordStartedAt >= 12f)
             StopRecording();
+        if (trackMixDirty && !Input.GetMouseButton(0) && stage == Stage.Beat)
+        {
+            trackMixDirty = false;
+            RebuildBeat();
+            status = "轨道音量已更新 · 当前混音已重新生成";
+        }
         UpdateBeatGame();
     }
 
@@ -1137,7 +1145,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         ? acid
                         : (step % 4 == 0 ? new Color(.30f, .28f, .38f) : new Color(.19f, .18f, .24f));
                 if (GUILayout.Button(pattern[track, step] ? "●" : "", buttonStyle,
-                        GUILayout.Width(48), GUILayout.Height(stepButtonHeight)))
+                        GUILayout.Width(44), GUILayout.Height(stepButtonHeight)))
                 {
                     pattern[track, step] = !pattern[track, step];
                     padFlashUntil[track] = Time.unscaledTime + .28f;
@@ -1147,6 +1155,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 }
                 GUI.backgroundColor = old;
             }
+            var oldVolume = trackVolumes[track];
+            trackVolumes[track] = GUILayout.HorizontalSlider(
+                trackVolumes[track], 0f, 1.8f, GUILayout.Width(92), GUILayout.Height(trackRowHeight));
+            GUILayout.Label($"{Mathf.RoundToInt(trackVolumes[track] * 100f)}%",
+                smallStyle, GUILayout.Width(42), GUILayout.Height(trackRowHeight));
+            if (Mathf.Abs(oldVolume - trackVolumes[track]) > .001f)
+                trackMixDirty = true;
             GUILayout.EndHorizontal();
             GUILayout.Space(bassTrackUnlocked ? 3 : 7);
         }
@@ -1199,7 +1214,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 ? beatColors[beatIndex]
                 : (step % 4 == 0 ? new Color(.28f, .26f, .34f) : new Color(.13f, .12f, .17f));
             GUILayout.Label(step == currentBeatStep ? "▼" : (step + 1).ToString(),
-                tagStyle, GUILayout.Width(48), GUILayout.Height(24));
+                tagStyle, GUILayout.Width(44), GUILayout.Height(24));
             GUI.backgroundColor = old;
         }
         GUILayout.EndHorizontal();
@@ -1239,7 +1254,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         pattern[track, targetStep] = true;
         if (padPreviewClips != null && track < padPreviewClips.Length && padPreviewClips[track] != null)
-            padSource.PlayOneShot(padPreviewClips[track]);
+            padSource.PlayOneShot(padPreviewClips[track], trackVolumes[track]);
         padFlashUntil[track] = Time.unscaledTime + .14f;
         rhythmHits++;
         if (timingError <= .025f)
@@ -2362,6 +2377,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var eventSample = Mathf.FloorToInt(stepPhase * samplesPerStep);
             var value = 0f;
 
+            var trackStart = value;
             if (sequence[0, step])
             {
                 if (activeKick != null)
@@ -2380,6 +2396,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                              env * (style == 1 ? .56f : .68f);
                 }
             }
+            value = trackStart + (value - trackStart) * trackVolumes[0];
+            trackStart = value;
             if (sequence[1, step])
             {
                 if (activeSnare != null)
@@ -2406,6 +2424,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     value += Mathf.Sin(2f * Mathf.PI * 238f * t) * digitalEnv * .10f;
                 }
             }
+            value = trackStart + (value - trackStart) * trackVolumes[1];
+            trackStart = value;
             if (sequence[2, step])
             {
                 var hatVelocity = step % 4 == 0 ? .24f : .16f;
@@ -2422,6 +2442,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     value += Mathf.Sin(2f * Mathf.PI * 6200f * t) * sparkleEnv * .025f;
                 }
             }
+            value = trackStart + (value - trackStart) * trackVolumes[2];
+            trackStart = value;
             if (sequence[3, step] && activeAccent != null)
                 value += ReadSample(activeAccent, eventSample) *
                          (style == 2 || style == 6 ? .20f : .11f);
@@ -2524,8 +2546,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     chord = 0f;
                     echo *= .35f;
                 }
-                value += (lead + chord + echo) * melodyEnvelope *
-                         (style == 3 ? .075f : style == 5 ? .065f : .09f);
+                var melodyGain = melodyInstrument == 4 ? .34f :
+                    style == 3 ? .075f : style == 5 ? .065f : .09f;
+                value += (lead + chord + echo) * melodyEnvelope * melodyGain;
 
                 var bassFrequency = note / (style == 4 ? 2f : 4f);
                 value += Mathf.Sin(2f * Mathf.PI * bassFrequency * t) *
@@ -2537,6 +2560,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                              melodyEnvelope * .11f;
                 }
             }
+            value = trackStart + (value - trackStart) * trackVolumes[3];
+            trackStart = value;
             if (bassTrackUnlocked)
             {
                 var bassAgeSteps = 99f;
@@ -2564,6 +2589,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                                  bassEnvelope * .20f;
                 }
             }
+            value = trackStart + (value - trackStart) * trackVolumes[4];
             // Gentle console-style saturation glues the one-shots together without flattening them.
             samples[i] = (float)Math.Tanh(value * (style == 5 ? 1.62f : 1.24f)) *
                          (style == 5 ? .76f : .82f);
