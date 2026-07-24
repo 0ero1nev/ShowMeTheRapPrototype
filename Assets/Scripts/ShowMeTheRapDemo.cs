@@ -225,6 +225,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private GUIStyle bodyStyle;
     private GUIStyle buttonStyle;
     private GUIStyle cardStyle;
+    private GUIStyle sceneCardStyle;
     private GUIStyle smallStyle;
     private GUIStyle tagStyle;
     private GUIStyle tooltipStyle;
@@ -395,7 +396,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawPrologue()
     {
         GUILayout.Space(16);
-        GUILayout.BeginVertical(cardStyle, GUILayout.Height(420));
+        GUILayout.BeginVertical(sceneCardStyle, GUILayout.Height(420));
         if (prologuePage == 0)
         {
             var phoneShake = Mathf.Sin(Time.unscaledTime * 34f) * 7f;
@@ -491,7 +492,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = old;
         GUILayout.EndHorizontal();
         GUILayout.Space(18);
-        GUILayout.BeginVertical(cardStyle, GUILayout.Height(310));
+        GUILayout.BeginVertical(sceneCardStyle, GUILayout.Height(310));
         GUILayout.Label($"{DisplayPlayerId()}，欢迎来到今天的 AFTERBLUE。", titleStyle);
         GUILayout.Label(
             "空调依然坏着。财务在计算卖掉饮水机能撑几天，老板正在假装没有看见房东的信息。\n\n" +
@@ -1817,6 +1818,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             margin = new RectOffset(4, 4, 4, 4),
             normal = { background = MakeTexture(new Color(0.055f, 0.045f, 0.075f, 0.97f)) },
             border = new RectOffset(2, 2, 2, 2)
+        };
+        sceneCardStyle = new GUIStyle(cardStyle)
+        {
+            normal = { background = MakeTexture(new Color(0.045f, 0.03f, 0.075f, 0.78f)) }
         };
         tagStyle = new GUIStyle(GUI.skin.label)
         {
