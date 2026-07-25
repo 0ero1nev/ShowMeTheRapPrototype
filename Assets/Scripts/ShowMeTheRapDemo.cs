@@ -95,6 +95,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly int[] melodyPitches = new int[16];
     private readonly int[] melodyLengths = new int[16];
     private readonly int[] safeMelodyDegrees = { 0, 3, 5, 7, 10 };
+    // 原背景图中下排彩色 Pad 的真实像素区域（1672×941），不再使用估算的悬浮矩形。
+    private readonly Rect[] studioPadSourceRects =
+    {
+        new Rect(205, 486, 57, 43), new Rect(277, 486, 57, 43), new Rect(352, 486, 57, 43),
+        new Rect(426, 486, 57, 43), new Rect(500, 486, 57, 43), new Rect(575, 486, 57, 43),
+        new Rect(652, 486, 57, 43), new Rect(728, 486, 57, 43), new Rect(807, 486, 57, 43),
+        new Rect(885, 486, 57, 43), new Rect(961, 486, 57, 43), new Rect(1036, 486, 57, 43),
+        new Rect(1113, 486, 57, 43)
+    };
     private int beatEditorTab;
     private int creativeMoodIndex;
     private int melodyDragStart = -1;
@@ -742,34 +751,53 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawStudioMixerPads()
     {
-        var padMap = new[] { 0, 1, 2, 3, 0, 2, 1, 3, 0, bassTrackUnlocked ? 4 : 2 };
-        for (var i = 0; i < padMap.Length; i++)
+        var padMap = new[] { 0, 1, 2, 3, 0, 2, 1, 3, 0, 2, 1, 3, bassTrackUnlocked ? 4 : 0 };
+        for (var i = 0; i < studioPadSourceRects.Length; i++)
         {
             var track = padMap[i];
-            var pad = new Rect(190f + i * 69f, 398f, 48f, 34f);
+            var sourcePad = studioPadSourceRects[i];
+            var pad = StudioSourceToGuiRect(sourcePad);
             var hovered = UseHandCursor(pad);
             var pressed = hovered && Input.GetMouseButton(0);
             var flashed = Time.unscaledTime < padFlashUntil[track];
-            if (hovered || flashed)
+            var uv = new Rect(
+                sourcePad.x / recordingDeskTexture.width,
+                sourcePad.y / recordingDeskTexture.height,
+                sourcePad.width / recordingDeskTexture.width,
+                sourcePad.height / recordingDeskTexture.height);
+
+            // 悬停时重新绘制同一块背景像素来增亮；按下时把真实按钮像素下移。
+            // 这让按键是“背景里那颗按钮在动”，而不是额外盖上一张矩形贴图。
+            if (pressed)
             {
-                var visualPad = pressed
-                    ? new Rect(pad.x + 1f, pad.y + 3f, pad.width - 2f, pad.height - 3f)
-                    : pad;
-                GUI.color = pressed
-                    ? new Color(.05f, .025f, .08f, .42f)
-                    : new Color(1f, .92f, 1f, flashed ? .34f : .18f);
-                GUI.DrawTexture(visualPad, whiteTexture);
-                if (pressed)
-                {
-                    GUI.color = new Color(0f, 0f, 0f, .34f);
-                    GUI.DrawTexture(new Rect(pad.x, pad.y, pad.width, 3f), whiteTexture);
-                }
+                GUI.color = new Color(0f, 0f, 0f, .46f);
+                GUI.DrawTexture(pad, whiteTexture);
+                GUI.color = Color.white;
+                GUI.DrawTextureWithTexCoords(new Rect(pad.x, pad.y + 2f, pad.width, pad.height),
+                    recordingDeskTexture, uv);
+                GUI.color = new Color(0f, 0f, 0f, .32f);
+                GUI.DrawTexture(new Rect(pad.x, pad.y, pad.width, 2f), whiteTexture);
+            }
+            else if (hovered || flashed)
+            {
+                GUI.color = new Color(1f, .94f, 1f, flashed ? .30f : .18f);
+                GUI.DrawTextureWithTexCoords(pad, recordingDeskTexture, uv);
             }
             GUI.color = Color.white;
-            if (GUI.Button(pad,
-                    new GUIContent("", $"调音台按键｜试听 {trackNames[track]}"), GUIStyle.none))
+            if (hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0)
+            {
                 PlayStudioPad(track);
+                Event.current.Use();
+            }
         }
+    }
+
+    private Rect StudioSourceToGuiRect(Rect source)
+    {
+        if (recordingDeskTexture == null) return source;
+        var scale = 1180f / recordingDeskTexture.width;
+        var top = (760f - recordingDeskTexture.height * scale) * .5f;
+        return new Rect(source.x * scale, top + source.y * scale, source.width * scale, source.height * scale);
     }
 
     private bool UseHandCursor(Rect rect)
