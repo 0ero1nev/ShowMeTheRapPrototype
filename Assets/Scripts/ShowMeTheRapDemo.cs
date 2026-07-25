@@ -335,6 +335,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D noiseTexture;
     private Texture2D recordingDeskTexture;
     private Texture2D studioInteractableOutlineTexture;
+    private Texture2D handCursorTexture;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
     private readonly Color warning = new Color(1f, 0.20f, 0.28f);
 
@@ -361,6 +362,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         beatClips = new AudioClip[beatNames.Length];
         recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
         studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
+        handCursorTexture = BuildPixelHandCursor();
         LoadRealDrumKit();
         BuildPadPreviewClips();
         ApplyStarterPattern();
@@ -374,6 +376,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnDestroy()
     {
+        Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
+        if (handCursorTexture != null)
+            Destroy(handCursorTexture);
         if ((isRecording || isArmingRecording) && Microphone.devices.Length > 0)
             Microphone.End(null);
     }
@@ -395,6 +400,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         InitStyles();
         var studioHub = !showingPrologue && stage == Stage.Brief;
+        Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         var scale = Mathf.Min(Screen.width / 1180f, Screen.height / 760f);
         var oldMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.TRS(
@@ -690,6 +696,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             DrawStudioMixerPads();
             DrawWorldHotspot(microphone, "麦克风", "录音入口");
             DrawWorldHotspot(notebook, "歌词本", "歌词与旧笔记");
+            UseHandCursor(microphone);
+            UseHandCursor(notebook);
 
             if (GUI.Button(microphone,
                     new GUIContent("", "麦克风｜一支已经被挂上二手网站的旧麦克风。"), GUIStyle.none))
@@ -709,6 +717,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.DrawTexture(new Rect(beatDesk.x - 5, beatDesk.y - 5,
                 beatDesk.width + 10, beatDesk.height + 10), whiteTexture);
             GUI.color = Color.white;
+            UseHandCursor(beatDesk);
             if (GUI.Button(beatDesk, "OPEN BEAT DESK // 自由编曲", buttonStyle))
                 EnterBeatWorkspace(false);
         }
@@ -738,21 +747,80 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             var track = padMap[i];
             var pad = new Rect(190f + i * 69f, 398f, 48f, 34f);
-            var hovered = pad.Contains(Event.current.mousePosition);
+            var hovered = UseHandCursor(pad);
+            var pressed = hovered && Input.GetMouseButton(0);
             var flashed = Time.unscaledTime < padFlashUntil[track];
             if (hovered || flashed)
             {
-                GUI.color = flashed ? Color.white : new Color(.88f, .82f, 1f, .82f);
-                GUI.DrawTexture(new Rect(pad.x - 3, pad.y - 3, pad.width + 6, 2), whiteTexture);
-                GUI.DrawTexture(new Rect(pad.x - 3, pad.yMax + 1, pad.width + 6, 2), whiteTexture);
-                GUI.DrawTexture(new Rect(pad.x - 3, pad.y - 3, 2, pad.height + 6), whiteTexture);
-                GUI.DrawTexture(new Rect(pad.xMax + 1, pad.y - 3, 2, pad.height + 6), whiteTexture);
+                var visualPad = pressed
+                    ? new Rect(pad.x + 1f, pad.y + 3f, pad.width - 2f, pad.height - 3f)
+                    : pad;
+                GUI.color = pressed
+                    ? new Color(.05f, .025f, .08f, .42f)
+                    : new Color(1f, .92f, 1f, flashed ? .34f : .18f);
+                GUI.DrawTexture(visualPad, whiteTexture);
+                if (pressed)
+                {
+                    GUI.color = new Color(0f, 0f, 0f, .34f);
+                    GUI.DrawTexture(new Rect(pad.x, pad.y, pad.width, 3f), whiteTexture);
+                }
             }
             GUI.color = Color.white;
             if (GUI.Button(pad,
                     new GUIContent("", $"调音台按键｜试听 {trackNames[track]}"), GUIStyle.none))
                 PlayStudioPad(track);
         }
+    }
+
+    private bool UseHandCursor(Rect rect)
+    {
+        if (!rect.Contains(Event.current.mousePosition)) return false;
+        if (handCursorTexture != null)
+            Cursor.SetCursor(handCursorTexture, new Vector2(4f, 1f), CursorMode.Auto);
+        return true;
+    }
+
+    private static Texture2D BuildPixelHandCursor()
+    {
+        var cursor = new Texture2D(16, 16, TextureFormat.RGBA32, false)
+        {
+            name = "Studio Pixel Hand Cursor",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        var pixels = new Color32[16 * 16];
+        var shape = new[]
+        {
+            "....XX..........",
+            "...XWWX.........",
+            "...XWWX.........",
+            "...XWWX.........",
+            "...XWWXXXX......",
+            "...XWWXWWX......",
+            ".XXXWWWWWWXX....",
+            "XWWWWWWWWWWX....",
+            "XWWWWWWWWWWX....",
+            ".XWWWWWWWWWX....",
+            ".XWWWWWWWWWX....",
+            "..XWWWWWWWWX....",
+            "..XWWWWWWWWX....",
+            "...XXXXXXXXX....",
+            "................",
+            "................"
+        };
+        for (var y = 0; y < shape.Length; y++)
+        {
+            for (var x = 0; x < shape[y].Length; x++)
+            {
+                var symbol = shape[y][x];
+                pixels[(15 - y) * 16 + x] = symbol == 'X'
+                    ? new Color32(20, 12, 28, 255)
+                    : symbol == 'W' ? new Color32(245, 238, 255, 255) : new Color32(0, 0, 0, 0);
+            }
+        }
+        cursor.SetPixels32(pixels);
+        cursor.Apply(false, false);
+        return cursor;
     }
 
     private void PlayStudioPad(int track)
