@@ -190,6 +190,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string playerId = "";
     private bool phoneOpen;
     private bool taskUnread = true;
+    private bool freeSessionMode;
     private bool storeOpen;
     private bool notebookOpen;
     private bool microphoneInspectOpen;
@@ -686,6 +687,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!blocked)
         {
             DrawStudioInteractableOutlines(microphone, notebook);
+            DrawStudioMixerPads();
             DrawWorldHotspot(microphone, "麦克风", "录音入口");
             DrawWorldHotspot(notebook, "歌词本", "歌词与旧笔记");
 
@@ -701,6 +703,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 notebookOpen = true;
                 studioDialogueStartedAt = Time.unscaledTime;
             }
+
+            var beatDesk = new Rect(430, 638, 320, 46);
+            GUI.color = new Color(.018f, .012f, .032f, .94f);
+            GUI.DrawTexture(new Rect(beatDesk.x - 5, beatDesk.y - 5,
+                beatDesk.width + 10, beatDesk.height + 10), whiteTexture);
+            GUI.color = Color.white;
+            if (GUI.Button(beatDesk, "OPEN BEAT DESK // 自由编曲", buttonStyle))
+                EnterBeatWorkspace(false);
         }
 
         if (notebookOpen)
@@ -718,6 +728,58 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.DrawTexture(new Rect(toast.x, toast.y, 5, toast.height), whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(toast.x + 18, toast.y + 10, toast.width - 30, 30), studioToast, smallStyle);
+        }
+    }
+
+    private void DrawStudioMixerPads()
+    {
+        var padMap = new[] { 0, 1, 2, 3, 0, 2, 1, 3, 0, bassTrackUnlocked ? 4 : 2 };
+        for (var i = 0; i < padMap.Length; i++)
+        {
+            var track = padMap[i];
+            var pad = new Rect(190f + i * 69f, 398f, 48f, 34f);
+            var hovered = pad.Contains(Event.current.mousePosition);
+            var flashed = Time.unscaledTime < padFlashUntil[track];
+            if (hovered || flashed)
+            {
+                GUI.color = flashed ? Color.white : new Color(.88f, .82f, 1f, .82f);
+                GUI.DrawTexture(new Rect(pad.x - 3, pad.y - 3, pad.width + 6, 2), whiteTexture);
+                GUI.DrawTexture(new Rect(pad.x - 3, pad.yMax + 1, pad.width + 6, 2), whiteTexture);
+                GUI.DrawTexture(new Rect(pad.x - 3, pad.y - 3, 2, pad.height + 6), whiteTexture);
+                GUI.DrawTexture(new Rect(pad.xMax + 1, pad.y - 3, 2, pad.height + 6), whiteTexture);
+            }
+            GUI.color = Color.white;
+            if (GUI.Button(pad,
+                    new GUIContent("", $"调音台按键｜试听 {trackNames[track]}"), GUIStyle.none))
+                PlayStudioPad(track);
+        }
+    }
+
+    private void PlayStudioPad(int track)
+    {
+        BuildPadPreviewClips();
+        if (padPreviewClips != null && track >= 0 && track < padPreviewClips.Length &&
+            padPreviewClips[track] != null)
+            padSource.PlayOneShot(padPreviewClips[track], Mathf.Max(.8f, trackVolumes[track]));
+        padFlashUntil[track] = Time.unscaledTime + .22f;
+        status = $"调音台试玩 // {trackNames[track]} · 不接任务也可以先乱按";
+    }
+
+    private void EnterBeatWorkspace(bool officialTask)
+    {
+        phoneOpen = false;
+        freeSessionMode = !officialTask;
+        stage = Stage.Beat;
+        ResetRhythmSession();
+        if (officialTask)
+        {
+            ApplyThemeBeat();
+            status = $"已匹配 {beatNames[beatIndex]} · 你仍然可以手动换风格";
+        }
+        else
+        {
+            RebuildBeat();
+            status = "FREE SESSION // 没有甲方，没有必须词，先做点声音";
         }
     }
 
@@ -911,13 +973,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             status = "你礼貌地拒绝了委托，并立刻收到了更离谱的";
         }
         if (GUI.Button(new Rect(phone.x + 192, phone.y + 397, 152, 58), "接单 →", buttonStyle))
-        {
-            phoneOpen = false;
-            stage = Stage.Beat;
-            ResetRhythmSession();
-            ApplyThemeBeat();
-            status = $"已匹配 {beatNames[beatIndex]} · 你仍然可以手动换风格";
-        }
+            EnterBeatWorkspace(true);
         GUI.Label(new Rect(phone.x + 28, phone.y + 476, 316, 34),
             "消息经由楼上 Wi-Fi 接收", smallStyle);
         GUI.color = Color.black;
@@ -1454,6 +1510,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawBeatAdvanceButton()
     {
+        if (freeSessionMode && GUI.Button(new Rect(64, 648, 210, 52), "← 返回录音室", buttonStyle))
+        {
+            beatSource.Stop();
+            stage = Stage.Brief;
+            freeSessionMode = false;
+            status = "已退出 FREE SESSION · 刚才的 Pattern 仍然保留";
+            return;
+        }
+
         var advance = new Rect(704, 648, 412, 52);
         GUI.color = new Color(.012f, .009f, .02f, .96f);
         GUI.DrawTexture(new Rect(advance.x - 8, advance.y - 8, advance.width + 16, advance.height + 16),
@@ -2675,6 +2740,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         liveComments.Clear();
         aiCommentStatus = localAiEnabled ? "本地 AI 待机" : "本地 AI 已关闭";
         stage = Stage.Brief;
+        freeSessionMode = false;
         taskUnread = true;
         phoneOpen = false;
         storeOpen = false;
