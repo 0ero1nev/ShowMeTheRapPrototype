@@ -530,25 +530,45 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawStudioDust()
     {
         var time = Time.unscaledTime;
-        for (var i = 0; i < 52; i++)
+        for (var i = 0; i < 68; i++)
         {
             var seedX = Hash01(i * 17 + 3);
             var seedY = Hash01(i * 31 + 11);
-            var speed = 2.2f + Hash01(i * 43 + 7) * 5.4f;
+            var speed = 2.8f + Hash01(i * 43 + 7) * 6.8f;
             var sway = Mathf.Sin(time * (.22f + Hash01(i * 13) * .28f) + i * 1.73f);
             var x = Mathf.Repeat(seedX * 1180f + time * speed + sway * (5f + seedY * 11f), 1180f);
             var y = 48f + Mathf.Repeat(seedY * 664f - time * (1.2f + seedX * 3.1f), 664f);
 
-            var lampDistance = Vector2.Distance(new Vector2(x, y), new Vector2(245f, 215f));
-            var lampLight = Mathf.Clamp01(1f - lampDistance / 310f);
+            var lampDistance = Vector2.Distance(new Vector2(x, y), new Vector2(178f, 180f));
+            var lampLight = Mathf.Clamp01(1f - lampDistance / 330f);
             var twinkle = .55f + .45f * Mathf.Sin(time * (.7f + seedY) + i * 2.1f);
-            var alpha = (.055f + lampLight * .16f) * Mathf.Lerp(.55f, 1f, twinkle);
+            var alpha = (.12f + lampLight * .28f) * Mathf.Lerp(.62f, 1f, twinkle);
             var sizeRoll = Hash01(i * 59 + 19);
-            var width = sizeRoll > .88f ? 3f : sizeRoll > .55f ? 2f : 1f;
-            var height = sizeRoll > .94f ? 2f : 1f;
+            var width = sizeRoll > .87f ? 4f : sizeRoll > .45f ? 3f : 2f;
+            var height = sizeRoll > .91f ? 2f : 1f;
 
-            GUI.color = new Color(.88f, .84f, 1f, alpha);
-            GUI.DrawTexture(new Rect(Mathf.Round(x), Mathf.Round(y), width, height), whiteTexture);
+            var particle = new Rect(Mathf.Round(x), Mathf.Round(y), width, height);
+            if (sizeRoll > .82f)
+            {
+                GUI.color = new Color(.70f, .58f, .92f, alpha * .22f);
+                GUI.DrawTexture(new Rect(particle.x - 2f, particle.y - 2f,
+                    particle.width + 4f, particle.height + 4f), whiteTexture);
+            }
+            GUI.color = new Color(.94f, .89f, .76f, alpha);
+            GUI.DrawTexture(particle, whiteTexture);
+        }
+
+        // 灯下额外的一层慢速浮尘，让旧吊灯的光束真正“照出”空气。
+        for (var i = 0; i < 18; i++)
+        {
+            var seedX = Hash01(900 + i * 23);
+            var seedY = Hash01(1200 + i * 41);
+            var x = 88f + seedX * 260f + Mathf.Sin(time * .35f + i) * 12f;
+            var y = 92f + Mathf.Repeat(seedY * 360f - time * (2f + seedX * 2f), 360f);
+            var alpha = .25f + .16f * (.5f + .5f * Mathf.Sin(time * .9f + i * 1.4f));
+            GUI.color = new Color(1f, .91f, .72f, alpha);
+            GUI.DrawTexture(new Rect(Mathf.Round(x), Mathf.Round(y), i % 4 == 0 ? 4f : 3f, 2f),
+                whiteTexture);
         }
         GUI.color = Color.white;
     }
