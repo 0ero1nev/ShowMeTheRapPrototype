@@ -402,6 +402,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             new Vector3(scale, scale, 1));
 
         DrawBackground();
+        if (studioHub)
+            DrawStudioDust();
         if (!studioHub)
             DrawHeader();
         if (!showingPrologue && !studioHub)
@@ -523,6 +525,38 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(18, 676, 42, 25), "A/B", tagStyle);
         GUI.Label(new Rect(1070, 676, 84, 25), "NO SIGNAL", tagStyle);
         GUI.color = Color.white;
+    }
+
+    private void DrawStudioDust()
+    {
+        var time = Time.unscaledTime;
+        for (var i = 0; i < 52; i++)
+        {
+            var seedX = Hash01(i * 17 + 3);
+            var seedY = Hash01(i * 31 + 11);
+            var speed = 2.2f + Hash01(i * 43 + 7) * 5.4f;
+            var sway = Mathf.Sin(time * (.22f + Hash01(i * 13) * .28f) + i * 1.73f);
+            var x = Mathf.Repeat(seedX * 1180f + time * speed + sway * (5f + seedY * 11f), 1180f);
+            var y = 48f + Mathf.Repeat(seedY * 664f - time * (1.2f + seedX * 3.1f), 664f);
+
+            var lampDistance = Vector2.Distance(new Vector2(x, y), new Vector2(245f, 215f));
+            var lampLight = Mathf.Clamp01(1f - lampDistance / 310f);
+            var twinkle = .55f + .45f * Mathf.Sin(time * (.7f + seedY) + i * 2.1f);
+            var alpha = (.055f + lampLight * .16f) * Mathf.Lerp(.55f, 1f, twinkle);
+            var sizeRoll = Hash01(i * 59 + 19);
+            var width = sizeRoll > .88f ? 3f : sizeRoll > .55f ? 2f : 1f;
+            var height = sizeRoll > .94f ? 2f : 1f;
+
+            GUI.color = new Color(.88f, .84f, 1f, alpha);
+            GUI.DrawTexture(new Rect(Mathf.Round(x), Mathf.Round(y), width, height), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private static float Hash01(int value)
+    {
+        var hash = Mathf.Sin(value * 12.9898f + 78.233f) * 43758.5453f;
+        return hash - Mathf.Floor(hash);
     }
 
     private void DrawHeader()
