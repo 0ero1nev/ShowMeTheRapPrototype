@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
@@ -254,6 +255,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private AudioClip vocalClip;
     private bool vocalIsFallback;
     private int vocalContentMode; // 0 未确认，1 照歌词本，2 自由发挥
+    private bool isTranscribing;
+    private string transcribedLyrics = "";
+    private string transcriptionStatus = "尚未分析实际唱词";
     private AudioClip autoToneClip;
     private AudioSource beatSource;
     private AudioSource vocalSource;
@@ -1835,8 +1839,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
         GUILayout.Space(24);
         GUILayout.Label(MixStatus(), bodyStyle);
+        GUILayout.Label(isTranscribing ? "● " + transcriptionStatus : transcriptionStatus, smallStyle);
+        if (!string.IsNullOrWhiteSpace(transcribedLyrics))
+            GUILayout.Label($"实际唱词：{transcribedLyrics}", smallStyle);
         GUILayout.FlexibleSpace();
-        GUI.enabled = !isMixing;
+        GUI.enabled = !isMixing && !isTranscribing;
         if (GUILayout.Button("提交厂牌审核 →", buttonStyle, GUILayout.Height(62)))
         {
             GenerateRelease();
@@ -1887,6 +1894,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalSource.Stop();
         vocalIsFallback = false;
         vocalContentMode = 0;
+        transcribedLyrics = "";
+        transcriptionStatus = "尚未分析实际唱词";
         if (Microphone.devices.Length == 0)
         {
             status = "没有检测到麦克风，已生成模拟Take供流程测试";
@@ -1959,6 +1968,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         stage = Stage.Mix;
         isMixing = true;
         mixProgress = 0f;
+        transcribedLyrics = "";
+        transcriptionStatus = "正在准备本地语音识别……";
+        StartCoroutine(TranscribeVocalRoutine());
         status = "本地处理：对齐句子、压缩、EQ、制造一点奇迹";
         StartCoroutine(MixRoutine());
     }
@@ -1983,6 +1995,130 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         isMixing = false;
         status = "后期完成：人声已扶正，尊严已尽量保留";
+    }
+
+    private IEnumerator TranscribeVocalRoutine()
+    {
+        isTranscribing = true;
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        if (takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent ||
+            takeKind == VocalTakeKind.Simulated)
+        {
+            transcriptionStatus = takeKind == VocalTakeKind.Silent
+                ? "本地识别：没有检测到足够清晰的人声"
+                : "本地识别：本次没有真实可转写的人声";
+            isTranscribing = false;
+            yield break;
+        }
+
+        const string whisperExecutable = "/opt/homebrew/bin/whisper-cli";
+        const string whisperModel = "/Users/axis/whisper-models/ggml-base.bin";
+        if (!File.Exists(whisperExecutable) || !File.Exists(whisperModel))
+        {
+            transcriptionStatus = "未找到本地 Whisper，评论将不引用歌词本";
+            isTranscribing = false;
+            yield break;
+        }
+
+        var workDirectory = Path.Combine(Application.temporaryCachePath, "undergo-whisper");
+        Directory.CreateDirectory(workDirectory);
+        var token = DateTime.UtcNow.Ticks.ToString();
+        var wavPath = Path.Combine(workDirectory, $"take-{token}.wav");
+        var outputPrefix = Path.Combine(workDirectory, $"take-{token}-transcript");
+        try
+        {
+            WriteClipAsWav(vocalClip, wavPath);
+        }
+        catch (Exception exception)
+        {
+            transcriptionStatus = $"人声导出失败：{exception.Message}";
+            isTranscribing = false;
+            yield break;
+        }
+
+        transcriptionStatus = "Whisper 正在听你实际唱了什么……";
+        System.Diagnostics.Process process = null;
+        try
+        {
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = whisperExecutable,
+                Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
+                            $"-l auto -t 4 -otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            process = System.Diagnostics.Process.Start(startInfo);
+        }
+        catch (Exception exception)
+        {
+            transcriptionStatus = $"Whisper 启动失败：{exception.Message}";
+            isTranscribing = false;
+            yield break;
+        }
+
+        var startedAt = Time.realtimeSinceStartup;
+        while (process != null && !process.HasExited && Time.realtimeSinceStartup - startedAt < 45f)
+            yield return null;
+
+        if (process == null || !process.HasExited)
+        {
+            try { process?.Kill(); } catch { }
+            transcriptionStatus = "Whisper 超时，评论不会擅自引用歌词";
+            isTranscribing = false;
+            yield break;
+        }
+
+        var transcriptPath = outputPrefix + ".txt";
+        if (process.ExitCode == 0 && File.Exists(transcriptPath))
+            transcribedLyrics = CleanTranscript(File.ReadAllText(transcriptPath));
+
+        transcriptionStatus = string.IsNullOrWhiteSpace(transcribedLyrics)
+            ? "Whisper 没有听清实际唱词，评论不会套用任务歌词"
+            : $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
+        isTranscribing = false;
+        process.Dispose();
+    }
+
+    private static void WriteClipAsWav(AudioClip clip, string path)
+    {
+        if (clip == null) throw new InvalidOperationException("没有人声 Take");
+        var samples = new float[clip.samples * clip.channels];
+        if (!clip.GetData(samples, 0)) throw new InvalidOperationException("无法读取人声采样");
+
+        using (var writer = new BinaryWriter(File.Open(path, FileMode.Create)))
+        {
+            var dataSize = samples.Length * 2;
+            writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+            writer.Write(36 + dataSize);
+            writer.Write(Encoding.ASCII.GetBytes("WAVE"));
+            writer.Write(Encoding.ASCII.GetBytes("fmt "));
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)clip.channels);
+            writer.Write(clip.frequency);
+            writer.Write(clip.frequency * clip.channels * 2);
+            writer.Write((short)(clip.channels * 2));
+            writer.Write((short)16);
+            writer.Write(Encoding.ASCII.GetBytes("data"));
+            writer.Write(dataSize);
+            for (var i = 0; i < samples.Length; i++)
+                writer.Write((short)Mathf.Clamp(Mathf.RoundToInt(samples[i] * 32767f), short.MinValue, short.MaxValue));
+        }
+    }
+
+    private static string QuoteProcessArgument(string value)
+    {
+        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+
+    private static string CleanTranscript(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var cleaned = raw.Replace("\r", " ").Replace("\n", " ").Trim();
+        while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
+        if (cleaned.Length > 240) cleaned = cleaned.Substring(0, 240);
+        return cleaned;
     }
 
     private void PlayTakeTogether()
@@ -2139,7 +2275,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         else
         {
-            if (vocalContentMode == 1)
+            if (!string.IsNullOrWhiteSpace(transcribedLyrics) || vocalContentMode == 1)
             {
                 liveComments.Add(TargetedLyricComment());
                 liveComments.Add($"热评：{DisplayPlayerId()} 第一次听像事故，第三次已经记住那句了。");
@@ -2156,7 +2292,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private string TargetedLyricComment()
     {
-        var lines = (lyrics ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        var source = !string.IsNullOrWhiteSpace(transcribedLyrics) ? transcribedLyrics : lyrics ?? "";
+        var lines = source.Split(new[] { '\r', '\n', '。', '！', '？' }, StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length == 0) return "路人：唱得挺具体，具体哪里好再听一次。";
         var anchor = lines[Mathf.Abs(briefIndex + beatIndex) % lines.Length].Trim();
         if (anchor.Length > 18) anchor = anchor.Substring(0, 18);
@@ -2165,14 +2302,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private IEnumerator GenerateAiComments(int generation)
     {
-        var safeLyrics = lyrics ?? "";
+        var transcriptAvailable = !string.IsNullOrWhiteSpace(transcribedLyrics);
+        var safeLyrics = transcriptAvailable ? transcribedLyrics : lyrics ?? "";
         if (safeLyrics.Length > 240) safeLyrics = safeLyrics.Substring(0, 240);
         var takeKind = AnalyzeVocalTake(out var takeRms, out var takeActivity);
-        var lyricEvidenceAllowed = takeKind == VocalTakeKind.Performed && vocalContentMode == 1;
+        var lyricEvidenceAllowed = transcriptAvailable ||
+                                   (takeKind == VocalTakeKind.Performed && vocalContentMode == 1);
         var takeSummary = VocalTakeSummary(takeKind, takeRms, takeActivity) +
+                          (transcriptAvailable ? $"；Whisper实际转写：{transcribedLyrics}" :
                           (vocalContentMode == 1 ? "；玩家确认照歌词本演唱" :
                            vocalContentMode == 2 ? "；玩家确认自由发挥，实际唱词未知" :
-                           "；玩家未确认实际演唱内容");
+                           "；玩家未确认实际演唱内容"));
         var prompt =
             "/no_think\n" +
             "你在模拟一款地下说唱生涯游戏的中文评论区。根据本次作品的真实证据生成4条评论。\n" +
@@ -2198,7 +2338,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             $"评分：{rating}/100；播放：{plays}；AI修正：{Mathf.Clamp(103 - rating, 18, 91)}%\n" +
             $"演唱状态：{takeSummary}\n" +
             $"允许引用歌词证据：{lyricEvidenceAllowed}\n" +
-            $"歌词本内容（仅在允许引用时使用）：{(lyricEvidenceAllowed ? safeLyrics : "禁止使用")}\n" +
+            $"可用的实际唱词证据：{(lyricEvidenceAllowed ? safeLyrics : "没有，禁止猜测")}\n" +
             "只输出4行评论。";
 
         var requestData = new OllamaRequest { prompt = prompt };
@@ -2293,8 +2433,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void GenerateRelease()
     {
-        var keywordBonus = lyrics.Contains(CurrentKeyword()) ? 9 : 0;
-        var lengthBonus = Mathf.Clamp(lyrics.Length / 8, 5, 20);
+        var evaluatedLyrics = !string.IsNullOrWhiteSpace(transcribedLyrics) ? transcribedLyrics : lyrics ?? "";
+        var keywordBonus = evaluatedLyrics.Contains(CurrentKeyword()) ? 9 : 0;
+        var lengthBonus = Mathf.Clamp(evaluatedLyrics.Length / 8, 5, 20);
         rating = 55 + keywordBonus + lengthBonus + beatIndex * 3 + (gearEquipped[2] ? 5 : 0);
         rating = Mathf.Clamp(rating, 58, 93);
         plays = 620 + rating * rating + (briefIndex + 1) * 731;
@@ -2318,6 +2459,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string LeadReview()
     {
         var takeKind = AnalyzeVocalTake(out _, out _);
+        var actualLyrics = !string.IsNullOrWhiteSpace(transcribedLyrics) ? transcribedLyrics : lyrics ?? "";
         if (takeKind == VocalTakeKind.Missing)
             return "制作总监：你提交了一首没有人声的 Rap。概念很大胆，歌手本人更加大胆地没有出现。";
         if (takeKind == VocalTakeKind.Silent)
@@ -2328,17 +2470,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return "制作总监：歌词本是空的，人声却很忙。我们暂时把它归类为即兴，避免归类为事故。";
         if (takeKind == VocalTakeKind.Simulated)
             return "A&R：系统替你唱完了这一段。严格来说这是厂牌历史上出勤最稳定的艺人。";
-        if (vocalContentMode == 2)
+        if (string.IsNullOrWhiteSpace(transcribedLyrics) && vocalContentMode == 2)
             return "A&R：你确认这段属于自由发挥。自由是听见了，具体发挥到哪里暂时没有人能作证。";
-        if (vocalContentMode == 0)
+        if (string.IsNullOrWhiteSpace(transcribedLyrics) && vocalContentMode == 0)
             return "制作总监：检测到了人声，但没有转写结果。为了避免造谣，本轮只确认你确实来过录音棚。";
-        if (!lyrics.Contains(CurrentKeyword()))
+        if (!actualLyrics.Contains(CurrentKeyword()))
             return $"A&R：要求你唱“{CurrentKeyword()}”，你一句没提。态度很地下，执行很地底。";
         if (specialDissActive)
             return rating >= 76
                 ? $"节目导演：{DissOpponent} 的档案你用了三条，唯独没提高鞋垫。克制得像有律师在场。"
                 : "节目导演：攻击点很多，但你的 Punchline 像在排队进场。对手已经开始截表情包。";
-        if (lyrics.Length < 28)
+        if (actualLyrics.Length < 28)
             return "制作总监：歌词不多，但每个字都像按字收费。极简主义部门表示认可。";
         if (briefIndex == 0)
             return "A&R：你用了四句话证明自己早就放下了，其中没有一句听起来像放下。很诚实。";
@@ -2490,6 +2632,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalClip = null;
         vocalIsFallback = false;
         vocalContentMode = 0;
+        isTranscribing = false;
+        transcribedLyrics = "";
+        transcriptionStatus = "尚未分析实际唱词";
         autoToneClip = null;
         vocalSource.Stop();
         mixProgress = 0f;
@@ -2755,6 +2900,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalClip.SetData(samples, 0);
         vocalIsFallback = true;
         vocalContentMode = 0;
+        transcribedLyrics = "";
+        transcriptionStatus = "模拟 Take 不进行语音转写";
         autoToneClip = null;
         status = "模拟Take已生成，可继续验证完整流程";
     }
