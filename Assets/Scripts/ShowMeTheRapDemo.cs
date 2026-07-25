@@ -253,6 +253,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float vocalTimingOffset = -.08f;
     private AudioClip vocalClip;
     private bool vocalIsFallback;
+    private int vocalContentMode; // 0 未确认，1 照歌词本，2 自由发挥
     private AudioClip autoToneClip;
     private AudioSource beatSource;
     private AudioSource vocalSource;
@@ -1761,7 +1762,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             else
             {
                 GUILayout.Label($"TAKE CHECK　{vocalClip.length:0.0}s", subtitleStyle);
-                GUILayout.Label("先听一遍。满意再交给 AI，不满意就重录。", smallStyle);
+                GUILayout.BeginHorizontal();
+                var oldContentBackground = GUI.backgroundColor;
+                GUI.backgroundColor = vocalContentMode == 1 ? acid : new Color(.22f, .20f, .28f);
+                if (GUILayout.Button("照歌词唱", buttonStyle, GUILayout.Height(34)))
+                    vocalContentMode = 1;
+                GUI.backgroundColor = vocalContentMode == 2 ? acid : new Color(.22f, .20f, .28f);
+                if (GUILayout.Button("自由发挥", buttonStyle, GUILayout.Height(34)))
+                    vocalContentMode = 2;
+                GUI.backgroundColor = oldContentBackground;
+                GUILayout.EndHorizontal();
+                GUILayout.Label(vocalContentMode == 0
+                    ? "先标记实际唱法；未标记时 AI 不会假装听懂歌词。"
+                    : vocalContentMode == 1 ? "评论可引用歌词本内容。" : "评论会忽略任务歌词，只评价本次声音与制作。",
+                    smallStyle);
                 if (autoToneUnlocked &&
                     GUILayout.Button(autoToneEnabled ? "AUTO TUNE // ON" : "AUTO TUNE // OFF",
                         buttonStyle, GUILayout.Height(38)))
@@ -1872,6 +1886,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         vocalSource.Stop();
         vocalIsFallback = false;
+        vocalContentMode = 0;
         if (Microphone.devices.Length == 0)
         {
             status = "没有检测到麦克风，已生成模拟Take供流程测试";
@@ -2124,8 +2139,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         else
         {
-            liveComments.Add(TargetedLyricComment());
-            liveComments.Add($"热评：{DisplayPlayerId()} 第一次听像事故，第三次已经记住那句了。");
+            if (vocalContentMode == 1)
+            {
+                liveComments.Add(TargetedLyricComment());
+                liveComments.Add($"热评：{DisplayPlayerId()} 第一次听像事故，第三次已经记住那句了。");
+            }
+            else
+            {
+                liveComments.Add(vocalContentMode == 2
+                    ? "热评：自由发挥得很自由，理解起来也很自由。"
+                    : "路人：听见人声了，但他唱什么暂时没有证人。");
+                liveComments.Add("@地下档案馆：歌词本仅供参考，本人拒绝配合调查。");
+            }
         }
     }
 
@@ -2143,7 +2168,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var safeLyrics = lyrics ?? "";
         if (safeLyrics.Length > 240) safeLyrics = safeLyrics.Substring(0, 240);
         var takeKind = AnalyzeVocalTake(out var takeRms, out var takeActivity);
-        var takeSummary = VocalTakeSummary(takeKind, takeRms, takeActivity);
+        var lyricEvidenceAllowed = takeKind == VocalTakeKind.Performed && vocalContentMode == 1;
+        var takeSummary = VocalTakeSummary(takeKind, takeRms, takeActivity) +
+                          (vocalContentMode == 1 ? "；玩家确认照歌词本演唱" :
+                           vocalContentMode == 2 ? "；玩家确认自由发挥，实际唱词未知" :
+                           "；玩家未确认实际演唱内容");
         var prompt =
             "/no_think\n" +
             "你在模拟一款地下说唱生涯游戏的中文评论区。根据本次作品的真实证据生成4条评论。\n" +
@@ -2153,8 +2182,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             "若演唱状态是没录、近乎静音或系统模拟：四条都优先吐槽这个事实，不得引用歌词本内容，" +
             "可以称为实验音乐，但必须指出实验具体失败在哪里。\n" +
             "若演唱状态是无歌词即兴或断断续续：至少两条评论吐槽人声表现，不得假装逐字听懂。\n" +
-            "若演唱状态是正常演唱：至少两条必须直接抓住歌词中的具体原词、物件或行为来开玩笑；" +
+            "只有“允许引用歌词证据”为真时，至少两条必须直接抓住歌词中的具体原词、物件或行为来开玩笑；" +
             "不能只说“歌词很真实”“很有感觉”。\n" +
+            "“允许引用歌词证据”为假时，必须忽略任务主题、必须词和歌词本内容，禁止说玩家唱了失恋、恋爱等主题，" +
+            "只能评论可确认的人声状态、Beat、评分、行头或无法听懂这一事实。\n" +
             "账号任选：@beat警察只谈节奏，@厂牌财务只谈钱，@地下档案馆翻旧账，普通路人随口说。\n" +
             $"玩家ID：{DisplayPlayerId()}\n" +
             $"主题：{CurrentBriefTitle()}；情绪：{CurrentBriefMood()}\n" +
@@ -2166,7 +2197,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             $"玩家行头：{EquippedGearSummary()}\n" +
             $"评分：{rating}/100；播放：{plays}；AI修正：{Mathf.Clamp(103 - rating, 18, 91)}%\n" +
             $"演唱状态：{takeSummary}\n" +
-            $"歌词本内容（不等于已被唱出）：{safeLyrics}\n" +
+            $"允许引用歌词证据：{lyricEvidenceAllowed}\n" +
+            $"歌词本内容（仅在允许引用时使用）：{(lyricEvidenceAllowed ? safeLyrics : "禁止使用")}\n" +
             "只输出4行评论。";
 
         var requestData = new OllamaRequest { prompt = prompt };
@@ -2296,6 +2328,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return "制作总监：歌词本是空的，人声却很忙。我们暂时把它归类为即兴，避免归类为事故。";
         if (takeKind == VocalTakeKind.Simulated)
             return "A&R：系统替你唱完了这一段。严格来说这是厂牌历史上出勤最稳定的艺人。";
+        if (vocalContentMode == 2)
+            return "A&R：你确认这段属于自由发挥。自由是听见了，具体发挥到哪里暂时没有人能作证。";
+        if (vocalContentMode == 0)
+            return "制作总监：检测到了人声，但没有转写结果。为了避免造谣，本轮只确认你确实来过录音棚。";
         if (!lyrics.Contains(CurrentKeyword()))
             return $"A&R：要求你唱“{CurrentKeyword()}”，你一句没提。态度很地下，执行很地底。";
         if (specialDissActive)
@@ -2453,6 +2489,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         lyrics = SuggestedLyrics();
         vocalClip = null;
         vocalIsFallback = false;
+        vocalContentMode = 0;
         autoToneClip = null;
         vocalSource.Stop();
         mixProgress = 0f;
@@ -2717,6 +2754,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalClip = AudioClip.Create("Simulated Take", samples.Length, 1, rate, false);
         vocalClip.SetData(samples, 0);
         vocalIsFallback = true;
+        vocalContentMode = 0;
         autoToneClip = null;
         status = "模拟Take已生成，可继续验证完整流程";
     }
