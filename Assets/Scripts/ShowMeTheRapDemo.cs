@@ -45,6 +45,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private const string LabelName = "UNDERGO RECORDS";
     private const string LabelNameCn = "UNDERGO 唱片";
     private enum Stage { Brief, Beat, Lyrics, Record, Mix, Release }
+    private enum VocalTakeKind { Missing, Silent, Fragmented, Unscripted, Performed, Simulated }
 
     private readonly string[] beatNames =
     {
@@ -251,6 +252,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float recordStartedAt;
     private float vocalTimingOffset = -.08f;
     private AudioClip vocalClip;
+    private bool vocalIsFallback;
     private AudioClip autoToneClip;
     private AudioSource beatSource;
     private AudioSource vocalSource;
@@ -1869,6 +1871,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void StartRecording()
     {
         vocalSource.Stop();
+        vocalIsFallback = false;
         if (Microphone.devices.Length == 0)
         {
             status = "没有检测到麦克风，已生成模拟Take供流程测试";
@@ -1930,6 +1933,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         vocalClip = TrimClipRange(vocalClip, recordingStartSample, position);
+        vocalIsFallback = false;
         autoToneClip = null;
         status = "Take已保存 · 起点已对齐 Beat 第一拍";
     }
@@ -2018,18 +2022,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         releaseGeneration++;
         liveComments.Clear();
+        var takeKind = AnalyzeVocalTake(out var takeRms, out var takeActivity);
         if (specialDissActive)
         {
             liveComments.Add($"@{DissOpponent}：你那七个人的厂牌群，现在还剩几个在线？");
             liveComments.Add("@地下档案馆：他说你组合散了以后半年没开麦，真的假的");
             liveComments.Add("路人：等下，他第三句是不是提到了那张没发完的 mixtape");
         }
-        liveComments.Add($"热评：{DisplayPlayerId()} 第一次听像事故，第三次听已经开始跟唱。");
-        liveComments.Add(commentTemplates[(briefIndex + beatIndex + 1) % commentTemplates.Length]);
+        AddTakeAwareOfflineComments(takeKind);
         liveComments.Add("前排");
-        liveComments.Add("1:07 是故意的吗");
         liveComments.Add("🔥🔥🔥");
-        liveComments.Add(commentTemplates[(briefIndex + beatIndex + 4) % commentTemplates.Length]);
+        if (takeKind == VocalTakeKind.Performed)
+            liveComments.Add(commentTemplates[(briefIndex + beatIndex + 4) % commentTemplates.Length]);
         commentsScroll = Vector2.zero;
 
         if (!localAiEnabled)
@@ -2043,15 +2047,114 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         StartCoroutine(GenerateAiComments(releaseGeneration));
     }
 
+    private VocalTakeKind AnalyzeVocalTake(out float rms, out float activeRatio)
+    {
+        rms = 0f;
+        activeRatio = 0f;
+        if (vocalClip == null) return VocalTakeKind.Missing;
+        if (vocalIsFallback) return VocalTakeKind.Simulated;
+
+        var sampleCount = vocalClip.samples * vocalClip.channels;
+        if (sampleCount <= 0) return VocalTakeKind.Missing;
+        var samples = new float[sampleCount];
+        if (!vocalClip.GetData(samples, 0)) return VocalTakeKind.Missing;
+
+        double energy = 0d;
+        var activeSamples = 0;
+        var peak = 0f;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var magnitude = Mathf.Abs(samples[i]);
+            energy += samples[i] * samples[i];
+            if (magnitude > .012f) activeSamples++;
+            if (magnitude > peak) peak = magnitude;
+        }
+
+        rms = Mathf.Sqrt((float)(energy / samples.Length));
+        activeRatio = activeSamples / (float)samples.Length;
+        if (peak < .018f || rms < .004f || activeRatio < .015f)
+            return VocalTakeKind.Silent;
+        if (vocalClip.length < 1.4f || activeRatio < .10f)
+            return VocalTakeKind.Fragmented;
+        if (string.IsNullOrWhiteSpace(lyrics) || lyrics.Trim().Length < 8)
+            return VocalTakeKind.Unscripted;
+        return VocalTakeKind.Performed;
+    }
+
+    private static string VocalTakeSummary(VocalTakeKind kind, float rms, float activeRatio)
+    {
+        var evidence = $"本地响度 {rms:0.000}，有效声音 {activeRatio * 100f:0}%";
+        switch (kind)
+        {
+            case VocalTakeKind.Missing: return "没录：没有人声 Take";
+            case VocalTakeKind.Silent: return $"近乎静音：{evidence}";
+            case VocalTakeKind.Fragmented: return $"断断续续，无法确认完整演唱：{evidence}";
+            case VocalTakeKind.Unscripted: return $"有明显人声但歌词本为空，视为无歌词即兴或实验演唱：{evidence}";
+            case VocalTakeKind.Simulated: return "系统模拟：没有真实麦克风录音，使用测试人声占位";
+            default: return $"正常演唱：检测到持续有效人声，歌词本可作为评论依据；{evidence}";
+        }
+    }
+
+    private void AddTakeAwareOfflineComments(VocalTakeKind kind)
+    {
+        if (kind == VocalTakeKind.Missing)
+        {
+            liveComments.Add("热评：人没来，Beat替他完成了出道。");
+            liveComments.Add("@厂牌财务：麦克风没开，电费倒是照算。");
+        }
+        else if (kind == VocalTakeKind.Silent)
+        {
+            liveComments.Add("热评：这是实验音乐，但这场实验很失败。");
+            liveComments.Add("@beat警察：人声最大的优点是不打扰鼓点。");
+        }
+        else if (kind == VocalTakeKind.Fragmented)
+        {
+            liveComments.Add("路人：每次刚要听懂，他就先消失了。");
+            liveComments.Add("@地下档案馆：这不是留白，这是忘了继续唱。");
+        }
+        else if (kind == VocalTakeKind.Unscripted)
+        {
+            liveComments.Add("热评：歌词本一片空白，嘴倒是有自己的计划。");
+            liveComments.Add("@beat警察：听不懂，但至少本人听起来很确定。");
+        }
+        else if (kind == VocalTakeKind.Simulated)
+        {
+            liveComments.Add("热评：这人声像厂牌从旧硬盘里临时借的。");
+            liveComments.Add("@厂牌财务：没买麦克风也算一种成本控制。");
+        }
+        else
+        {
+            liveComments.Add(TargetedLyricComment());
+            liveComments.Add($"热评：{DisplayPlayerId()} 第一次听像事故，第三次已经记住那句了。");
+        }
+    }
+
+    private string TargetedLyricComment()
+    {
+        var lines = (lyrics ?? "").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length == 0) return "路人：唱得挺具体，具体哪里好再听一次。";
+        var anchor = lines[Mathf.Abs(briefIndex + beatIndex) % lines.Length].Trim();
+        if (anchor.Length > 18) anchor = anchor.Substring(0, 18);
+        return $"路人：“{anchor}”这句到底经历了什么？";
+    }
+
     private IEnumerator GenerateAiComments(int generation)
     {
         var safeLyrics = lyrics ?? "";
         if (safeLyrics.Length > 240) safeLyrics = safeLyrics.Substring(0, 240);
+        var takeKind = AnalyzeVocalTake(out var takeRms, out var takeActivity);
+        var takeSummary = VocalTakeSummary(takeKind, takeRms, takeActivity);
         var prompt =
             "/no_think\n" +
-            "你在模拟一款地下说唱游戏的中文评论区。根据事实生成4条评论。\n" +
+            "你在模拟一款地下说唱生涯游戏的中文评论区。根据本次作品的真实证据生成4条评论。\n" +
             "规则：每行一条；不要编号；每条6到22字；不要解释笑点；不要写完整小作文；" +
             "不要重复事实；口语化；四条语气必须不同；最多一条使用比喻；可以有一条只写几个字。\n" +
+            "禁止通用夸奖，禁止凭空声称听到了录音里不存在的歌词。\n" +
+            "若演唱状态是没录、近乎静音或系统模拟：四条都优先吐槽这个事实，不得引用歌词本内容，" +
+            "可以称为实验音乐，但必须指出实验具体失败在哪里。\n" +
+            "若演唱状态是无歌词即兴或断断续续：至少两条评论吐槽人声表现，不得假装逐字听懂。\n" +
+            "若演唱状态是正常演唱：至少两条必须直接抓住歌词中的具体原词、物件或行为来开玩笑；" +
+            "不能只说“歌词很真实”“很有感觉”。\n" +
             "账号任选：@beat警察只谈节奏，@厂牌财务只谈钱，@地下档案馆翻旧账，普通路人随口说。\n" +
             $"玩家ID：{DisplayPlayerId()}\n" +
             $"主题：{CurrentBriefTitle()}；情绪：{CurrentBriefMood()}\n" +
@@ -2062,7 +2165,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             $"Beat：{beatNames[beatIndex]}，{beatBpms[beatIndex]} BPM\n" +
             $"玩家行头：{EquippedGearSummary()}\n" +
             $"评分：{rating}/100；播放：{plays}；AI修正：{Mathf.Clamp(103 - rating, 18, 91)}%\n" +
-            $"歌词：{safeLyrics}\n" +
+            $"演唱状态：{takeSummary}\n" +
+            $"歌词本内容（不等于已被唱出）：{safeLyrics}\n" +
             "只输出4行评论。";
 
         var requestData = new OllamaRequest { prompt = prompt };
@@ -2181,6 +2285,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private string LeadReview()
     {
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        if (takeKind == VocalTakeKind.Missing)
+            return "制作总监：你提交了一首没有人声的 Rap。概念很大胆，歌手本人更加大胆地没有出现。";
+        if (takeKind == VocalTakeKind.Silent)
+            return "制作总监：这是实验音乐，但这场实验很失败。我们把监听音量开到最大，只听见了厂牌的电流声。";
+        if (takeKind == VocalTakeKind.Fragmented)
+            return "A&R：人声断断续续，像每唱半句就收到一次欠款提醒。至少情绪非常符合厂牌现状。";
+        if (takeKind == VocalTakeKind.Unscripted)
+            return "制作总监：歌词本是空的，人声却很忙。我们暂时把它归类为即兴，避免归类为事故。";
+        if (takeKind == VocalTakeKind.Simulated)
+            return "A&R：系统替你唱完了这一段。严格来说这是厂牌历史上出勤最稳定的艺人。";
         if (!lyrics.Contains(CurrentKeyword()))
             return $"A&R：要求你唱“{CurrentKeyword()}”，你一句没提。态度很地下，执行很地底。";
         if (specialDissActive)
@@ -2337,6 +2452,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         briefIndex = (briefIndex + 1) % briefs.Length;
         lyrics = SuggestedLyrics();
         vocalClip = null;
+        vocalIsFallback = false;
         autoToneClip = null;
         vocalSource.Stop();
         mixProgress = 0f;
@@ -2600,6 +2716,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         vocalClip = AudioClip.Create("Simulated Take", samples.Length, 1, rate, false);
         vocalClip.SetData(samples, 0);
+        vocalIsFallback = true;
         autoToneClip = null;
         status = "模拟Take已生成，可继续验证完整流程";
     }
