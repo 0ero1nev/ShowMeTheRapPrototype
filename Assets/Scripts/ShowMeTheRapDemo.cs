@@ -81,7 +81,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private readonly string[] trackNames = { "KICK", "SNARE", "HI-HAT", "MELODY", "808 BASS" };
     private readonly string[] trackRoles = { "重拍 / 冲击", "第 2·4 拍", "速度 / 律动", "旋律起点", "低音 / 震感" };
-    private readonly string[] padKeys = { "A", "S", "D", "F", "G" };
     private readonly string[] trackDescriptions =
     {
         "底鼓｜低沉的“咚”。决定 Beat 的重心。\n新手建议：先放在第 1、9 格。",
@@ -95,6 +94,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly int[] melodyLengths = new int[16];
     private readonly int[] safeMelodyDegrees = { 0, 3, 5, 7, 10 };
     private int beatEditorTab;
+    private int creativeMoodIndex;
     private int melodyDragStart = -1;
 
     private readonly string[] briefTitles =
@@ -953,7 +953,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         else if (careerEventIndex == 1)
         {
-            var won = rating >= 76 || RhythmGroove() >= 65f;
+            var won = rating >= 76;
             fans += won ? 16 : 6;
             labelHealth = Mathf.Clamp(labelHealth + (won ? 5 : -2), 0, 100);
             careerEventResult = won
@@ -1287,27 +1287,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawBeat()
     {
         GUILayout.BeginHorizontal();
-        GUILayout.Label("跟着播放头打鼓，也可以直接点击格子", subtitleStyle);
+        GUILayout.Label("这里没有按准或按错，只需要决定你想听见什么", subtitleStyle);
         GUILayout.FlexibleSpace();
         var engineLabel = realKitLoaded ? "CC0 REAL SAMPLE KIT" : "SYNTH FALLBACK";
         GUILayout.Label($"{beatBpms[beatIndex]} BPM · {beatNames[beatIndex]} · {engineLabel}", smallStyle);
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
-        GUILayout.Label(bassTrackUnlocked
-            ? "LIVE PAD　[A] KICK　[S] SNARE　[D] HAT　[F] MELODY　[G] 808"
-            : "LIVE PAD　[A] KICK　[S] SNARE　[D] HAT　[F] MELODY", smallStyle);
+        GUILayout.Label("先套一个方向，再随手改两三个位置，就已经是你的版本。", smallStyle);
         GUILayout.FlexibleSpace();
-        var judgementColor = rhythmJudgement == "PERFECT" ? acid :
-            rhythmJudgement == "GOOD" ? new Color(0.28f, 0.72f, 1f) : warning;
-        var oldContentColor = GUI.contentColor;
-        GUI.contentColor = judgementColor;
-        GUILayout.Label($"{rhythmJudgement}　COMBO {rhythmCombo}　GROOVE {RhythmGroove():0}%", subtitleStyle);
-        GUI.contentColor = oldContentColor;
+        GUILayout.Label($"作品性格 // {BeatCharacterSummary()}", subtitleStyle);
         GUILayout.EndHorizontal();
         GUILayout.BeginHorizontal();
         var oldTabColor = GUI.backgroundColor;
         GUI.backgroundColor = beatEditorTab == 0 ? acid : new Color(.22f, .20f, .28f);
-        if (GUILayout.Button("DRUM MACHINE // 点节奏", buttonStyle, GUILayout.Height(36)))
+        if (GUILayout.Button("DRUM GRID // 排鼓点", buttonStyle, GUILayout.Height(36)))
             beatEditorTab = 0;
         GUI.backgroundColor = beatEditorTab == 1 ? acid : new Color(.22f, .20f, .28f);
         if (GUILayout.Button("MELODY ROLL // 拉音程", buttonStyle, GUILayout.Height(36)))
@@ -1322,7 +1315,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         else
         {
-            GUILayout.Label("操作规则 // 亮起的格子会在播放头经过时发声　·　每 4 格是一拍　·　右侧调节该行音量",
+            GUILayout.Label("亮起代表这里会发声　·　每 4 格是一段距离　·　没有标准答案　·　右侧调节存在感",
                 smallStyle);
             DrawBeatPlayhead();
             var visibleTracks = bassTrackUnlocked ? new[] { 0, 1, 2, 4 } : new[] { 0, 1, 2 };
@@ -1333,8 +1326,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 GUILayout.BeginHorizontal();
                 var flashed = Time.unscaledTime < padFlashUntil[track];
                 var trackLabel = flashed
-                    ? $"▶ {trackNames[track]} [{padKeys[track]}]\n{trackRoles[track]}"
-                    : $"{trackNames[track]} [{padKeys[track]}]\n{trackRoles[track]}";
+                    ? $"▶ {trackNames[track]}\n{trackRoles[track]}"
+                    : $"{trackNames[track]}\n{trackRoles[track]}";
                 GUILayout.Label(new GUIContent(trackLabel, trackDescriptions[track]),
                     smallStyle, GUILayout.Width(112), GUILayout.Height(trackRowHeight));
                 for (var step = 0; step < 16; step++)
@@ -1380,17 +1373,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             else
             {
                 beatSource.UnPause();
-                status = "Beat 继续 · A / S / D / F 开始打击";
+                status = "Beat 继续 · 听一遍，再改掉你不喜欢的地方";
             }
         }
         if (GUILayout.Button("匹配当前主题", buttonStyle, GUILayout.Height(52)))
         {
             ApplyThemeBeat();
         }
-        if (GUILayout.Button("随机但能听", buttonStyle, GUILayout.Height(52)))
+        var moodNames = new[] { "原始", "留白", "压迫", "梦幻", "商业" };
+        if (GUILayout.Button($"氛围塑形：{moodNames[creativeMoodIndex]}", buttonStyle, GUILayout.Height(52)))
         {
-            RandomizePattern();
-            RebuildBeat();
+            creativeMoodIndex = (creativeMoodIndex + 1) % moodNames.Length;
+            ApplyCreativeMood(creativeMoodIndex);
         }
         if (GUILayout.Button($"换套音色 [{UnlockedSoundCount()}/{soundUnlocked.Length}]", buttonStyle, GUILayout.Height(52)))
             SelectNextUnlockedSound();
@@ -1582,16 +1576,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var secondsPerBeat = 60f / beatBpms[beatIndex];
         var stepPosition = beatSource.time / secondsPerBeat * 4f;
         currentBeatStep = Mathf.FloorToInt(stepPosition) % 16;
-
-        if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.Alpha1)) HitLivePad(0, stepPosition);
-        if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.Alpha2)) HitLivePad(1, stepPosition);
-        if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.Alpha3)) HitLivePad(2, stepPosition);
-        if (Input.GetKeyDown(KeyCode.F) || Input.GetKeyDown(KeyCode.Alpha4)) HitLivePad(3, stepPosition);
-        if (bassTrackUnlocked &&
-            (Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.Alpha5))) HitLivePad(4, stepPosition);
-
-        if (Time.unscaledTime > rhythmJudgementUntil)
-            rhythmJudgement = rhythmHits == 0 ? "READY" : "KEEP GOING";
     }
 
     private void HitLivePad(int track, float stepPosition)
@@ -2386,9 +2370,83 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void ApplyThemeBeat()
     {
         beatIndex = ThemeBeatIndex();
+        creativeMoodIndex = 0;
         ApplyStylePattern(beatIndex);
         RebuildBeat();
         status = $"主题“{briefTitles[briefIndex]}”已匹配 {beatNames[beatIndex]}";
+    }
+
+    private string BeatCharacterSummary()
+    {
+        var drumHits = 0;
+        var melodyHits = 0;
+        for (var step = 0; step < 16; step++)
+        {
+            if (pattern[0, step]) drumHits++;
+            if (pattern[1, step]) drumHits++;
+            if (pattern[2, step]) drumHits++;
+            if (pattern[3, step]) melodyHits++;
+        }
+
+        if (melodyHits >= 6 && drumHits <= 13) return "旋律很多，像凌晨还没睡";
+        if (drumHits >= 18) return "很挤，很急，像欠款短信";
+        if (drumHits <= 10) return "留白很多，态度比声音大";
+        if (melodyHits <= 1) return "鼓很认真，旋律暂时失联";
+        return "能听，也留了一点可疑的个性";
+    }
+
+    private void ApplyCreativeMood(int mood)
+    {
+        ApplyStylePattern(beatIndex);
+        if (mood == 1) // 留白
+        {
+            for (var step = 0; step < 16; step++)
+            {
+                if (step % 4 != 0) pattern[2, step] = false;
+                if (step != 0 && step != 8) pattern[0, step] = false;
+                if (step != 0 && step != 8) pattern[3, step] = false;
+            }
+            trackVolumes[2] = .58f;
+            trackVolumes[3] = 1.18f;
+        }
+        else if (mood == 2) // 压迫
+        {
+            pattern[0, 3] = pattern[0, 7] = pattern[0, 11] = pattern[0, 15] = true;
+            for (var step = 0; step < 16; step += 2) pattern[2, step] = true;
+            if (bassTrackUnlocked)
+                pattern[4, 0] = pattern[4, 3] = pattern[4, 8] = pattern[4, 11] = true;
+            trackVolumes[0] = 1.28f;
+            trackVolumes[4] = 1.32f;
+        }
+        else if (mood == 3) // 梦幻
+        {
+            Array.Clear(pattern, 0, pattern.Length);
+            pattern[0, 0] = pattern[0, 9] = true;
+            pattern[1, 4] = pattern[1, 12] = true;
+            for (var step = 0; step < 16; step += 4) pattern[2, step] = true;
+            pattern[3, 0] = pattern[3, 4] = pattern[3, 7] =
+                pattern[3, 10] = pattern[3, 13] = true;
+            trackVolumes[2] = .5f;
+            trackVolumes[3] = 1.55f;
+        }
+        else if (mood == 4) // 商业
+        {
+            Array.Clear(pattern, 0, pattern.Length);
+            pattern[0, 0] = pattern[0, 7] = pattern[0, 10] = true;
+            pattern[1, 4] = pattern[1, 12] = true;
+            for (var step = 0; step < 16; step += 2) pattern[2, step] = true;
+            pattern[3, 0] = pattern[3, 4] = pattern[3, 8] = pattern[3, 12] = true;
+            if (bassTrackUnlocked)
+                pattern[4, 0] = pattern[4, 7] = pattern[4, 10] = true;
+            trackVolumes[0] = 1f;
+            trackVolumes[1] = .92f;
+            trackVolumes[2] = .76f;
+            trackVolumes[3] = 1.28f;
+        }
+
+        RebuildBeat();
+        var moodNames = new[] { "原始", "留白", "压迫", "梦幻", "商业" };
+        status = $"制作方向已切换为“{moodNames[mood]}” · 现在随手改两三个格子";
     }
 
     private void ApplyStylePattern(int style)
