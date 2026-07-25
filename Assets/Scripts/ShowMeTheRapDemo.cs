@@ -407,7 +407,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         else
         {
             GUI.enabled = !phoneOpen && !storeOpen;
-            GUILayout.BeginArea(new Rect(64, showingPrologue ? 134 : 150, 1052, showingPrologue ? 560 : 530));
+            GUILayout.BeginArea(new Rect(64, showingPrologue ? 134 : 150, 1052, showingPrologue ? 560 : 552));
             if (showingPrologue)
             {
                 DrawPrologue();
@@ -422,6 +422,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 case Stage.Release: DrawRelease(); break;
             }
             GUILayout.EndArea();
+            GUI.enabled = true;
+        }
+
+        if (!showingPrologue && stage == Stage.Beat)
+        {
+            GUI.enabled = !phoneOpen && !storeOpen;
+            DrawBeatAdvanceButton();
             GUI.enabled = true;
         }
 
@@ -1391,8 +1398,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             CycleMelodyInstrument();
         GUILayout.EndHorizontal();
         GUILayout.EndVertical();
-        GUILayout.Space(16);
-        if (GUILayout.Button("保存这个 Beat，去写四句 →", buttonStyle, GUILayout.Height(58)))
+    }
+
+    private void DrawBeatAdvanceButton()
+    {
+        var advance = new Rect(704, 648, 412, 52);
+        GUI.color = new Color(.012f, .009f, .02f, .96f);
+        GUI.DrawTexture(new Rect(advance.x - 8, advance.y - 8, advance.width + 16, advance.height + 16),
+            whiteTexture);
+        GUI.color = Color.white;
+        if (GUI.Button(advance, "保存 Beat，继续写词 / 录音 →", buttonStyle))
         {
             stage = Stage.Lyrics;
             status = "不用押韵。写日记、背菜单、乱说都可以。";
