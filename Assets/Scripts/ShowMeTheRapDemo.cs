@@ -353,6 +353,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string liveTranscript = "";
     private string liveTranscriptionStatus = "等待录音";
     private float liveInputLevel;
+    private float recordingLeakFloor;
+    private float recordingGateThreshold = .012f;
     private System.Diagnostics.Process liveWhisperProcess;
     private System.Diagnostics.Process finalWhisperProcess;
     private int transcriptionGeneration;
@@ -3451,26 +3453,50 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Space(12);
         GUILayout.BeginHorizontal();
         GUILayout.BeginVertical(cardStyle, GUILayout.Width(650), GUILayout.Height(330));
-        if (isArmingRecording || isRecording || !string.IsNullOrWhiteSpace(liveTranscript))
+        if (isArmingRecording || isRecording)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(isRecording ? "LIVE INPUT // 本地" : "FINAL TRANSCRIPT // 本地", subtitleStyle);
+            GUILayout.Label(transcriptionUsesLyricGuide
+                ? "LYRICS // 录音提词"
+                : "FREESTYLE // 现场发挥", subtitleStyle);
             GUILayout.FlexibleSpace();
-            GUILayout.Label(isRecording ? "● 正在收音" : liveTranscriptionStatus, smallStyle);
+            GUILayout.Label(isArmingRecording
+                ? "正在校准 Beat 漏音"
+                : "● 正在收音", smallStyle);
             GUILayout.EndHorizontal();
             GUILayout.Space(8);
-            GUILayout.Label(isRecording
-                    ? BuildInputMeterMarkup(liveInputLevel)
-                    : string.IsNullOrWhiteSpace(liveTranscript)
-                        ? "<color=#777180>录音结束后进行高精度识别</color>"
-                        : BuildLiveTranscriptMarkup(liveTranscript),
+
+            if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics))
+            {
+                foreach (var line in lyrics.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    GUILayout.Label("  " + line, bodyStyle, GUILayout.Height(34));
+            }
+            else
+            {
+                GUILayout.Label("歌词本已合上。\n看着节拍，想到什么就唱什么。", bodyStyle,
+                    GUILayout.Height(112));
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(isArmingRecording
+                    ? "请暂时不要说话，四拍后从第一句开始。"
+                    : BuildCompactInputMeterMarkup(liveInputLevel),
+                isArmingRecording ? smallStyle : liveTranscriptStyle,
+                GUILayout.Height(isArmingRecording ? 30f : 55f));
+        }
+        else if (!string.IsNullOrWhiteSpace(liveTranscript))
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("FINAL TRANSCRIPT // 本地", subtitleStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(liveTranscriptionStatus, smallStyle);
+            GUILayout.EndHorizontal();
+            GUILayout.Space(8);
+            GUILayout.Label(BuildLiveTranscriptMarkup(liveTranscript),
                 liveTranscriptStyle, GUILayout.Height(190));
             GUILayout.FlexibleSpace();
-            GUILayout.Label(isRecording
-                    ? "实时阶段只检测声音，避免半句话被模型反复猜错。完整歌词会在录音结束后识别。"
-                    : $"任务词 // <color=#BDFF14>{EscapeRichText(CurrentKeyword())}</color>　" +
-                      "<color=#C58CFF>紫色</color> = 疑似押韵",
-                isRecording ? smallStyle : liveTranscriptStyle);
+            GUILayout.Label($"任务词 // <color=#BDFF14>{EscapeRichText(CurrentKeyword())}</color>　" +
+                            "<color=#C58CFF>紫色</color> = 疑似押韵",
+                liveTranscriptStyle);
         }
         else
         {
@@ -3682,6 +3708,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         beatSource.Stop();
         autoToneClip = null;
+        recordingLeakFloor = 0f;
+        recordingGateThreshold = .012f;
+        liveInputLevel = 0f;
         vocalClip = Microphone.Start(null, false, 18, 44100);
         isArmingRecording = true;
         isRecording = false;
@@ -3700,14 +3729,30 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         beatSource.time = 0f;
         beatSource.Play();
         var secondsPerBeat = 60f / beatBpms[beatIndex];
+        var calibrationTotal = 0f;
+        var calibrationPeak = 0f;
+        var calibrationSamples = 0;
         for (var beat = 1; beat <= 4; beat++)
         {
             countInBeat = beat;
-            status = $"倒数 {5 - beat}　·　跟着节拍准备";
-            yield return new WaitForSecondsRealtime(secondsPerBeat);
-            if (!isArmingRecording) yield break;
+            status = $"倒数 {5 - beat}　·　正在校准房间与扬声器漏音";
+            var beatEndsAt = Time.realtimeSinceStartup + secondsPerBeat;
+            while (Time.realtimeSinceStartup < beatEndsAt)
+            {
+                if (!isArmingRecording) yield break;
+                var rawLevel = MeasureRecentInputLevel(vocalClip, Microphone.GetPosition(null));
+                calibrationTotal += rawLevel;
+                calibrationPeak = Mathf.Max(calibrationPeak, rawLevel);
+                calibrationSamples++;
+                yield return null;
+            }
         }
 
+        recordingLeakFloor = calibrationSamples > 0
+            ? calibrationTotal / calibrationSamples
+            : 0f;
+        recordingGateThreshold = Mathf.Max(.008f,
+            Mathf.Lerp(recordingLeakFloor, calibrationPeak, .48f) * 1.15f);
         beatSource.Stop();
         beatSource.time = 0f;
         const double scheduleLead = .08d;
@@ -3740,6 +3785,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         vocalClip = TrimClipRange(vocalClip, recordingStartSample, position);
+        SuppressRecordedBeatLeak(vocalClip, recordingGateThreshold);
         vocalIsFallback = false;
         autoToneClip = null;
         status = "Take已保存 · 起点已对齐 Beat 第一拍";
@@ -3750,8 +3796,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         while (isRecording && generation == liveTranscriptionGeneration)
         {
             var position = Microphone.GetPosition(null);
-            liveInputLevel = MeasureRecentInputLevel(vocalClip, position);
-            liveTranscriptionStatus = liveInputLevel > .025f ? "收音正常" : "声音有点小";
+            var rawLevel = MeasureRecentInputLevel(vocalClip, position);
+            var voiceOnlyLevel = Mathf.Max(0f, rawLevel - recordingGateThreshold);
+            liveInputLevel = Mathf.Lerp(liveInputLevel, voiceOnlyLevel, .42f);
+            liveTranscriptionStatus = liveInputLevel > .018f
+                ? "检测到人声"
+                : "等待人声 · 已忽略 Beat 漏音";
             yield return new WaitForSecondsRealtime(.08f);
         }
     }
@@ -3770,17 +3820,55 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return Mathf.Sqrt(sum / Mathf.Max(1, samples.Length));
     }
 
-    private static string BuildInputMeterMarkup(float level)
+    private static void SuppressRecordedBeatLeak(AudioClip clip, float threshold)
     {
-        var activeBars = Mathf.Clamp(Mathf.RoundToInt(level * 120f), 0, 18);
-        var builder = new StringBuilder("<size=34>");
-        for (var index = 0; index < 18; index++)
+        if (clip == null || threshold <= 0f) return;
+        var channels = Mathf.Max(1, clip.channels);
+        var samples = new float[clip.samples * channels];
+        if (!clip.GetData(samples, 0)) return;
+
+        var envelope = 0f;
+        var gain = .10f;
+        var holdFrames = 0;
+        // Calibration uses an RMS window while this pass follows sample peaks,
+        // so the opening threshold must be higher than the measured RMS leak.
+        var openThreshold = Mathf.Max(.012f, threshold * 2.1f);
+        var closeThreshold = openThreshold * .72f;
+        var holdDuration = Mathf.RoundToInt(clip.frequency * .055f);
+
+        for (var frame = 0; frame < clip.samples; frame++)
+        {
+            var peak = 0f;
+            var sampleOffset = frame * channels;
+            for (var channel = 0; channel < channels; channel++)
+                peak = Mathf.Max(peak, Mathf.Abs(samples[sampleOffset + channel]));
+
+            envelope = peak > envelope ? peak : envelope * .9985f;
+            if (envelope >= openThreshold)
+                holdFrames = holdDuration;
+            else if (holdFrames > 0)
+                holdFrames--;
+
+            var targetGain = holdFrames > 0 || envelope >= closeThreshold ? 1f : .10f;
+            var smoothing = targetGain > gain ? .045f : .0018f;
+            gain += (targetGain - gain) * smoothing;
+            for (var channel = 0; channel < channels; channel++)
+                samples[sampleOffset + channel] *= gain;
+        }
+        clip.SetData(samples, 0);
+    }
+
+    private static string BuildCompactInputMeterMarkup(float level)
+    {
+        var activeBars = Mathf.Clamp(Mathf.RoundToInt(level * 115f), 0, 14);
+        var builder = new StringBuilder("<size=20>");
+        for (var index = 0; index < 14; index++)
             builder.Append(index < activeBars
-                ? (index > 13 ? "<color=#FF477E>▮</color>" : "<color=#BDFF14>▮</color>")
+                ? (index > 10 ? "<color=#FF477E>▮</color>" : "<color=#BDFF14>▮</color>")
                 : "<color=#292431>▯</color>");
-        builder.Append("</size>\n\n<color=#AAA6B5>");
-        builder.Append(activeBars == 0 ? "还没听到声音" :
-            activeBars < 4 ? "听到了，但可以再靠近麦克风一点" : "输入电平正常");
+        builder.Append("</size>　<color=#AAA6B5>");
+        builder.Append(activeBars == 0 ? "还没听到人声" :
+            activeBars < 4 ? "听到了，可以再靠近一点" : "人声输入正常");
         builder.Append("</color>");
         return builder.ToString();
     }
