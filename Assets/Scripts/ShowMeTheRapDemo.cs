@@ -1753,7 +1753,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             screen.width * .225f,
             screen.height * .185f);
 
-        DrawUnreadContactsApp(contacts);
+        DrawContactsAppIcon(contacts);
         DrawDesktopAppHover(contacts);
         DrawDesktopAppHover(soundrein);
 
@@ -1773,28 +1773,22 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
-    private void DrawUnreadContactsApp(Rect contacts)
+    private void DrawContactsAppIcon(Rect contacts)
     {
-        if (!contactsUnread || contactsAppIcon == null) return;
+        if (contactsAppIcon == null) return;
 
-        var shake = Mathf.Round(Mathf.Sin(Time.unscaledTime * 31f) * 2.5f);
+        var shake = contactsUnread
+            ? Mathf.Round(Mathf.Sin(Time.unscaledTime * 31f) * 2.5f)
+            : 0f;
         var shakingIcon = new Rect(
             contacts.x - 1f + shake,
-            contacts.y,
+            contacts.y - 5f,
             contacts.width + 2f,
             contacts.height * .92f);
-        var cover = new Rect(
-            contacts.x - 5f,
-            contacts.y - 4f,
-            contacts.width + 10f,
-            contacts.height * .98f);
-
-        // 用同轮廓的深色背影盖住底图中原本的静态图标，再只移动独立 Sprite。
-        GUI.color = new Color(.008f, .006f, .014f, 1f);
-        GUI.DrawTexture(cover, contactsAppIcon, ScaleMode.ScaleToFit);
         GUI.color = Color.white;
         GUI.DrawTexture(shakingIcon, contactsAppIcon, ScaleMode.ScaleToFit);
 
+        if (!contactsUnread) return;
         GUI.color = warning;
         GUI.DrawTexture(new Rect(contacts.xMax - 17f, contacts.y + 3f, 15f, 15f), whiteTexture);
         GUI.color = Color.white;
