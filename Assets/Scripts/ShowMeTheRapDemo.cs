@@ -426,7 +426,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D recordingDeskTexture;
     private Texture2D studioInteractableOutlineTexture;
     private Texture2D beatDeskButtonStates;
-    private Texture2D mixerPadStates;
     private Texture2D phoneHomeScreenTexture;
     private Texture2D hubLauncherIcons;
     private Texture2D contactAvatars;
@@ -466,7 +465,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
         studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
         beatDeskButtonStates = Resources.Load<Texture2D>("UI/BeatDeskButtonStates");
-        mixerPadStates = Resources.Load<Texture2D>("UI/MixerPadStates");
         phoneHomeScreenTexture = Resources.Load<Texture2D>("UI/PhoneHomeScreen");
         hubLauncherIcons = Resources.Load<Texture2D>("UI/HubLauncherIcons");
         contactAvatars = Resources.Load<Texture2D>("UI/ContactAvatars");
@@ -996,21 +994,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var hovered = UseHandCursor(pad);
             var pressed = hovered && Input.GetMouseButton(0);
             var active = Time.unscaledTime < studioPadActiveUntil[i];
-            var colorRow = i == 12 ? 2 : (i == 2 || i == 3 || i == 6) ? 1 : 0;
 
-            // 悬停时不覆盖原画，只显示小手；按下后短暂覆盖凹陷帧。
-            if (mixerPadStates != null && (pressed || active))
-            {
-                var spriteRect = new Rect(
-                    pad.center.x - pad.width * .60f,
-                    pad.center.y - pad.height * .58f,
-                    pad.width * 1.20f,
-                    pad.height * 1.16f);
-                var rowY = (2 - colorRow) / 3f;
-                GUI.color = Color.white;
-                GUI.DrawTextureWithTexCoords(spriteRect, mixerPadStates,
-                    new Rect(.50f, rowY, .25f, 1f / 3f));
-            }
+            // 直接重绘原图中的这颗按钮，保留每一颗各自的透视、磨损和边缘。
+            if (recordingDeskTexture != null && (pressed || active))
+                DrawPressedStudioPad(pad, sourcePad);
             GUI.color = Color.white;
             if (hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0)
             {
@@ -1018,6 +1005,28 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 Event.current.Use();
             }
         }
+    }
+
+    private void DrawPressedStudioPad(Rect pad, Rect sourcePad)
+    {
+        var uv = new Rect(
+            sourcePad.x / recordingDeskTexture.width,
+            1f - (sourcePad.y + sourcePad.height) / recordingDeskTexture.height,
+            sourcePad.width / recordingDeskTexture.width,
+            sourcePad.height / recordingDeskTexture.height);
+
+        GUI.BeginGroup(pad);
+        GUI.color = new Color(.015f, .01f, .025f, .82f);
+        GUI.DrawTexture(new Rect(0f, 0f, pad.width, pad.height), whiteTexture);
+
+        // 向下移动原按钮本身，并利用 Group 裁切底边，形成沉入面板的感觉。
+        GUI.color = new Color(.74f, .72f, .78f);
+        GUI.DrawTextureWithTexCoords(new Rect(0f, 2f, pad.width, pad.height),
+            recordingDeskTexture, uv);
+        GUI.color = new Color(.01f, .006f, .018f, .52f);
+        GUI.DrawTexture(new Rect(1f, 0f, pad.width - 2f, 3f), whiteTexture);
+        GUI.color = Color.white;
+        GUI.EndGroup();
     }
 
     private Rect StudioSourceToGuiRect(Rect source)
