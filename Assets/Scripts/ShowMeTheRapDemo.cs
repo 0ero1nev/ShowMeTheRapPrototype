@@ -265,6 +265,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private int selectedPublisher = -1;
     private Vector2 phoneScroll;
     private bool taskUnread = true;
+    private bool contactsUnread = true;
     private bool freeSessionMode;
     private bool storeOpen;
     private bool notebookOpen;
@@ -1635,14 +1636,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var phone = showingDesktop
             ? new Rect(395, 24, 390, 710)
             : new Rect(270, 90, 640, 620);
-        GUI.color = new Color(.018f, .012f, .028f);
-        GUI.DrawTexture(phone, whiteTexture);
-        GUI.color = new Color(.48f, .18f, .66f);
-        GUI.DrawTexture(new Rect(phone.x + 6, phone.y + 6, phone.width - 12, phone.height - 12), whiteTexture);
-        GUI.color = new Color(.025f, .022f, .034f);
-        GUI.DrawTexture(new Rect(phone.x + 12, phone.y + 12, phone.width - 24, phone.height - 24), whiteTexture);
-        GUI.color = Color.black;
-        GUI.DrawTexture(new Rect(phone.center.x - 48, phone.y + 6, 96, 7), whiteTexture);
+        var currentEvent = Event.current;
+        if (currentEvent.type == EventType.MouseDown && currentEvent.button == 0 &&
+            !phone.Contains(currentEvent.mousePosition))
+        {
+            phoneOpen = false;
+            status = "手机已收起 · 未读消息仍然留在通讯录";
+            currentEvent.Use();
+            return;
+        }
+
+        DrawPhoneFrame(phone);
 
         if (showingDesktop)
         {
@@ -1668,13 +1672,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(new Rect(phone.x + 30, phone.y + 39, phone.width - 160, 28), PhoneHeaderTitle(), subtitleStyle);
             GUI.Label(new Rect(phone.x + phone.width - 106, phone.y + 39, 68, 28), "03:17", smallStyle);
         }
-        GUI.color = Color.white;
-        if (GUI.Button(new Rect(phone.x + phone.width - 43, phone.y + 16, 30, 30), "×", buttonStyle))
-        {
-            phoneOpen = false;
-            status = "手机已收起 · 委托仍在等待回复";
-        }
-
         if (showingDesktop)
         {
             GUI.color = Color.black;
@@ -1706,6 +1703,38 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
     }
 
+    private void DrawPhoneFrame(Rect phone)
+    {
+        GUI.color = new Color(0f, 0f, 0f, .62f);
+        GUI.DrawTexture(new Rect(phone.x - 8f, phone.y + 6f,
+            phone.width + 16f, phone.height + 8f), whiteTexture);
+
+        GUI.color = new Color(.035f, .036f, .046f);
+        GUI.DrawTexture(phone, whiteTexture);
+        GUI.color = new Color(.22f, .22f, .25f);
+        GUI.DrawTexture(new Rect(phone.x + 4f, phone.y + 4f,
+            phone.width - 8f, phone.height - 8f), whiteTexture);
+        GUI.color = new Color(.055f, .052f, .065f);
+        GUI.DrawTexture(new Rect(phone.x + 7f, phone.y + 7f,
+            phone.width - 14f, phone.height - 14f), whiteTexture);
+        GUI.color = new Color(.012f, .011f, .017f);
+        GUI.DrawTexture(new Rect(phone.x + 12f, phone.y + 12f,
+            phone.width - 24f, phone.height - 24f), whiteTexture);
+
+        GUI.color = new Color(.34f, .33f, .37f);
+        GUI.DrawTexture(new Rect(phone.x + 5f, phone.y + 18f, 2f,
+            phone.height - 36f), whiteTexture);
+        GUI.color = new Color(.018f, .017f, .024f);
+        GUI.DrawTexture(new Rect(phone.xMax - 7f, phone.y + 18f, 2f,
+            phone.height - 36f), whiteTexture);
+
+        GUI.color = new Color(.13f, .13f, .16f);
+        GUI.DrawTexture(new Rect(phone.x - 3f, phone.y + 112f, 4f, 34f), whiteTexture);
+        GUI.DrawTexture(new Rect(phone.x - 3f, phone.y + 157f, 4f, 58f), whiteTexture);
+        GUI.DrawTexture(new Rect(phone.xMax - 1f, phone.y + 135f, 4f, 62f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
     private void DrawPhoneDesktopHotspots(Rect screen)
     {
         var contacts = new Rect(
@@ -1719,11 +1748,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             screen.width * .225f,
             screen.height * .185f);
 
+        DrawUnreadContactsApp(screen, contacts);
         DrawDesktopAppHover(contacts, "通讯录");
         DrawDesktopAppHover(soundrein, "SOUNDREIN");
 
         if (GUI.Button(contacts, new GUIContent("", "通讯录｜查看委托发布人。"), GUIStyle.none))
         {
+            contactsUnread = false;
             phoneAppPage = 1;
             selectedPublisher = -1;
             phoneScroll = Vector2.zero;
@@ -1735,6 +1766,33 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             phoneScroll = Vector2.zero;
             status = "SOUNDREIN 已打开 · 评论区通常比歌曲更早完成";
         }
+    }
+
+    private void DrawUnreadContactsApp(Rect screen, Rect contacts)
+    {
+        if (!contactsUnread || phoneHomeScreenTexture == null) return;
+
+        var relativeX = (contacts.x - screen.x) / screen.width;
+        var relativeY = (contacts.y - screen.y) / screen.height;
+        var relativeWidth = contacts.width / screen.width;
+        var relativeHeight = contacts.height / screen.height;
+        var uv = new Rect(relativeX, 1f - relativeY - relativeHeight,
+            relativeWidth, relativeHeight);
+        var shake = Mathf.Round(Mathf.Sin(Time.unscaledTime * 31f) * 2.5f);
+
+        GUI.BeginGroup(contacts);
+        GUI.color = new Color(.012f, .008f, .02f, .74f);
+        GUI.DrawTexture(new Rect(0f, 0f, contacts.width, contacts.height), whiteTexture);
+        GUI.color = Color.white;
+        GUI.DrawTextureWithTexCoords(
+            new Rect(shake, 0f, contacts.width, contacts.height),
+            phoneHomeScreenTexture, uv);
+        GUI.EndGroup();
+
+        GUI.color = warning;
+        GUI.DrawTexture(new Rect(contacts.xMax - 17f, contacts.y + 3f, 15f, 15f), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(contacts.xMax - 17f, contacts.y + 1f, 15f, 17f), "1", tagStyle);
     }
 
     private void DrawDesktopAppHover(Rect rect, string label)
@@ -1777,7 +1835,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var appGap = 14f;
         var appWidth = (contentWidth - appGap * 2f) / 3f;
         DrawPhoneAppIcon(new Rect(contentX, phone.y + 184, appWidth, 112),
-            "☎", "通讯录", () => phoneAppPage = 1);
+            "☎", "通讯录", () =>
+            {
+                contactsUnread = false;
+                phoneAppPage = 1;
+            });
         DrawPhoneAppIcon(new Rect(contentX + appWidth + appGap, phone.y + 184, appWidth, 112),
             "▤", "任务", () =>
             {
@@ -2087,7 +2149,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
         {
             phoneAppPage = page;
-            if (page == 1) selectedPublisher = -1;
+            if (page == 1)
+            {
+                contactsUnread = false;
+                selectedPublisher = -1;
+            }
             phoneScroll = Vector2.zero;
         }
     }
@@ -2135,6 +2201,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 careerEventResolved = false;
                 phoneOpen = false;
                 taskUnread = true;
+                contactsUnread = true;
                 status = "活动结束 · 新的创作委托已进入收件箱";
             }
             return;
@@ -2238,6 +2305,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         careerEventResolved = false;
         careerEventResult = "";
         taskUnread = true;
+        contactsUnread = true;
     }
 
     private void DrawStore()
@@ -4280,6 +4348,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         stage = Stage.Brief;
         freeSessionMode = false;
         taskUnread = true;
+        contactsUnread = true;
         phoneOpen = false;
         storeOpen = false;
         briefIndex = (briefIndex + 1) % briefs.Length;
