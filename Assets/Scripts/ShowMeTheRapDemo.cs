@@ -277,6 +277,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool tutorialTakePreviewed;
     private Rect tutorialLyricsGenerateRect;
     private Rect tutorialLyricsContinueRect;
+    private Rect tutorialLyricsTextRect;
     private Rect tutorialRecordStartRect;
     private Rect tutorialTakePreviewRect;
     private Rect tutorialTakeUseRect;
@@ -284,6 +285,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Rect tutorialReleaseFinishRect;
     private bool tutorialPointerPressedThisEvent;
     private Vector2 tutorialPointerPosition;
+    private bool lyricsAiGenerating;
+    private int lyricsGeneration;
     private bool storeOpen;
     private bool notebookOpen;
     private bool microphoneInspectOpen;
@@ -677,7 +680,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             Event.current.button == 0)
         {
             tutorialPointerPressedThisEvent = true;
-            tutorialPointerPosition = Event.current.mousePosition;
+            var screenPoint = Event.current.mousePosition;
+            var offsetX = (Screen.width - 1180f * scale) * .5f;
+            var offsetY = (Screen.height - 760f * scale) * .5f;
+            tutorialPointerPosition = new Vector2(
+                (screenPoint.x - offsetX) / Mathf.Max(.0001f, scale),
+                (screenPoint.y - offsetY) / Mathf.Max(.0001f, scale));
             Event.current.Use();
         }
 
@@ -1313,17 +1321,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 break;
 
             case Stage.Lyrics:
-                if (!tutorialLyricsGenerated)
+                if (lyricsAiGenerating)
+                {
+                    target = tutorialLyricsTextRect;
+                    heading = "LOCAL AI // 正在写新歌词";
+                    instruction = "根据任务主题和关键词生成中，请稍等。";
+                }
+                else if (!tutorialLyricsGenerated)
                 {
                     target = tutorialLyricsGenerateRect;
                     heading = "STEP 4 // 准备歌词";
-                    instruction = "先用示例歌词完成教学，以后可以完全自己写。";
-                    action = () =>
-                    {
-                        lyrics = SuggestedLyrics();
-                        tutorialLyricsGenerated = true;
-                        status = "教程：示例歌词已经写进歌词本";
-                    };
+                    instruction = "点击后，本地 AI 会根据这次任务写一版新歌词。";
+                    action = RequestNewLyrics;
                 }
                 else
                 {
@@ -3684,6 +3693,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUILayout.Space(8);
         }
         lyrics = GUILayout.TextArea(lyrics, bodyStyle, GUILayout.Height(specialDissActive ? 150 : 250));
+        if (tutorialRunActive)
+            tutorialLyricsTextRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
         GUILayout.Space(12);
         GUILayout.Label(tutorialRunActive
             ? $"当前字数：{lyrics.Length}　·　写好后带着歌词进入录音棚"
@@ -3697,10 +3708,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (beatSource.isPlaying) beatSource.Pause();
             else beatSource.UnPause();
         }
-        if (GUILayout.Button("给我一版歌词", buttonStyle, GUILayout.Height(58)))
-            lyrics = SuggestedLyrics();
+        var generateLyricsClicked = GUILayout.Button(
+            lyricsAiGenerating ? "本地 AI 正在写……" : "给我一版新歌词",
+            buttonStyle, GUILayout.Height(58));
         if (tutorialRunActive)
             tutorialLyricsGenerateRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
+        if (generateLyricsClicked && !lyricsAiGenerating)
+            RequestNewLyrics();
         GUI.enabled = !string.IsNullOrWhiteSpace(lyrics);
         if (GUILayout.Button("带着歌词本 →", buttonStyle, GUILayout.Height(58)))
             EnterRecordingStudio(true);
@@ -4746,6 +4760,98 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return $"路人：“{anchor}”这句到底经历了什么？";
     }
 
+    private void RequestNewLyrics()
+    {
+        if (lyricsAiGenerating) return;
+        var generation = ++lyricsGeneration;
+        if (!localAiEnabled)
+        {
+            lyrics = BuildOfflineLyricVariation(generation);
+            tutorialLyricsGenerated = true;
+            status = "本地 AI 已关闭 · 使用离线歌词变体";
+            return;
+        }
+        lyricsAiGenerating = true;
+        status = "本地 AI 正在根据当前任务重写歌词……";
+        StartCoroutine(GenerateNewLyrics(generation));
+    }
+
+    private IEnumerator GenerateNewLyrics(int generation)
+    {
+        var previous = lyrics ?? "";
+        if (previous.Length > 240) previous = previous.Substring(0, 240);
+        var prompt =
+            "/no_think\n" +
+            "你在为一款地下说唱生涯游戏写四句中文说唱歌词。\n" +
+            "要求：只输出四行歌词，不要标题、编号、解释或括号；每行8到18个汉字；口语化；" +
+            "有具体物件或动作；可以好笑但不要像段子说明；四行要能连续唱；不要模仿或引用已有歌曲。\n" +
+            $"任务主题：{CurrentBriefTitle()}\n" +
+            $"情绪：{CurrentBriefMood()}\n" +
+            $"任务描述：{CurrentBriefDescription()}\n" +
+            $"玩家ID：{DisplayPlayerId()}\n" +
+            $"必须自然包含一次关键词：{CurrentKeyword()}\n" +
+            $"上一版歌词：{previous}\n" +
+            "新版本必须与上一版明显不同。只输出四行。";
+        var requestData = new OllamaRequest
+        {
+            prompt = prompt,
+            options = new OllamaOptions { temperature = .96f, num_predict = 120 }
+        };
+        using (var request = CreateOllamaRequest(requestData, 35))
+        {
+            yield return request.SendWebRequest();
+            if (generation != lyricsGeneration) yield break;
+
+            var generatedLines = new List<string>();
+            if (request.result == UnityWebRequest.Result.Success)
+            {
+                try
+                {
+                    var response = JsonUtility.FromJson<OllamaResponse>(request.downloadHandler.text);
+                    generatedLines = CleanAiLines(response != null ? response.response : "");
+                }
+                catch
+                {
+                    generatedLines.Clear();
+                }
+            }
+
+            if (generatedLines.Count >= 2)
+            {
+                while (generatedLines.Count < 4)
+                    generatedLines.Add(BuildOfflineLyricVariation(generation + generatedLines.Count)
+                        .Split('\n')[generatedLines.Count % 4]);
+                if (!string.Join("", generatedLines).Contains(CurrentKeyword()))
+                    generatedLines[0] = CurrentKeyword() + "，" + generatedLines[0];
+                lyrics = string.Join("\n", generatedLines.GetRange(0, 4));
+                status = "本地 AI 已写出一版新歌词 · 可以继续改";
+            }
+            else
+            {
+                lyrics = BuildOfflineLyricVariation(generation);
+                status = request.result == UnityWebRequest.Result.Success
+                    ? "AI 这次没写满四句 · 已使用离线歌词变体"
+                    : "未连接 Ollama · 已使用离线歌词变体";
+            }
+        }
+        lyricsAiGenerating = false;
+        tutorialLyricsGenerated = true;
+    }
+
+    private string BuildOfflineLyricVariation(int generation)
+    {
+        var lines = SuggestedLyrics().Split(new[] { '\r', '\n' },
+            StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length == 0) return CurrentKeyword();
+        var shift = Mathf.Abs(generation) % lines.Length;
+        var result = new string[Mathf.Min(4, lines.Length)];
+        for (var index = 0; index < result.Length; index++)
+            result[index] = lines[(index + shift) % lines.Length];
+        if (!string.Join("", result).Contains(CurrentKeyword()))
+            result[0] = CurrentKeyword() + "，" + result[0];
+        return string.Join("\n", result);
+    }
+
     private IEnumerator GenerateAiComments(int generation)
     {
         var transcriptAvailable = !string.IsNullOrWhiteSpace(transcribedLyrics);
@@ -5066,6 +5172,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void ResetRun()
     {
         var completedTutorial = tutorialRunActive;
+        lyricsGeneration++;
+        lyricsAiGenerating = false;
         if (completedTutorial)
             firstSongTutorialComplete = true;
         tutorialRunActive = false;
