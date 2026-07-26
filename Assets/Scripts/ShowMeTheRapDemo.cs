@@ -433,9 +433,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (shouldPlay && !lobbyBgmSource.isPlaying)
             lobbyBgmSource.Play();
 
-        var targetVolume = shouldPlay ? .24f : 0f;
+        var targetVolume = shouldPlay ? .14f : 0f;
         lobbyBgmSource.volume = Mathf.MoveTowards(
-            lobbyBgmSource.volume, targetVolume, Time.unscaledDeltaTime * .5f);
+            lobbyBgmSource.volume, targetVolume, Time.unscaledDeltaTime * .25f);
         if (!shouldPlay && lobbyBgmSource.isPlaying && lobbyBgmSource.volume <= .001f)
             lobbyBgmSource.Stop();
     }
