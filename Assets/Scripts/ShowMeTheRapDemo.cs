@@ -270,6 +270,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool firstSongTutorialComplete;
     private bool tutorialRunActive;
     private bool tutorialBeatEdited;
+    private bool tutorialMelodyTabOpened;
+    private bool tutorialMelodyAdded;
     private bool tutorialBeatPreviewed;
     private bool tutorialLyricsGenerated;
     private bool tutorialTakePreviewed;
@@ -280,6 +282,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Rect tutorialTakeUseRect;
     private Rect tutorialMixSubmitRect;
     private Rect tutorialReleaseFinishRect;
+    private Rect tutorialMelodyCellRect;
     private bool tutorialPointerPressedThisEvent;
     private Vector2 tutorialPointerPosition;
     private bool storeOpen;
@@ -1251,11 +1254,39 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         status = "教程：已经加入一颗 KICK";
                     };
                 }
+                else if (!tutorialMelodyTabOpened)
+                {
+                    target = new Rect(594f, 152f, 522f, 36f);
+                    heading = "STEP 2 // 打开旋律轨";
+                    instruction = "鼓点负责律动，旋律负责让这段音乐被记住。";
+                    action = () =>
+                    {
+                        beatEditorTab = 1;
+                        tutorialMelodyTabOpened = true;
+                        status = "教程：MELODY ROLL 已打开";
+                    };
+                }
+                else if (!tutorialMelodyAdded)
+                {
+                    target = tutorialMelodyCellRect;
+                    heading = "STEP 3 // 添加一个旋律音符";
+                    instruction = "点击安全音高格。游戏已限制调式，不需要懂乐理。";
+                    action = () =>
+                    {
+                        const int melodyStep = 2;
+                        pattern[3, melodyStep] = true;
+                        melodyPitches[melodyStep] = 2;
+                        melodyLengths[melodyStep] = 2;
+                        tutorialMelodyAdded = true;
+                        RebuildBeat(melodyStep);
+                        status = "教程：旋律音符已加入，并自动限制在安全调式";
+                    };
+                }
                 else if (!tutorialBeatPreviewed)
                 {
                     target = new Rect(64f, 542f, 142f, 44f);
-                    heading = "STEP 2 // 听一遍";
-                    instruction = "点击 PLAY，听听刚才的修改如何进入循环。";
+                    heading = "STEP 4 // 听一遍";
+                    instruction = "点击 PLAY，听鼓点和旋律如何组合。";
                     action = () =>
                     {
                         beatSource.Stop();
@@ -1268,7 +1299,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 else
                 {
                     target = new Rect(704f, 648f, 412f, 52f);
-                    heading = "STEP 3 // 保存 Beat";
+                    heading = "STEP 5 // 保存 Beat";
                     instruction = "点击保存。之后再写歌词和录音。";
                     action = () =>
                     {
@@ -1696,6 +1727,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (tutorialRunActive)
         {
             tutorialBeatEdited = false;
+            tutorialMelodyTabOpened = false;
+            tutorialMelodyAdded = false;
             tutorialBeatPreviewed = false;
             tutorialLyricsGenerated = false;
             tutorialTakePreviewed = false;
@@ -2999,28 +3032,21 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
         GUI.Label(new Rect(28f, 5f, 650f, 22f),
             tutorialRunActive
-                ? tutorialBeatEdited
-                    ? "TUTORIAL 1/5 // 已完成一次修改，现在试听或直接保存"
-                    : "TUTORIAL 1/5 // 点击任意一个暗格，让它亮起来"
+                ? !tutorialBeatEdited
+                    ? "TUTORIAL 1/5 // 先添加一颗鼓点"
+                    : !tutorialMelodyAdded
+                        ? "TUTORIAL 1/5 // 再添加一个旋律音符"
+                        : "TUTORIAL 1/5 // 鼓点与旋律完成，准备试听"
                 : "PATTERN 01", smallStyle);
         GUI.Label(new Rect(700f, 5f, 326f, 22f),
             $"{beatBpms[beatIndex]} BPM　/　{beatNames[beatIndex]}", phoneNavStyle);
 
-        if (tutorialRunActive)
-        {
+        if (DrawBeatModeTab(new Rect(0f, 40f, 522f, 36f),
+                "DRUM MACHINE // 鼓组", beatEditorTab == 0))
             beatEditorTab = 0;
-            DrawBeatModeTab(new Rect(0f, 40f, 1052f, 36f),
-                "DRUM MACHINE // 第一步只学会开关鼓点", true);
-        }
-        else
-        {
-            if (DrawBeatModeTab(new Rect(0f, 40f, 522f, 36f),
-                    "DRUM MACHINE // 鼓组", beatEditorTab == 0))
-                beatEditorTab = 0;
-            if (DrawBeatModeTab(new Rect(530f, 40f, 522f, 36f),
-                    "MELODY ROLL // 旋律", beatEditorTab == 1))
-                beatEditorTab = 1;
-        }
+        if (DrawBeatModeTab(new Rect(530f, 40f, 522f, 36f),
+                "MELODY ROLL // 旋律", beatEditorTab == 1))
+            beatEditorTab = 1;
 
         var rack = new Rect(0f, 84f, 1052f, 336f);
         DrawPhoneInsetPanel(rack, new Color(.026f, .021f, .034f), false, false);
@@ -3054,9 +3080,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (tutorialRunActive)
         {
             GUI.Label(new Rect(164f, controlY + 7f, 620f, 30f),
-                tutorialBeatEdited
-                    ? "试听满意后，点击右下角 SAVE BEAT。"
-                    : "先点击上方任意一个暗格。其他制作功能会在教程后开放。",
+                tutorialMelodyAdded
+                    ? "点击 PLAY 试听鼓点与旋律，然后保存。"
+                    : "跟着高亮区域操作，其他制作功能会在教程后开放。",
                 smallStyle);
             return;
         }
@@ -3094,10 +3120,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         var advance = new Rect(704, 648, 412, 52);
         var wasEnabled = GUI.enabled;
-        if (tutorialRunActive && !tutorialBeatEdited)
+        if (tutorialRunActive && (!tutorialBeatEdited || !tutorialMelodyAdded || !tutorialBeatPreviewed))
             GUI.enabled = false;
-        var advanceLabel = tutorialRunActive && !tutorialBeatEdited
-            ? "先修改一个鼓点"
+        var advanceLabel = tutorialRunActive &&
+                           (!tutorialBeatEdited || !tutorialMelodyAdded || !tutorialBeatPreviewed)
+            ? "先完成鼓点、旋律与试听"
             : "SAVE BEAT // 继续写词与录音 >";
         if (DrawBeatHardwareButton(advance, advanceLabel, true))
         {
@@ -3305,6 +3332,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var cellWidth = grid.width / 16f;
         var rowHeight = grid.height / 5f;
         var pitchLabels = new[] { "高 / 明亮", "偏高", "中", "偏低", "低 / 阴暗" };
+        if (tutorialRunActive)
+        {
+            const int tutorialStep = 2;
+            const int tutorialRow = 2;
+            tutorialMelodyCellRect = new Rect(
+                78f + grid.x + tutorialStep * cellWidth + 2f,
+                208f + grid.y + tutorialRow * rowHeight + 5f,
+                cellWidth - 4f,
+                rowHeight - 10f);
+        }
 
         for (var row = 0; row < 5; row++)
         {
@@ -5041,6 +5078,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             firstSongTutorialComplete = true;
         tutorialRunActive = false;
         tutorialBeatEdited = false;
+        tutorialMelodyTabOpened = false;
+        tutorialMelodyAdded = false;
         tutorialBeatPreviewed = false;
         tutorialLyricsGenerated = false;
         tutorialTakePreviewed = false;
