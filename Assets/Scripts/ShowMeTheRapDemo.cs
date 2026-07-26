@@ -283,8 +283,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Rect tutorialTakeUseRect;
     private Rect tutorialMixSubmitRect;
     private Rect tutorialReleaseFinishRect;
-    private bool tutorialPointerPressedThisEvent;
-    private Vector2 tutorialPointerPosition;
     private bool lyricsAiGenerating;
     private int lyricsGeneration;
     private bool storeOpen;
@@ -675,20 +673,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             Quaternion.identity,
             new Vector3(scale, scale, 1));
 
-        tutorialPointerPressedThisEvent = false;
-        if (tutorialRunActive && Event.current.type == EventType.MouseDown &&
-            Event.current.button == 0)
-        {
-            tutorialPointerPressedThisEvent = true;
-            var screenPoint = Event.current.mousePosition;
-            var offsetX = (Screen.width - 1180f * scale) * .5f;
-            var offsetY = (Screen.height - 760f * scale) * .5f;
-            tutorialPointerPosition = new Vector2(
-                (screenPoint.x - offsetX) / Mathf.Max(.0001f, scale),
-                (screenPoint.y - offsetY) / Mathf.Max(.0001f, scale));
-            Event.current.Use();
-        }
-
         DrawBackground();
         if (studioHub)
             DrawStudioLampFlicker();
@@ -700,7 +684,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             DrawHeader();
             if (!showingPrologue)
+            {
+                var backButtonEnabled = GUI.enabled;
+                GUI.enabled = backButtonEnabled && !tutorialRunActive;
                 DrawBackButton();
+                GUI.enabled = backButtonEnabled;
+            }
         }
         if (!showingPrologue && !studioHub)
             DrawProgress();
@@ -1300,10 +1289,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     instruction = "点击 PLAY，听鼓点和旋律如何组合。";
                     action = () =>
                     {
-                        beatSource.Stop();
-                        beatSource.time = 0f;
-                        beatSource.Play();
                         tutorialBeatPreviewed = true;
+                        if (beatSource != null)
+                        {
+                            beatSource.Stop();
+                            beatSource.time = 0f;
+                            beatSource.Play();
+                        }
                         status = "教程：正在试听 Beat";
                     };
                 }
@@ -1451,8 +1443,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (action != null)
         {
             UseHandCursor(target);
-            if (tutorialPointerPressedThisEvent && target.Contains(tutorialPointerPosition))
+            var previousEnabled = GUI.enabled;
+            GUI.enabled = true;
+            if (GUI.Button(target, GUIContent.none, GUIStyle.none))
                 action();
+            GUI.enabled = previousEnabled;
         }
     }
 
@@ -3672,6 +3667,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawLyrics()
     {
+        var pageEnabled = GUI.enabled;
         GUILayout.BeginHorizontal();
         GUILayout.Label(tutorialRunActive
             ? "TUTORIAL 2/5 // 写 3–4 句，或者直接使用示例歌词"
@@ -3715,12 +3711,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             tutorialLyricsGenerateRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
         if (generateLyricsClicked && !lyricsAiGenerating)
             RequestNewLyrics();
-        GUI.enabled = !string.IsNullOrWhiteSpace(lyrics);
+        GUI.enabled = pageEnabled && !string.IsNullOrWhiteSpace(lyrics);
         if (GUILayout.Button("带着歌词本 →", buttonStyle, GUILayout.Height(58)))
             EnterRecordingStudio(true);
         if (tutorialRunActive)
             tutorialLyricsContinueRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
-        GUI.enabled = true;
+        GUI.enabled = pageEnabled;
         GUILayout.EndHorizontal();
         GUILayout.Space(8);
         if (!tutorialRunActive &&
@@ -3730,6 +3726,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawRecord()
     {
+        var pageEnabled = GUI.enabled;
         GUILayout.Label(tutorialRunActive
             ? "TUTORIAL 3/5 // 录几句，试听后可以重录"
             : "逐句念也行，唱出来更好", subtitleStyle);
@@ -3903,13 +3900,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (stopClicked)
                 StopRecording();
         }
-        GUI.enabled = true;
+        GUI.enabled = pageEnabled;
         GUILayout.EndVertical();
         GUILayout.EndHorizontal();
     }
 
     private void DrawMix()
     {
+        var pageEnabled = GUI.enabled;
         GUILayout.Space(35);
         GUILayout.BeginVertical(cardStyle, GUILayout.Height(360));
         GUILayout.Label(tutorialRunActive
@@ -3930,7 +3928,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!string.IsNullOrWhiteSpace(transcribedLyrics))
             GUILayout.Label($"实际唱词：{transcribedLyrics}", smallStyle);
         GUILayout.FlexibleSpace();
-        GUI.enabled = !isMixing && !isTranscribing;
+        GUI.enabled = pageEnabled && !isMixing && !isTranscribing;
         if (GUILayout.Button(tutorialRunActive
                 ? "提交厂牌，完成发行 →"
                 : "提交厂牌审核 →", buttonStyle, GUILayout.Height(62)))
@@ -3942,7 +3940,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         if (tutorialRunActive)
             tutorialMixSubmitRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
-        GUI.enabled = true;
+        GUI.enabled = pageEnabled;
         GUILayout.EndVertical();
     }
 
