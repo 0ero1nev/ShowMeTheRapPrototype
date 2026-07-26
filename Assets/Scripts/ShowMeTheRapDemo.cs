@@ -358,7 +358,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D noiseTexture;
     private Texture2D recordingDeskTexture;
     private Texture2D studioInteractableOutlineTexture;
+    private Texture2D beatDeskButtonStates;
     private Texture2D handCursorTexture;
+    private bool beatDeskLaunching;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
     private readonly Color warning = new Color(1f, 0.20f, 0.28f);
 
@@ -392,6 +394,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         beatClips = new AudioClip[beatNames.Length];
         recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
         studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
+        beatDeskButtonStates = Resources.Load<Texture2D>("UI/BeatDeskButtonStates");
         handCursorTexture = BuildPixelHandCursor();
         LoadRealDrumKit();
         BuildPadPreviewClips();
@@ -866,61 +869,45 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawEmbeddedBeatDeskHotspot()
     {
-        if (recordingDeskTexture == null) return;
+        // 只让磁带机右下角那颗真实粉色播放键响应，不再移动整块设备。
+        var playButton = new Rect(830, 312, 42, 42);
+        var hovered = UseHandCursor(playButton);
+        var pressed = hovered && Input.GetMouseButton(0) && !beatDeskLaunching;
+        var frame = beatDeskLaunching ? 3 : pressed ? 2 : hovered ? 1 : 0;
 
-        // 入口绑定在贴图中央的磁带机与播放控制区，不额外覆盖悬浮式网页按钮。
-        var transport = new Rect(646, 246, 244, 190);
-        var hovered = UseHandCursor(transport);
-        var pressed = hovered && Input.GetMouseButton(0);
-        var uv = GuiRectToStudioUv(transport);
-
-        if (pressed)
+        if (beatDeskButtonStates != null && (hovered || beatDeskLaunching))
         {
-            GUI.color = new Color(0f, 0f, 0f, .34f);
-            GUI.DrawTexture(transport, whiteTexture);
             GUI.color = Color.white;
-            GUI.DrawTextureWithTexCoords(
-                new Rect(transport.x, transport.y + 2f, transport.width, transport.height - 2f),
-                recordingDeskTexture, uv);
-        }
-        else if (hovered)
-        {
-            GUI.color = new Color(1f, .86f, 1f, .14f);
-            GUI.DrawTextureWithTexCoords(transport, recordingDeskTexture, uv);
+            GUI.DrawTextureWithTexCoords(playButton, beatDeskButtonStates,
+                new Rect(frame * .25f, 0f, .25f, 1f));
         }
 
         if (hovered)
         {
-            var outline = pressed ? warning : new Color(.94f, .88f, 1f, .90f);
-            GUI.color = outline;
-            GUI.DrawTexture(new Rect(transport.x, transport.y, transport.width, 2f), whiteTexture);
-            GUI.DrawTexture(new Rect(transport.x, transport.yMax - 2f, transport.width, 2f), whiteTexture);
-            GUI.DrawTexture(new Rect(transport.x, transport.y, 2f, transport.height), whiteTexture);
-            GUI.DrawTexture(new Rect(transport.xMax - 2f, transport.y, 2f, transport.height), whiteTexture);
-
-            var tag = new Rect(transport.x + 42f, transport.yMax - 31f, 160f, 23f);
+            var tag = new Rect(744, 286, 128, 21);
             GUI.color = new Color(.025f, .016f, .040f, .88f);
             GUI.DrawTexture(tag, whiteTexture);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(tag.x + 9f, tag.y + 2f, tag.width - 18f, tag.height - 4f),
-                pressed ? "松开进入编曲" : "点击磁带机进入编曲", smallStyle);
+            GUI.color = beatDeskLaunching ? acid : Color.white;
+            GUI.Label(new Rect(tag.x + 7f, tag.y + 1f, tag.width - 14f, 19f),
+                beatDeskLaunching ? "LOADING BEAT DESK" : "PLAY // 进入编曲", smallStyle);
         }
 
         GUI.color = Color.white;
-        if (GUI.Button(transport,
-                new GUIContent("", "调音台磁带机｜点击进入自由编曲。"), GUIStyle.none))
-            EnterBeatWorkspace(false);
+        GUI.enabled = !beatDeskLaunching;
+        if (GUI.Button(playButton,
+                new GUIContent("", "粉色播放键｜点击进入自由编曲。"), GUIStyle.none))
+            StartCoroutine(EnterBeatDeskFromButton());
+        GUI.enabled = true;
     }
 
-    private Rect GuiRectToStudioUv(Rect guiRect)
+    private IEnumerator EnterBeatDeskFromButton()
     {
-        var scale = 1180f / recordingDeskTexture.width;
-        var top = (760f - recordingDeskTexture.height * scale) * .5f;
-        return new Rect(
-            guiRect.x / scale / recordingDeskTexture.width,
-            (guiRect.y - top) / scale / recordingDeskTexture.height,
-            guiRect.width / scale / recordingDeskTexture.width,
-            guiRect.height / scale / recordingDeskTexture.height);
+        if (beatDeskLaunching) yield break;
+        beatDeskLaunching = true;
+        status = "磁带机启动中……";
+        yield return new WaitForSecondsRealtime(.18f);
+        beatDeskLaunching = false;
+        EnterBeatWorkspace(false);
     }
 
     private void DrawStudioMixerPads()
