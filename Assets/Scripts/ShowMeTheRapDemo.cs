@@ -282,6 +282,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource beatSource;
     private AudioSource vocalSource;
     private AudioSource padSource;
+    private AudioSource lobbyBgmSource;
     private AudioClip[] beatClips;
     private AudioClip[] padPreviewClips;
     private int padPreviewStyle = -1;
@@ -377,10 +378,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         beatSource = gameObject.AddComponent<AudioSource>();
         vocalSource = gameObject.AddComponent<AudioSource>();
         padSource = gameObject.AddComponent<AudioSource>();
+        lobbyBgmSource = gameObject.AddComponent<AudioSource>();
         beatSource.loop = true;
         beatSource.volume = 0.55f;
         vocalSource.volume = 1f;
         padSource.volume = .82f;
+        lobbyBgmSource.clip = Resources.Load<AudioClip>("Audio/Ambience/StudioLobbyMuffled");
+        lobbyBgmSource.loop = true;
+        lobbyBgmSource.playOnAwake = false;
+        lobbyBgmSource.volume = 0f;
         beatClips = new AudioClip[beatNames.Length];
         recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
         studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
@@ -416,7 +422,22 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             RebuildBeat();
             status = "轨道音量已更新 · 当前混音已重新生成";
         }
+        UpdateLobbyBgm();
         UpdateBeatGame();
+    }
+
+    private void UpdateLobbyBgm()
+    {
+        if (lobbyBgmSource == null || lobbyBgmSource.clip == null) return;
+        var shouldPlay = !showingPrologue && stage == Stage.Brief;
+        if (shouldPlay && !lobbyBgmSource.isPlaying)
+            lobbyBgmSource.Play();
+
+        var targetVolume = shouldPlay ? .24f : 0f;
+        lobbyBgmSource.volume = Mathf.MoveTowards(
+            lobbyBgmSource.volume, targetVolume, Time.unscaledDeltaTime * .5f);
+        if (!shouldPlay && lobbyBgmSource.isPlaying && lobbyBgmSource.volume <= .001f)
+            lobbyBgmSource.Stop();
     }
 
     private void OnGUI()
