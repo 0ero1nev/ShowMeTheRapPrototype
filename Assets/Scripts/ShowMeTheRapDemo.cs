@@ -436,7 +436,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D noiseTexture;
     private Texture2D recordingDeskTexture;
     private Texture2D studioInteractableOutlineTexture;
-    private Texture2D beatDeskButtonStates;
     private Texture2D phoneHomeScreenTexture;
     private Texture2D hubLauncherIcons;
     private Texture2D contactAvatars;
@@ -480,7 +479,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         beatClips = new AudioClip[beatNames.Length];
         recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
         studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
-        beatDeskButtonStates = Resources.Load<Texture2D>("UI/BeatDeskButtonStates");
         phoneHomeScreenTexture = Resources.Load<Texture2D>("UI/PhoneHomeScreen");
         hubLauncherIcons = Resources.Load<Texture2D>("UI/HubLauncherIcons");
         contactAvatars = Resources.Load<Texture2D>("UI/ContactAvatars");
@@ -1105,14 +1103,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var playButton = new Rect(830, 312, 42, 42);
         var hovered = UseHandCursor(playButton);
         var pressed = hovered && Input.GetMouseButton(0) && !beatDeskLaunching;
-        var frame = beatDeskLaunching ? 3 : pressed ? 2 : hovered ? 1 : 0;
 
-        if (beatDeskButtonStates != null && (hovered || beatDeskLaunching))
-        {
-            GUI.color = Color.white;
-            GUI.DrawTextureWithTexCoords(playButton, beatDeskButtonStates,
-                new Rect(frame * .25f, 0f, .25f, 1f));
-        }
+        if (recordingDeskTexture != null && (pressed || beatDeskLaunching))
+            DrawPressedStudioControl(playButton, StudioGuiToSourceRect(playButton));
 
         if (hovered)
         {
@@ -1156,7 +1149,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
             // 直接重绘原图中的这颗按钮，保留每一颗各自的透视、磨损和边缘。
             if (recordingDeskTexture != null && (pressed || active))
-                DrawPressedStudioPad(pad, sourcePad);
+                DrawPressedStudioControl(pad, sourcePad);
             GUI.color = Color.white;
             if (hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0)
             {
@@ -1166,24 +1159,24 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
-    private void DrawPressedStudioPad(Rect pad, Rect sourcePad)
+    private void DrawPressedStudioControl(Rect control, Rect sourceControl)
     {
         var uv = new Rect(
-            sourcePad.x / recordingDeskTexture.width,
-            1f - (sourcePad.y + sourcePad.height) / recordingDeskTexture.height,
-            sourcePad.width / recordingDeskTexture.width,
-            sourcePad.height / recordingDeskTexture.height);
+            sourceControl.x / recordingDeskTexture.width,
+            1f - (sourceControl.y + sourceControl.height) / recordingDeskTexture.height,
+            sourceControl.width / recordingDeskTexture.width,
+            sourceControl.height / recordingDeskTexture.height);
 
-        GUI.BeginGroup(pad);
+        GUI.BeginGroup(control);
         GUI.color = new Color(.015f, .01f, .025f, .82f);
-        GUI.DrawTexture(new Rect(0f, 0f, pad.width, pad.height), whiteTexture);
+        GUI.DrawTexture(new Rect(0f, 0f, control.width, control.height), whiteTexture);
 
         // 向下移动原按钮本身，并利用 Group 裁切底边，形成沉入面板的感觉。
         GUI.color = new Color(.74f, .72f, .78f);
-        GUI.DrawTextureWithTexCoords(new Rect(0f, 2f, pad.width, pad.height),
+        GUI.DrawTextureWithTexCoords(new Rect(0f, 2f, control.width, control.height),
             recordingDeskTexture, uv);
         GUI.color = new Color(.01f, .006f, .018f, .52f);
-        GUI.DrawTexture(new Rect(1f, 0f, pad.width - 2f, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(1f, 0f, control.width - 2f, 3f), whiteTexture);
         GUI.color = Color.white;
         GUI.EndGroup();
     }
@@ -1194,6 +1187,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var scale = 1180f / recordingDeskTexture.width;
         var top = (760f - recordingDeskTexture.height * scale) * .5f;
         return new Rect(source.x * scale, top + source.y * scale, source.width * scale, source.height * scale);
+    }
+
+    private Rect StudioGuiToSourceRect(Rect gui)
+    {
+        if (recordingDeskTexture == null) return gui;
+        var scale = 1180f / recordingDeskTexture.width;
+        var top = (760f - recordingDeskTexture.height * scale) * .5f;
+        return new Rect(gui.x / scale, (gui.y - top) / scale,
+            gui.width / scale, gui.height / scale);
     }
 
     private bool DrawHubLauncher(Rect rect, int iconRow, string tooltip)
