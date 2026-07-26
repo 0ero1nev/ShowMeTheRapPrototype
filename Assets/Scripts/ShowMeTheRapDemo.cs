@@ -282,7 +282,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Rect tutorialTakeUseRect;
     private Rect tutorialMixSubmitRect;
     private Rect tutorialReleaseFinishRect;
-    private Rect tutorialMelodyCellRect;
     private bool tutorialPointerPressedThisEvent;
     private Vector2 tutorialPointerPosition;
     private bool storeOpen;
@@ -1268,9 +1267,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 }
                 else if (!tutorialMelodyAdded)
                 {
-                    target = tutorialMelodyCellRect;
+                    // Melody Roll is rendered inside two nested GUI areas.
+                    // Use the complete visible grid as the tutorial hit target
+                    // so scaled/nested coordinates cannot make the spotlight
+                    // look clickable while its hit box sits elsewhere.
+                    target = new Rect(186f, 242f, 770f, 244f);
                     heading = "STEP 3 // 添加一个旋律音符";
-                    instruction = "点击安全音高格。游戏已限制调式，不需要懂乐理。";
+                    instruction = "点击网格任意位置。教程会放入一个中央安全音高。";
                     action = () =>
                     {
                         const int melodyStep = 2;
@@ -3332,17 +3335,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var cellWidth = grid.width / 16f;
         var rowHeight = grid.height / 5f;
         var pitchLabels = new[] { "高 / 明亮", "偏高", "中", "偏低", "低 / 阴暗" };
-        if (tutorialRunActive)
-        {
-            const int tutorialStep = 2;
-            const int tutorialRow = 2;
-            tutorialMelodyCellRect = new Rect(
-                78f + grid.x + tutorialStep * cellWidth + 2f,
-                208f + grid.y + tutorialRow * rowHeight + 5f,
-                cellWidth - 4f,
-                rowHeight - 10f);
-        }
-
         for (var row = 0; row < 5; row++)
         {
             var pitch = 4 - row;
