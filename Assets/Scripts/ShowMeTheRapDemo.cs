@@ -270,6 +270,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool firstSongTutorialComplete;
     private bool tutorialRunActive;
     private bool tutorialBeatEdited;
+    private bool tutorialBeatPreviewed;
+    private bool tutorialLyricsGenerated;
+    private bool tutorialTakePreviewed;
+    private Rect tutorialLyricsGenerateRect;
+    private Rect tutorialLyricsContinueRect;
+    private Rect tutorialRecordStartRect;
+    private Rect tutorialTakePreviewRect;
+    private Rect tutorialTakeUseRect;
+    private Rect tutorialMixSubmitRect;
+    private Rect tutorialReleaseFinishRect;
+    private bool tutorialPointerPressedThisEvent;
+    private Vector2 tutorialPointerPosition;
     private bool storeOpen;
     private bool notebookOpen;
     private bool microphoneInspectOpen;
@@ -539,7 +551,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (Input.GetKeyDown(KeyCode.Escape) && !tutorialRunActive)
             NavigateBack();
         if (isRecording && Time.time - recordStartedAt >= 12f)
             StopRecording();
@@ -658,6 +670,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             Quaternion.identity,
             new Vector3(scale, scale, 1));
 
+        tutorialPointerPressedThisEvent = false;
+        if (tutorialRunActive && Event.current.type == EventType.MouseDown &&
+            Event.current.button == 0)
+        {
+            tutorialPointerPressedThisEvent = true;
+            tutorialPointerPosition = Event.current.mousePosition;
+            Event.current.Use();
+        }
+
         DrawBackground();
         if (studioHub)
             DrawStudioLampFlicker();
@@ -680,7 +701,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         else
         {
-            GUI.enabled = !phoneOpen && !storeOpen;
+            GUI.enabled = !phoneOpen && !storeOpen && !tutorialRunActive;
             var compactTutorialPage = stage == Stage.Beat || tutorialRunActive;
             var contentY = showingPrologue ? 134f : compactTutorialPage ? 112f : 150f;
             var contentHeight = showingPrologue ? 560f : compactTutorialPage ? 590f : 552f;
@@ -704,7 +725,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         if (!showingPrologue && stage == Stage.Beat)
         {
-            GUI.enabled = !phoneOpen && !storeOpen;
+            GUI.enabled = !phoneOpen && !storeOpen && !tutorialRunActive;
             DrawBeatAdvanceButton();
             GUI.enabled = true;
         }
@@ -712,7 +733,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!showingPrologue && stage == Stage.Brief)
             DrawPhone();
         if (!showingPrologue)
+        {
+            GUI.enabled = !tutorialRunActive;
             DrawStore();
+            GUI.enabled = true;
+        }
 
         if (!studioHub)
         {
@@ -720,6 +745,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(new Rect(920, 710, 196, 28), $"¥ {cash}    粉丝 {fans}", smallStyle);
             if (!showingPrologue)
             {
+                GUI.enabled = !tutorialRunActive;
                 var aiClicked = stage == Stage.Beat || tutorialRunActive
                     ? DrawBeatHardwareButton(new Rect(780, 704, 126, 34),
                         localAiEnabled ? "AI / ON" : "AI / OFF", localAiEnabled)
@@ -730,8 +756,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     localAiEnabled = !localAiEnabled;
                     aiCommentStatus = localAiEnabled ? "本地 AI 已启用" : "本地 AI 已关闭";
                 }
+                GUI.enabled = true;
             }
         }
+        if (tutorialRunActive && !phoneOpen && !storeOpen)
+            DrawTutorialSpotlight();
         DrawTooltip();
         GUI.matrix = oldMatrix;
     }
@@ -1174,6 +1203,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
+    private static Rect TutorialContentRect(Rect localRect)
+    {
+        return new Rect(localRect.x + 64f, localRect.y + 112f,
+            localRect.width, localRect.height);
+    }
+
     private void DrawProgress()
     {
         var labels = new[] { "任务", "BEAT", "歌词", "录音", "后期", "发行" };
@@ -1187,6 +1222,202 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = i == (int)stage ? Color.white : new Color(0.62f, 0.60f, 0.70f);
             GUI.Label(new Rect(x, 132, 154, 20), $"0{i + 1} // {labels[i]}", smallStyle);
         }
+        GUI.color = Color.white;
+    }
+
+    private void DrawTutorialSpotlight()
+    {
+        if (!tutorialRunActive || stage == Stage.Brief) return;
+
+        var target = new Rect();
+        var heading = "";
+        var instruction = "";
+        Action action = null;
+
+        switch (stage)
+        {
+            case Stage.Beat:
+                if (!tutorialBeatEdited)
+                {
+                    target = new Rect(240f, 272f, 39f, 52f);
+                    heading = "STEP 1 // 放下一颗鼓点";
+                    instruction = "点击这个暗格。亮起后，这个位置就会发声。";
+                    action = () =>
+                    {
+                        pattern[0, 1] = !pattern[0, 1];
+                        tutorialBeatEdited = true;
+                        padFlashUntil[0] = Time.unscaledTime + .28f;
+                        RebuildBeat(1);
+                        status = "教程：已经加入一颗 KICK";
+                    };
+                }
+                else if (!tutorialBeatPreviewed)
+                {
+                    target = new Rect(64f, 542f, 142f, 44f);
+                    heading = "STEP 2 // 听一遍";
+                    instruction = "点击 PLAY，听听刚才的修改如何进入循环。";
+                    action = () =>
+                    {
+                        beatSource.Stop();
+                        beatSource.time = 0f;
+                        beatSource.Play();
+                        tutorialBeatPreviewed = true;
+                        status = "教程：正在试听 Beat";
+                    };
+                }
+                else
+                {
+                    target = new Rect(704f, 648f, 412f, 52f);
+                    heading = "STEP 3 // 保存 Beat";
+                    instruction = "点击保存。之后再写歌词和录音。";
+                    action = () =>
+                    {
+                        stage = Stage.Lyrics;
+                        status = "教程：Beat 已保存，下一步写几句歌词";
+                    };
+                }
+                break;
+
+            case Stage.Lyrics:
+                if (!tutorialLyricsGenerated)
+                {
+                    target = tutorialLyricsGenerateRect;
+                    heading = "STEP 4 // 准备歌词";
+                    instruction = "先用示例歌词完成教学，以后可以完全自己写。";
+                    action = () =>
+                    {
+                        lyrics = SuggestedLyrics();
+                        tutorialLyricsGenerated = true;
+                        status = "教程：示例歌词已经写进歌词本";
+                    };
+                }
+                else
+                {
+                    target = tutorialLyricsContinueRect;
+                    heading = "STEP 5 // 带上歌词本";
+                    instruction = "进入录音棚后，歌词仍会留在屏幕上。";
+                    action = () => EnterRecordingStudio(true);
+                }
+                break;
+
+            case Stage.Record:
+                if (isArmingRecording)
+                {
+                    target = new Rect(78f, 160f, 630f, 292f);
+                    heading = "COUNT-IN // 保持安静";
+                    instruction = "正在测量扬声器漏音。四拍后照着歌词唱。";
+                }
+                else if (isRecording)
+                {
+                    target = new Rect(78f, 160f, 630f, 292f);
+                    heading = "REC // 看着歌词唱";
+                    instruction = "最多录 12 秒，结束后会自动保存 Take。";
+                }
+                else if (vocalClip == null)
+                {
+                    target = tutorialRecordStartRect;
+                    heading = "STEP 6 // 开始录音";
+                    instruction = "点击后先听四拍倒数，再从第一句开始。";
+                    action = StartRecording;
+                }
+                else if (!tutorialTakePreviewed)
+                {
+                    target = tutorialTakePreviewRect;
+                    heading = "STEP 7 // 配 Beat 试听";
+                    instruction = "先听一遍。不满意时以后可以选择重新录制。";
+                    action = () =>
+                    {
+                        PlayTakeTogether();
+                        tutorialTakePreviewed = true;
+                    };
+                }
+                else
+                {
+                    target = tutorialTakeUseRect;
+                    heading = "STEP 8 // 使用这个 Take";
+                    instruction = "确认后进入本地 AI 混音。";
+                    action = StartMix;
+                }
+                break;
+
+            case Stage.Mix:
+                if (isMixing || isTranscribing)
+                {
+                    target = new Rect(82f, 150f, 1016f, 360f);
+                    heading = "AI MIX // 本地处理中";
+                    instruction = "这里不需要操作，等待进度完成。";
+                }
+                else
+                {
+                    target = tutorialMixSubmitRect;
+                    heading = "STEP 9 // 提交厂牌";
+                    instruction = "混音完成。提交后会得到评分和网友评论。";
+                    action = () =>
+                    {
+                        GenerateRelease();
+                        stage = Stage.Release;
+                        status = "虚拟发行完成：没有任何录音离开你的电脑";
+                        BeginReleaseComments();
+                    };
+                }
+                break;
+
+            case Stage.Release:
+                target = tutorialReleaseFinishRect;
+                heading = "STEP 10 // 完成第一次发行";
+                instruction = "评分再离谱也会发行。点击后开放完整游戏功能。";
+                action = ResetRun;
+                break;
+        }
+
+        if (target.width < 2f || target.height < 2f) return;
+        target = new Rect(target.x - 6f, target.y - 6f,
+            target.width + 12f, target.height + 12f);
+
+        DrawTutorialDimRect(new Rect(0f, 0f, 1180f, Mathf.Max(0f, target.y)));
+        DrawTutorialDimRect(new Rect(0f, target.yMax, 1180f, Mathf.Max(0f, 760f - target.yMax)));
+        DrawTutorialDimRect(new Rect(0f, target.y, Mathf.Max(0f, target.x), target.height));
+        DrawTutorialDimRect(new Rect(target.xMax, target.y,
+            Mathf.Max(0f, 1180f - target.xMax), target.height));
+
+        var pulse = .72f + Mathf.Sin(Time.unscaledTime * 5.5f) * .20f;
+        GUI.color = new Color(acid.r, acid.g, acid.b, pulse);
+        GUI.DrawTexture(new Rect(target.x, target.y, target.width, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(target.x, target.yMax - 3f, target.width, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(target.x, target.y, 3f, target.height), whiteTexture);
+        GUI.DrawTexture(new Rect(target.xMax - 3f, target.y, 3f, target.height), whiteTexture);
+        GUI.color = Color.white;
+
+        var bubbleWidth = 430f;
+        var bubbleHeight = 82f;
+        var bubbleX = Mathf.Clamp(target.center.x - bubbleWidth * .5f, 36f, 1180f - bubbleWidth - 36f);
+        var bubbleY = target.yMax + 16f;
+        if (bubbleY + bubbleHeight > 690f)
+            bubbleY = target.y - bubbleHeight - 16f;
+        var bubble = new Rect(bubbleX, bubbleY, bubbleWidth, bubbleHeight);
+        DrawPhoneInsetPanel(bubble, new Color(.045f, .030f, .060f), false, false);
+        GUI.color = acid;
+        GUI.DrawTexture(new Rect(bubble.x + 14f, bubble.y + 16f, 7f, 7f), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(bubble.x + 30f, bubble.y + 8f, bubble.width - 44f, 28f),
+            heading, phoneContactNameStyle);
+        GUI.Label(new Rect(bubble.x + 22f, bubble.y + 36f, bubble.width - 40f, 36f),
+            instruction, smallStyle);
+
+        Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
+        if (action != null)
+        {
+            UseHandCursor(target);
+            if (tutorialPointerPressedThisEvent && target.Contains(tutorialPointerPosition))
+                action();
+        }
+    }
+
+    private void DrawTutorialDimRect(Rect rect)
+    {
+        if (rect.width <= 0f || rect.height <= 0f) return;
+        GUI.color = new Color(.002f, .001f, .006f, .82f);
+        GUI.DrawTexture(rect, whiteTexture);
         GUI.color = Color.white;
     }
 
@@ -1463,7 +1694,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         freeSessionMode = !officialTask;
         tutorialRunActive = officialTask && !firstSongTutorialComplete;
         if (tutorialRunActive)
+        {
             tutorialBeatEdited = false;
+            tutorialBeatPreviewed = false;
+            tutorialLyricsGenerated = false;
+            tutorialTakePreviewed = false;
+        }
         stage = Stage.Beat;
         ResetRhythmSession();
         if (officialTask)
@@ -3434,9 +3670,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         if (GUILayout.Button("给我一版歌词", buttonStyle, GUILayout.Height(58)))
             lyrics = SuggestedLyrics();
+        if (tutorialRunActive)
+            tutorialLyricsGenerateRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
         GUI.enabled = !string.IsNullOrWhiteSpace(lyrics);
         if (GUILayout.Button("带着歌词本 →", buttonStyle, GUILayout.Height(58)))
             EnterRecordingStudio(true);
+        if (tutorialRunActive)
+            tutorialLyricsContinueRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
         GUI.enabled = true;
         GUILayout.EndHorizontal();
         GUILayout.Space(8);
@@ -3525,7 +3765,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             if (vocalClip == null)
             {
-                if (GUILayout.Button("● 开始录音", buttonStyle, GUILayout.Height(68)))
+                var startClicked = GUILayout.Button("● 开始录音", buttonStyle, GUILayout.Height(68));
+                if (tutorialRunActive)
+                    tutorialRecordStartRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
+                if (startClicked)
                     StartRecording();
                 GUILayout.Space(12);
                 if (GUILayout.Button("使用模拟Take", buttonStyle, GUILayout.Height(50)))
@@ -3540,6 +3783,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     GUILayout.Space(14);
                     if (GUILayout.Button("▶ 配 Beat 试听", buttonStyle, GUILayout.Height(58)))
                         PlayTakeTogether();
+                    tutorialTakePreviewRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
                     if (GUILayout.Button("■ 停止试听", buttonStyle, GUILayout.Height(42)))
                         StopTakePreview();
                     GUILayout.FlexibleSpace();
@@ -3548,6 +3792,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         StartRecording();
                     if (GUILayout.Button("使用这个 Take →", buttonStyle, GUILayout.Height(58)))
                         StartMix();
+                    tutorialTakeUseRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
                     GUILayout.EndHorizontal();
                 }
                 else
@@ -3609,9 +3854,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUILayout.Label($"准备录音　{Mathf.Clamp(5 - countInBeat, 1, 4)}", subtitleStyle);
             GUILayout.Label("听完四拍，Beat 会从第一格重新开始", smallStyle);
         }
-        else if (GUILayout.Button("结束录音", buttonStyle, GUILayout.Height(64)))
+        else
         {
-            StopRecording();
+            var stopClicked = GUILayout.Button("结束录音", buttonStyle, GUILayout.Height(64));
+            if (stopClicked)
+                StopRecording();
         }
         GUI.enabled = true;
         GUILayout.EndVertical();
@@ -3650,6 +3897,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             status = "虚拟发行完成：没有任何录音离开你的电脑";
             BeginReleaseComments();
         }
+        if (tutorialRunActive)
+            tutorialMixSubmitRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
         GUI.enabled = true;
         GUILayout.EndVertical();
     }
@@ -3688,6 +3937,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 ? "完成教程，查看新委托 →"
                 : "再做一首", buttonStyle, GUILayout.Height(58)))
             ResetRun();
+        if (tutorialRunActive)
+            tutorialReleaseFinishRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
         GUILayout.EndVertical();
         GUILayout.EndHorizontal();
     }
@@ -4790,6 +5041,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             firstSongTutorialComplete = true;
         tutorialRunActive = false;
         tutorialBeatEdited = false;
+        tutorialBeatPreviewed = false;
+        tutorialLyricsGenerated = false;
+        tutorialTakePreviewed = false;
         CancelLiveTranscription(true);
         releaseGeneration++;
         aiGenerating = false;
