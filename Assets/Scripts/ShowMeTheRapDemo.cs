@@ -483,7 +483,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         dialogueSource.volume = .26f;
         dialogueBlipClip = BuildDialogueBlipClip();
         phoneNotificationSource.playOnAwake = false;
-        phoneNotificationSource.volume = .32f;
+        phoneNotificationSource.volume = .48f;
         phoneNotificationClip = BuildPhoneNotificationClip();
         lobbyBgmSource.clip = Resources.Load<AudioClip>("Audio/Ambience/StudioLobbyMuffled");
         lobbyBgmSource.loop = true;
@@ -552,7 +552,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             lobbyBgmSource.Play();
 
         var targetVolume = shouldPlay
-            ? (phoneNotificationSoundActive ? .048f : .14f)
+            ? (phoneNotificationSoundActive ? .020f : .14f)
             : 0f;
         var fadeSpeed = phoneNotificationSoundActive ? .85f : .25f;
         lobbyBgmSource.volume = Mathf.MoveTowards(
@@ -588,7 +588,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                      phoneNotificationSource != null && phoneNotificationClip != null)
             {
                 phoneNotificationSource.pitch = phoneNotificationPulseIndex % 2 == 0 ? 1f : .94f;
-                phoneNotificationSource.PlayOneShot(phoneNotificationClip, .72f);
+                phoneNotificationSource.PlayOneShot(phoneNotificationClip, .90f);
                 phoneNotificationPulseIndex++;
                 nextPhoneNotificationPulseAt += .68f;
             }
@@ -1569,7 +1569,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var attack = Mathf.Clamp01(localTime / .014f);
             var decay = Mathf.Pow(Mathf.Clamp01(1f - localTime / duration), 1.65f);
             filtered += (held - filtered) * .16f;
-            samples[i] = filtered * attack * decay * .19f;
+            samples[i] = filtered * attack * decay * .23f;
         }
 
         var clip = AudioClip.Create("Phone Message Pixel Chime",
