@@ -239,7 +239,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     };
     private readonly int[] publisherFanRequirements = { 0, 0, 15, 50 };
-    private readonly int[] briefPublishers = { 1, 0, 2, 0, 1, 0, 2, 2, 3, 3 };
+    private readonly int[] briefPublishers = { 0, 0, 2, 0, 1, 0, 2, 2, 3, 3 };
 
     private readonly string[] commentTemplates =
     {
@@ -267,6 +267,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool taskUnread = true;
     private bool contactsUnread = true;
     private bool freeSessionMode;
+    private bool firstSongTutorialComplete;
+    private bool tutorialRunActive;
+    private bool tutorialBeatEdited;
     private bool storeOpen;
     private bool notebookOpen;
     private bool microphoneInspectOpen;
@@ -676,8 +679,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         else
         {
             GUI.enabled = !phoneOpen && !storeOpen;
-            var contentY = showingPrologue ? 134f : stage == Stage.Beat ? 112f : 150f;
-            var contentHeight = showingPrologue ? 560f : stage == Stage.Beat ? 590f : 552f;
+            var compactTutorialPage = stage == Stage.Beat || tutorialRunActive;
+            var contentY = showingPrologue ? 134f : compactTutorialPage ? 112f : 150f;
+            var contentHeight = showingPrologue ? 560f : compactTutorialPage ? 590f : 552f;
             GUILayout.BeginArea(new Rect(64, contentY, 1052, contentHeight));
             if (showingPrologue)
             {
@@ -714,7 +718,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(new Rect(920, 710, 196, 28), $"¥ {cash}    粉丝 {fans}", smallStyle);
             if (!showingPrologue)
             {
-                var aiClicked = stage == Stage.Beat
+                var aiClicked = stage == Stage.Beat || tutorialRunActive
                     ? DrawBeatHardwareButton(new Rect(780, 704, 126, 34),
                         localAiEnabled ? "AI / ON" : "AI / OFF", localAiEnabled)
                     : GUI.Button(new Rect(780, 704, 126, 34),
@@ -776,15 +780,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = new Color(1f, 1f, 1f, .055f);
         GUI.DrawTexture(new Rect(0, 0, 1180, 760), noiseTexture);
 
-        GUI.color = stage == Stage.Beat
+        var hardwarePage = stage == Stage.Beat || tutorialRunActive;
+        GUI.color = hardwarePage
             ? new Color(.21f, .10f, .27f)
             : warning;
-        var edgeWidth = stage == Stage.Beat ? 5f : 13f;
+        var edgeWidth = hardwarePage ? 5f : 13f;
         GUI.DrawTexture(new Rect(0, 0, edgeWidth, 760), whiteTexture);
         GUI.DrawTexture(new Rect(1180f - edgeWidth, 0, edgeWidth, 760), whiteTexture);
         GUI.color = Color.white;
 
-        if (stage == Stage.Beat)
+        if (hardwarePage)
         {
             var ab = new Rect(18, 676, 52, 25);
             var signal = new Rect(1058, 676, 96, 25);
@@ -955,7 +960,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawHeader()
     {
-        if (!showingPrologue && stage == Stage.Beat)
+        if (!showingPrologue && (stage == Stage.Beat || tutorialRunActive))
         {
             var header = new Rect(64f, 24f, 1052f, 76f);
             DrawPhoneInsetPanel(header, new Color(.052f, .034f, .071f), false, false);
@@ -965,9 +970,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.DrawTexture(new Rect(header.x + 16f, header.y + 18f, 9f, 9f), whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(header.x + 36f, header.y + 10f, 430f, 30f),
-                "SMTR // BEAT DESK", beatHeaderStyle);
+                stage == Stage.Beat ? "SMTR // BEAT DESK" : "SMTR // FIRST RELEASE", beatHeaderStyle);
             GUI.Label(new Rect(header.x + 36f, header.y + 42f, 560f, 22f),
-                $"UNDERGO / {DisplayPlayerId()}　·　PATTERN 01　·　AUTO SAVE", smallStyle);
+                tutorialRunActive
+                    ? $"UNDERGO / {DisplayPlayerId()}　·　TUTORIAL {TutorialStepNumber()}/5"
+                    : $"UNDERGO / {DisplayPlayerId()}　·　PATTERN 01　·　AUTO SAVE", smallStyle);
 
             var offline = new Rect(header.xMax - 210f, header.y + 14f, 188f, 46f);
             DrawPhoneInsetPanel(offline, new Color(.035f, .030f, .043f), false, false);
@@ -995,7 +1002,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawBackButton()
     {
         if (stage == Stage.Brief) return;
-        if (stage == Stage.Beat)
+        if (stage == Stage.Beat || tutorialRunActive)
         {
             if (DrawBeatHardwareButton(new Rect(16, 34, 42, 42), "<", false))
                 NavigateBack();
@@ -1152,10 +1159,23 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return string.IsNullOrWhiteSpace(playerId) ? "NO.7" : playerId.Trim().ToUpperInvariant();
     }
 
+    private int TutorialStepNumber()
+    {
+        switch (stage)
+        {
+            case Stage.Beat: return 1;
+            case Stage.Lyrics: return 2;
+            case Stage.Record: return 3;
+            case Stage.Mix: return 4;
+            case Stage.Release: return 5;
+            default: return 1;
+        }
+    }
+
     private void DrawProgress()
     {
         var labels = new[] { "任务", "BEAT", "歌词", "录音", "后期", "发行" };
-        if (stage == Stage.Beat) return;
+        if (stage == Stage.Beat || tutorialRunActive) return;
 
         for (var i = 0; i < labels.Length; i++)
         {
@@ -1439,6 +1459,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         phoneOpen = false;
         freeSessionMode = !officialTask;
+        tutorialRunActive = officialTask && !firstSongTutorialComplete;
+        if (tutorialRunActive)
+            tutorialBeatEdited = false;
         stage = Stage.Beat;
         ResetRhythmSession();
         if (officialTask)
@@ -2189,7 +2212,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.DrawTexture(new Rect(card.x + 3f, card.y + 3f, 3f, card.height - 6f), whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(card.x + 20, card.y + 12, card.width - 150, 28),
-                briefTitles[task], subtitleStyle);
+                !firstSongTutorialComplete && task == 0
+                    ? "新手委托 // " + briefTitles[task]
+                    : briefTitles[task], subtitleStyle);
             GUI.Label(new Rect(card.x + 20, card.y + 45, card.width - 40, 48),
                 briefs[task], smallStyle);
             GUI.Label(new Rect(card.x + 20, card.y + 98, card.width - 150, 22),
@@ -2223,6 +2248,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private int AvailableJobCount()
     {
+        if (!firstSongTutorialComplete) return 1;
         return Mathf.Clamp(2 + fans / 6, 2, briefs.Length);
     }
 
@@ -2728,30 +2754,37 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawBeat()
     {
-        var engineLabel = realKitLoaded ? "CC0 REAL SAMPLE KIT" : "SYNTH FALLBACK";
-        var statusPanel = new Rect(0f, 0f, 1052f, 62f);
+        var statusPanel = new Rect(0f, 0f, 1052f, 32f);
         DrawPhoneInsetPanel(statusPanel, new Color(.043f, .032f, .058f), false, false);
         GUI.color = acid;
-        GUI.DrawTexture(new Rect(14f, 15f, 7f, 7f), whiteTexture);
+        GUI.DrawTexture(new Rect(14f, 13f, 6f, 6f), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(30f, 7f, 480f, 27f),
-            "没有按准或按错，只决定你想听见什么", phoneContactNameStyle);
-        GUI.Label(new Rect(30f, 32f, 500f, 21f),
-            "先选方向，再改两三个位置；亮灯代表这一格会发声。", smallStyle);
-        GUI.Label(new Rect(550f, 8f, 476f, 24f),
-            $"{beatBpms[beatIndex]} BPM　/　{beatNames[beatIndex]}　/　{engineLabel}",
-            phoneButtonLabelStyle);
-        GUI.Label(new Rect(550f, 32f, 476f, 21f),
-            $"CHARACTER // {BeatCharacterSummary()}", phoneNavStyle);
+        GUI.Label(new Rect(28f, 5f, 650f, 22f),
+            tutorialRunActive
+                ? tutorialBeatEdited
+                    ? "TUTORIAL 1/5 // 已完成一次修改，现在试听或直接保存"
+                    : "TUTORIAL 1/5 // 点击任意一个暗格，让它亮起来"
+                : "PATTERN 01", smallStyle);
+        GUI.Label(new Rect(700f, 5f, 326f, 22f),
+            $"{beatBpms[beatIndex]} BPM　/　{beatNames[beatIndex]}", phoneNavStyle);
 
-        if (DrawBeatModeTab(new Rect(0f, 70f, 522f, 38f),
-                "DRUM MACHINE // 鼓组", beatEditorTab == 0))
+        if (tutorialRunActive)
+        {
             beatEditorTab = 0;
-        if (DrawBeatModeTab(new Rect(530f, 70f, 522f, 38f),
-                "MELODY ROLL // 旋律", beatEditorTab == 1))
-            beatEditorTab = 1;
+            DrawBeatModeTab(new Rect(0f, 40f, 1052f, 36f),
+                "DRUM MACHINE // 第一步只学会开关鼓点", true);
+        }
+        else
+        {
+            if (DrawBeatModeTab(new Rect(0f, 40f, 522f, 36f),
+                    "DRUM MACHINE // 鼓组", beatEditorTab == 0))
+                beatEditorTab = 0;
+            if (DrawBeatModeTab(new Rect(530f, 40f, 522f, 36f),
+                    "MELODY ROLL // 旋律", beatEditorTab == 1))
+                beatEditorTab = 1;
+        }
 
-        var rack = new Rect(0f, 116f, 1052f, 304f);
+        var rack = new Rect(0f, 84f, 1052f, 336f);
         DrawPhoneInsetPanel(rack, new Color(.026f, .021f, .034f), false, false);
         if (beatEditorTab == 1)
         {
@@ -2779,6 +2812,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 beatSource.UnPause();
                 status = "Beat 继续 · 听一遍，再改掉你不喜欢的地方";
             }
+        }
+        if (tutorialRunActive)
+        {
+            GUI.Label(new Rect(164f, controlY + 7f, 620f, 30f),
+                tutorialBeatEdited
+                    ? "试听满意后，点击右下角 SAVE BEAT。"
+                    : "先点击上方任意一个暗格。其他制作功能会在教程后开放。",
+                smallStyle);
+            return;
         }
         if (DrawBeatHardwareButton(new Rect(150f, controlY, 180f, 44f),
                 "MATCH THEME", false))
@@ -2813,11 +2855,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var advance = new Rect(704, 648, 412, 52);
-        if (DrawBeatHardwareButton(advance, "SAVE BEAT // 继续写词与录音 >", true))
+        var wasEnabled = GUI.enabled;
+        if (tutorialRunActive && !tutorialBeatEdited)
+            GUI.enabled = false;
+        var advanceLabel = tutorialRunActive && !tutorialBeatEdited
+            ? "先修改一个鼓点"
+            : "SAVE BEAT // 继续写词与录音 >";
+        if (DrawBeatHardwareButton(advance, advanceLabel, true))
         {
             stage = Stage.Lyrics;
             status = "不用押韵。写日记、背菜单、乱说都可以。";
         }
+        GUI.enabled = wasEnabled;
     }
 
     private bool DrawBeatModeTab(Rect rect, string label, bool selected)
@@ -2869,8 +2918,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var stepHeight = bassTrackUnlocked ? 39f : 52f;
 
         GUI.Label(new Rect(rack.x + 18f, rack.y + 12f, rack.width - 36f, 22f),
-            "STEP SEQUENCER　/　每四格一拍　/　点击亮灯改变节奏　/　右侧推子控制存在感",
-            smallStyle);
+            "STEP SEQUENCER // 16 STEPS", smallStyle);
         GUI.Label(new Rect(rack.x + 18f, rack.y + 43f, 100f, 22f), "TRACK", phoneNavStyle);
         for (var step = 0; step < 16; step++)
         {
@@ -2908,6 +2956,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         $"{trackNames[track]} · 第 {step / 4 + 1} 拍第 {step % 4 + 1} 格"))
                     continue;
                 pattern[track, step] = !pattern[track, step];
+                if (tutorialRunActive)
+                    tutorialBeatEdited = true;
                 padFlashUntil[track] = Time.unscaledTime + .28f;
                 var editAction = pattern[track, step] ? "已添加" : "已移除";
                 RebuildBeat(step);
@@ -3347,11 +3397,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawLyrics()
     {
         GUILayout.BeginHorizontal();
-        GUILayout.Label(specialDissActive
-            ? $"DISS PROGRAM // VS. {DissOpponent}　节目指定 Beat"
-            : "歌词本（可选）// 写几句能让识别更准", subtitleStyle);
+        GUILayout.Label(tutorialRunActive
+            ? "TUTORIAL 2/5 // 写 3–4 句，或者直接使用示例歌词"
+            : specialDissActive
+                ? $"DISS PROGRAM // VS. {DissOpponent}　节目指定 Beat"
+                : "歌词本（可选）// 写几句能让识别更准", subtitleStyle);
         GUILayout.FlexibleSpace();
-        if (GUILayout.Button($"识别语言 // {gameLanguageNames[gameLanguageIndex]}", buttonStyle,
+        if (!tutorialRunActive &&
+            GUILayout.Button($"识别语言 // {gameLanguageNames[gameLanguageIndex]}", buttonStyle,
                 GUILayout.Width(220), GUILayout.Height(38)))
             gameLanguageIndex = (gameLanguageIndex + 1) % gameLanguageNames.Length;
         GUILayout.EndHorizontal();
@@ -3365,7 +3418,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         lyrics = GUILayout.TextArea(lyrics, bodyStyle, GUILayout.Height(specialDissActive ? 150 : 250));
         GUILayout.Space(12);
-        GUILayout.Label($"任务关键词：{CurrentKeyword()}　　当前字数：{lyrics.Length}　　歌词只辅助识别，不会替你演唱", smallStyle);
+        GUILayout.Label(tutorialRunActive
+            ? $"当前字数：{lyrics.Length}　·　写好后带着歌词进入录音棚"
+            : $"任务关键词：{CurrentKeyword()}　　当前字数：{lyrics.Length}　　歌词只辅助识别，不会替你演唱",
+            smallStyle);
         GUILayout.Space(12);
         GUILayout.BeginHorizontal();
         if (specialDissActive && GUILayout.Button(
@@ -3382,13 +3438,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.enabled = true;
         GUILayout.EndHorizontal();
         GUILayout.Space(8);
-        if (GUILayout.Button("不写歌词 // 现场发挥进入录音棚 →", buttonStyle, GUILayout.Height(46)))
+        if (!tutorialRunActive &&
+            GUILayout.Button("不写歌词 // 现场发挥进入录音棚 →", buttonStyle, GUILayout.Height(46)))
             EnterRecordingStudio(false);
     }
 
     private void DrawRecord()
     {
-        GUILayout.Label("逐句念也行，唱出来更好", subtitleStyle);
+        GUILayout.Label(tutorialRunActive
+            ? "TUTORIAL 3/5 // 录几句，试听后可以重录"
+            : "逐句念也行，唱出来更好", subtitleStyle);
         GUILayout.Space(12);
         GUILayout.BeginHorizontal();
         GUILayout.BeginVertical(cardStyle, GUILayout.Width(650), GUILayout.Height(330));
@@ -3449,55 +3508,74 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             else
             {
                 GUILayout.Label($"TAKE CHECK　{vocalClip.length:0.0}s", subtitleStyle);
-                GUILayout.BeginHorizontal();
-                var oldContentBackground = GUI.backgroundColor;
-                GUI.backgroundColor = vocalContentMode == 1 ? acid : new Color(.22f, .20f, .28f);
-                if (GUILayout.Button("照歌词唱", buttonStyle, GUILayout.Height(34)))
+                if (tutorialRunActive)
                 {
-                    vocalContentMode = 1;
-                    transcriptionUsesLyricGuide = true;
+                    GUILayout.Label("先配着 Beat 听一遍。不满意就重录，满意就继续。", smallStyle);
+                    GUILayout.Space(14);
+                    if (GUILayout.Button("▶ 配 Beat 试听", buttonStyle, GUILayout.Height(58)))
+                        PlayTakeTogether();
+                    if (GUILayout.Button("■ 停止试听", buttonStyle, GUILayout.Height(42)))
+                        StopTakePreview();
+                    GUILayout.FlexibleSpace();
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("↻ 重新录制", buttonStyle, GUILayout.Height(58)))
+                        StartRecording();
+                    if (GUILayout.Button("使用这个 Take →", buttonStyle, GUILayout.Height(58)))
+                        StartMix();
+                    GUILayout.EndHorizontal();
                 }
-                GUI.backgroundColor = vocalContentMode == 2 ? acid : new Color(.22f, .20f, .28f);
-                if (GUILayout.Button("自由发挥", buttonStyle, GUILayout.Height(34)))
+                else
                 {
-                    vocalContentMode = 2;
-                    transcriptionUsesLyricGuide = false;
+                    GUILayout.BeginHorizontal();
+                    var oldContentBackground = GUI.backgroundColor;
+                    GUI.backgroundColor = vocalContentMode == 1 ? acid : new Color(.22f, .20f, .28f);
+                    if (GUILayout.Button("照歌词唱", buttonStyle, GUILayout.Height(34)))
+                    {
+                        vocalContentMode = 1;
+                        transcriptionUsesLyricGuide = true;
+                    }
+                    GUI.backgroundColor = vocalContentMode == 2 ? acid : new Color(.22f, .20f, .28f);
+                    if (GUILayout.Button("自由发挥", buttonStyle, GUILayout.Height(34)))
+                    {
+                        vocalContentMode = 2;
+                        transcriptionUsesLyricGuide = false;
+                    }
+                    GUI.backgroundColor = oldContentBackground;
+                    GUILayout.EndHorizontal();
+                    GUILayout.Label(vocalContentMode == 0
+                        ? "先标记实际唱法；未标记时 AI 不会假装听懂歌词。"
+                        : vocalContentMode == 1 ? "评论可引用歌词本内容。" : "评论会忽略任务歌词，只评价本次声音与制作。",
+                        smallStyle);
+                    if (autoToneUnlocked &&
+                        GUILayout.Button(autoToneEnabled ? "AUTO TUNE // ON" : "AUTO TUNE // OFF",
+                            buttonStyle, GUILayout.Height(38)))
+                        ToggleAutoTone();
+                    if (autoToneUnlocked && autoToneEnabled)
+                        GUILayout.Label(autoToneEngineStatus, smallStyle);
+                    GUILayout.Space(8);
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("只听人声", buttonStyle, GUILayout.Height(48)))
+                        PlayVocalSolo();
+                    if (GUILayout.Button("配 Beat 听", buttonStyle, GUILayout.Height(48)))
+                        PlayTakeTogether();
+                    GUILayout.EndHorizontal();
+                    if (GUILayout.Button("■ 停止试听", buttonStyle, GUILayout.Height(42)))
+                        StopTakePreview();
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("提前", buttonStyle, GUILayout.Height(38)))
+                        vocalTimingOffset = Mathf.Max(-.24f, vocalTimingOffset - .04f);
+                    if (GUILayout.Button($"{vocalTimingOffset * 1000f:+0;-0;0}ms", buttonStyle, GUILayout.Height(38)))
+                        vocalTimingOffset = 0f;
+                    if (GUILayout.Button("延后", buttonStyle, GUILayout.Height(38)))
+                        vocalTimingOffset = Mathf.Min(.24f, vocalTimingOffset + .04f);
+                    GUILayout.EndHorizontal();
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("↻ 重新录制", buttonStyle, GUILayout.Height(54)))
+                        StartRecording();
+                    if (GUILayout.Button("使用这个 Take →", buttonStyle, GUILayout.Height(54)))
+                        StartMix();
+                    GUILayout.EndHorizontal();
                 }
-                GUI.backgroundColor = oldContentBackground;
-                GUILayout.EndHorizontal();
-                GUILayout.Label(vocalContentMode == 0
-                    ? "先标记实际唱法；未标记时 AI 不会假装听懂歌词。"
-                    : vocalContentMode == 1 ? "评论可引用歌词本内容。" : "评论会忽略任务歌词，只评价本次声音与制作。",
-                    smallStyle);
-                if (autoToneUnlocked &&
-                    GUILayout.Button(autoToneEnabled ? "AUTO TUNE // ON" : "AUTO TUNE // OFF",
-                        buttonStyle, GUILayout.Height(38)))
-                    ToggleAutoTone();
-                if (autoToneUnlocked && autoToneEnabled)
-                    GUILayout.Label(autoToneEngineStatus, smallStyle);
-                GUILayout.Space(8);
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("只听人声", buttonStyle, GUILayout.Height(48)))
-                    PlayVocalSolo();
-                if (GUILayout.Button("配 Beat 听", buttonStyle, GUILayout.Height(48)))
-                    PlayTakeTogether();
-                GUILayout.EndHorizontal();
-                if (GUILayout.Button("■ 停止试听", buttonStyle, GUILayout.Height(42)))
-                    StopTakePreview();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("提前", buttonStyle, GUILayout.Height(38)))
-                    vocalTimingOffset = Mathf.Max(-.24f, vocalTimingOffset - .04f);
-                if (GUILayout.Button($"{vocalTimingOffset * 1000f:+0;-0;0}ms", buttonStyle, GUILayout.Height(38)))
-                    vocalTimingOffset = 0f;
-                if (GUILayout.Button("延后", buttonStyle, GUILayout.Height(38)))
-                    vocalTimingOffset = Mathf.Min(.24f, vocalTimingOffset + .04f);
-                GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("↻ 重新录制", buttonStyle, GUILayout.Height(54)))
-                    StartRecording();
-                if (GUILayout.Button("使用这个 Take →", buttonStyle, GUILayout.Height(54)))
-                    StartMix();
-                GUILayout.EndHorizontal();
             }
         }
         else if (isArmingRecording)
@@ -3518,7 +3596,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         GUILayout.Space(35);
         GUILayout.BeginVertical(cardStyle, GUILayout.Height(360));
-        GUILayout.Label(isMixing ? "本地后期正在工作……" : "抢救完成", titleStyle);
+        GUILayout.Label(tutorialRunActive
+            ? isMixing
+                ? "TUTORIAL 4/5 // AI 正在混音"
+                : "TUTORIAL 4/5 // 混音完成，提交厂牌"
+            : isMixing ? "本地后期正在工作……" : "抢救完成", titleStyle);
         GUILayout.Space(30);
         var rect = GUILayoutUtility.GetRect(900, 26);
         GUI.color = new Color(0.19f, 0.18f, 0.25f);
@@ -3533,7 +3615,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUILayout.Label($"实际唱词：{transcribedLyrics}", smallStyle);
         GUILayout.FlexibleSpace();
         GUI.enabled = !isMixing && !isTranscribing;
-        if (GUILayout.Button("提交厂牌审核 →", buttonStyle, GUILayout.Height(62)))
+        if (GUILayout.Button(tutorialRunActive
+                ? "提交厂牌，完成发行 →"
+                : "提交厂牌审核 →", buttonStyle, GUILayout.Height(62)))
         {
             GenerateRelease();
             stage = Stage.Release;
@@ -3548,7 +3632,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         GUILayout.BeginHorizontal();
         GUILayout.BeginVertical(cardStyle, GUILayout.Width(400), GUILayout.Height(475));
-        GUILayout.Label("厂牌审核", subtitleStyle);
+        GUILayout.Label(tutorialRunActive
+            ? "TUTORIAL 5/5 // 第一首歌已发行"
+            : "厂牌审核", subtitleStyle);
         GUILayout.Label($"{DisplayPlayerId()} · {RatingName()}", titleStyle);
         GUILayout.Space(8);
         GUILayout.Label($"综合评级  {rating}/100", bodyStyle);
@@ -3572,7 +3658,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUILayout.Label(aiCommentStatus, smallStyle);
         GUILayout.EndScrollView();
         GUILayout.Space(12);
-        if (GUILayout.Button("再做一首", buttonStyle, GUILayout.Height(58)))
+        if (GUILayout.Button(tutorialRunActive
+                ? "完成教程，查看新委托 →"
+                : "再做一首", buttonStyle, GUILayout.Height(58)))
             ResetRun();
         GUILayout.EndVertical();
         GUILayout.EndHorizontal();
@@ -4609,6 +4697,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void ResetRun()
     {
+        var completedTutorial = tutorialRunActive;
+        if (completedTutorial)
+            firstSongTutorialComplete = true;
+        tutorialRunActive = false;
+        tutorialBeatEdited = false;
         CancelLiveTranscription(true);
         releaseGeneration++;
         aiGenerating = false;
@@ -4637,9 +4730,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         SelectBeat(beatIndex, false);
         QueueCareerEvent();
         specialDissActive = false;
-        status = careerEventPending
-            ? "手机正在震动 · 这次不是创作委托，是活动邀约"
-            : "新委托已送达。职业生涯暂时没有结束。";
+        status = completedTutorial
+            ? "新手任务完成 · 更多联系人和委托已经开放"
+            : careerEventPending
+                ? "手机正在震动 · 这次不是创作委托，是活动邀约"
+                : "新委托已送达。职业生涯暂时没有结束。";
     }
 
     private void ApplyStarterPattern()
