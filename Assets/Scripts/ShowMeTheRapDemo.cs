@@ -2247,7 +2247,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l auto -t 4 -bo 2 -bs 2 -otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
+                            $"-l zh -t 4 -bo 5 -bs 5 --prompt " +
+                            $"{QuoteProcessArgument("这是一段中文说唱录音，可能夹杂英文。")} " +
+                            $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
@@ -2290,7 +2292,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (process.ExitCode == 0 && File.Exists(transcriptPath))
         {
             var result = CleanTranscript(File.ReadAllText(transcriptPath));
-            if (!string.IsNullOrWhiteSpace(result))
+            if (IsUsefulTranscript(result))
                 liveTranscript = result;
         }
         liveTranscriptionStatus = string.IsNullOrWhiteSpace(liveTranscript)
@@ -2484,7 +2486,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l auto -t 4 -otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
+                            $"-l zh -t 4 -bo 5 -bs 5 --prompt " +
+                            $"{QuoteProcessArgument("这是一段中文说唱录音，可能夹杂英文。")} " +
+                            $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
@@ -2511,7 +2515,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         var transcriptPath = outputPrefix + ".txt";
         if (process.ExitCode == 0 && File.Exists(transcriptPath))
-            transcribedLyrics = CleanTranscript(File.ReadAllText(transcriptPath));
+        {
+            var finalResult = CleanTranscript(File.ReadAllText(transcriptPath));
+            if (IsUsefulTranscript(finalResult))
+                transcribedLyrics = finalResult;
+        }
         if (string.IsNullOrWhiteSpace(transcribedLyrics) && !string.IsNullOrWhiteSpace(liveTranscript))
             transcribedLyrics = liveTranscript;
 
@@ -2561,6 +2569,36 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
         if (cleaned.Length > 240) cleaned = cleaned.Substring(0, 240);
         return cleaned;
+    }
+
+    private static bool IsUsefulTranscript(string transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript)) return false;
+        var lower = transcript.ToLowerInvariant();
+        if (lower.Contains("(cough") || lower.Contains("[cough") ||
+            lower.Contains("(music") || lower.Contains("[music") ||
+            lower.Contains("字幕") || lower.Contains("subtitles"))
+            return false;
+
+        var meaningful = 0;
+        var cjk = 0;
+        foreach (var character in transcript)
+        {
+            if (!char.IsLetterOrDigit(character)) continue;
+            meaningful++;
+            if (character >= 0x4e00 && character <= 0x9fff) cjk++;
+        }
+        if (cjk >= 1) return true;
+        if (meaningful < 4) return false;
+
+        // 过滤短音名序列，例如自动语言检测错误产生的 “E, E, D, D”。
+        var tokens = transcript.Split(new[] { ' ', ',', '，', '.', '。', '、' },
+            StringSplitOptions.RemoveEmptyEntries);
+        var singleLetterTokens = 0;
+        foreach (var token in tokens)
+            if (token.Trim().Length == 1 && char.IsLetter(token.Trim()[0]))
+                singleLetterTokens++;
+        return singleLetterTokens < Mathf.Max(2, tokens.Length - 1);
     }
 
     private void PlayTakeTogether()
