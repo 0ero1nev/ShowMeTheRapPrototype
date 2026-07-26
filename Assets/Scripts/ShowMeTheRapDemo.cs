@@ -481,7 +481,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         dialogueSource.volume = .26f;
         dialogueBlipClip = BuildDialogueBlipClip();
         phoneNotificationSource.playOnAwake = false;
-        phoneNotificationSource.volume = .34f;
+        phoneNotificationSource.volume = .25f;
         phoneNotificationClip = BuildPhoneNotificationClip();
         lobbyBgmSource.clip = Resources.Load<AudioClip>("Audio/Ambience/StudioLobbyMuffled");
         lobbyBgmSource.loop = true;
@@ -1530,6 +1530,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var sampleCount = Mathf.RoundToInt(sampleRate * .24f);
         var samples = new float[sampleCount];
         var held = 0f;
+        var filtered = 0f;
         for (var i = 0; i < sampleCount; i++)
         {
             var time = i / (float)sampleRate;
@@ -1538,12 +1539,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (time < .078f)
             {
                 localTime = time;
-                frequency = 740f;
+                frequency = 520f;
             }
             else if (time >= .108f && time < .196f)
             {
                 localTime = time - .108f;
-                frequency = 980f;
+                frequency = 660f;
             }
             else
             {
@@ -1554,13 +1555,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (i % 2 == 0)
             {
                 var phase = localTime * frequency;
-                var square = Mathf.Sin(phase * Mathf.PI * 2f) >= 0f ? 1f : -1f;
-                held = square * .68f + Mathf.Sin(phase * Mathf.PI * 2f) * .32f;
+                var sine = Mathf.Sin(phase * Mathf.PI * 2f);
+                var triangle = 1f - 4f * Mathf.Abs(Mathf.Repeat(phase + .25f, 1f) - .5f);
+                held = sine * .72f + triangle * .28f;
             }
-            var duration = frequency < 800f ? .078f : .088f;
-            var attack = Mathf.Clamp01(localTime / .007f);
+            var duration = frequency < 600f ? .078f : .088f;
+            var attack = Mathf.Clamp01(localTime / .014f);
             var decay = Mathf.Pow(Mathf.Clamp01(1f - localTime / duration), 1.65f);
-            samples[i] = held * attack * decay * .24f;
+            filtered += (held - filtered) * .16f;
+            samples[i] = filtered * attack * decay * .19f;
         }
 
         var clip = AudioClip.Create("Phone Message Pixel Chime",
