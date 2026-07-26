@@ -441,6 +441,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private GUIStyle phoneContactNameStyle;
     private GUIStyle phoneNavStyle;
     private GUIStyle phoneButtonLabelStyle;
+    private GUIStyle beatHeaderStyle;
+    private GUIStyle beatButtonLabelStyle;
     private GUIStyle liveTranscriptStyle;
     private GUIStyle tagStyle;
     private GUIStyle tooltipStyle;
@@ -674,7 +676,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         else
         {
             GUI.enabled = !phoneOpen && !storeOpen;
-            GUILayout.BeginArea(new Rect(64, showingPrologue ? 134 : 150, 1052, showingPrologue ? 560 : 552));
+            var contentY = showingPrologue ? 134f : stage == Stage.Beat ? 158f : 150f;
+            var contentHeight = showingPrologue ? 560f : stage == Stage.Beat ? 544f : 552f;
+            GUILayout.BeginArea(new Rect(64, contentY, 1052, contentHeight));
             if (showingPrologue)
             {
                 DrawPrologue();
@@ -710,15 +714,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(new Rect(920, 710, 196, 28), $"¥ {cash}    粉丝 {fans}", smallStyle);
             if (!showingPrologue)
             {
-                var oldBackground = GUI.backgroundColor;
-                GUI.backgroundColor = localAiEnabled ? acid : new Color(.24f, .23f, .28f);
-                if (GUI.Button(new Rect(780, 704, 126, 34),
-                        localAiEnabled ? "AI // ON" : "AI // OFF", buttonStyle))
+                var aiClicked = stage == Stage.Beat
+                    ? DrawBeatHardwareButton(new Rect(780, 704, 126, 34),
+                        localAiEnabled ? "AI / ON" : "AI / OFF", localAiEnabled)
+                    : GUI.Button(new Rect(780, 704, 126, 34),
+                        localAiEnabled ? "AI // ON" : "AI // OFF", buttonStyle);
+                if (aiClicked)
                 {
                     localAiEnabled = !localAiEnabled;
                     aiCommentStatus = localAiEnabled ? "本地 AI 已启用" : "本地 AI 已关闭";
                 }
-                GUI.backgroundColor = oldBackground;
             }
         }
         DrawTooltip();
@@ -771,18 +776,39 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = new Color(1f, 1f, 1f, .055f);
         GUI.DrawTexture(new Rect(0, 0, 1180, 760), noiseTexture);
 
-        GUI.color = warning;
-        GUI.DrawTexture(new Rect(0, 0, 13, 760), whiteTexture);
-        GUI.DrawTexture(new Rect(1167, 0, 13, 760), whiteTexture);
+        GUI.color = stage == Stage.Beat
+            ? new Color(.21f, .10f, .27f)
+            : warning;
+        var edgeWidth = stage == Stage.Beat ? 5f : 13f;
+        GUI.DrawTexture(new Rect(0, 0, edgeWidth, 760), whiteTexture);
+        GUI.DrawTexture(new Rect(1180f - edgeWidth, 0, edgeWidth, 760), whiteTexture);
         GUI.color = Color.white;
 
-        GUI.color = acid;
-        GUI.DrawTexture(new Rect(18, 676, 42, 25), whiteTexture);
-        GUI.DrawTexture(new Rect(1070, 676, 84, 25), whiteTexture);
-        GUI.color = Color.black;
-        GUI.Label(new Rect(18, 676, 42, 25), "A/B", tagStyle);
-        GUI.Label(new Rect(1070, 676, 84, 25), "NO SIGNAL", tagStyle);
-        GUI.color = Color.white;
+        if (stage == Stage.Beat)
+        {
+            var ab = new Rect(18, 676, 52, 25);
+            var signal = new Rect(1058, 676, 96, 25);
+            DrawPhoneInsetPanel(ab, new Color(.040f, .032f, .052f), false, false);
+            DrawPhoneInsetPanel(signal, new Color(.040f, .032f, .052f), false, false);
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(ab.x + 7f, ab.center.y - 2f, 4f, 4f), whiteTexture);
+            GUI.DrawTexture(new Rect(signal.x + 7f, signal.center.y - 2f, 4f, 4f), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(ab.x + 13f, ab.y + 2f, ab.width - 16f, ab.height - 4f),
+                "A/B", phoneNavStyle);
+            GUI.Label(new Rect(signal.x + 13f, signal.y + 2f, signal.width - 16f, signal.height - 4f),
+                "NO SIGNAL", phoneNavStyle);
+        }
+        else
+        {
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(18, 676, 42, 25), whiteTexture);
+            GUI.DrawTexture(new Rect(1070, 676, 84, 25), whiteTexture);
+            GUI.color = Color.black;
+            GUI.Label(new Rect(18, 676, 42, 25), "A/B", tagStyle);
+            GUI.Label(new Rect(1070, 676, 84, 25), "NO SIGNAL", tagStyle);
+            GUI.color = Color.white;
+        }
     }
 
     private void DrawStudioLampFlicker()
@@ -929,6 +955,32 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawHeader()
     {
+        if (!showingPrologue && stage == Stage.Beat)
+        {
+            var header = new Rect(64f, 24f, 1052f, 76f);
+            DrawPhoneInsetPanel(header, new Color(.052f, .034f, .071f), false, false);
+            GUI.color = new Color(.44f, .23f, .55f);
+            GUI.DrawTexture(new Rect(header.x + 4f, header.y + 4f, 3f, header.height - 8f), whiteTexture);
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(header.x + 16f, header.y + 18f, 9f, 9f), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(header.x + 36f, header.y + 10f, 430f, 30f),
+                "SMTR // BEAT DESK", beatHeaderStyle);
+            GUI.Label(new Rect(header.x + 36f, header.y + 42f, 560f, 22f),
+                $"UNDERGO / {DisplayPlayerId()}　·　PATTERN 01　·　AUTO SAVE", smallStyle);
+
+            var offline = new Rect(header.xMax - 210f, header.y + 14f, 188f, 46f);
+            DrawPhoneInsetPanel(offline, new Color(.035f, .030f, .043f), false, false);
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(offline.x + 14f, offline.y + 18f, 7f, 7f), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(offline.x + 30f, offline.y + 8f, 142f, 18f),
+                "LOCAL / OFFLINE", phoneButtonLabelStyle);
+            GUI.Label(new Rect(offline.x + 30f, offline.y + 25f, 142f, 16f),
+                "REC_0007", phoneNavStyle);
+            return;
+        }
+
         GUI.Label(new Rect(64, 26, 680, 54), showingPrologue ? LabelName : "SHOW ME THE RAP", titleStyle);
         GUI.Label(new Rect(66, 82, 720, 28),
             showingPrologue ? $"{LabelNameCn} · 03:17 AM // INCOMING CALL" : $"UNDERGO / {DisplayPlayerId()} 的发行事故", subtitleStyle);
@@ -943,6 +995,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawBackButton()
     {
         if (stage == Stage.Brief) return;
+        if (stage == Stage.Beat)
+        {
+            if (DrawBeatHardwareButton(new Rect(16, 34, 42, 42), "<", false))
+                NavigateBack();
+            GUI.Label(new Rect(10, 78, 58, 20), "ESC", phoneNavStyle);
+            return;
+        }
         var oldBackground = GUI.backgroundColor;
         GUI.backgroundColor = new Color(.25f, .20f, .32f);
         if (GUI.Button(new Rect(16, 34, 42, 42), "‹", buttonStyle))
@@ -1096,6 +1155,31 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawProgress()
     {
         var labels = new[] { "任务", "BEAT", "歌词", "录音", "后期", "发行" };
+        if (stage == Stage.Beat)
+        {
+            for (var i = 0; i < labels.Length; i++)
+            {
+                var segment = new Rect(64f + i * 176f, 112f, 154f, 32f);
+                var active = i == (int)stage;
+                var complete = i < (int)stage;
+                DrawPhoneInsetPanel(segment,
+                    active ? new Color(.10f, .060f, .13f) : new Color(.032f, .027f, .041f),
+                    false, false);
+                GUI.color = active ? acid :
+                    complete ? new Color(.46f, .28f, .55f) : new Color(.16f, .14f, .18f);
+                GUI.DrawTexture(new Rect(segment.x + 10f, segment.center.y - 3f, 6f, 6f), whiteTexture);
+                if (active)
+                    GUI.DrawTexture(new Rect(segment.x + 3f, segment.y + 3f,
+                        segment.width - 6f, 2f), whiteTexture);
+                GUI.color = active ? Color.white : new Color(.55f, .53f, .60f);
+                GUI.Label(new Rect(segment.x + 22f, segment.y + 5f,
+                    segment.width - 30f, segment.height - 10f),
+                    $"0{i + 1} / {labels[i]}", phoneNavStyle);
+            }
+            GUI.color = Color.white;
+            return;
+        }
+
         for (var i = 0; i < labels.Length; i++)
         {
             var x = 64 + i * 176;
@@ -2667,84 +2751,46 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawBeat()
     {
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("这里没有按准或按错，只需要决定你想听见什么", subtitleStyle);
-        GUILayout.FlexibleSpace();
         var engineLabel = realKitLoaded ? "CC0 REAL SAMPLE KIT" : "SYNTH FALLBACK";
-        GUILayout.Label($"{beatBpms[beatIndex]} BPM · {beatNames[beatIndex]} · {engineLabel}", smallStyle);
-        GUILayout.EndHorizontal();
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("先套一个方向，再随手改两三个位置，就已经是你的版本。", smallStyle);
-        GUILayout.FlexibleSpace();
-        GUILayout.Label($"作品性格 // {BeatCharacterSummary()}", subtitleStyle);
-        GUILayout.EndHorizontal();
-        GUILayout.BeginHorizontal();
-        var oldTabColor = GUI.backgroundColor;
-        GUI.backgroundColor = beatEditorTab == 0 ? acid : new Color(.22f, .20f, .28f);
-        if (GUILayout.Button("DRUM GRID // 排鼓点", buttonStyle, GUILayout.Height(36)))
+        var statusPanel = new Rect(0f, 0f, 1052f, 62f);
+        DrawPhoneInsetPanel(statusPanel, new Color(.043f, .032f, .058f), false, false);
+        GUI.color = acid;
+        GUI.DrawTexture(new Rect(14f, 15f, 7f, 7f), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(30f, 7f, 480f, 27f),
+            "没有按准或按错，只决定你想听见什么", phoneContactNameStyle);
+        GUI.Label(new Rect(30f, 32f, 500f, 21f),
+            "先选方向，再改两三个位置；亮灯代表这一格会发声。", smallStyle);
+        GUI.Label(new Rect(550f, 8f, 476f, 24f),
+            $"{beatBpms[beatIndex]} BPM　/　{beatNames[beatIndex]}　/　{engineLabel}",
+            phoneButtonLabelStyle);
+        GUI.Label(new Rect(550f, 32f, 476f, 21f),
+            $"CHARACTER // {BeatCharacterSummary()}", phoneNavStyle);
+
+        if (DrawBeatModeTab(new Rect(0f, 70f, 522f, 38f),
+                "DRUM MACHINE // 鼓组", beatEditorTab == 0))
             beatEditorTab = 0;
-        GUI.backgroundColor = beatEditorTab == 1 ? acid : new Color(.22f, .20f, .28f);
-        if (GUILayout.Button("MELODY ROLL // 拉音程", buttonStyle, GUILayout.Height(36)))
+        if (DrawBeatModeTab(new Rect(530f, 70f, 522f, 38f),
+                "MELODY ROLL // 旋律", beatEditorTab == 1))
             beatEditorTab = 1;
-        GUI.backgroundColor = oldTabColor;
-        GUILayout.EndHorizontal();
-        GUILayout.Space(6);
-        GUILayout.BeginVertical(cardStyle, GUILayout.Height(390));
+
+        var rack = new Rect(0f, 116f, 1052f, 304f);
+        DrawPhoneInsetPanel(rack, new Color(.026f, .021f, .034f), false, false);
         if (beatEditorTab == 1)
         {
+            GUILayout.BeginArea(new Rect(rack.x + 14f, rack.y + 12f,
+                rack.width - 28f, rack.height - 22f));
             DrawMelodyRoll();
+            GUILayout.EndArea();
         }
         else
         {
-            GUILayout.Label("亮起代表这里会发声　·　每 4 格是一段距离　·　没有标准答案　·　右侧调节存在感",
-                smallStyle);
-            DrawBeatPlayhead();
-            var visibleTracks = bassTrackUnlocked ? new[] { 0, 1, 2, 4 } : new[] { 0, 1, 2 };
-            var trackRowHeight = bassTrackUnlocked ? 58f : 70f;
-            var stepButtonHeight = bassTrackUnlocked ? 52f : 64f;
-            foreach (var track in visibleTracks)
-            {
-                GUILayout.BeginHorizontal();
-                var flashed = Time.unscaledTime < padFlashUntil[track];
-                var trackLabel = flashed
-                    ? $"▶ {trackNames[track]}\n{trackRoles[track]}"
-                    : $"{trackNames[track]}\n{trackRoles[track]}";
-                GUILayout.Label(new GUIContent(trackLabel, trackDescriptions[track]),
-                    smallStyle, GUILayout.Width(112), GUILayout.Height(trackRowHeight));
-                for (var step = 0; step < 16; step++)
-                {
-                    var old = GUI.backgroundColor;
-                    var isPlayhead = step == currentBeatStep;
-                    GUI.backgroundColor = isPlayhead
-                        ? (pattern[track, step] ? Color.white : beatColors[beatIndex])
-                        : pattern[track, step]
-                            ? acid
-                            : (step % 4 == 0 ? new Color(.30f, .28f, .38f) : new Color(.19f, .18f, .24f));
-                    if (GUILayout.Button(pattern[track, step] ? "●" : "", buttonStyle,
-                            GUILayout.Width(42), GUILayout.Height(stepButtonHeight)))
-                    {
-                        pattern[track, step] = !pattern[track, step];
-                        padFlashUntil[track] = Time.unscaledTime + .28f;
-                        var editAction = pattern[track, step] ? "已添加" : "已移除";
-                        RebuildBeat(step);
-                        status = $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格";
-                    }
-                    GUI.backgroundColor = old;
-                }
-                var oldVolume = trackVolumes[track];
-                trackVolumes[track] = GUILayout.HorizontalSlider(
-                    trackVolumes[track], 0f, 1.8f, GUILayout.Width(78), GUILayout.Height(trackRowHeight));
-                GUILayout.Label($"{Mathf.RoundToInt(trackVolumes[track] * 100f)}%",
-                    smallStyle, GUILayout.Width(42), GUILayout.Height(trackRowHeight));
-                if (Mathf.Abs(oldVolume - trackVolumes[track]) > .001f)
-                    trackMixDirty = true;
-                GUILayout.EndHorizontal();
-                GUILayout.Space(5);
-            }
+            DrawBeatDrumRack(rack);
         }
-        GUILayout.FlexibleSpace();
-        GUILayout.BeginHorizontal();
-        if (GUILayout.Button(beatSource.isPlaying ? "Ⅱ 暂停" : "▶ 继续", buttonStyle, GUILayout.Height(52)))
+
+        const float controlY = 430f;
+        if (DrawBeatHardwareButton(new Rect(0f, controlY, 142f, 44f),
+                beatSource.isPlaying ? "PAUSE" : "PLAY", beatSource.isPlaying))
         {
             if (beatSource.isPlaying)
             {
@@ -2757,27 +2803,30 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 status = "Beat 继续 · 听一遍，再改掉你不喜欢的地方";
             }
         }
-        if (GUILayout.Button("匹配当前主题", buttonStyle, GUILayout.Height(52)))
+        if (DrawBeatHardwareButton(new Rect(150f, controlY, 180f, 44f),
+                "MATCH THEME", false))
         {
             ApplyThemeBeat();
         }
         var moodNames = new[] { "原始", "留白", "压迫", "梦幻", "商业" };
-        if (GUILayout.Button($"氛围塑形：{moodNames[creativeMoodIndex]}", buttonStyle, GUILayout.Height(52)))
+        if (DrawBeatHardwareButton(new Rect(338f, controlY, 188f, 44f),
+                $"MOOD / {moodNames[creativeMoodIndex]}", false))
         {
             creativeMoodIndex = (creativeMoodIndex + 1) % moodNames.Length;
             ApplyCreativeMood(creativeMoodIndex);
         }
-        if (GUILayout.Button($"换套音色 [{UnlockedSoundCount()}/{soundUnlocked.Length}]", buttonStyle, GUILayout.Height(52)))
+        if (DrawBeatHardwareButton(new Rect(534f, controlY, 190f, 44f),
+                $"KIT {UnlockedSoundCount()}/{soundUnlocked.Length}", false))
             SelectNextUnlockedSound();
-        if (GUILayout.Button($"旋律：{melodyInstrumentNames[melodyInstrument]}", buttonStyle, GUILayout.Height(52)))
+        if (DrawBeatHardwareButton(new Rect(732f, controlY, 320f, 44f),
+                $"MELODY / {melodyInstrumentNames[melodyInstrument]}", false))
             CycleMelodyInstrument();
-        GUILayout.EndHorizontal();
-        GUILayout.EndVertical();
     }
 
     private void DrawBeatAdvanceButton()
     {
-        if (freeSessionMode && GUI.Button(new Rect(64, 648, 210, 52), "← 返回录音室", buttonStyle))
+        if (freeSessionMode && DrawBeatHardwareButton(
+                new Rect(64, 648, 210, 52), "< BACK TO STUDIO", false))
         {
             beatSource.Stop();
             stage = Stage.Brief;
@@ -2787,15 +2836,173 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var advance = new Rect(704, 648, 412, 52);
-        GUI.color = new Color(.012f, .009f, .02f, .96f);
-        GUI.DrawTexture(new Rect(advance.x - 8, advance.y - 8, advance.width + 16, advance.height + 16),
-            whiteTexture);
-        GUI.color = Color.white;
-        if (GUI.Button(advance, "保存 Beat，继续写词 / 录音 →", buttonStyle))
+        if (DrawBeatHardwareButton(advance, "SAVE BEAT // 继续写词与录音 >", true))
         {
             stage = Stage.Lyrics;
             status = "不用押韵。写日记、背菜单、乱说都可以。";
         }
+    }
+
+    private bool DrawBeatModeTab(Rect rect, string label, bool selected)
+    {
+        var hovered = rect.Contains(Event.current.mousePosition);
+        var pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
+        var drawn = DrawPhoneInsetPanel(rect,
+            selected ? new Color(.105f, .062f, .14f) : new Color(.038f, .030f, .050f),
+            hovered, pressed);
+        GUI.color = selected ? acid : new Color(.31f, .18f, .38f);
+        GUI.DrawTexture(new Rect(drawn.x + 3f, drawn.y + 3f, drawn.width - 6f, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(drawn.x + 16f, drawn.center.y - 3f, 6f, 6f), whiteTexture);
+        GUI.color = selected ? Color.white : new Color(.66f, .63f, .71f);
+        GUI.Label(new Rect(drawn.x + 28f, drawn.y + 6f, drawn.width - 42f, drawn.height - 12f),
+            label, beatButtonLabelStyle);
+        GUI.color = Color.white;
+        if (hovered) UseHandCursor(rect);
+        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+    }
+
+    private bool DrawBeatHardwareButton(Rect rect, string label, bool selected)
+    {
+        var interactive = GUI.enabled;
+        var hovered = interactive && rect.Contains(Event.current.mousePosition);
+        var pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
+        var drawn = DrawPhoneInsetPanel(rect,
+            selected ? new Color(.12f, .070f, .16f) : new Color(.055f, .041f, .073f),
+            hovered, pressed);
+        GUI.color = selected ? acid : new Color(.42f, .23f, .51f);
+        GUI.DrawTexture(new Rect(drawn.x + 3f, drawn.y + 3f, drawn.width - 6f, 2f), whiteTexture);
+        GUI.DrawTexture(new Rect(drawn.x + 12f, drawn.center.y - 3f, 6f, 6f), whiteTexture);
+        GUI.color = interactive ? Color.white : new Color(.38f, .37f, .42f);
+        GUI.Label(new Rect(drawn.x + 24f, drawn.y + 6f, drawn.width - 34f, drawn.height - 12f),
+            label, beatButtonLabelStyle);
+        GUI.color = Color.white;
+        if (hovered) UseHandCursor(rect);
+        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+    }
+
+    private void DrawBeatDrumRack(Rect rack)
+    {
+        var visibleTracks = bassTrackUnlocked ? new[] { 0, 1, 2, 4 } : new[] { 0, 1, 2 };
+        var gridX = rack.x + 132f;
+        const float stepPitch = 44f;
+        const float stepWidth = 39f;
+        var volumeX = gridX + stepPitch * 16f + 12f;
+        var rowStart = rack.y + 76f;
+        var rowHeight = bassTrackUnlocked ? 50f : 65f;
+        var stepHeight = bassTrackUnlocked ? 39f : 52f;
+
+        GUI.Label(new Rect(rack.x + 18f, rack.y + 12f, rack.width - 36f, 22f),
+            "STEP SEQUENCER　/　每四格一拍　/　点击亮灯改变节奏　/　右侧推子控制存在感",
+            smallStyle);
+        GUI.Label(new Rect(rack.x + 18f, rack.y + 43f, 100f, 22f), "TRACK", phoneNavStyle);
+        for (var step = 0; step < 16; step++)
+        {
+            var marker = step % 4 == 0 ? (step / 4 + 1).ToString() : step % 4 == 2 ? "&" : "·";
+            GUI.color = step == currentBeatStep ? acid : new Color(.58f, .55f, .64f);
+            GUI.Label(new Rect(gridX + step * stepPitch, rack.y + 43f, stepWidth, 22f),
+                marker, phoneNavStyle);
+            if (step % 4 == 0)
+            {
+                GUI.color = new Color(.30f, .15f, .38f, .34f);
+                GUI.DrawTexture(new Rect(gridX + step * stepPitch - 3f, rack.y + 68f,
+                    1f, rack.height - 80f), whiteTexture);
+            }
+        }
+        GUI.color = Color.white;
+        GUI.Label(new Rect(volumeX, rack.y + 43f, 150f, 22f), "LEVEL", phoneNavStyle);
+
+        foreach (var track in visibleTracks)
+        {
+            var shownRow = Array.IndexOf(visibleTracks, track);
+            var rowY = rowStart + shownRow * rowHeight;
+            var flashed = Time.unscaledTime < padFlashUntil[track];
+            GUI.color = flashed ? acid : new Color(.90f, .89f, .94f);
+            GUI.Label(new Rect(rack.x + 18f, rowY + 2f, 102f, 22f),
+                trackNames[track], phoneContactNameStyle);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(rack.x + 18f, rowY + 24f, 102f, 24f),
+                trackRoles[track], smallStyle);
+
+            for (var step = 0; step < 16; step++)
+            {
+                var cell = new Rect(gridX + step * stepPitch, rowY, stepWidth, stepHeight);
+                if (!DrawBeatStepButton(cell, pattern[track, step],
+                        step == currentBeatStep, step % 4 == 0,
+                        $"{trackNames[track]} · 第 {step / 4 + 1} 拍第 {step % 4 + 1} 格"))
+                    continue;
+                pattern[track, step] = !pattern[track, step];
+                padFlashUntil[track] = Time.unscaledTime + .28f;
+                var editAction = pattern[track, step] ? "已添加" : "已移除";
+                RebuildBeat(step);
+                status = $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格";
+            }
+            DrawBeatVolumeSlider(new Rect(volumeX + 12f, rowY + 4f, 116f, stepHeight - 8f), track);
+        }
+    }
+
+    private bool DrawBeatStepButton(Rect rect, bool active, bool playhead, bool downbeat, string tooltip)
+    {
+        var hovered = rect.Contains(Event.current.mousePosition);
+        var pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
+        var drawn = new Rect(rect.x, rect.y + (pressed ? 1f : 0f), rect.width, rect.height);
+
+        GUI.color = new Color(.004f, .003f, .007f);
+        GUI.DrawTexture(new Rect(drawn.x + 2f, drawn.y + 3f, drawn.width, drawn.height), whiteTexture);
+        GUI.color = playhead ? beatColors[beatIndex] :
+            downbeat ? new Color(.20f, .11f, .25f) : new Color(.10f, .075f, .13f);
+        GUI.DrawTexture(drawn, whiteTexture);
+        GUI.color = active
+            ? new Color(.30f, .22f, .07f)
+            : hovered ? new Color(.085f, .055f, .11f) : new Color(.025f, .020f, .035f);
+        GUI.DrawTexture(new Rect(drawn.x + 3f, drawn.y + 3f,
+            drawn.width - 6f, drawn.height - 6f), whiteTexture);
+        if (active)
+        {
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(drawn.center.x - 5f, drawn.center.y - 5f, 10f, 10f), whiteTexture);
+            GUI.color = new Color(1f, 1f, .78f);
+            GUI.DrawTexture(new Rect(drawn.center.x - 2f, drawn.center.y - 3f, 4f, 4f), whiteTexture);
+        }
+        if (playhead)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(drawn.x + 2f, drawn.y + 1f, drawn.width - 4f, 2f), whiteTexture);
+        }
+        GUI.color = Color.white;
+        if (hovered) UseHandCursor(rect);
+        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+    }
+
+    private void DrawBeatVolumeSlider(Rect rect, int track)
+    {
+        var rail = new Rect(rect.x, rect.center.y - 3f, rect.width - 38f, 6f);
+        var normalized = Mathf.Clamp01(trackVolumes[track] / 1.8f);
+        var currentEvent = Event.current;
+        if (rect.Contains(currentEvent.mousePosition) &&
+            (currentEvent.type == EventType.MouseDown || currentEvent.type == EventType.MouseDrag) &&
+            currentEvent.button == 0)
+        {
+            trackVolumes[track] = Mathf.Clamp01((currentEvent.mousePosition.x - rail.x) / rail.width) * 1.8f;
+            normalized = trackVolumes[track] / 1.8f;
+            trackMixDirty = true;
+            currentEvent.Use();
+        }
+        if (rect.Contains(currentEvent.mousePosition)) UseHandCursor(rect);
+
+        GUI.color = new Color(.015f, .012f, .020f);
+        GUI.DrawTexture(new Rect(rail.x - 2f, rail.y - 2f, rail.width + 4f, rail.height + 4f), whiteTexture);
+        GUI.color = new Color(.20f, .11f, .25f);
+        GUI.DrawTexture(rail, whiteTexture);
+        GUI.color = acid;
+        GUI.DrawTexture(new Rect(rail.x, rail.y, rail.width * normalized, rail.height), whiteTexture);
+        var knobX = rail.x + rail.width * normalized - 5f;
+        GUI.color = new Color(.48f, .31f, .55f);
+        GUI.DrawTexture(new Rect(knobX, rail.y - 6f, 10f, 18f), whiteTexture);
+        GUI.color = new Color(.91f, .87f, .94f);
+        GUI.DrawTexture(new Rect(knobX + 2f, rail.y - 4f, 6f, 3f), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rail.xMax + 7f, rect.y, 35f, rect.height),
+            $"{Mathf.RoundToInt(trackVolumes[track] * 100f)}", phoneNavStyle);
     }
 
     private void DrawBeatPlayhead()
@@ -5237,6 +5444,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip,
             wordWrap = false,
+            normal = { textColor = Color.white }
+        };
+        beatHeaderStyle = new GUIStyle(titleStyle)
+        {
+            fontSize = 24,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            normal = { textColor = new Color(.94f, .93f, .97f) }
+        };
+        beatButtonLabelStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            fontSize = 14,
+            alignment = TextAnchor.MiddleCenter,
             normal = { textColor = Color.white }
         };
         liveTranscriptStyle = new GUIStyle(bodyStyle)
