@@ -192,6 +192,52 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "只收街头题材。节目播出后可能剪掉你最好的一句。",
         "只通过网络联系。头像三年没换，报价每周都换。"
     };
+    private readonly string[] publisherRoles =
+    {
+        "厂牌老板",
+        "独立企划",
+        "街区电台",
+        "网络制作人"
+    };
+    private readonly string[] publisherLastMessages =
+    {
+        "过来录最后一首歌。麦克风的买家又在催。",
+        "凌晨两点那个情绪还在吗？我临时改了需求。",
+        "节目组要一段真东西。能播的那种真。",
+        "我发了个 Beat。报价在文件名里，密码另算。"
+    };
+    private readonly string[] publisherMessageTimes = { "03:12", "02:46", "昨天", "周一" };
+    private readonly string[][] publisherChatMessages =
+    {
+        new[]
+        {
+            "THEM|你还没喝死啊？",
+            "ME|暂时没有。麦克风呢？",
+            "THEM|还在，但买家催我发货了。",
+            "THEM|过来录最后一首歌。做完也许能多活一周。"
+        },
+        new[]
+        {
+            "THEM|凌晨两点那个情绪还在吗？",
+            "ME|现在三点十七。",
+            "THEM|那更好。写一首分手三个月还在嘴硬的歌。",
+            "THEM|鼓别太满。我会在交稿前十分钟要求改满。"
+        },
+        new[]
+        {
+            "THEM|节目组要一段真东西。",
+            "ME|多真？",
+            "THEM|能播出的那种真。脏字我们会消音，没气势救不了。",
+            "THEM|Beat 到现场才给。别提前把最好的一句发朋友圈。"
+        },
+        new[]
+        {
+            "THEM|我发了个 Beat。",
+            "ME|文件名为什么叫 FINAL_真的最终版_47？",
+            "THEM|报价在文件名里，密码另算。",
+            "THEM|别问我在哪。延迟低就算见过面。"
+        }
+    };
     private readonly int[] publisherFanRequirements = { 0, 0, 15, 50 };
     private readonly int[] briefPublishers = { 1, 0, 2, 0, 1, 0, 2, 2, 3, 3 };
 
@@ -383,6 +429,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D mixerPadStates;
     private Texture2D phoneHomeScreenTexture;
     private Texture2D hubLauncherIcons;
+    private Texture2D contactAvatars;
     private Texture2D handCursorTexture;
     private bool beatDeskLaunching;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
@@ -422,6 +469,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         mixerPadStates = Resources.Load<Texture2D>("UI/MixerPadStates");
         phoneHomeScreenTexture = Resources.Load<Texture2D>("UI/PhoneHomeScreen");
         hubLauncherIcons = Resources.Load<Texture2D>("UI/HubLauncherIcons");
+        contactAvatars = Resources.Load<Texture2D>("UI/ContactAvatars");
         handCursorTexture = BuildPixelHandCursor();
         LoadRealDrumKit();
         BuildPadPreviewClips();
@@ -1297,6 +1345,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             case 1: DrawPhoneContacts(phone); break;
             case 2: DrawPhoneJobs(phone); break;
             case 3: DrawSoundrein(phone); break;
+            case 4: DrawPhoneContactChat(phone); break;
             default: DrawPhoneHome(phone); break;
         }
         DrawPhoneDock(phone);
@@ -1359,6 +1408,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             case 1: return "CONTACTS";
             case 2: return selectedPublisher >= 0 ? "JOBS // " + publisherNames[selectedPublisher] : "JOBS // ALL";
             case 3: return "SOUNDREIN";
+            case 4: return selectedPublisher >= 0 ? publisherNames[selectedPublisher] : "MESSAGES";
             default: return "UNDERGO // PHONE";
         }
     }
@@ -1423,34 +1473,145 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var contentX = phone.x + 30;
         var contentWidth = phone.width - 60;
         GUI.Label(new Rect(contentX, phone.y + 98, contentWidth, 26),
-            "委托人 // 名气越大，通讯录越像通讯录", smallStyle);
-        var gap = 14f;
-        var cardWidth = (contentWidth - gap) / 2f;
+            "消息 // 最近联系", smallStyle);
+
+        var scrollArea = new Rect(contentX, phone.y + 128, contentWidth, 374);
+        var viewWidth = contentWidth - 18f;
+        var viewHeight = Mathf.Max(scrollArea.height, publisherNames.Length * 90f);
+        phoneScroll = GUI.BeginScrollView(scrollArea, phoneScroll,
+            new Rect(0, 0, viewWidth, viewHeight));
         for (var i = 0; i < publisherNames.Length; i++)
         {
             var unlocked = fans >= publisherFanRequirements[i];
-            var column = i % 2;
-            var row = i / 2;
-            var card = new Rect(contentX + column * (cardWidth + gap),
-                phone.y + 140 + row * 154, cardWidth, 138);
-            GUI.color = unlocked ? new Color(.13f, .09f, .19f) : new Color(.07f, .06f, .09f);
-            GUI.DrawTexture(card, whiteTexture);
-            GUI.color = unlocked ? acid : new Color(.38f, .36f, .43f);
-            GUI.DrawTexture(new Rect(card.x, card.y, card.width, 4), whiteTexture);
+            var row = new Rect(0, i * 90f, viewWidth - 4f, 82f);
+            var hovered = unlocked && row.Contains(Event.current.mousePosition);
+            GUI.color = hovered
+                ? new Color(.17f, .10f, .25f)
+                : unlocked ? new Color(.09f, .065f, .13f) : new Color(.055f, .05f, .07f);
+            GUI.DrawTexture(row, whiteTexture);
+            GUI.color = unlocked ? new Color(.45f, .22f, .62f) : new Color(.23f, .22f, .27f);
+            GUI.DrawTexture(new Rect(row.x, row.yMax - 2f, row.width, 2f), whiteTexture);
+
+            var avatar = new Rect(row.x + 10f, row.y + 9f, 64f, 64f);
+            DrawContactAvatar(avatar, i, unlocked);
+
             GUI.color = unlocked ? Color.white : new Color(.46f, .44f, .50f);
-            GUI.Label(new Rect(card.x + 16, card.y + 14, card.width - 32, 28),
-                unlocked ? publisherNames[i] : "LOCKED CONTACT", subtitleStyle);
-            GUI.Label(new Rect(card.x + 16, card.y + 52, card.width - 32, 68),
-                unlocked ? publisherDescriptions[i] : $"需要 {publisherFanRequirements[i]} 粉丝解锁", smallStyle);
+            GUI.Label(new Rect(row.x + 88f, row.y + 7f, row.width - 190f, 26f),
+                unlocked ? publisherNames[i] : "未知联系人", subtitleStyle);
+            GUI.Label(new Rect(row.xMax - 88f, row.y + 9f, 74f, 22f),
+                unlocked ? publisherMessageTimes[i] : "", smallStyle);
+            GUI.Label(new Rect(row.x + 88f, row.y + 34f, row.width - 108f, 38f),
+                unlocked
+                    ? publisherLastMessages[i]
+                    : $"名气不足 · 需要 {publisherFanRequirements[i]} 粉丝解锁",
+                smallStyle);
+
             GUI.enabled = unlocked;
-            if (GUI.Button(card, GUIContent.none, GUIStyle.none))
+            if (unlocked)
+                UseHandCursor(row);
+            if (GUI.Button(row, new GUIContent("", unlocked ? "打开完整聊天" : ""), GUIStyle.none))
             {
                 selectedPublisher = i;
-                phoneAppPage = 2;
+                phoneAppPage = 4;
                 phoneScroll = Vector2.zero;
             }
             GUI.enabled = true;
         }
+        GUI.EndScrollView();
+
+        GUI.Label(new Rect(contentX, phone.y + 510, contentWidth, 24),
+            "联系人会随着名气增加。对方红了以后也可能装作不认识你。", smallStyle);
+    }
+
+    private void DrawPhoneContactChat(Rect phone)
+    {
+        if (selectedPublisher < 0 || selectedPublisher >= publisherNames.Length)
+        {
+            phoneAppPage = 1;
+            return;
+        }
+
+        var contentX = phone.x + 30f;
+        var contentWidth = phone.width - 60f;
+        if (GUI.Button(new Rect(contentX, phone.y + 96f, 88f, 30f), "‹ 消息", buttonStyle))
+        {
+            phoneAppPage = 1;
+            phoneScroll = Vector2.zero;
+            return;
+        }
+
+        DrawContactAvatar(new Rect(contentX + 104f, phone.y + 94f, 56f, 56f),
+            selectedPublisher, true);
+        GUI.Label(new Rect(contentX + 174f, phone.y + 94f, contentWidth - 174f, 26f),
+            publisherNames[selectedPublisher], subtitleStyle);
+        GUI.Label(new Rect(contentX + 174f, phone.y + 120f, contentWidth - 174f, 38f),
+            $"{publisherRoles[selectedPublisher]} · {publisherDescriptions[selectedPublisher]}", smallStyle);
+
+        var messages = publisherChatMessages[selectedPublisher];
+        var scrollArea = new Rect(contentX, phone.y + 160f, contentWidth, 326f);
+        var viewWidth = contentWidth - 18f;
+        var viewHeight = Mathf.Max(scrollArea.height, messages.Length * 68f + 18f);
+        phoneScroll = GUI.BeginScrollView(scrollArea, phoneScroll,
+            new Rect(0, 0, viewWidth, viewHeight));
+        for (var i = 0; i < messages.Length; i++)
+        {
+            var mine = messages[i].StartsWith("ME|", StringComparison.Ordinal);
+            var text = messages[i].Substring(messages[i].IndexOf('|') + 1);
+            var y = i * 68f + 4f;
+            const float bubbleWidth = 392f;
+            var bubbleX = mine ? viewWidth - bubbleWidth - 8f : 52f;
+            var bubble = new Rect(bubbleX, y, bubbleWidth, 56f);
+
+            if (!mine)
+                DrawContactAvatar(new Rect(6f, y + 5f, 38f, 38f), selectedPublisher, true);
+            GUI.color = mine ? new Color(.28f, .10f, .39f) : new Color(.09f, .07f, .13f);
+            GUI.DrawTexture(bubble, whiteTexture);
+            GUI.color = mine ? acid : new Color(.53f, .28f, .70f);
+            GUI.DrawTexture(new Rect(mine ? bubble.xMax - 3f : bubble.x,
+                bubble.y, 3f, bubble.height), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(bubble.x + 12f, bubble.y + 7f, bubble.width - 24f, bubble.height - 14f),
+                text, smallStyle);
+        }
+        GUI.EndScrollView();
+
+        var job = LatestAvailableTaskForPublisher(selectedPublisher);
+        GUI.enabled = job >= 0;
+        var jobLabel = job >= 0 ? $"查看委托 // {briefTitles[job]}  →" : "暂时没有新的委托";
+        if (GUI.Button(new Rect(contentX, phone.y + 500f, contentWidth, 42f), jobLabel, buttonStyle))
+        {
+            briefIndex = job;
+            phoneAppPage = 2;
+            phoneScroll = Vector2.zero;
+        }
+        GUI.enabled = true;
+    }
+
+    private void DrawContactAvatar(Rect rect, int publisher, bool unlocked)
+    {
+        if (contactAvatars != null)
+        {
+            GUI.color = unlocked ? Color.white : new Color(.20f, .20f, .24f);
+            GUI.DrawTextureWithTexCoords(rect, contactAvatars,
+                new Rect(publisher * .25f, 0f, .25f, 1f));
+            GUI.color = Color.white;
+        }
+        else
+        {
+            GUI.color = unlocked ? new Color(.20f, .10f, .28f) : new Color(.08f, .07f, .09f);
+            GUI.DrawTexture(rect, whiteTexture);
+            GUI.color = Color.white;
+        }
+    }
+
+    private int LatestAvailableTaskForPublisher(int publisher)
+    {
+        for (var task = AvailableJobCount() - 1; task >= 0; task--)
+        {
+            if (briefPublishers[task] == publisher)
+                return task;
+        }
+        return -1;
     }
 
     private void DrawPhoneJobs(Rect phone)
@@ -1565,7 +1726,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawPhoneDockTab(Rect rect, string label, int page)
     {
-        var selected = phoneAppPage == page || (page == 1 && phoneAppPage == 2);
+        var selected = phoneAppPage == page || (page == 1 && (phoneAppPage == 2 || phoneAppPage == 4));
         GUI.color = selected ? acid : new Color(.13f, .075f, .20f);
         GUI.DrawTexture(rect, whiteTexture);
         GUI.color = selected ? Color.black : Color.white;
