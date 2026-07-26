@@ -996,21 +996,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var hovered = UseHandCursor(pad);
             var pressed = hovered && Input.GetMouseButton(0);
             var active = Time.unscaledTime < studioPadActiveUntil[i];
-            var frame = active ? 3 : pressed ? 2 : hovered ? 1 : 0;
             var colorRow = i == 12 ? 2 : (i == 2 || i == 3 || i == 6) ? 1 : 0;
 
-            // 默认继续显示背景原键；只有交互状态才覆盖独立 Sprite。
-            if (mixerPadStates != null && (hovered || active))
+            // 悬停时不覆盖原画，只显示小手；按下后短暂覆盖凹陷帧。
+            if (mixerPadStates != null && (pressed || active))
             {
                 var spriteRect = new Rect(
-                    pad.center.x - pad.width * .59f,
-                    pad.center.y - pad.height * .64f,
-                    pad.width * 1.18f,
-                    pad.height * 1.28f);
+                    pad.center.x - pad.width * .60f,
+                    pad.center.y - pad.height * .58f,
+                    pad.width * 1.20f,
+                    pad.height * 1.16f);
                 var rowY = (2 - colorRow) / 3f;
                 GUI.color = Color.white;
                 GUI.DrawTextureWithTexCoords(spriteRect, mixerPadStates,
-                    new Rect(frame * .25f, rowY, .25f, 1f / 3f));
+                    new Rect(.50f, rowY, .25f, 1f / 3f));
             }
             GUI.color = Color.white;
             if (hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0)
