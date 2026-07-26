@@ -271,6 +271,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool microphoneInspectOpen;
     private float studioDialogueStartedAt;
     private int studioDialogueLastVisibleCount;
+    private bool phoneNotificationWasPending;
+    private bool phoneNotificationSoundActive;
+    private float phoneNotificationSoundUntil;
+    private float nextPhoneNotificationPulseAt;
+    private int phoneNotificationPulseIndex;
     private string studioToast = "";
     private float studioToastUntil;
     private int storePage;
@@ -353,7 +358,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource padSource;
     private AudioSource lobbyBgmSource;
     private AudioSource dialogueSource;
+    private AudioSource phoneNotificationSource;
     private AudioClip dialogueBlipClip;
+    private AudioClip phoneNotificationClip;
     private AudioClip[] beatClips;
     private AudioClip[] padPreviewClips;
     private int padPreviewStyle = -1;
@@ -465,6 +472,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         padSource = gameObject.AddComponent<AudioSource>();
         lobbyBgmSource = gameObject.AddComponent<AudioSource>();
         dialogueSource = gameObject.AddComponent<AudioSource>();
+        phoneNotificationSource = gameObject.AddComponent<AudioSource>();
         beatSource.loop = true;
         beatSource.volume = 0.55f;
         vocalSource.volume = 1f;
@@ -472,6 +480,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         dialogueSource.playOnAwake = false;
         dialogueSource.volume = .26f;
         dialogueBlipClip = BuildDialogueBlipClip();
+        phoneNotificationSource.playOnAwake = false;
+        phoneNotificationSource.volume = .34f;
+        phoneNotificationClip = BuildPhoneNotificationClip();
         lobbyBgmSource.clip = Resources.Load<AudioClip>("Audio/Ambience/StudioLobbyMuffled");
         lobbyBgmSource.loop = true;
         lobbyBgmSource.playOnAwake = false;
@@ -504,6 +515,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             Destroy(handCursorTexture);
         if (dialogueBlipClip != null)
             Destroy(dialogueBlipClip);
+        if (phoneNotificationClip != null)
+            Destroy(phoneNotificationClip);
         if (studioLampGlowTexture != null)
             Destroy(studioLampGlowTexture);
         if ((isRecording || isArmingRecording) && Microphone.devices.Length > 0)
@@ -523,6 +536,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             status = "轨道音量已更新 · 当前混音已重新生成";
         }
         UpdateLobbyBgm();
+        UpdatePhoneNotificationSound();
         UpdateStudioMusicMeters();
         UpdateBeatGame();
     }
@@ -539,6 +553,42 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             lobbyBgmSource.volume, targetVolume, Time.unscaledDeltaTime * .25f);
         if (!shouldPlay && lobbyBgmSource.isPlaying && lobbyBgmSource.volume <= .001f)
             lobbyBgmSource.Stop();
+    }
+
+    private void UpdatePhoneNotificationSound()
+    {
+        var pending = taskUnread && !phoneOpen && !showingPrologue && stage == Stage.Brief;
+        if (pending && !phoneNotificationWasPending)
+        {
+            phoneNotificationSoundActive = true;
+            phoneNotificationSoundUntil = Time.unscaledTime + 2.45f;
+            nextPhoneNotificationPulseAt = Time.unscaledTime;
+            phoneNotificationPulseIndex = 0;
+        }
+
+        if (!pending)
+        {
+            phoneNotificationSoundActive = false;
+            if (phoneNotificationSource != null && phoneNotificationSource.isPlaying)
+                phoneNotificationSource.Stop();
+        }
+        else if (phoneNotificationSoundActive)
+        {
+            if (Time.unscaledTime >= phoneNotificationSoundUntil)
+            {
+                phoneNotificationSoundActive = false;
+            }
+            else if (Time.unscaledTime >= nextPhoneNotificationPulseAt &&
+                     phoneNotificationSource != null && phoneNotificationClip != null)
+            {
+                phoneNotificationSource.pitch = phoneNotificationPulseIndex % 2 == 0 ? 1f : .94f;
+                phoneNotificationSource.PlayOneShot(phoneNotificationClip, .72f);
+                phoneNotificationPulseIndex++;
+                nextPhoneNotificationPulseAt += .68f;
+            }
+        }
+
+        phoneNotificationWasPending = pending;
     }
 
     private void UpdateStudioMusicMeters()
@@ -1474,6 +1524,51 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return clip;
     }
 
+    private static AudioClip BuildPhoneNotificationClip()
+    {
+        const int sampleRate = 22050;
+        var sampleCount = Mathf.RoundToInt(sampleRate * .24f);
+        var samples = new float[sampleCount];
+        var held = 0f;
+        for (var i = 0; i < sampleCount; i++)
+        {
+            var time = i / (float)sampleRate;
+            float localTime;
+            float frequency;
+            if (time < .078f)
+            {
+                localTime = time;
+                frequency = 740f;
+            }
+            else if (time >= .108f && time < .196f)
+            {
+                localTime = time - .108f;
+                frequency = 980f;
+            }
+            else
+            {
+                samples[i] = 0f;
+                continue;
+            }
+
+            if (i % 2 == 0)
+            {
+                var phase = localTime * frequency;
+                var square = Mathf.Sin(phase * Mathf.PI * 2f) >= 0f ? 1f : -1f;
+                held = square * .68f + Mathf.Sin(phase * Mathf.PI * 2f) * .32f;
+            }
+            var duration = frequency < 800f ? .078f : .088f;
+            var attack = Mathf.Clamp01(localTime / .007f);
+            var decay = Mathf.Pow(Mathf.Clamp01(1f - localTime / duration), 1.65f);
+            samples[i] = held * attack * decay * .24f;
+        }
+
+        var clip = AudioClip.Create("Phone Message Pixel Chime",
+            sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
     private void DrawBrief()
     {
         GUILayout.BeginHorizontal();
@@ -1512,6 +1607,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             phoneOpen = true;
             taskUnread = false;
+            phoneNotificationSoundActive = false;
+            if (phoneNotificationSource != null)
+                phoneNotificationSource.Stop();
             status = "手机已打开 · UNDERGO 内部通讯";
         }
 
