@@ -313,6 +313,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string rhythmJudgement = "READY";
     private float rhythmJudgementUntil;
     private readonly float[] padFlashUntil = new float[5];
+    private readonly float[] studioPadActiveUntil = new float[13];
     private readonly float[] trackVolumes = { 1f, .9f, .82f, 1.35f, 1f };
     private bool trackMixDirty;
     private bool isMixing;
@@ -359,6 +360,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D recordingDeskTexture;
     private Texture2D studioInteractableOutlineTexture;
     private Texture2D beatDeskButtonStates;
+    private Texture2D mixerPadStates;
     private Texture2D handCursorTexture;
     private bool beatDeskLaunching;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
@@ -395,6 +397,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
         studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
         beatDeskButtonStates = Resources.Load<Texture2D>("UI/BeatDeskButtonStates");
+        mixerPadStates = Resources.Load<Texture2D>("UI/MixerPadStates");
         handCursorTexture = BuildPixelHandCursor();
         LoadRealDrumKit();
         BuildPadPreviewClips();
@@ -920,34 +923,27 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var pad = StudioSourceToGuiRect(sourcePad);
             var hovered = UseHandCursor(pad);
             var pressed = hovered && Input.GetMouseButton(0);
-            var flashed = Time.unscaledTime < padFlashUntil[track];
-            var uv = new Rect(
-                sourcePad.x / recordingDeskTexture.width,
-                sourcePad.y / recordingDeskTexture.height,
-                sourcePad.width / recordingDeskTexture.width,
-                sourcePad.height / recordingDeskTexture.height);
+            var active = Time.unscaledTime < studioPadActiveUntil[i];
+            var frame = active ? 3 : pressed ? 2 : hovered ? 1 : 0;
+            var colorRow = i == 12 ? 2 : (i == 2 || i == 3 || i == 6) ? 1 : 0;
 
-            // 悬停时重新绘制同一块背景像素来增亮；按下时把真实按钮像素下移。
-            // 这让按键是“背景里那颗按钮在动”，而不是额外盖上一张矩形贴图。
-            if (pressed)
+            // 默认继续显示背景原键；只有交互状态才覆盖独立 Sprite。
+            if (mixerPadStates != null && (hovered || active))
             {
-                GUI.color = new Color(0f, 0f, 0f, .46f);
-                GUI.DrawTexture(pad, whiteTexture);
+                var spriteRect = new Rect(
+                    pad.center.x - pad.width * .59f,
+                    pad.center.y - pad.height * .64f,
+                    pad.width * 1.18f,
+                    pad.height * 1.28f);
+                var rowY = (2 - colorRow) / 3f;
                 GUI.color = Color.white;
-                GUI.DrawTextureWithTexCoords(new Rect(pad.x, pad.y + 2f, pad.width, pad.height),
-                    recordingDeskTexture, uv);
-                GUI.color = new Color(0f, 0f, 0f, .32f);
-                GUI.DrawTexture(new Rect(pad.x, pad.y, pad.width, 2f), whiteTexture);
-            }
-            else if (hovered || flashed)
-            {
-                GUI.color = new Color(1f, .94f, 1f, flashed ? .30f : .18f);
-                GUI.DrawTextureWithTexCoords(pad, recordingDeskTexture, uv);
+                GUI.DrawTextureWithTexCoords(spriteRect, mixerPadStates,
+                    new Rect(frame * .25f, rowY, .25f, 1f / 3f));
             }
             GUI.color = Color.white;
             if (hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0)
             {
-                PlayStudioPad(track);
+                PlayStudioPad(track, i);
                 Event.current.Use();
             }
         }
@@ -1012,13 +1008,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return cursor;
     }
 
-    private void PlayStudioPad(int track)
+    private void PlayStudioPad(int track, int studioPadIndex = -1)
     {
         BuildPadPreviewClips();
         if (padPreviewClips != null && track >= 0 && track < padPreviewClips.Length &&
             padPreviewClips[track] != null)
             padSource.PlayOneShot(padPreviewClips[track], Mathf.Max(.8f, trackVolumes[track]));
         padFlashUntil[track] = Time.unscaledTime + .22f;
+        if (studioPadIndex >= 0 && studioPadIndex < studioPadActiveUntil.Length)
+            studioPadActiveUntil[studioPadIndex] = Time.unscaledTime + .22f;
         status = $"调音台试玩 // {trackNames[track]} · 不接任务也可以先乱按";
     }
 
