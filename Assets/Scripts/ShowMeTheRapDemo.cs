@@ -278,6 +278,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string liveTranscriptionStatus = "等待录音";
     private float liveInputLevel;
     private System.Diagnostics.Process liveWhisperProcess;
+    private System.Diagnostics.Process finalWhisperProcess;
+    private int transcriptionGeneration;
     private AudioClip autoToneClip;
     private AudioSource beatSource;
     private AudioSource vocalSource;
@@ -405,6 +407,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void OnDestroy()
     {
         CancelLiveTranscription(false);
+        CancelFinalTranscription();
         Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         if (handCursorTexture != null)
             Destroy(handCursorTexture);
@@ -414,6 +417,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void Update()
     {
+        if (Input.GetKeyDown(KeyCode.Escape))
+            NavigateBack();
         if (isRecording && Time.time - recordStartedAt >= 12f)
             StopRecording();
         if (trackMixDirty && !Input.GetMouseButton(0) && stage == Stage.Beat)
@@ -456,7 +461,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (studioHub)
             DrawStudioDust();
         if (!studioHub)
+        {
             DrawHeader();
+            if (!showingPrologue)
+                DrawBackButton();
+        }
         if (!showingPrologue && !studioHub)
             DrawProgress();
 
@@ -638,6 +647,85 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(914, 37, 190, 28), "● LOCAL // OFFLINE", tagStyle);
         GUI.color = Color.white;
         GUI.Label(new Rect(902, 76, 214, 22), "REC_0007  00:00:00", smallStyle);
+    }
+
+    private void DrawBackButton()
+    {
+        if (stage == Stage.Brief) return;
+        var oldBackground = GUI.backgroundColor;
+        GUI.backgroundColor = new Color(.25f, .20f, .32f);
+        if (GUI.Button(new Rect(16, 34, 42, 42), "‹", buttonStyle))
+            NavigateBack();
+        GUI.backgroundColor = oldBackground;
+        GUI.Label(new Rect(16, 78, 84, 20), "ESC 返回", smallStyle);
+    }
+
+    private void NavigateBack()
+    {
+        if (phoneOpen || storeOpen || notebookOpen || microphoneInspectOpen)
+        {
+            phoneOpen = false;
+            storeOpen = false;
+            notebookOpen = false;
+            microphoneInspectOpen = false;
+            status = "已关闭当前窗口";
+            return;
+        }
+
+        if (showingPrologue)
+        {
+            if (prologuePage > 0)
+            {
+                prologuePage--;
+                status = "电话还没讲完 · 可以重新看上一段";
+            }
+            return;
+        }
+
+        if (stage == Stage.Brief) return;
+        StopTakePreview();
+        switch (stage)
+        {
+            case Stage.Beat:
+                beatSource.Stop();
+                padSource.Stop();
+                stage = Stage.Brief;
+                status = "已回到录音室 · 当前 Beat 草稿仍然保留";
+                break;
+            case Stage.Lyrics:
+                beatSource.Stop();
+                stage = Stage.Beat;
+                status = "已返回编曲 · 歌词草稿仍然保留";
+                break;
+            case Stage.Record:
+                CancelRecordingForNavigation();
+                stage = Stage.Lyrics;
+                status = "已返回歌词本 · 已保存的 Take 不会被删除";
+                break;
+            case Stage.Mix:
+                isMixing = false;
+                CancelFinalTranscription();
+                stage = Stage.Record;
+                status = "已返回录音检查 · Beat、歌词和 Take 均已保留";
+                break;
+            case Stage.Release:
+                releaseGeneration++;
+                aiGenerating = false;
+                stage = Stage.Mix;
+                status = "已返回后期页面 · 发行结果暂时保留";
+                break;
+        }
+    }
+
+    private void CancelRecordingForNavigation()
+    {
+        if ((isRecording || isArmingRecording) && Microphone.devices.Length > 0)
+            Microphone.End(null);
+        isRecording = false;
+        isArmingRecording = false;
+        CancelLiveTranscription(false);
+        beatSource.Stop();
+        vocalSource.Stop();
     }
 
     private void DrawPrologue()
@@ -2567,7 +2655,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         mixProgress = 0f;
         transcribedLyrics = "";
         transcriptionStatus = "正在准备本地语音识别……";
-        StartCoroutine(TranscribeVocalRoutine());
+        var currentTranscriptionGeneration = ++transcriptionGeneration;
+        StartCoroutine(TranscribeVocalRoutine(currentTranscriptionGeneration));
         status = "本地处理：对齐句子、压缩、EQ、制造一点奇迹";
         StartCoroutine(MixRoutine());
     }
@@ -2585,16 +2674,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var dspStart = AudioSettings.dspTime + .12d;
         beatSource.PlayScheduled(dspStart);
         vocalSource.PlayScheduled(dspStart + Mathf.Max(0f, vocalTimingOffset));
-        while (mixProgress < 1f)
+        while (isMixing && mixProgress < 1f)
         {
             mixProgress = Mathf.Min(1f, mixProgress + Time.deltaTime / 3.2f);
             yield return null;
         }
+        if (!isMixing) yield break;
         isMixing = false;
         status = "后期完成：人声已扶正，尊严已尽量保留";
     }
 
-    private IEnumerator TranscribeVocalRoutine()
+    private IEnumerator TranscribeVocalRoutine(int generation)
     {
         isTranscribing = true;
         var takeKind = AnalyzeVocalTake(out _, out _);
@@ -2651,6 +2741,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 CreateNoWindow = true
             };
             process = System.Diagnostics.Process.Start(startInfo);
+            finalWhisperProcess = process;
         }
         catch (Exception exception)
         {
@@ -2660,14 +2751,29 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var startedAt = Time.realtimeSinceStartup;
-        while (process != null && !process.HasExited && Time.realtimeSinceStartup - startedAt < 150f)
+        while (process != null && !process.HasExited &&
+               Time.realtimeSinceStartup - startedAt < 150f &&
+               generation == transcriptionGeneration)
             yield return null;
+
+        if (generation != transcriptionGeneration)
+        {
+            try
+            {
+                if (process != null && !process.HasExited) process.Kill();
+            }
+            catch { }
+            if (process != null) process.Dispose();
+            if (finalWhisperProcess == process) finalWhisperProcess = null;
+            yield break;
+        }
 
         if (process == null || !process.HasExited)
         {
             try { process?.Kill(); } catch { }
             transcriptionStatus = "Whisper 超时，评论不会擅自引用歌词";
             isTranscribing = false;
+            finalWhisperProcess = null;
             yield break;
         }
 
@@ -2686,6 +2792,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             : $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
         isTranscribing = false;
         process.Dispose();
+        if (finalWhisperProcess == process) finalWhisperProcess = null;
+    }
+
+    private void CancelFinalTranscription()
+    {
+        transcriptionGeneration++;
+        try
+        {
+            if (finalWhisperProcess != null && !finalWhisperProcess.HasExited)
+                finalWhisperProcess.Kill();
+        }
+        catch { }
+        finalWhisperProcess = null;
+        isTranscribing = false;
     }
 
     private static void WriteClipAsWav(AudioClip clip, string path)
