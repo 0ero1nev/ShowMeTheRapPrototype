@@ -676,8 +676,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         else
         {
             GUI.enabled = !phoneOpen && !storeOpen;
-            var contentY = showingPrologue ? 134f : stage == Stage.Beat ? 158f : 150f;
-            var contentHeight = showingPrologue ? 560f : stage == Stage.Beat ? 544f : 552f;
+            var contentY = showingPrologue ? 134f : stage == Stage.Beat ? 112f : 150f;
+            var contentHeight = showingPrologue ? 560f : stage == Stage.Beat ? 590f : 552f;
             GUILayout.BeginArea(new Rect(64, contentY, 1052, contentHeight));
             if (showingPrologue)
             {
@@ -1155,30 +1155,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawProgress()
     {
         var labels = new[] { "任务", "BEAT", "歌词", "录音", "后期", "发行" };
-        if (stage == Stage.Beat)
-        {
-            for (var i = 0; i < labels.Length; i++)
-            {
-                var segment = new Rect(64f + i * 176f, 112f, 154f, 32f);
-                var active = i == (int)stage;
-                var complete = i < (int)stage;
-                DrawPhoneInsetPanel(segment,
-                    active ? new Color(.10f, .060f, .13f) : new Color(.032f, .027f, .041f),
-                    false, false);
-                GUI.color = active ? acid :
-                    complete ? new Color(.46f, .28f, .55f) : new Color(.16f, .14f, .18f);
-                GUI.DrawTexture(new Rect(segment.x + 10f, segment.center.y - 3f, 6f, 6f), whiteTexture);
-                if (active)
-                    GUI.DrawTexture(new Rect(segment.x + 3f, segment.y + 3f,
-                        segment.width - 6f, 2f), whiteTexture);
-                GUI.color = active ? Color.white : new Color(.55f, .53f, .60f);
-                GUI.Label(new Rect(segment.x + 22f, segment.y + 5f,
-                    segment.width - 30f, segment.height - 10f),
-                    $"0{i + 1} / {labels[i]}", phoneNavStyle);
-            }
-            GUI.color = Color.white;
-            return;
-        }
+        if (stage == Stage.Beat) return;
 
         for (var i = 0; i < labels.Length; i++)
         {
