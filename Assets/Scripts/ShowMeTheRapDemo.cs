@@ -440,6 +440,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private GUIStyle phoneHeaderStyle;
     private GUIStyle phoneContactNameStyle;
     private GUIStyle phoneNavStyle;
+    private GUIStyle phoneButtonLabelStyle;
     private GUIStyle liveTranscriptStyle;
     private GUIStyle tagStyle;
     private GUIStyle tooltipStyle;
@@ -1677,13 +1678,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 phone.width - 38f, phone.height - 78f);
             GUI.color = new Color(.01f, .008f, .016f);
             GUI.DrawTexture(appScreen, whiteTexture);
-            GUI.color = new Color(.12f, .055f, .19f);
+            GUI.color = new Color(.075f, .042f, .105f);
             GUI.DrawTexture(new Rect(appScreen.x, appScreen.y, appScreen.width, 58f), whiteTexture);
+            GUI.color = new Color(.25f, .12f, .34f);
+            GUI.DrawTexture(new Rect(appScreen.x, appScreen.y + 54f, appScreen.width, 3f), whiteTexture);
             GUI.color = acid;
-            GUI.DrawTexture(new Rect(appScreen.x, appScreen.y + 54f, appScreen.width, 4f), whiteTexture);
+            GUI.DrawTexture(new Rect(appScreen.x, appScreen.y + 54f, 48f, 3f), whiteTexture);
+            DrawPhoneHeaderGlyph(new Rect(appScreen.x + 14f, appScreen.y + 18f, 14f, 14f));
             GUI.color = Color.white;
-            GUI.Label(new Rect(appScreen.x + 16f, appScreen.y + 15f,
-                appScreen.width - 102f, 28f), PhoneHeaderTitle(), phoneHeaderStyle);
+            GUI.Label(new Rect(appScreen.x + 38f, appScreen.y + 15f,
+                appScreen.width - 124f, 28f), PhoneHeaderTitle(), phoneHeaderStyle);
             GUI.Label(new Rect(appScreen.xMax - 72f, appScreen.y + 15f, 58f, 28f),
                 "03:17", phoneNavStyle);
         }
@@ -1823,6 +1827,61 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
+    private void DrawPhoneHeaderGlyph(Rect rect)
+    {
+        GUI.color = new Color(.02f, .015f, .028f);
+        GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), whiteTexture);
+        GUI.color = new Color(.25f, .13f, .34f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = acid;
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f, rect.width - 6f, rect.height - 6f), whiteTexture);
+        GUI.color = new Color(.05f, .035f, .07f);
+        GUI.DrawTexture(new Rect(rect.x + 6f, rect.y + 3f, 2f, rect.height - 6f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private Rect DrawPhoneInsetPanel(Rect rect, Color fill, bool hovered, bool pressed)
+    {
+        var drawn = new Rect(rect.x, rect.y + (pressed ? 1f : 0f), rect.width, rect.height);
+        GUI.color = new Color(.005f, .004f, .008f);
+        GUI.DrawTexture(new Rect(drawn.x + 2f, drawn.y + 3f, drawn.width, drawn.height), whiteTexture);
+        GUI.color = hovered ? new Color(.25f, .13f, .32f) : new Color(.14f, .09f, .19f);
+        GUI.DrawTexture(drawn, whiteTexture);
+        GUI.color = new Color(.025f, .020f, .034f);
+        GUI.DrawTexture(new Rect(drawn.x + 2f, drawn.y + 2f, drawn.width - 4f, drawn.height - 4f), whiteTexture);
+        GUI.color = hovered
+            ? new Color(fill.r + .025f, fill.g + .018f, fill.b + .032f, fill.a)
+            : fill;
+        GUI.DrawTexture(new Rect(drawn.x + 3f, drawn.y + 3f, drawn.width - 6f, drawn.height - 6f), whiteTexture);
+        GUI.color = new Color(.30f, .16f, .36f, hovered ? .75f : .40f);
+        GUI.DrawTexture(new Rect(drawn.x + 3f, drawn.y + 3f, drawn.width - 6f, 1f), whiteTexture);
+        GUI.color = Color.white;
+        return drawn;
+    }
+
+    private bool DrawPhoneActionButton(Rect rect, string label, bool emphasized = false)
+    {
+        var interactive = GUI.enabled;
+        var hovered = interactive && rect.Contains(Event.current.mousePosition);
+        var pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
+        var fill = interactive
+            ? emphasized ? new Color(.13f, .075f, .18f) : new Color(.075f, .050f, .105f)
+            : new Color(.035f, .032f, .043f);
+        var drawn = DrawPhoneInsetPanel(rect, fill, hovered, pressed);
+
+        GUI.color = interactive
+            ? emphasized ? acid : new Color(.58f, .34f, .70f)
+            : new Color(.22f, .21f, .25f);
+        GUI.DrawTexture(new Rect(drawn.x + 3f, drawn.y + 3f, drawn.width - 6f, 2f), whiteTexture);
+        GUI.color = interactive ? Color.white : new Color(.40f, .39f, .44f);
+        GUI.Label(new Rect(drawn.x + 8f, drawn.y + 5f, drawn.width - 16f, drawn.height - 10f),
+            label, phoneButtonLabelStyle);
+        GUI.color = Color.white;
+
+        if (hovered) UseHandCursor(rect);
+        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+    }
+
     private void DrawPhoneHome(Rect phone)
     {
         var contentX = phone.x + 30;
@@ -1899,26 +1958,36 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var unlocked = fans >= publisherFanRequirements[i];
             var row = new Rect(0, i * 84f, viewWidth - 4f, 76f);
             var hovered = unlocked && row.Contains(Event.current.mousePosition);
-            GUI.color = hovered
-                ? new Color(.17f, .10f, .25f)
-                : unlocked ? new Color(.09f, .065f, .13f) : new Color(.055f, .05f, .07f);
-            GUI.DrawTexture(row, whiteTexture);
-            GUI.color = unlocked ? new Color(.45f, .22f, .62f) : new Color(.23f, .22f, .27f);
-            GUI.DrawTexture(new Rect(row.x, row.yMax - 2f, row.width, 2f), whiteTexture);
+            var pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
+            var drawnRow = DrawPhoneInsetPanel(row,
+                unlocked ? new Color(.058f, .042f, .078f) : new Color(.030f, .028f, .037f),
+                hovered, pressed);
+            GUI.color = unlocked ? new Color(.47f, .26f, .58f) : new Color(.13f, .12f, .15f);
+            GUI.DrawTexture(new Rect(drawnRow.x + 3f, drawnRow.y + 3f, 2f,
+                drawnRow.height - 6f), whiteTexture);
 
-            var avatar = new Rect(row.x + 9f, row.y + 10f, 56f, 56f);
+            var avatar = new Rect(drawnRow.x + 11f, drawnRow.y + 10f, 56f, 56f);
+            GUI.color = unlocked ? new Color(.26f, .14f, .31f) : new Color(.09f, .08f, .10f);
+            GUI.DrawTexture(new Rect(avatar.x - 2f, avatar.y - 2f,
+                avatar.width + 4f, avatar.height + 4f), whiteTexture);
             DrawContactAvatar(avatar, i, unlocked);
 
             GUI.color = unlocked ? Color.white : new Color(.46f, .44f, .50f);
-            GUI.Label(new Rect(row.x + 76f, row.y + 7f, row.width - 146f, 25f),
+            GUI.Label(new Rect(drawnRow.x + 78f, drawnRow.y + 7f, drawnRow.width - 148f, 25f),
                 unlocked ? publisherNames[i] : "未知联系人", phoneContactNameStyle);
-            GUI.Label(new Rect(row.xMax - 65f, row.y + 8f, 54f, 22f),
+            GUI.Label(new Rect(drawnRow.xMax - 65f, drawnRow.y + 8f, 54f, 22f),
                 unlocked ? publisherMessageTimes[i] : "", phoneNavStyle);
-            GUI.Label(new Rect(row.x + 76f, row.y + 34f, row.width - 88f, 34f),
+            GUI.Label(new Rect(drawnRow.x + 78f, drawnRow.y + 34f, drawnRow.width - 91f, 34f),
                 unlocked
                     ? publisherLastMessages[i]
                     : $"名气不足 · 需要 {publisherFanRequirements[i]} 粉丝解锁",
                 smallStyle);
+            if (unlocked)
+            {
+                GUI.color = acid;
+                GUI.DrawTexture(new Rect(drawnRow.xMax - 12f, drawnRow.y + 36f, 4f, 4f), whiteTexture);
+                GUI.color = Color.white;
+            }
 
             GUI.enabled = unlocked;
             if (unlocked)
@@ -1947,7 +2016,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         var contentX = phone.x + 30f;
         var contentWidth = phone.width - 60f;
-        if (GUI.Button(new Rect(contentX, phone.y + 96f, 70f, 30f), "‹ 消息", buttonStyle))
+        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 96f, 70f, 30f), "< BACK"))
         {
             phoneAppPage = 1;
             phoneScroll = Vector2.zero;
@@ -1992,7 +2061,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var job = LatestAvailableTaskForPublisher(selectedPublisher);
         GUI.enabled = job >= 0;
         var jobLabel = job >= 0 ? $"查看委托 // {briefTitles[job]}  →" : "暂时没有新的委托";
-        if (GUI.Button(new Rect(contentX, phone.y + 552f, contentWidth, 42f), jobLabel, buttonStyle))
+        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 552f, contentWidth, 42f),
+                jobLabel, true))
         {
             briefIndex = job;
             phoneAppPage = 2;
@@ -2049,12 +2119,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             var task = taskIds[shown];
             var card = new Rect(0, shown * 142f, viewWidth - 4, 128);
-            GUI.color = task == briefIndex
-                ? new Color(.18f, .11f, .27f)
-                : new Color(.075f, .055f, .115f);
-            GUI.DrawTexture(card, whiteTexture);
+            DrawPhoneInsetPanel(card,
+                task == briefIndex
+                    ? new Color(.11f, .067f, .15f)
+                    : new Color(.055f, .041f, .073f),
+                false, false);
             GUI.color = task == briefIndex ? acid : new Color(.58f, .34f, .72f);
-            GUI.DrawTexture(new Rect(card.x, card.y, 5, card.height), whiteTexture);
+            GUI.DrawTexture(new Rect(card.x + 3f, card.y + 3f, 3f, card.height - 6f), whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(card.x + 20, card.y + 12, card.width - 150, 28),
                 briefTitles[task], subtitleStyle);
@@ -2062,8 +2133,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 briefs[task], smallStyle);
             GUI.Label(new Rect(card.x + 20, card.y + 98, card.width - 150, 22),
                 $"{publisherNames[briefPublishers[task]]}　¥{200 + task * 15}", smallStyle);
-            if (GUI.Button(new Rect(card.xMax - 108, card.y + 94, 92, 28),
-                    task == briefIndex ? "已选择" : "选择", buttonStyle))
+            if (DrawPhoneActionButton(new Rect(card.xMax - 108, card.y + 94, 92, 28),
+                    task == briefIndex ? "SELECTED" : "SELECT", task == briefIndex))
                 SelectPhoneJob(task);
         }
         GUI.EndScrollView();
@@ -2075,8 +2146,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         else
         {
-            if (GUI.Button(new Rect(contentX, phone.y + 568, contentWidth, 42),
-                    $"接受《{briefTitles[briefIndex]}》→", buttonStyle))
+            if (DrawPhoneActionButton(new Rect(contentX, phone.y + 568, contentWidth, 42),
+                    $"接受《{briefTitles[briefIndex]}》 >", true))
                 EnterBeatWorkspace(true);
         }
     }
@@ -2102,10 +2173,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             $"@{DisplayPlayerId()}　✓ 本人自称", subtitleStyle);
         GUI.Label(new Rect(contentX, phone.y + 134, contentWidth, 22),
             $"粉丝 {fans}　厂牌 UNDERGO　所在地：楼下", smallStyle);
-        GUI.color = new Color(.14f, .085f, .20f);
-        GUI.DrawTexture(new Rect(contentX, phone.y + 172, contentWidth, 112), whiteTexture);
+        DrawPhoneInsetPanel(new Rect(contentX, phone.y + 172, contentWidth, 112),
+            new Color(.075f, .048f, .095f), false, false);
         GUI.color = acid;
-        GUI.DrawTexture(new Rect(contentX, phone.y + 172, 5, 112), whiteTexture);
+        GUI.DrawTexture(new Rect(contentX + 3f, phone.y + 175, 3, 106), whiteTexture);
         GUI.color = Color.white;
         GUI.Label(new Rect(contentX + 20, phone.y + 186, contentWidth - 40, 28),
             plays > 0 ? CurrentBriefTitle() : "还没有上传歌曲", subtitleStyle);
@@ -2119,8 +2190,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var comment = liveComments.Count > i
                 ? liveComments[i]
                 : commentTemplates[(briefIndex + i) % commentTemplates.Length];
-            GUI.color = new Color(.085f, .065f, .12f);
-            GUI.DrawTexture(new Rect(contentX, phone.y + 342 + i * 62, contentWidth, 52), whiteTexture);
+            DrawPhoneInsetPanel(new Rect(contentX, phone.y + 342 + i * 62, contentWidth, 52),
+                new Color(.052f, .041f, .068f), false, false);
             GUI.color = Color.white;
             GUI.Label(new Rect(contentX + 14, phone.y + 350 + i * 62, contentWidth - 28, 38),
                 comment, smallStyle);
@@ -2130,22 +2201,35 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawPhoneDock(Rect phone)
     {
         var x = phone.x + 24;
-        var y = phone.yMax - 78f;
+        var y = phone.yMax - 86f;
         var width = phone.width - 48;
+        GUI.color = new Color(.025f, .018f, .033f);
+        GUI.DrawTexture(new Rect(x - 4f, y - 4f, width + 8f, 48f), whiteTexture);
+        GUI.color = new Color(.18f, .10f, .23f);
+        GUI.DrawTexture(new Rect(x - 3f, y - 3f, width + 6f, 1f), whiteTexture);
+        GUI.color = Color.white;
         var tabWidth = width / 3f;
-        DrawPhoneDockTab(new Rect(x, y, tabWidth, 34), "⌂ 主页", 0);
-        DrawPhoneDockTab(new Rect(x + tabWidth, y, tabWidth, 34), "☎ 联系人", 1);
-        DrawPhoneDockTab(new Rect(x + tabWidth * 2f, y, tabWidth, 34), "♪ SOUNDREIN", 3);
+        DrawPhoneDockTab(new Rect(x, y, tabWidth - 2f, 40), "HOME", 0);
+        DrawPhoneDockTab(new Rect(x + tabWidth, y, tabWidth - 2f, 40), "CONTACTS", 1);
+        DrawPhoneDockTab(new Rect(x + tabWidth * 2f, y, tabWidth, 40), "SOUNDREIN", 3);
     }
 
     private void DrawPhoneDockTab(Rect rect, string label, int page)
     {
         var selected = phoneAppPage == page || (page == 1 && (phoneAppPage == 2 || phoneAppPage == 4));
-        GUI.color = selected ? acid : new Color(.13f, .075f, .20f);
-        GUI.DrawTexture(rect, whiteTexture);
-        GUI.color = selected ? Color.black : Color.white;
-        GUI.Label(new Rect(rect.x + 5, rect.y + 6, rect.width - 10, rect.height - 12), label, phoneNavStyle);
+        var hovered = rect.Contains(Event.current.mousePosition);
+        var pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
+        var drawn = DrawPhoneInsetPanel(rect,
+            selected ? new Color(.105f, .062f, .14f) : new Color(.047f, .036f, .060f),
+            hovered, pressed);
+        GUI.color = selected ? acid : new Color(.35f, .21f, .43f);
+        GUI.DrawTexture(new Rect(drawn.center.x - 3f, drawn.y + 7f, 6f, 6f), whiteTexture);
+        if (selected)
+            GUI.DrawTexture(new Rect(drawn.x + 3f, drawn.y + 3f, drawn.width - 6f, 2f), whiteTexture);
+        GUI.color = selected ? Color.white : new Color(.62f, .59f, .68f);
+        GUI.Label(new Rect(drawn.x + 4, drawn.y + 16, drawn.width - 8, 20), label, phoneNavStyle);
         GUI.color = Color.white;
+        if (hovered) UseHandCursor(rect);
         if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
         {
             phoneAppPage = page;
@@ -2194,8 +2278,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = Color.white;
             GUI.Label(new Rect(contentX + 20, phone.y + 214, contentWidth - 40, 188),
                 careerEventResult, bodyStyle);
-            if (GUI.Button(new Rect(contentX, phone.y + 450, contentWidth, 52),
-                    "收起战报，继续做歌 →", buttonStyle))
+            if (DrawPhoneActionButton(new Rect(contentX, phone.y + 450, contentWidth, 52),
+                    "收起战报，继续做歌 >", true))
             {
                 careerEventPending = false;
                 careerEventResolved = false;
@@ -2214,9 +2298,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(contentX + 18, phone.y + 312, contentWidth - 36, index == 1 ? 88 : 52),
             index == 1 ? "节目规则：Beat 由节目组提供\n对手档案将在接受后解锁\n你需要自己寻找攻击点\n对方也会调查你的过去" : eventRewards[index], smallStyle);
         var actionWidth = (contentWidth - 14) / 2f;
-        if (GUI.Button(new Rect(contentX, phone.y + 430, actionWidth, 52), "婉拒", buttonStyle))
+        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 430, actionWidth, 52), "婉拒"))
             ResolveCareerEvent(false);
-        if (GUI.Button(new Rect(contentX + actionWidth + 14, phone.y + 430, actionWidth, 52), "参加 →", buttonStyle))
+        if (DrawPhoneActionButton(new Rect(contentX + actionWidth + 14, phone.y + 430,
+                actionWidth, 52), "参加 >", true))
             ResolveCareerEvent(true);
         GUI.Label(new Rect(contentX, phone.y + 496, contentWidth, 34),
             "活动会改变现金、粉丝或厂牌声誉", smallStyle);
@@ -5128,20 +5213,31 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             fontSize = 18,
             clipping = TextClipping.Clip,
-            wordWrap = false
+            wordWrap = false,
+            normal = { textColor = new Color(.92f, .91f, .95f) }
         };
         phoneContactNameStyle = new GUIStyle(subtitleStyle)
         {
             fontSize = 16,
             clipping = TextClipping.Clip,
-            wordWrap = false
+            wordWrap = false,
+            normal = { textColor = new Color(.92f, .91f, .95f) }
         };
         phoneNavStyle = new GUIStyle(smallStyle)
         {
-            fontSize = 12,
+            fontSize = 11,
             alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip,
             wordWrap = false
+        };
+        phoneButtonLabelStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            normal = { textColor = Color.white }
         };
         liveTranscriptStyle = new GUIStyle(bodyStyle)
         {
