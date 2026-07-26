@@ -276,6 +276,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private int liveTranscriptionGeneration;
     private string liveTranscript = "";
     private string liveTranscriptionStatus = "等待录音";
+    private float liveInputLevel;
     private System.Diagnostics.Process liveWhisperProcess;
     private AudioClip autoToneClip;
     private AudioSource beatSource;
@@ -1972,6 +1973,24 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return prompt + " Possible lyrics for recognition context only: " + guide;
     }
 
+    private static string ResolveFinalWhisperModel()
+    {
+        var modelDirectory = "/Users/axis/whisper-models";
+        var preferredModels = new[]
+        {
+            "ggml-large-v3-turbo.bin",
+            "ggml-large-v3-turbo-q5_0.bin",
+            "ggml-large-v3-turbo-q8_0.bin",
+            "ggml-base.bin"
+        };
+        foreach (var fileName in preferredModels)
+        {
+            var path = Path.Combine(modelDirectory, fileName);
+            if (File.Exists(path)) return path;
+        }
+        return Path.Combine(modelDirectory, "ggml-large-v3-turbo.bin");
+    }
+
     private void EnterRecordingStudio(bool useLyricGuide)
     {
         transcriptionUsesLyricGuide = useLyricGuide && !string.IsNullOrWhiteSpace(lyrics);
@@ -2035,19 +2054,23 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (isArmingRecording || isRecording || !string.IsNullOrWhiteSpace(liveTranscript))
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label("LIVE TRANSCRIPT // 本地", subtitleStyle);
+            GUILayout.Label(isRecording ? "LIVE INPUT // 本地" : "FINAL TRANSCRIPT // 本地", subtitleStyle);
             GUILayout.FlexibleSpace();
-            GUILayout.Label(liveTranscriptionBusy ? "● 正在听" : liveTranscriptionStatus, smallStyle);
+            GUILayout.Label(isRecording ? "● 正在收音" : liveTranscriptionStatus, smallStyle);
             GUILayout.EndHorizontal();
             GUILayout.Space(8);
-            GUILayout.Label(string.IsNullOrWhiteSpace(liveTranscript)
-                    ? "<color=#777180>……等待第一段可确认语句</color>"
-                    : BuildLiveTranscriptMarkup(liveTranscript),
+            GUILayout.Label(isRecording
+                    ? BuildInputMeterMarkup(liveInputLevel)
+                    : string.IsNullOrWhiteSpace(liveTranscript)
+                        ? "<color=#777180>录音结束后进行高精度识别</color>"
+                        : BuildLiveTranscriptMarkup(liveTranscript),
                 liveTranscriptStyle, GUILayout.Height(190));
             GUILayout.FlexibleSpace();
-            GUILayout.Label($"任务词 // <color=#BDFF14>{EscapeRichText(CurrentKeyword())}</color>　" +
-                            "<color=#C58CFF>紫色</color> = 疑似押韵　灰色文字仍可能被修正",
-                liveTranscriptStyle);
+            GUILayout.Label(isRecording
+                    ? "实时阶段只检测声音，避免半句话被模型反复猜错。完整歌词会在录音结束后识别。"
+                    : $"任务词 // <color=#BDFF14>{EscapeRichText(CurrentKeyword())}</color>　" +
+                      "<color=#C58CFF>紫色</color> = 疑似押韵",
+                isRecording ? smallStyle : liveTranscriptStyle);
         }
         else
         {
@@ -2266,7 +2289,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         isArmingRecording = false;
         isRecording = true;
         recordStartedAt = Time.time + .08f;
-        liveTranscriptionStatus = "准备第一段识别……";
+        liveTranscriptionStatus = "正在检测输入音量";
         var liveGeneration = liveTranscriptionGeneration;
         StartCoroutine(LiveTranscriptionRoutine(liveGeneration));
         status = "● REC　从第一拍开始 · 最多录12秒";
@@ -2280,6 +2303,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         isRecording = false;
         isArmingRecording = false;
         CancelLiveTranscription(false);
+        liveInputLevel = 0f;
         if (position <= recordingStartSample)
         {
             CreateFallbackVocal();
@@ -2294,19 +2318,42 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private IEnumerator LiveTranscriptionRoutine(int generation)
     {
-        yield return new WaitForSecondsRealtime(1.8f);
         while (isRecording && generation == liveTranscriptionGeneration)
         {
             var position = Microphone.GetPosition(null);
-            if (position > recordingStartSample + 44100)
-            {
-                var snapshot = TrimClipRange(vocalClip, recordingStartSample, position);
-                yield return StartCoroutine(TranscribeLiveSnapshot(snapshot, generation));
-                Destroy(snapshot);
-            }
-            if (!isRecording || generation != liveTranscriptionGeneration) yield break;
-            yield return new WaitForSecondsRealtime(.65f);
+            liveInputLevel = MeasureRecentInputLevel(vocalClip, position);
+            liveTranscriptionStatus = liveInputLevel > .025f ? "收音正常" : "声音有点小";
+            yield return new WaitForSecondsRealtime(.08f);
         }
+    }
+
+    private static float MeasureRecentInputLevel(AudioClip clip, int position)
+    {
+        if (clip == null || position <= 0) return 0f;
+        const int window = 2048;
+        var length = Mathf.Min(window, position);
+        var samples = new float[length * clip.channels];
+        var offset = Mathf.Max(0, position - length);
+        if (!clip.GetData(samples, offset)) return 0f;
+        var sum = 0f;
+        for (var index = 0; index < samples.Length; index++)
+            sum += samples[index] * samples[index];
+        return Mathf.Sqrt(sum / Mathf.Max(1, samples.Length));
+    }
+
+    private static string BuildInputMeterMarkup(float level)
+    {
+        var activeBars = Mathf.Clamp(Mathf.RoundToInt(level * 120f), 0, 18);
+        var builder = new StringBuilder("<size=34>");
+        for (var index = 0; index < 18; index++)
+            builder.Append(index < activeBars
+                ? (index > 13 ? "<color=#FF477E>▮</color>" : "<color=#BDFF14>▮</color>")
+                : "<color=#292431>▯</color>");
+        builder.Append("</size>\n\n<color=#AAA6B5>");
+        builder.Append(activeBars == 0 ? "还没听到声音" :
+            activeBars < 4 ? "听到了，但可以再靠近麦克风一点" : "输入电平正常");
+        builder.Append("</color>");
+        return builder.ToString();
     }
 
     private IEnumerator TranscribeLiveSnapshot(AudioClip snapshot, int generation)
@@ -2401,6 +2448,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         catch { }
         liveWhisperProcess = null;
         liveTranscriptionBusy = false;
+        liveInputLevel = 0f;
         if (clearText)
         {
             liveTranscript = "";
@@ -2540,7 +2588,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         const string whisperExecutable = "/opt/homebrew/bin/whisper-cli";
-        const string whisperModel = "/Users/axis/whisper-models/ggml-base.bin";
+        var whisperModel = ResolveFinalWhisperModel();
         if (!File.Exists(whisperExecutable) || !File.Exists(whisperModel))
         {
             transcriptionStatus = "未找到本地 Whisper，评论将不引用歌词本";
@@ -2564,7 +2612,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             yield break;
         }
 
-        transcriptionStatus = "Whisper 正在听你实际唱了什么……";
+        var usingTurbo = whisperModel.IndexOf("large-v3-turbo", StringComparison.OrdinalIgnoreCase) >= 0;
+        transcriptionStatus = usingTurbo
+            ? "Whisper large-v3-turbo 正在分析完整 Take……"
+            : "未安装 large-v3-turbo，暂时使用 Base 回退识别……";
         System.Diagnostics.Process process = null;
         try
         {
@@ -2572,7 +2623,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l {WhisperLanguageCode()} -t 4 -bo 5 -bs 5 --prompt " +
+                            $"-l {WhisperLanguageCode()} -t 8 -bo 5 -bs 5 --prompt " +
                             $"{QuoteProcessArgument(BuildWhisperPrompt())} " +
                             $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
@@ -2588,7 +2639,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var startedAt = Time.realtimeSinceStartup;
-        while (process != null && !process.HasExited && Time.realtimeSinceStartup - startedAt < 45f)
+        while (process != null && !process.HasExited && Time.realtimeSinceStartup - startedAt < 150f)
             yield return null;
 
         if (process == null || !process.HasExited)
