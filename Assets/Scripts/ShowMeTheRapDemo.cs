@@ -447,6 +447,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D phoneHomeScreenTexture;
     private Texture2D hubLauncherIcons;
     private Texture2D contactAvatars;
+    private Texture2D contactsAppIcon;
     private Texture2D handCursorTexture;
     private Texture2D studioLampGlowTexture;
     private bool beatDeskLaunching;
@@ -494,6 +495,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         phoneHomeScreenTexture = Resources.Load<Texture2D>("UI/PhoneHomeScreen");
         hubLauncherIcons = Resources.Load<Texture2D>("UI/HubLauncherIcons");
         contactAvatars = Resources.Load<Texture2D>("UI/ContactAvatars");
+        contactsAppIcon = Resources.Load<Texture2D>("UI/ContactsAppIcon");
         handCursorTexture = BuildPixelHandCursor();
         studioLampGlowTexture = BuildStudioLampGlowTexture();
         LoadRealDrumKit();
@@ -1751,7 +1753,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             screen.width * .225f,
             screen.height * .185f);
 
-        DrawUnreadContactsApp(screen, contacts);
+        DrawUnreadContactsApp(contacts);
         DrawDesktopAppHover(contacts, "通讯录");
         DrawDesktopAppHover(soundrein, "SOUNDREIN");
 
@@ -1771,26 +1773,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
-    private void DrawUnreadContactsApp(Rect screen, Rect contacts)
+    private void DrawUnreadContactsApp(Rect contacts)
     {
-        if (!contactsUnread || phoneHomeScreenTexture == null) return;
+        if (!contactsUnread || contactsAppIcon == null) return;
 
-        var relativeX = (contacts.x - screen.x) / screen.width;
-        var relativeY = (contacts.y - screen.y) / screen.height;
-        var relativeWidth = contacts.width / screen.width;
-        var relativeHeight = contacts.height / screen.height;
-        var uv = new Rect(relativeX, 1f - relativeY - relativeHeight,
-            relativeWidth, relativeHeight);
         var shake = Mathf.Round(Mathf.Sin(Time.unscaledTime * 31f) * 2.5f);
-
-        GUI.BeginGroup(contacts);
-        GUI.color = new Color(.012f, .008f, .02f, .74f);
-        GUI.DrawTexture(new Rect(0f, 0f, contacts.width, contacts.height), whiteTexture);
         GUI.color = Color.white;
-        GUI.DrawTextureWithTexCoords(
-            new Rect(shake, 0f, contacts.width, contacts.height),
-            phoneHomeScreenTexture, uv);
-        GUI.EndGroup();
+        var icon = new Rect(
+            contacts.x - 1f + shake,
+            contacts.y,
+            contacts.width + 2f,
+            contacts.height * .92f);
+        GUI.DrawTexture(icon, contactsAppIcon, ScaleMode.ScaleToFit);
 
         GUI.color = warning;
         GUI.DrawTexture(new Rect(contacts.xMax - 17f, contacts.y + 3f, 15f, 15f), whiteTexture);
