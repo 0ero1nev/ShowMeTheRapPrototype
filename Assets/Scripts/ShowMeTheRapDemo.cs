@@ -381,6 +381,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D studioInteractableOutlineTexture;
     private Texture2D beatDeskButtonStates;
     private Texture2D mixerPadStates;
+    private Texture2D phoneHomeScreenTexture;
     private Texture2D handCursorTexture;
     private bool beatDeskLaunching;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
@@ -418,6 +419,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
         beatDeskButtonStates = Resources.Load<Texture2D>("UI/BeatDeskButtonStates");
         mixerPadStates = Resources.Load<Texture2D>("UI/MixerPadStates");
+        phoneHomeScreenTexture = Resources.Load<Texture2D>("UI/PhoneHomeScreen");
         handCursorTexture = BuildPixelHandCursor();
         LoadRealDrumKit();
         BuildPadPreviewClips();
@@ -1200,7 +1202,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(new Rect(0, 108, 1180, 602), whiteTexture);
         GUI.color = Color.white;
 
-        var phone = new Rect(270, 90, 640, 620);
+        var showingDesktop = phoneAppPage == 0 && !careerEventPending;
+        var phone = showingDesktop
+            ? new Rect(395, 24, 390, 710)
+            : new Rect(270, 90, 640, 620);
         GUI.color = new Color(.018f, .012f, .028f);
         GUI.DrawTexture(phone, whiteTexture);
         GUI.color = new Color(.48f, .18f, .66f);
@@ -1210,18 +1215,43 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.black;
         GUI.DrawTexture(new Rect(phone.center.x - 48, phone.y + 6, 96, 7), whiteTexture);
 
-        GUI.color = new Color(.12f, .055f, .19f);
-        GUI.DrawTexture(new Rect(phone.x + 12, phone.y + 24, phone.width - 24, 58), whiteTexture);
-        GUI.color = acid;
-        GUI.DrawTexture(new Rect(phone.x + 12, phone.y + 78, phone.width - 24, 4), whiteTexture);
+        if (showingDesktop)
+        {
+            var screen = new Rect(phone.x + 19, phone.y + 36, phone.width - 38, phone.height - 78);
+            if (phoneHomeScreenTexture != null)
+            {
+                GUI.color = Color.white;
+                GUI.DrawTexture(screen, phoneHomeScreenTexture, ScaleMode.ScaleAndCrop);
+            }
+            DrawPhoneDesktopHotspots(screen);
+            GUI.color = new Color(.01f, .008f, .018f, .78f);
+            GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 26), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(screen.x + 12, screen.y + 3, 150, 20), "03:17　● Wi-Fi", smallStyle);
+        }
+        else
+        {
+            GUI.color = new Color(.12f, .055f, .19f);
+            GUI.DrawTexture(new Rect(phone.x + 12, phone.y + 24, phone.width - 24, 58), whiteTexture);
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(phone.x + 12, phone.y + 78, phone.width - 24, 4), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(phone.x + 30, phone.y + 39, phone.width - 160, 28), PhoneHeaderTitle(), subtitleStyle);
+            GUI.Label(new Rect(phone.x + phone.width - 106, phone.y + 39, 68, 28), "03:17", smallStyle);
+        }
         GUI.color = Color.white;
-        GUI.Label(new Rect(phone.x + 30, phone.y + 39, phone.width - 160, 28), PhoneHeaderTitle(), subtitleStyle);
-        GUI.Label(new Rect(phone.x + phone.width - 106, phone.y + 39, 68, 28), "03:17", smallStyle);
-        GUI.color = Color.white;
-        if (GUI.Button(new Rect(phone.x + phone.width - 43, phone.y + 27, 30, 30), "×", buttonStyle))
+        if (GUI.Button(new Rect(phone.x + phone.width - 43, phone.y + 16, 30, 30), "×", buttonStyle))
         {
             phoneOpen = false;
             status = "手机已收起 · 委托仍在等待回复";
+        }
+
+        if (showingDesktop)
+        {
+            GUI.color = Color.black;
+            GUI.DrawTexture(new Rect(phone.center.x - 42, phone.yMax - 21, 84, 5), whiteTexture);
+            GUI.color = Color.white;
+            return;
         }
 
         if (careerEventPending)
@@ -1244,6 +1274,53 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.black;
         GUI.DrawTexture(new Rect(phone.center.x - 42, phone.yMax - 16, 84, 5), whiteTexture);
         GUI.color = Color.white;
+    }
+
+    private void DrawPhoneDesktopHotspots(Rect screen)
+    {
+        var contacts = new Rect(
+            screen.x + screen.width * .018f,
+            screen.y + screen.height * .145f,
+            screen.width * .225f,
+            screen.height * .185f);
+        var soundrein = new Rect(
+            screen.x + screen.width * .255f,
+            screen.y + screen.height * .145f,
+            screen.width * .225f,
+            screen.height * .185f);
+
+        DrawDesktopAppHover(contacts, "通讯录");
+        DrawDesktopAppHover(soundrein, "SOUNDREIN");
+
+        if (GUI.Button(contacts, new GUIContent("", "通讯录｜查看委托发布人。"), GUIStyle.none))
+        {
+            phoneAppPage = 1;
+            selectedPublisher = -1;
+            phoneScroll = Vector2.zero;
+            status = "通讯录已打开 · 有些号码只在你红了以后才认识你";
+        }
+        if (GUI.Button(soundrein, new GUIContent("", "SOUNDREIN｜查看歌曲与网友评论。"), GUIStyle.none))
+        {
+            phoneAppPage = 3;
+            phoneScroll = Vector2.zero;
+            status = "SOUNDREIN 已打开 · 评论区通常比歌曲更早完成";
+        }
+    }
+
+    private void DrawDesktopAppHover(Rect rect, string label)
+    {
+        if (!rect.Contains(Event.current.mousePosition)) return;
+        UseHandCursor(rect);
+        var pulse = .62f + Mathf.Sin(Time.unscaledTime * 7f) * .18f;
+        GUI.color = new Color(.74f, 1f, .08f, pulse);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 2), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax - 2, rect.width, 2), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, 2, rect.height), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.xMax - 2, rect.y, 2, rect.height), whiteTexture);
+        GUI.color = new Color(.01f, .008f, .018f, .90f);
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax + 2, rect.width, 22), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + 6, rect.yMax + 3, rect.width - 12, 20), label, smallStyle);
     }
 
     private string PhoneHeaderTitle()
