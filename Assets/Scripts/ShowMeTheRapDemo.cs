@@ -382,6 +382,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D beatDeskButtonStates;
     private Texture2D mixerPadStates;
     private Texture2D phoneHomeScreenTexture;
+    private Texture2D hubLauncherIcons;
     private Texture2D handCursorTexture;
     private bool beatDeskLaunching;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
@@ -420,6 +421,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         beatDeskButtonStates = Resources.Load<Texture2D>("UI/BeatDeskButtonStates");
         mixerPadStates = Resources.Load<Texture2D>("UI/MixerPadStates");
         phoneHomeScreenTexture = Resources.Load<Texture2D>("UI/PhoneHomeScreen");
+        hubLauncherIcons = Resources.Load<Texture2D>("UI/HubLauncherIcons");
         handCursorTexture = BuildPixelHandCursor();
         LoadRealDrumKit();
         BuildPadPreviewClips();
@@ -979,6 +981,32 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return new Rect(source.x * scale, top + source.y * scale, source.width * scale, source.height * scale);
     }
 
+    private bool DrawHubLauncher(Rect rect, int iconRow, string tooltip)
+    {
+        var hovered = GUI.enabled && UseHandCursor(rect);
+        var pressed = hovered && Input.GetMouseButton(0);
+        var drawRect = rect;
+        if (pressed)
+        {
+            drawRect.y += 2f;
+            drawRect.height -= 2f;
+        }
+
+        if (hubLauncherIcons != null)
+        {
+            var frame = hovered ? 1 : 0;
+            var rowY = iconRow == 0 ? .5f : 0f;
+            GUI.color = GUI.enabled
+                ? (pressed ? new Color(.82f, .82f, .88f) : Color.white)
+                : new Color(.4f, .4f, .46f, .7f);
+            GUI.DrawTextureWithTexCoords(drawRect, hubLauncherIcons,
+                new Rect(frame * .5f, rowY, .5f, .5f));
+            GUI.color = Color.white;
+        }
+
+        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+    }
+
     private bool UseHandCursor(Rect rect)
     {
         if (!rect.Contains(Event.current.mousePosition)) return false;
@@ -1177,23 +1205,24 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         if (storeOpen || notebookOpen || microphoneInspectOpen) return;
         var shake = taskUnread && !phoneOpen ? Mathf.Sin(Time.unscaledTime * 38f) * 5f : 0f;
-        var launcher = new Rect(1080 + shake, 112, 62, 68);
-        var old = GUI.backgroundColor;
-        GUI.backgroundColor = new Color(.18f, .11f, .28f);
-        if (!phoneOpen && GUI.Button(launcher, "▣\nPHONE", buttonStyle))
+        var launcher = new Rect(1072 + shake, 98, 84, 92);
+        if (!phoneOpen && DrawHubLauncher(launcher, 0,
+                taskUnread
+                    ? "手机｜有一条新的委托消息。"
+                    : "手机｜打开通讯录、委托和 SOUNDREIN。"))
         {
             phoneOpen = true;
             taskUnread = false;
             status = "手机已打开 · UNDERGO 内部通讯";
         }
-        GUI.backgroundColor = old;
 
         if (taskUnread && !phoneOpen)
         {
             GUI.color = warning;
-            GUI.DrawTexture(new Rect(1127 + shake, 106, 21, 21), whiteTexture);
+            var badge = new Rect(launcher.center.x + 11f, launcher.y + 4f, 21, 21);
+            GUI.DrawTexture(badge, whiteTexture);
             GUI.color = Color.white;
-            GUI.Label(new Rect(1127 + shake, 105, 21, 21), "1", tagStyle);
+            GUI.Label(new Rect(badge.x, badge.y - 1f, badge.width, badge.height), "1", tagStyle);
         }
 
         if (!phoneOpen) return;
@@ -1700,17 +1729,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawStore()
     {
-        var launcher = new Rect(1004, 112, 66, 68);
-        var oldBackground = GUI.backgroundColor;
-        GUI.backgroundColor = new Color(.34f, .13f, .20f);
+        var launcher = new Rect(978, 98, 88, 92);
         if (!storeOpen && !phoneOpen && !notebookOpen && !microphoneInspectOpen &&
-            GUI.Button(launcher, "SHOP\n¥", buttonStyle))
+            DrawHubLauncher(launcher, 1, "地下商店｜购买音色、鼓组、效果器和行头。"))
         {
             storeOpen = true;
             phoneOpen = false;
             status = "UNDERGO 地下商城 · 售后由卖家心情决定";
         }
-        GUI.backgroundColor = oldBackground;
         if (notebookOpen || microphoneInspectOpen) return;
         if (!storeOpen) return;
 
