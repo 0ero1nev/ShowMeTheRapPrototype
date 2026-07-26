@@ -254,6 +254,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
+    private int gameLanguageIndex = -1;
+    private bool transcriptionUsesLyricGuide = true;
+    private readonly string[] gameLanguageNames = { "中文", "ENGLISH", "日本語", "한국어", "AUTO" };
+    private readonly string[] whisperLanguageCodes = { "zh", "en", "ja", "ko", "auto" };
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
     private string status = "所有声音只在本机处理";
     private bool isRecording;
@@ -365,6 +369,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void Awake()
     {
         Application.runInBackground = true;
+        if (gameLanguageIndex < 0)
+            gameLanguageIndex = DetectInitialGameLanguage();
         if (FindObjectOfType<AudioListener>() == null)
             gameObject.AddComponent<AudioListener>();
         beatSource = gameObject.AddComponent<AudioSource>();
@@ -1922,11 +1928,73 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         Array.Clear(padFlashUntil, 0, padFlashUntil.Length);
     }
 
+    private static int DetectInitialGameLanguage()
+    {
+        switch (Application.systemLanguage)
+        {
+            case SystemLanguage.Chinese:
+            case SystemLanguage.ChineseSimplified:
+            case SystemLanguage.ChineseTraditional:
+                return 0;
+            case SystemLanguage.English:
+                return 1;
+            case SystemLanguage.Japanese:
+                return 2;
+            case SystemLanguage.Korean:
+                return 3;
+            default:
+                return 4;
+        }
+    }
+
+    private string WhisperLanguageCode()
+    {
+        return whisperLanguageCodes[Mathf.Clamp(gameLanguageIndex, 0, whisperLanguageCodes.Length - 1)];
+    }
+
+    private string BuildWhisperPrompt()
+    {
+        string prompt;
+        switch (WhisperLanguageCode())
+        {
+            case "zh": prompt = "这是一段中文说唱录音，可能夹杂英文。"; break;
+            case "en": prompt = "This is an English rap vocal recording and may contain other languages."; break;
+            case "ja": prompt = "これは日本語のラップ録音で、ほかの言語が混ざる場合があります。"; break;
+            case "ko": prompt = "이것은 한국어 랩 보컬 녹음이며 다른 언어가 섞일 수 있습니다."; break;
+            default: prompt = "This is a multilingual rap vocal recording."; break;
+        }
+
+        if (!transcriptionUsesLyricGuide || string.IsNullOrWhiteSpace(lyrics))
+            return prompt;
+
+        var guide = lyrics.Replace("\r", " ").Replace("\n", " ").Trim();
+        if (guide.Length > 180) guide = guide.Substring(0, 180);
+        return prompt + " Possible lyrics for recognition context only: " + guide;
+    }
+
+    private void EnterRecordingStudio(bool useLyricGuide)
+    {
+        transcriptionUsesLyricGuide = useLyricGuide && !string.IsNullOrWhiteSpace(lyrics);
+        vocalContentMode = transcriptionUsesLyricGuide ? 1 : 2;
+        liveTranscript = "";
+        liveTranscriptionStatus = transcriptionUsesLyricGuide ? "歌词本辅助已开启" : "现场发挥，不参考歌词本";
+        stage = Stage.Record;
+        status = Microphone.devices.Length > 0
+            ? $"检测到麦克风：{Microphone.devices[0]} · 识别语言：{gameLanguageNames[gameLanguageIndex]}"
+            : "没有检测到麦克风，可使用模拟Take继续";
+    }
+
     private void DrawLyrics()
     {
+        GUILayout.BeginHorizontal();
         GUILayout.Label(specialDissActive
             ? $"DISS PROGRAM // VS. {DissOpponent}　节目指定 Beat"
-            : "写四句，或者把脑子里第一件事说出来", subtitleStyle);
+            : "歌词本（可选）// 写几句能让识别更准", subtitleStyle);
+        GUILayout.FlexibleSpace();
+        if (GUILayout.Button($"识别语言 // {gameLanguageNames[gameLanguageIndex]}", buttonStyle,
+                GUILayout.Width(220), GUILayout.Height(38)))
+            gameLanguageIndex = (gameLanguageIndex + 1) % gameLanguageNames.Length;
+        GUILayout.EndHorizontal();
         GUILayout.Space(14);
         if (specialDissActive)
         {
@@ -1935,10 +2003,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUILayout.EndVertical();
             GUILayout.Space(8);
         }
-        lyrics = GUILayout.TextArea(lyrics, bodyStyle, GUILayout.Height(specialDissActive ? 176 : 310));
+        lyrics = GUILayout.TextArea(lyrics, bodyStyle, GUILayout.Height(specialDissActive ? 150 : 250));
         GUILayout.Space(12);
-        GUILayout.Label($"任务关键词：{CurrentKeyword()}　　当前字数：{lyrics.Length}", smallStyle);
-        GUILayout.Space(20);
+        GUILayout.Label($"任务关键词：{CurrentKeyword()}　　当前字数：{lyrics.Length}　　歌词只辅助识别，不会替你演唱", smallStyle);
+        GUILayout.Space(12);
         GUILayout.BeginHorizontal();
         if (specialDissActive && GUILayout.Button(
                 beatSource.isPlaying ? "暂停指定 Beat" : "播放指定 Beat", buttonStyle, GUILayout.Height(58)))
@@ -1948,12 +2016,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         if (GUILayout.Button("给我一版歌词", buttonStyle, GUILayout.Height(58)))
             lyrics = SuggestedLyrics();
-        if (GUILayout.Button("进入录音棚 →", buttonStyle, GUILayout.Height(58)))
-        {
-            stage = Stage.Record;
-            status = Microphone.devices.Length > 0 ? $"检测到麦克风：{Microphone.devices[0]}" : "没有检测到麦克风，可使用模拟Take继续";
-        }
+        GUI.enabled = !string.IsNullOrWhiteSpace(lyrics);
+        if (GUILayout.Button("带着歌词本 →", buttonStyle, GUILayout.Height(58)))
+            EnterRecordingStudio(true);
+        GUI.enabled = true;
         GUILayout.EndHorizontal();
+        GUILayout.Space(8);
+        if (GUILayout.Button("不写歌词 // 现场发挥进入录音棚 →", buttonStyle, GUILayout.Height(46)))
+            EnterRecordingStudio(false);
     }
 
     private void DrawRecord()
@@ -1981,8 +2051,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         else
         {
-            foreach (var line in lyrics.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                GUILayout.Label("●  " + line, bodyStyle);
+            if (transcriptionUsesLyricGuide)
+            {
+                GUILayout.Label("歌词本辅助 // Whisper 会优先辨认这些词", smallStyle);
+                foreach (var line in lyrics.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                    GUILayout.Label("●  " + line, bodyStyle);
+            }
+            else
+            {
+                GUILayout.Label("现场发挥模式", subtitleStyle);
+                GUILayout.Space(14);
+                GUILayout.Label("歌词本已合上。识别只根据你真正唱出来的声音，不会按任务主题补词。", bodyStyle);
+            }
             GUILayout.FlexibleSpace();
         }
         var elapsed = isRecording ? Time.time - recordStartedAt : 0f;
@@ -2009,10 +2089,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 var oldContentBackground = GUI.backgroundColor;
                 GUI.backgroundColor = vocalContentMode == 1 ? acid : new Color(.22f, .20f, .28f);
                 if (GUILayout.Button("照歌词唱", buttonStyle, GUILayout.Height(34)))
+                {
                     vocalContentMode = 1;
+                    transcriptionUsesLyricGuide = true;
+                }
                 GUI.backgroundColor = vocalContentMode == 2 ? acid : new Color(.22f, .20f, .28f);
                 if (GUILayout.Button("自由发挥", buttonStyle, GUILayout.Height(34)))
+                {
                     vocalContentMode = 2;
+                    transcriptionUsesLyricGuide = false;
+                }
                 GUI.backgroundColor = oldContentBackground;
                 GUILayout.EndHorizontal();
                 GUILayout.Label(vocalContentMode == 0
@@ -2133,7 +2219,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         CancelLiveTranscription(true);
         vocalSource.Stop();
         vocalIsFallback = false;
-        vocalContentMode = 0;
+        vocalContentMode = transcriptionUsesLyricGuide ? 1 : 2;
         transcribedLyrics = "";
         transcriptionStatus = "尚未分析实际唱词";
         if (Microphone.devices.Length == 0)
@@ -2247,8 +2333,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l zh -t 4 -bo 5 -bs 5 --prompt " +
-                            $"{QuoteProcessArgument("这是一段中文说唱录音，可能夹杂英文。")} " +
+                            $"-l {WhisperLanguageCode()} -t 4 -bo 5 -bs 5 --prompt " +
+                            $"{QuoteProcessArgument(BuildWhisperPrompt())} " +
                             $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -2486,8 +2572,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l zh -t 4 -bo 5 -bs 5 --prompt " +
-                            $"{QuoteProcessArgument("这是一段中文说唱录音，可能夹杂英文。")} " +
+                            $"-l {WhisperLanguageCode()} -t 4 -bo 5 -bs 5 --prompt " +
+                            $"{QuoteProcessArgument(BuildWhisperPrompt())} " +
                             $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -3114,6 +3200,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalClip = null;
         vocalIsFallback = false;
         vocalContentMode = 0;
+        transcriptionUsesLyricGuide = true;
         isTranscribing = false;
         transcribedLyrics = "";
         transcriptionStatus = "尚未分析实际唱词";
