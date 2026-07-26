@@ -826,6 +826,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             DrawStudioInteractableOutlines(microphone, notebook);
             DrawStudioMixerPads();
+            DrawEmbeddedBeatDeskHotspot();
             DrawWorldHotspot(microphone, "麦克风", "录音入口");
             DrawWorldHotspot(notebook, "歌词本", "歌词与旧笔记");
             UseHandCursor(microphone);
@@ -843,15 +844,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 notebookOpen = true;
                 studioDialogueStartedAt = Time.unscaledTime;
             }
-
-            var beatDesk = new Rect(430, 638, 320, 46);
-            GUI.color = new Color(.018f, .012f, .032f, .94f);
-            GUI.DrawTexture(new Rect(beatDesk.x - 5, beatDesk.y - 5,
-                beatDesk.width + 10, beatDesk.height + 10), whiteTexture);
-            GUI.color = Color.white;
-            UseHandCursor(beatDesk);
-            if (GUI.Button(beatDesk, "OPEN BEAT DESK // 自由编曲", buttonStyle))
-                EnterBeatWorkspace(false);
         }
 
         if (notebookOpen)
@@ -870,6 +862,65 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = Color.white;
             GUI.Label(new Rect(toast.x + 18, toast.y + 10, toast.width - 30, 30), studioToast, smallStyle);
         }
+    }
+
+    private void DrawEmbeddedBeatDeskHotspot()
+    {
+        if (recordingDeskTexture == null) return;
+
+        // 入口绑定在贴图中央的磁带机与播放控制区，不额外覆盖悬浮式网页按钮。
+        var transport = new Rect(646, 246, 244, 190);
+        var hovered = UseHandCursor(transport);
+        var pressed = hovered && Input.GetMouseButton(0);
+        var uv = GuiRectToStudioUv(transport);
+
+        if (pressed)
+        {
+            GUI.color = new Color(0f, 0f, 0f, .34f);
+            GUI.DrawTexture(transport, whiteTexture);
+            GUI.color = Color.white;
+            GUI.DrawTextureWithTexCoords(
+                new Rect(transport.x, transport.y + 2f, transport.width, transport.height - 2f),
+                recordingDeskTexture, uv);
+        }
+        else if (hovered)
+        {
+            GUI.color = new Color(1f, .86f, 1f, .14f);
+            GUI.DrawTextureWithTexCoords(transport, recordingDeskTexture, uv);
+        }
+
+        if (hovered)
+        {
+            var outline = pressed ? warning : new Color(.94f, .88f, 1f, .90f);
+            GUI.color = outline;
+            GUI.DrawTexture(new Rect(transport.x, transport.y, transport.width, 2f), whiteTexture);
+            GUI.DrawTexture(new Rect(transport.x, transport.yMax - 2f, transport.width, 2f), whiteTexture);
+            GUI.DrawTexture(new Rect(transport.x, transport.y, 2f, transport.height), whiteTexture);
+            GUI.DrawTexture(new Rect(transport.xMax - 2f, transport.y, 2f, transport.height), whiteTexture);
+
+            var tag = new Rect(transport.x + 42f, transport.yMax - 31f, 160f, 23f);
+            GUI.color = new Color(.025f, .016f, .040f, .88f);
+            GUI.DrawTexture(tag, whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(tag.x + 9f, tag.y + 2f, tag.width - 18f, tag.height - 4f),
+                pressed ? "松开进入编曲" : "点击磁带机进入编曲", smallStyle);
+        }
+
+        GUI.color = Color.white;
+        if (GUI.Button(transport,
+                new GUIContent("", "调音台磁带机｜点击进入自由编曲。"), GUIStyle.none))
+            EnterBeatWorkspace(false);
+    }
+
+    private Rect GuiRectToStudioUv(Rect guiRect)
+    {
+        var scale = 1180f / recordingDeskTexture.width;
+        var top = (760f - recordingDeskTexture.height * scale) * .5f;
+        return new Rect(
+            guiRect.x / scale / recordingDeskTexture.width,
+            (guiRect.y - top) / scale / recordingDeskTexture.height,
+            guiRect.width / scale / recordingDeskTexture.width,
+            guiRect.height / scale / recordingDeskTexture.height);
     }
 
     private void DrawStudioMixerPads()
