@@ -383,6 +383,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float rhythmJudgementUntil;
     private readonly float[] padFlashUntil = new float[5];
     private readonly float[] studioPadActiveUntil = new float[13];
+    private readonly float[] studioMeterLevels = new float[5];
+    private readonly float[] studioMeterPeaks = new float[5];
+    private readonly float[] studioMeterPeakHoldUntil = new float[5];
+    private readonly float[] studioMeterSpectrum = new float[256];
+    private readonly int[] studioMeterBandStarts = { 1, 2, 5, 12, 28 };
+    private readonly int[] studioMeterBandEnds = { 2, 5, 12, 28, 92 };
+    private readonly float[] studioMeterBandGains = { 72f, 86f, 104f, 136f, 184f };
+    private readonly int[] studioMeterSegmentSourceY = { 345, 328, 311, 294, 276, 259, 245, 231, 217 };
     private readonly float[] trackVolumes = { 1f, .9f, .82f, 1.35f, 1f };
     private bool trackMixDirty;
     private bool isMixing;
@@ -513,6 +521,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             status = "轨道音量已更新 · 当前混音已重新生成";
         }
         UpdateLobbyBgm();
+        UpdateStudioMusicMeters();
         UpdateBeatGame();
     }
 
@@ -530,6 +539,44 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             lobbyBgmSource.Stop();
     }
 
+    private void UpdateStudioMusicMeters()
+    {
+        var playing = lobbyBgmSource != null && lobbyBgmSource.isPlaying &&
+                      lobbyBgmSource.volume > .001f;
+        if (playing)
+            lobbyBgmSource.GetSpectrumData(studioMeterSpectrum, 0, FFTWindow.BlackmanHarris);
+
+        for (var band = 0; band < studioMeterLevels.Length; band++)
+        {
+            var strongest = 0f;
+            if (playing)
+            {
+                for (var bin = studioMeterBandStarts[band];
+                     bin < studioMeterBandEnds[band]; bin++)
+                    strongest = Mathf.Max(strongest, studioMeterSpectrum[bin]);
+            }
+
+            var target = playing
+                ? Mathf.Clamp01(Mathf.Pow(strongest * studioMeterBandGains[band], .52f))
+                : 0f;
+            var speed = target > studioMeterLevels[band] ? 9.5f : 2.4f;
+            studioMeterLevels[band] = Mathf.MoveTowards(
+                studioMeterLevels[band], target, Time.unscaledDeltaTime * speed);
+
+            if (studioMeterLevels[band] >= studioMeterPeaks[band])
+            {
+                studioMeterPeaks[band] = studioMeterLevels[band];
+                studioMeterPeakHoldUntil[band] = Time.unscaledTime + .16f;
+            }
+            else if (Time.unscaledTime > studioMeterPeakHoldUntil[band])
+            {
+                studioMeterPeaks[band] = Mathf.MoveTowards(
+                    studioMeterPeaks[band], studioMeterLevels[band],
+                    Time.unscaledDeltaTime * 1.15f);
+            }
+        }
+    }
+
     private void OnGUI()
     {
         InitStyles();
@@ -543,6 +590,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             new Vector3(scale, scale, 1));
 
         DrawBackground();
+        if (studioHub)
+            DrawStudioMusicMeters();
         if (studioHub)
             DrawStudioDust();
         if (!studioHub)
@@ -669,6 +718,59 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.black;
         GUI.Label(new Rect(18, 676, 42, 25), "A/B", tagStyle);
         GUI.Label(new Rect(1070, 676, 84, 25), "NO SIGNAL", tagStyle);
+        GUI.color = Color.white;
+    }
+
+    private void DrawStudioMusicMeters()
+    {
+        if (recordingDeskTexture == null) return;
+
+        for (var column = 0; column < studioMeterLevels.Length; column++)
+        {
+            var activeSegments = Mathf.Clamp(
+                Mathf.CeilToInt(studioMeterLevels[column] * studioMeterSegmentSourceY.Length),
+                0, studioMeterSegmentSourceY.Length);
+            var peakSegment = Mathf.Clamp(
+                Mathf.CeilToInt(studioMeterPeaks[column] * studioMeterSegmentSourceY.Length) - 1,
+                0, studioMeterSegmentSourceY.Length - 1);
+
+            for (var segment = 0; segment < studioMeterSegmentSourceY.Length; segment++)
+            {
+                var sourceSlot = new Rect(
+                    700f + column * 42f,
+                    studioMeterSegmentSourceY[segment],
+                    17f, 12f);
+                var slot = StudioSourceToGuiRect(sourceSlot);
+
+                // 先压暗原图里固定点亮的灯，再按真实音量逐格重新点亮。
+                GUI.color = new Color(.012f, .008f, .020f, .84f);
+                GUI.DrawTexture(slot, whiteTexture);
+
+                var lit = segment < activeSegments;
+                var peak = segment == peakSegment && studioMeterPeaks[column] > .08f;
+                if (!lit && !peak) continue;
+
+                Color led;
+                if (segment >= 7)
+                    led = new Color(1f, .16f, .45f);
+                else if (segment == 6)
+                    led = new Color(1f, .42f, .12f);
+                else if (segment >= 4)
+                    led = new Color(1f, .88f, .08f);
+                else
+                    led = new Color(.55f, 1f, .08f);
+
+                var pulse = lit ? .78f : .46f;
+                GUI.color = new Color(led.r, led.g, led.b, pulse * .18f);
+                GUI.DrawTexture(new Rect(slot.x - 2f, slot.y - 2f,
+                    slot.width + 4f, slot.height + 4f), whiteTexture);
+                GUI.color = new Color(led.r, led.g, led.b, pulse);
+                GUI.DrawTexture(slot, whiteTexture);
+                GUI.color = new Color(1f, 1f, .82f, lit ? .28f : .12f);
+                GUI.DrawTexture(new Rect(slot.x + 2f, slot.y + 1f,
+                    Mathf.Max(1f, slot.width - 4f), 1f), whiteTexture);
+            }
+        }
         GUI.color = Color.white;
     }
 
