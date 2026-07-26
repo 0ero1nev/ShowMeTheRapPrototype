@@ -1754,8 +1754,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             screen.height * .185f);
 
         DrawUnreadContactsApp(contacts);
-        DrawDesktopAppHover(contacts, "通讯录");
-        DrawDesktopAppHover(soundrein, "SOUNDREIN");
+        DrawDesktopAppHover(contacts);
+        DrawDesktopAppHover(soundrein);
 
         if (GUI.Button(contacts, new GUIContent("", "通讯录｜查看委托发布人。"), GUIStyle.none))
         {
@@ -1778,13 +1778,22 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!contactsUnread || contactsAppIcon == null) return;
 
         var shake = Mathf.Round(Mathf.Sin(Time.unscaledTime * 31f) * 2.5f);
-        GUI.color = Color.white;
-        var icon = new Rect(
+        var shakingIcon = new Rect(
             contacts.x - 1f + shake,
             contacts.y,
             contacts.width + 2f,
             contacts.height * .92f);
-        GUI.DrawTexture(icon, contactsAppIcon, ScaleMode.ScaleToFit);
+        var cover = new Rect(
+            contacts.x - 5f,
+            contacts.y - 4f,
+            contacts.width + 10f,
+            contacts.height * .98f);
+
+        // 用同轮廓的深色背影盖住底图中原本的静态图标，再只移动独立 Sprite。
+        GUI.color = new Color(.008f, .006f, .014f, 1f);
+        GUI.DrawTexture(cover, contactsAppIcon, ScaleMode.ScaleToFit);
+        GUI.color = Color.white;
+        GUI.DrawTexture(shakingIcon, contactsAppIcon, ScaleMode.ScaleToFit);
 
         GUI.color = warning;
         GUI.DrawTexture(new Rect(contacts.xMax - 17f, contacts.y + 3f, 15f, 15f), whiteTexture);
@@ -1792,20 +1801,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(contacts.xMax - 17f, contacts.y + 1f, 15f, 17f), "1", tagStyle);
     }
 
-    private void DrawDesktopAppHover(Rect rect, string label)
+    private void DrawDesktopAppHover(Rect rect)
     {
         if (!rect.Contains(Event.current.mousePosition)) return;
         UseHandCursor(rect);
-        var pulse = .62f + Mathf.Sin(Time.unscaledTime * 7f) * .18f;
-        GUI.color = new Color(.74f, 1f, .08f, pulse);
-        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 2), whiteTexture);
-        GUI.DrawTexture(new Rect(rect.x, rect.yMax - 2, rect.width, 2), whiteTexture);
-        GUI.DrawTexture(new Rect(rect.x, rect.y, 2, rect.height), whiteTexture);
-        GUI.DrawTexture(new Rect(rect.xMax - 2, rect.y, 2, rect.height), whiteTexture);
-        GUI.color = new Color(.01f, .008f, .018f, .90f);
-        GUI.DrawTexture(new Rect(rect.x, rect.yMax + 2, rect.width, 22), whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(rect.x + 6, rect.yMax + 3, rect.width - 12, 20), label, smallStyle);
     }
 
     private string PhoneHeaderTitle()
