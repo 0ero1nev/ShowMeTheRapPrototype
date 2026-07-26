@@ -270,6 +270,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool notebookOpen;
     private bool microphoneInspectOpen;
     private float studioDialogueStartedAt;
+    private int studioDialogueLastVisibleCount;
     private string studioToast = "";
     private float studioToastUntil;
     private int storePage;
@@ -351,6 +352,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource vocalSource;
     private AudioSource padSource;
     private AudioSource lobbyBgmSource;
+    private AudioSource dialogueSource;
+    private AudioClip dialogueBlipClip;
     private AudioClip[] beatClips;
     private AudioClip[] padPreviewClips;
     private int padPreviewStyle = -1;
@@ -453,10 +456,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalSource = gameObject.AddComponent<AudioSource>();
         padSource = gameObject.AddComponent<AudioSource>();
         lobbyBgmSource = gameObject.AddComponent<AudioSource>();
+        dialogueSource = gameObject.AddComponent<AudioSource>();
         beatSource.loop = true;
         beatSource.volume = 0.55f;
         vocalSource.volume = 1f;
         padSource.volume = .82f;
+        dialogueSource.playOnAwake = false;
+        dialogueSource.volume = .26f;
+        dialogueBlipClip = BuildDialogueBlipClip();
         lobbyBgmSource.clip = Resources.Load<AudioClip>("Audio/Ambience/StudioLobbyMuffled");
         lobbyBgmSource.loop = true;
         lobbyBgmSource.playOnAwake = false;
@@ -487,6 +494,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         if (handCursorTexture != null)
             Destroy(handCursorTexture);
+        if (dialogueBlipClip != null)
+            Destroy(dialogueBlipClip);
         if ((isRecording || isArmingRecording) && Microphone.devices.Length > 0)
             Microphone.End(null);
     }
@@ -913,12 +922,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 microphoneInspectOpen = true;
                 studioDialogueStartedAt = Time.unscaledTime;
+                studioDialogueLastVisibleCount = 0;
             }
             if (GUI.Button(notebook,
                     new GUIContent("", "歌词本｜查看当前歌词草稿，以及没人承认是谁写下的旧句子。"), GUIStyle.none))
             {
                 notebookOpen = true;
                 studioDialogueStartedAt = Time.unscaledTime;
+                studioDialogueLastVisibleCount = 0;
             }
         }
 
@@ -1191,6 +1202,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var visibleCount = Mathf.Clamp(Mathf.FloorToInt(elapsed * charactersPerSecond), 0, text.Length);
         var complete = visibleCount >= text.Length;
         var panel = new Rect(58, 566, 1064, 150);
+        UpdateStudioDialogueBlip(text, visibleCount);
 
         GUI.color = new Color(.01f, .008f, .018f, .98f);
         GUI.DrawTexture(panel, whiteTexture);
@@ -1219,6 +1231,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (!complete)
             {
                 studioDialogueStartedAt = Time.unscaledTime - text.Length / charactersPerSecond;
+                studioDialogueLastVisibleCount = text.Length;
             }
             else if (microphoneDialogue)
             {
@@ -1229,6 +1242,59 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 notebookOpen = false;
             }
         }
+    }
+
+    private void UpdateStudioDialogueBlip(string text, int visibleCount)
+    {
+        if (visibleCount <= studioDialogueLastVisibleCount)
+        {
+            studioDialogueLastVisibleCount = visibleCount;
+            return;
+        }
+
+        var character = '\0';
+        for (var i = studioDialogueLastVisibleCount; i < visibleCount && i < text.Length; i++)
+        {
+            if (char.IsLetterOrDigit(text[i]))
+                character = text[i];
+        }
+        studioDialogueLastVisibleCount = visibleCount;
+
+        if (character == '\0' || dialogueSource == null || dialogueBlipClip == null)
+            return;
+
+        // 轻微的确定性音高变化，让它像像素角色说话，但不会随机尖叫。
+        dialogueSource.pitch = .90f + character % 7 * .025f;
+        dialogueSource.PlayOneShot(dialogueBlipClip, .42f);
+    }
+
+    private static AudioClip BuildDialogueBlipClip()
+    {
+        const int sampleRate = 22050;
+        var sampleCount = Mathf.RoundToInt(sampleRate * .045f);
+        var samples = new float[sampleCount];
+        const float frequency = 610f;
+        var held = 0f;
+        for (var i = 0; i < sampleCount; i++)
+        {
+            if (i % 3 == 0)
+            {
+                var phase = i * frequency / sampleRate;
+                var square = Mathf.Sin(phase * Mathf.PI * 2f) >= 0f ? 1f : -1f;
+                var triangle = 1f - 4f * Mathf.Abs(Mathf.Repeat(phase + .25f, 1f) - .5f);
+                held = square * .55f + triangle * .45f;
+            }
+
+            var progress = i / (float)sampleCount;
+            var attack = Mathf.Clamp01(progress / .08f);
+            var decay = Mathf.Pow(1f - progress, 2.4f);
+            samples[i] = held * attack * decay * .28f;
+        }
+
+        var clip = AudioClip.Create("Studio Dialogue Pixel Blip",
+            sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
     }
 
     private void DrawBrief()
