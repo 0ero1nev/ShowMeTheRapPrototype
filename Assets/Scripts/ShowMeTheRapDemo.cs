@@ -178,6 +178,23 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "现金还是扫码 气势不能少\n预算只有二十 口气两百兆\nLogo先做大 欠款以后聊\n听起来很贵 就算没人报销"
     };
 
+    private readonly string[] publisherNames =
+    {
+        "BOSS // UNDERGO",
+        "MOON // 独立企划",
+        "BLOCK FM // 街区电台",
+        "VANTA // 网络制作人"
+    };
+    private readonly string[] publisherDescriptions =
+    {
+        "厂牌老板。预算不稳定，语气一直很稳定。",
+        "喜欢情绪歌，也喜欢凌晨三点临时改需求。",
+        "只收街头题材。节目播出后可能剪掉你最好的一句。",
+        "只通过网络联系。头像三年没换，报价每周都换。"
+    };
+    private readonly int[] publisherFanRequirements = { 0, 0, 15, 50 };
+    private readonly int[] briefPublishers = { 1, 0, 2, 0, 1, 0, 2, 2, 3, 3 };
+
     private readonly string[] commentTemplates =
     {
         "热评：第一次听像事故，第三次听已经开始跟唱。",
@@ -198,6 +215,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private int prologuePage;
     private string playerId = "";
     private bool phoneOpen;
+    private int phoneAppPage;
+    private int selectedPublisher = -1;
     private bool taskUnread = true;
     private bool freeSessionMode;
     private bool storeOpen;
@@ -1193,7 +1212,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = acid;
         GUI.DrawTexture(new Rect(phone.x + 14, phone.y + 28, phone.width - 28, 48), whiteTexture);
         GUI.color = Color.black;
-        GUI.Label(new Rect(phone.x + 28, phone.y + 38, 230, 28), "UNDERGO // JOBS", tagStyle);
+        GUI.Label(new Rect(phone.x + 28, phone.y + 38, 230, 28), PhoneHeaderTitle(), tagStyle);
         GUI.Label(new Rect(phone.x + 276, phone.y + 38, 60, 28), "03:17", tagStyle);
         GUI.color = Color.white;
         if (GUI.Button(new Rect(phone.x + phone.width - 51, phone.y - 4, 43, 35), "×", buttonStyle))
@@ -1211,29 +1230,182 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
-        GUI.Label(new Rect(phone.x + 30, phone.y + 88, 290, 24), "未知联系人　● 刚刚", smallStyle);
-        GUI.Label(new Rect(phone.x + 28, phone.y + 116, 316, 34), briefTitles[briefIndex], subtitleStyle);
-        GUI.Label(new Rect(phone.x + 28, phone.y + 148, 316, 96), briefs[briefIndex], bodyStyle);
-        GUI.Label(new Rect(phone.x + 30, phone.y + 241, 290, 23), $"MOOD // {briefMoods[briefIndex]}", smallStyle);
-        GUI.color = new Color(.16f, .10f, .24f);
-        GUI.DrawTexture(new Rect(phone.x + 28, phone.y + 270, 316, 104), whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(phone.x + 40, phone.y + 281, 290, 34), $"必须出现 // {keywords[briefIndex]}", subtitleStyle);
-        GUI.Label(new Rect(phone.x + 40, phone.y + 324, 290, 38), "报酬 ¥200\n传播奖金：看命", smallStyle);
-
-        if (GUI.Button(new Rect(phone.x + 28, phone.y + 397, 152, 58), "换一个", buttonStyle))
+        switch (phoneAppPage)
         {
-            briefIndex = (briefIndex + 1) % briefs.Length;
-            lyrics = SuggestedLyrics();
-            status = "你礼貌地拒绝了委托，并立刻收到了更离谱的";
+            case 1: DrawPhoneContacts(phone); break;
+            case 2: DrawPhoneJobs(phone); break;
+            case 3: DrawSoundrein(phone); break;
+            default: DrawPhoneHome(phone); break;
         }
-        if (GUI.Button(new Rect(phone.x + 192, phone.y + 397, 152, 58), "接单 →", buttonStyle))
-            EnterBeatWorkspace(true);
-        GUI.Label(new Rect(phone.x + 28, phone.y + 476, 316, 34),
-            "消息经由楼上 Wi-Fi 接收", smallStyle);
+        DrawPhoneDock(phone);
         GUI.color = Color.black;
         GUI.DrawTexture(new Rect(phone.x + 144, phone.y + 554, 84, 5), whiteTexture);
         GUI.color = Color.white;
+    }
+
+    private string PhoneHeaderTitle()
+    {
+        switch (phoneAppPage)
+        {
+            case 1: return "CONTACTS";
+            case 2: return selectedPublisher >= 0 ? "JOBS // " + publisherNames[selectedPublisher] : "JOBS // ALL";
+            case 3: return "SOUNDREIN";
+            default: return "UNDERGO // PHONE";
+        }
+    }
+
+    private void DrawPhoneHome(Rect phone)
+    {
+        GUI.Label(new Rect(phone.x + 28, phone.y + 92, 310, 24),
+            $"03:17　蹭网成功　粉丝 {fans}", smallStyle);
+        GUI.Label(new Rect(phone.x + 28, phone.y + 124, 310, 34),
+            $"晚上好，{DisplayPlayerId()}", subtitleStyle);
+
+        DrawPhoneAppIcon(new Rect(phone.x + 28, phone.y + 180, 96, 98),
+            "☎", "通讯录", () => phoneAppPage = 1);
+        DrawPhoneAppIcon(new Rect(phone.x + 138, phone.y + 180, 96, 98),
+            "▤", "任务", () =>
+            {
+                selectedPublisher = -1;
+                phoneAppPage = 2;
+            });
+        DrawPhoneAppIcon(new Rect(phone.x + 248, phone.y + 180, 96, 98),
+            "♪", "SOUNDREIN", () => phoneAppPage = 3);
+
+        GUI.color = new Color(.12f, .08f, .18f);
+        GUI.DrawTexture(new Rect(phone.x + 28, phone.y + 310, 316, 116), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(phone.x + 42, phone.y + 324, 286, 25), "通知", subtitleStyle);
+        var unlockedJobs = AvailableJobCount();
+        GUI.Label(new Rect(phone.x + 42, phone.y + 354, 286, 54),
+            $"当前可选委托：{unlockedJobs}\n下一批联系人会在你稍微像个人物以后出现。", smallStyle);
+    }
+
+    private void DrawPhoneAppIcon(Rect rect, string glyph, string label, Action action)
+    {
+        GUI.color = new Color(.16f, .10f, .25f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = acid;
+        GUI.Label(new Rect(rect.x + 31, rect.y + 10, 42, 40), glyph, titleStyle);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + 8, rect.y + 65, rect.width - 16, 24), label, smallStyle);
+        if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
+            action();
+    }
+
+    private void DrawPhoneContacts(Rect phone)
+    {
+        GUI.Label(new Rect(phone.x + 28, phone.y + 88, 310, 26),
+            "委托人 // 名气越大，通讯录越像通讯录", smallStyle);
+        for (var i = 0; i < publisherNames.Length; i++)
+        {
+            var unlocked = fans >= publisherFanRequirements[i];
+            var card = new Rect(phone.x + 28, phone.y + 122 + i * 88, 316, 76);
+            GUI.color = unlocked ? new Color(.13f, .09f, .19f) : new Color(.07f, .06f, .09f);
+            GUI.DrawTexture(card, whiteTexture);
+            GUI.color = unlocked ? acid : new Color(.38f, .36f, .43f);
+            GUI.DrawTexture(new Rect(card.x, card.y, 5, card.height), whiteTexture);
+            GUI.color = unlocked ? Color.white : new Color(.46f, .44f, .50f);
+            GUI.Label(new Rect(card.x + 16, card.y + 8, 270, 24),
+                unlocked ? publisherNames[i] : "LOCKED CONTACT", subtitleStyle);
+            GUI.Label(new Rect(card.x + 16, card.y + 36, 280, 32),
+                unlocked ? publisherDescriptions[i] : $"需要 {publisherFanRequirements[i]} 粉丝解锁", smallStyle);
+            GUI.enabled = unlocked;
+            if (GUI.Button(card, GUIContent.none, GUIStyle.none))
+            {
+                selectedPublisher = i;
+                phoneAppPage = 2;
+            }
+            GUI.enabled = true;
+        }
+    }
+
+    private void DrawPhoneJobs(Rect phone)
+    {
+        var availableLimit = AvailableJobCount();
+        var shown = 0;
+        for (var task = 0; task < availableLimit && shown < 3; task++)
+        {
+            if (selectedPublisher >= 0 && briefPublishers[task] != selectedPublisher) continue;
+            var card = new Rect(phone.x + 28, phone.y + 92 + shown * 126, 316, 114);
+            GUI.color = task == briefIndex ? new Color(.18f, .11f, .27f) : new Color(.10f, .075f, .15f);
+            GUI.DrawTexture(card, whiteTexture);
+            GUI.color = task == briefIndex ? acid : new Color(.58f, .34f, .72f);
+            GUI.DrawTexture(new Rect(card.x, card.y, 5, card.height), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(card.x + 16, card.y + 8, 284, 25), briefTitles[task], subtitleStyle);
+            GUI.Label(new Rect(card.x + 16, card.y + 38, 284, 38), briefs[task], smallStyle);
+            GUI.Label(new Rect(card.x + 16, card.y + 82, 190, 22),
+                $"{publisherNames[briefPublishers[task]]}　¥{200 + task * 15}", smallStyle);
+            if (GUI.Button(new Rect(card.x + 224, card.y + 78, 78, 28),
+                    task == briefIndex ? "已选择" : "选择", buttonStyle))
+                SelectPhoneJob(task);
+            shown++;
+        }
+
+        if (shown == 0)
+        {
+            GUI.Label(new Rect(phone.x + 34, phone.y + 150, 300, 90),
+                "这个联系人目前没有适合你咖位的工作。\n先发几首歌，或者假装自己很忙。", bodyStyle);
+        }
+        else
+        {
+            if (GUI.Button(new Rect(phone.x + 28, phone.y + 478, 316, 42),
+                    $"接受《{briefTitles[briefIndex]}》→", buttonStyle))
+                EnterBeatWorkspace(true);
+        }
+    }
+
+    private void SelectPhoneJob(int task)
+    {
+        briefIndex = task;
+        lyrics = SuggestedLyrics();
+        taskUnread = false;
+        status = $"已选择委托：{briefTitles[briefIndex]} · 还没有正式接单";
+    }
+
+    private int AvailableJobCount()
+    {
+        return Mathf.Clamp(2 + fans / 6, 2, briefs.Length);
+    }
+
+    private void DrawSoundrein(Rect phone)
+    {
+        GUI.Label(new Rect(phone.x + 28, phone.y + 90, 310, 30),
+            $"@{DisplayPlayerId()}　✓ 本人自称", subtitleStyle);
+        GUI.Label(new Rect(phone.x + 28, phone.y + 122, 310, 22),
+            $"粉丝 {fans}　厂牌 UNDERGO　所在地：楼下", smallStyle);
+        GUI.color = new Color(.14f, .085f, .20f);
+        GUI.DrawTexture(new Rect(phone.x + 28, phone.y + 158, 316, 104), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(phone.x + 42, phone.y + 170, 286, 24),
+            plays > 0 ? CurrentBriefTitle() : "还没有上传歌曲", subtitleStyle);
+        GUI.Label(new Rect(phone.x + 42, phone.y + 205, 286, 40),
+            plays > 0 ? $"▶ {plays:N0} 播放　评分 {rating}\n收入 ¥{releaseIncome}" :
+                "平台建议：先发布，再考虑删除。", smallStyle);
+
+        GUI.Label(new Rect(phone.x + 28, phone.y + 282, 310, 24), "网友评论", subtitleStyle);
+        for (var i = 0; i < 3; i++)
+        {
+            var comment = liveComments.Count > i
+                ? liveComments[i]
+                : commentTemplates[(briefIndex + i) % commentTemplates.Length];
+            GUI.color = new Color(.085f, .065f, .12f);
+            GUI.DrawTexture(new Rect(phone.x + 28, phone.y + 316 + i * 57, 316, 48), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(phone.x + 38, phone.y + 324 + i * 57, 296, 34), comment, smallStyle);
+        }
+    }
+
+    private void DrawPhoneDock(Rect phone)
+    {
+        var y = phone.y + 520;
+        if (GUI.Button(new Rect(phone.x + 24, y, 96, 30), "主页", buttonStyle))
+            phoneAppPage = 0;
+        if (GUI.Button(new Rect(phone.x + 138, y, 96, 30), "联系人", buttonStyle))
+            phoneAppPage = 1;
+        if (GUI.Button(new Rect(phone.x + 252, y, 96, 30), "SOUND", buttonStyle))
+            phoneAppPage = 3;
     }
 
     private void DrawCareerEventPhone(Rect phone)
