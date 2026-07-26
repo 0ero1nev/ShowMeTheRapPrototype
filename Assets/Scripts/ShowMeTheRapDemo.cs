@@ -441,6 +441,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D hubLauncherIcons;
     private Texture2D contactAvatars;
     private Texture2D handCursorTexture;
+    private Texture2D studioLampGlowTexture;
     private bool beatDeskLaunching;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
     private readonly Color warning = new Color(1f, 0.20f, 0.28f);
@@ -484,6 +485,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         hubLauncherIcons = Resources.Load<Texture2D>("UI/HubLauncherIcons");
         contactAvatars = Resources.Load<Texture2D>("UI/ContactAvatars");
         handCursorTexture = BuildPixelHandCursor();
+        studioLampGlowTexture = BuildStudioLampGlowTexture();
         LoadRealDrumKit();
         BuildPadPreviewClips();
         ApplyStarterPattern();
@@ -504,6 +506,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             Destroy(handCursorTexture);
         if (dialogueBlipClip != null)
             Destroy(dialogueBlipClip);
+        if (studioLampGlowTexture != null)
+            Destroy(studioLampGlowTexture);
         if ((isRecording || isArmingRecording) && Microphone.devices.Length > 0)
             Microphone.End(null);
     }
@@ -590,6 +594,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             new Vector3(scale, scale, 1));
 
         DrawBackground();
+        if (studioHub)
+            DrawStudioLampFlicker();
         if (studioHub)
             DrawStudioMusicMeters();
         if (studioHub)
@@ -721,6 +727,43 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
     }
 
+    private void DrawStudioLampFlicker()
+    {
+        if (studioLampGlowTexture == null) return;
+
+        var power = StudioLampFlickerIntensity();
+        var bulbGlow = new Rect(137f, 57f, 104f, 72f);
+        var roomGlow = new Rect(102f, 69f, 176f, 228f);
+
+        // 暗下去时只压暗灯泡中心，不会在贴图上留下矩形色块。
+        GUI.color = new Color(.008f, .004f, .018f, (1f - power) * .76f);
+        GUI.DrawTexture(bulbGlow, studioLampGlowTexture);
+
+        GUI.color = new Color(.73f, .44f, 1f, .11f + power * .26f);
+        GUI.DrawTexture(bulbGlow, studioLampGlowTexture);
+        GUI.color = new Color(.45f, .25f, .78f, .025f + power * .075f);
+        GUI.DrawTexture(roomGlow, studioLampGlowTexture);
+        GUI.color = Color.white;
+    }
+
+    private static float StudioLampFlickerIntensity()
+    {
+        var time = Time.unscaledTime;
+        var power = .82f + Mathf.Sin(time * 1.37f) * .055f;
+
+        // 偶发的接触不良和一组短促双闪，避免形成规律节拍。
+        var noise = Hash01(Mathf.FloorToInt(time * 7.5f) * 37 + 19);
+        if (noise < .055f)
+            power *= Mathf.Lerp(.18f, .48f, noise / .055f);
+        var doubleFlash = Mathf.Repeat(time + 1.3f, 5.8f);
+        if (doubleFlash < .065f)
+            power *= .12f;
+        else if (doubleFlash > .12f && doubleFlash < .19f)
+            power *= .34f;
+
+        return Mathf.Clamp01(power);
+    }
+
     private void DrawStudioMusicMeters()
     {
         if (recordingDeskTexture == null) return;
@@ -777,6 +820,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void DrawStudioDust()
     {
         var time = Time.unscaledTime;
+        var lampPower = StudioLampFlickerIntensity();
         for (var i = 0; i < 104; i++)
         {
             var seedX = Hash01(i * 17 + 3);
@@ -789,7 +833,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var lampDistance = Vector2.Distance(new Vector2(x, y), new Vector2(178f, 180f));
             var lampLight = Mathf.Clamp01(1f - lampDistance / 330f);
             var twinkle = .55f + .45f * Mathf.Sin(time * (.7f + seedY) + i * 2.1f);
-            var alpha = (.22f + lampLight * .20f) * Mathf.Lerp(.72f, 1f, twinkle);
+            var alpha = (.22f + lampLight * .20f) * Mathf.Lerp(.72f, 1f, twinkle) *
+                        Mathf.Lerp(.48f, 1.12f, lampPower);
             var sizeRoll = Hash01(i * 59 + 19);
             var width = sizeRoll > .87f ? 5f : sizeRoll > .45f ? 4f : 3f;
             var height = sizeRoll > .82f ? 2f : 1f;
@@ -809,7 +854,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var seedY = Hash01(1200 + i * 41);
             var x = 88f + seedX * 260f + Mathf.Sin(time * .35f + i) * 12f;
             var y = 92f + Mathf.Repeat(seedY * 360f - time * (2f + seedX * 2f), 360f);
-            var alpha = .22f + .12f * (.5f + .5f * Mathf.Sin(time * .9f + i * 1.4f));
+            var alpha = (.22f + .12f * (.5f + .5f * Mathf.Sin(time * .9f + i * 1.4f))) *
+                        Mathf.Lerp(.38f, 1.18f, lampPower);
             GUI.color = new Color(1f, .91f, .72f, alpha);
             GUI.DrawTexture(new Rect(Mathf.Round(x), Mathf.Round(y), i % 4 == 0 ? 4f : 3f, 2f),
                 whiteTexture);
@@ -1225,6 +1271,33 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         cursor.SetPixels32(pixels);
         cursor.Apply(false, false);
         return cursor;
+    }
+
+    private static Texture2D BuildStudioLampGlowTexture()
+    {
+        const int size = 64;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            name = "Studio Lamp Pixel Glow",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        var pixels = new Color32[size * size];
+        var center = (size - 1) * .5f;
+        for (var y = 0; y < size; y++)
+        for (var x = 0; x < size; x++)
+        {
+            var dx = (x - center) / center;
+            var dy = (y - center) / center;
+            var distance = Mathf.Sqrt(dx * dx + dy * dy);
+            var alpha = Mathf.Pow(Mathf.Clamp01(1f - distance), 2.2f);
+            alpha = Mathf.Round(alpha * 12f) / 12f;
+            pixels[y * size + x] = new Color32(255, 255, 255,
+                (byte)Mathf.RoundToInt(alpha * 255f));
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        return texture;
     }
 
     private void PlayStudioPad(int track, int studioPadIndex = -1)
