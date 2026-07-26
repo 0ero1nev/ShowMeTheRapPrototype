@@ -268,6 +268,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool isTranscribing;
     private string transcribedLyrics = "";
     private string transcriptionStatus = "尚未分析实际唱词";
+    private bool liveTranscriptionBusy;
+    private int liveTranscriptionGeneration;
+    private string liveTranscript = "";
+    private string liveTranscriptionStatus = "等待录音";
+    private System.Diagnostics.Process liveWhisperProcess;
     private AudioClip autoToneClip;
     private AudioSource beatSource;
     private AudioSource vocalSource;
@@ -338,6 +343,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private GUIStyle cardStyle;
     private GUIStyle sceneCardStyle;
     private GUIStyle smallStyle;
+    private GUIStyle liveTranscriptStyle;
     private GUIStyle tagStyle;
     private GUIStyle tooltipStyle;
     private Texture2D whiteTexture;
@@ -385,6 +391,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnDestroy()
     {
+        CancelLiveTranscription(false);
         Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         if (handCursorTexture != null)
             Destroy(handCursorTexture);
@@ -1955,9 +1962,29 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Space(12);
         GUILayout.BeginHorizontal();
         GUILayout.BeginVertical(cardStyle, GUILayout.Width(650), GUILayout.Height(330));
-        foreach (var line in lyrics.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            GUILayout.Label("●  " + line, bodyStyle);
-        GUILayout.FlexibleSpace();
+        if (isArmingRecording || isRecording || !string.IsNullOrWhiteSpace(liveTranscript))
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("LIVE TRANSCRIPT // 本地", subtitleStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(liveTranscriptionBusy ? "● 正在听" : liveTranscriptionStatus, smallStyle);
+            GUILayout.EndHorizontal();
+            GUILayout.Space(8);
+            GUILayout.Label(string.IsNullOrWhiteSpace(liveTranscript)
+                    ? "<color=#777180>……等待第一段可确认语句</color>"
+                    : BuildLiveTranscriptMarkup(liveTranscript),
+                liveTranscriptStyle, GUILayout.Height(190));
+            GUILayout.FlexibleSpace();
+            GUILayout.Label($"任务词 // <color=#BDFF14>{EscapeRichText(CurrentKeyword())}</color>　" +
+                            "<color=#C58CFF>紫色</color> = 疑似押韵　灰色文字仍可能被修正",
+                liveTranscriptStyle);
+        }
+        else
+        {
+            foreach (var line in lyrics.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                GUILayout.Label("●  " + line, bodyStyle);
+            GUILayout.FlexibleSpace();
+        }
         var elapsed = isRecording ? Time.time - recordStartedAt : 0f;
         GUILayout.Label(isArmingRecording ? $"COUNT-IN　{Mathf.Clamp(5 - countInBeat, 1, 4)}" :
             isRecording ? $"● REC  {elapsed:0.0}s / 12.0s" :
@@ -2103,6 +2130,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void StartRecording()
     {
+        CancelLiveTranscription(true);
         vocalSource.Stop();
         vocalIsFallback = false;
         vocalContentMode = 0;
@@ -2152,6 +2180,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         isArmingRecording = false;
         isRecording = true;
         recordStartedAt = Time.time + .08f;
+        liveTranscriptionStatus = "准备第一段识别……";
+        var liveGeneration = liveTranscriptionGeneration;
+        StartCoroutine(LiveTranscriptionRoutine(liveGeneration));
         status = "● REC　从第一拍开始 · 最多录12秒";
     }
 
@@ -2162,6 +2193,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         Microphone.End(null);
         isRecording = false;
         isArmingRecording = false;
+        CancelLiveTranscription(false);
         if (position <= recordingStartSample)
         {
             CreateFallbackVocal();
@@ -2172,6 +2204,202 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalIsFallback = false;
         autoToneClip = null;
         status = "Take已保存 · 起点已对齐 Beat 第一拍";
+    }
+
+    private IEnumerator LiveTranscriptionRoutine(int generation)
+    {
+        yield return new WaitForSecondsRealtime(1.8f);
+        while (isRecording && generation == liveTranscriptionGeneration)
+        {
+            var position = Microphone.GetPosition(null);
+            if (position > recordingStartSample + 44100)
+            {
+                var snapshot = TrimClipRange(vocalClip, recordingStartSample, position);
+                yield return StartCoroutine(TranscribeLiveSnapshot(snapshot, generation));
+                Destroy(snapshot);
+            }
+            if (!isRecording || generation != liveTranscriptionGeneration) yield break;
+            yield return new WaitForSecondsRealtime(.65f);
+        }
+    }
+
+    private IEnumerator TranscribeLiveSnapshot(AudioClip snapshot, int generation)
+    {
+        const string whisperExecutable = "/opt/homebrew/bin/whisper-cli";
+        const string whisperModel = "/Users/axis/whisper-models/ggml-base.bin";
+        if (!File.Exists(whisperExecutable) || !File.Exists(whisperModel))
+        {
+            liveTranscriptionStatus = "未找到 Whisper";
+            yield break;
+        }
+
+        liveTranscriptionBusy = true;
+        liveTranscriptionStatus = "正在识别临时唱词";
+        var workDirectory = Path.Combine(Application.temporaryCachePath, "undergo-whisper-live");
+        Directory.CreateDirectory(workDirectory);
+        var token = DateTime.UtcNow.Ticks.ToString();
+        var wavPath = Path.Combine(workDirectory, $"live-{token}.wav");
+        var outputPrefix = Path.Combine(workDirectory, $"live-{token}-text");
+        try
+        {
+            WriteClipAsWav(snapshot, wavPath);
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = whisperExecutable,
+                Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
+                            $"-l auto -t 4 -bo 2 -bs 2 -otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            liveWhisperProcess = System.Diagnostics.Process.Start(startInfo);
+        }
+        catch (Exception exception)
+        {
+            liveTranscriptionStatus = $"识别启动失败：{exception.Message}";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        var process = liveWhisperProcess;
+        var startedAt = Time.realtimeSinceStartup;
+        while (process != null && !process.HasExited &&
+               Time.realtimeSinceStartup - startedAt < 18f &&
+               generation == liveTranscriptionGeneration)
+            yield return null;
+
+        if (generation != liveTranscriptionGeneration)
+        {
+            try
+            {
+                if (process != null && !process.HasExited) process.Kill();
+            }
+            catch { }
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        if (process == null || !process.HasExited)
+        {
+            try { process?.Kill(); } catch { }
+            liveTranscriptionStatus = "实时识别暂时跟不上";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        var transcriptPath = outputPrefix + ".txt";
+        if (process.ExitCode == 0 && File.Exists(transcriptPath))
+        {
+            var result = CleanTranscript(File.ReadAllText(transcriptPath));
+            if (!string.IsNullOrWhiteSpace(result))
+                liveTranscript = result;
+        }
+        liveTranscriptionStatus = string.IsNullOrWhiteSpace(liveTranscript)
+            ? "还没有听清"
+            : $"临时识别 {liveTranscript.Length} 字";
+        liveTranscriptionBusy = false;
+        if (ReferenceEquals(liveWhisperProcess, process))
+            liveWhisperProcess = null;
+        process.Dispose();
+    }
+
+    private void CancelLiveTranscription(bool clearText)
+    {
+        liveTranscriptionGeneration++;
+        try
+        {
+            if (liveWhisperProcess != null && !liveWhisperProcess.HasExited)
+                liveWhisperProcess.Kill();
+        }
+        catch { }
+        liveWhisperProcess = null;
+        liveTranscriptionBusy = false;
+        if (clearText)
+        {
+            liveTranscript = "";
+            liveTranscriptionStatus = "等待录音";
+        }
+    }
+
+    private string BuildLiveTranscriptMarkup(string transcript)
+    {
+        var keyword = CurrentKeyword();
+        var rhymeIndices = FindLikelyRhymeEndings(transcript);
+        var builder = new StringBuilder("<color=#AAA6B5>");
+        for (var index = 0; index < transcript.Length;)
+        {
+            if (!string.IsNullOrWhiteSpace(keyword) &&
+                index + keyword.Length <= transcript.Length &&
+                string.CompareOrdinal(transcript, index, keyword, 0, keyword.Length) == 0)
+            {
+                builder.Append("<color=#BDFF14><b>")
+                    .Append(EscapeRichText(keyword))
+                    .Append("</b></color>");
+                index += keyword.Length;
+                continue;
+            }
+
+            var character = EscapeRichText(transcript[index].ToString());
+            if (rhymeIndices.Contains(index))
+                builder.Append("<color=#C58CFF><b>").Append(character).Append("</b></color>");
+            else
+                builder.Append(character);
+            index++;
+        }
+        builder.Append("</color>");
+        return builder.ToString();
+    }
+
+    private static HashSet<int> FindLikelyRhymeEndings(string text)
+    {
+        var endings = new List<KeyValuePair<int, string>>();
+        for (var index = 0; index <= text.Length; index++)
+        {
+            var boundary = index == text.Length ||
+                           "，。！？!?；;,.、".IndexOf(text[index]) >= 0;
+            if (!boundary) continue;
+            var ending = index - 1;
+            while (ending >= 0 && char.IsWhiteSpace(text[ending])) ending--;
+            if (ending < 0) continue;
+            endings.Add(new KeyValuePair<int, string>(ending, RhymeFamily(text[ending])));
+        }
+
+        var familyCounts = new Dictionary<string, int>();
+        foreach (var ending in endings)
+            familyCounts[ending.Value] = familyCounts.TryGetValue(ending.Value, out var count) ? count + 1 : 1;
+
+        var result = new HashSet<int>();
+        foreach (var ending in endings)
+            if (familyCounts[ending.Value] >= 2)
+                result.Add(ending.Key);
+        return result;
+    }
+
+    private static string RhymeFamily(char character)
+    {
+        const string ao = "到好早老高笑掉要靠抱跑道帽";
+        const string ang = "上想忙光场强浪样方伤当唱";
+        const string ai = "来开爱在败外带海白坏";
+        const string ou = "头口走后手楼够酒愁收";
+        const string an = "难看完钱前天边脸烟年";
+        const string eng = "成生声等冷梦风疼能";
+        const string ing = "命听醒情赢名星心";
+        const string i = "你里起自己地意记离";
+        const string u = "路住输苦酷书不目";
+        if (ao.IndexOf(character) >= 0) return "ao";
+        if (ang.IndexOf(character) >= 0) return "ang";
+        if (ai.IndexOf(character) >= 0) return "ai";
+        if (ou.IndexOf(character) >= 0) return "ou";
+        if (an.IndexOf(character) >= 0) return "an";
+        if (eng.IndexOf(character) >= 0) return "eng";
+        if (ing.IndexOf(character) >= 0) return "ing";
+        if (i.IndexOf(character) >= 0) return "i";
+        if (u.IndexOf(character) >= 0) return "u";
+        return char.ToLowerInvariant(character).ToString();
+    }
+
+    private static string EscapeRichText(string value)
+    {
+        return (value ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
     }
 
     private void StartMix()
@@ -2284,6 +2512,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var transcriptPath = outputPrefix + ".txt";
         if (process.ExitCode == 0 && File.Exists(transcriptPath))
             transcribedLyrics = CleanTranscript(File.ReadAllText(transcriptPath));
+        if (string.IsNullOrWhiteSpace(transcribedLyrics) && !string.IsNullOrWhiteSpace(liveTranscript))
+            transcribedLyrics = liveTranscript;
 
         transcriptionStatus = string.IsNullOrWhiteSpace(transcribedLyrics)
             ? "Whisper 没有听清实际唱词，评论不会套用任务歌词"
@@ -2831,6 +3061,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void ResetRun()
     {
+        CancelLiveTranscription(true);
         releaseGeneration++;
         aiGenerating = false;
         liveComments.Clear();
@@ -3098,6 +3329,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void CreateFallbackVocal()
     {
+        CancelLiveTranscription(true);
         const int rate = 44100;
         const float duration = 5.5f;
         var samples = new float[Mathf.RoundToInt(rate * duration)];
@@ -3610,6 +3842,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             fontSize = 14,
             normal = { textColor = new Color(0.65f, 0.63f, 0.72f) },
             alignment = TextAnchor.MiddleLeft
+        };
+        liveTranscriptStyle = new GUIStyle(bodyStyle)
+        {
+            fontSize = 20,
+            richText = true,
+            normal = { textColor = new Color(.68f, .66f, .74f) },
+            alignment = TextAnchor.UpperLeft
         };
         buttonStyle = new GUIStyle(GUI.skin.button)
         {
