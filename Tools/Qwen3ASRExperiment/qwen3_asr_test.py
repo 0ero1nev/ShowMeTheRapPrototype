@@ -66,6 +66,11 @@ def parse_args() -> argparse.Namespace:
         metavar="SECONDS",
         help="先从默认麦克风录制指定秒数，再进行识别",
     )
+    source.add_argument(
+        "--list-devices",
+        action="store_true",
+        help="列出可用的麦克风设备后退出",
+    )
     parser.add_argument("--model", default=MODEL_ID, help="Hugging Face 模型名或本地模型目录")
     parser.add_argument(
         "--language",
@@ -81,6 +86,10 @@ def parse_args() -> argparse.Namespace:
         help="推理设备",
     )
     parser.add_argument("--sample-rate", type=int, default=16000, help="麦克风采样率")
+    parser.add_argument(
+        "--input-device",
+        help="麦克风设备编号或名称；先使用 --list-devices 查询",
+    )
     parser.add_argument("--output", type=Path, help="将结果和耗时保存为 JSON")
     parser.add_argument("--max-new-tokens", type=int, default=256, help="最大输出 token 数")
     return parser.parse_args()
@@ -111,13 +120,67 @@ def choose_device(torch: Any, requested: str) -> tuple[str, Any]:
     return requested, dtype
 
 
-def record_microphone(seconds: float, sample_rate: int, sf: Any) -> Path:
-    if seconds <= 0:
-        raise SystemExit("--record 必须大于 0 秒。")
+def import_sounddevice() -> Any:
     try:
         import sounddevice as sd
     except Exception as error:
         raise dependency_error("sounddevice", error)
+    return sd
+
+
+def print_input_devices() -> int:
+    sd = import_sounddevice()
+    devices = sd.query_devices()
+    available = False
+    print("可用输入设备：")
+    for index, device in enumerate(devices):
+        if int(device["max_input_channels"]) <= 0:
+            continue
+        available = True
+        marker = "（默认）" if index == sd.default.device[0] else ""
+        print(
+            f"  {index}: {device['name']} · "
+            f"{int(device['max_input_channels'])} 声道 {marker}"
+        )
+    if not available:
+        print(
+            "  没有发现麦克风。\n"
+            "  macOS：系统设置 → 隐私与安全性 → 麦克风，允许“终端”访问，"
+            "然后完全退出并重新打开终端。"
+        )
+    return 0
+
+
+def normalize_input_device(value: str | None) -> int | str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if stripped.lstrip("-").isdigit():
+        return int(stripped)
+    return stripped
+
+
+def record_microphone(
+    seconds: float,
+    sample_rate: int,
+    sf: Any,
+    input_device: str | None,
+) -> Path:
+    if seconds <= 0:
+        raise SystemExit("--record 必须大于 0 秒。")
+    sd = import_sounddevice()
+    device = normalize_input_device(input_device)
+    try:
+        devices = sd.query_devices()
+        has_input = any(int(item["max_input_channels"]) > 0 for item in devices)
+    except Exception as error:
+        raise SystemExit(f"无法查询麦克风设备：{error}") from error
+    if not has_input:
+        raise SystemExit(
+            "没有发现可用麦克风。\n"
+            "macOS：打开“系统设置 → 隐私与安全性 → 麦克风”，允许终端访问；"
+            "完全退出终端后重新打开，再运行 --list-devices。"
+        )
 
     frames = int(round(seconds * sample_rate))
     print(f"即将录制 {seconds:.1f} 秒。建议戴耳机，避免 Beat 被麦克风再次收录。")
@@ -125,8 +188,20 @@ def record_microphone(seconds: float, sample_rate: int, sf: Any) -> Path:
         print(f"{remaining}…", flush=True)
         time.sleep(1)
     print("● REC", flush=True)
-    audio = sd.rec(frames, samplerate=sample_rate, channels=1, dtype="float32")
-    sd.wait()
+    try:
+        audio = sd.rec(
+            frames,
+            samplerate=sample_rate,
+            channels=1,
+            dtype="float32",
+            device=device,
+        )
+        sd.wait()
+    except Exception as error:
+        raise SystemExit(
+            f"麦克风录制失败：{error}\n"
+            "请先运行 --list-devices，再通过 --input-device 编号选择设备。"
+        ) from error
     destination = Path(tempfile.gettempdir()) / "qwen3-asr-test-recording.wav"
     sf.write(destination, audio, sample_rate, subtype="PCM_16")
     print(f"录音已保存：{destination}")
@@ -174,10 +249,13 @@ def main() -> int:
             "Conda 环境（Python 3.12）。"
         )
 
+    if args.list_devices:
+        return print_input_devices()
+
     _, torch, sf, transformer_classes = import_runtime()
     AutoModelForMultimodalLM, AutoProcessor = transformer_classes
     audio_path = (
-        record_microphone(args.record, args.sample_rate, sf)
+        record_microphone(args.record, args.sample_rate, sf, args.input_device)
         if args.record is not None
         else args.audio
     )

@@ -17,7 +17,7 @@ conda run -n qwen3-asr python -m pip install -U \
 ## 2. 测试已有录音
 
 ```bash
-conda run -n qwen3-asr python \
+conda run --no-capture-output -n qwen3-asr python -u \
   Tools/Qwen3ASRExperiment/qwen3_asr_test.py \
   "/绝对路径/rap.wav" \
   --language Chinese \
@@ -27,21 +27,30 @@ conda run -n qwen3-asr python \
 ## 3. 直接录制 12 秒
 
 ```bash
-conda run -n qwen3-asr python \
+conda run --no-capture-output -n qwen3-asr python -u \
   Tools/Qwen3ASRExperiment/qwen3_asr_test.py \
   --record 12 \
   --language Chinese
 ```
 
 macOS 首次录音时会请求终端的麦克风权限。建议戴耳机，否则扬声器播放的 Beat
-会再次进入麦克风，无法公平判断模型能力。
+会再次进入麦克风，无法公平判断模型能力。如果没有检测到麦克风，先运行：
+
+```bash
+conda run --no-capture-output -n qwen3-asr python -u \
+  Tools/Qwen3ASRExperiment/qwen3_asr_test.py \
+  --list-devices
+```
+
+然后通过 `--input-device 设备编号` 指定麦克风。如果列表为空，请打开
+“系统设置 → 隐私与安全性 → 麦克风”，允许终端访问，并完全退出、重新打开终端。
 
 ## 4. 测试歌词提示
 
 先准备 UTF-8 歌词文件，再运行：
 
 ```bash
-conda run -n qwen3-asr python \
+conda run --no-capture-output -n qwen3-asr python -u \
   Tools/Qwen3ASRExperiment/qwen3_asr_test.py \
   "/绝对路径/rap.wav" \
   --language Chinese \
