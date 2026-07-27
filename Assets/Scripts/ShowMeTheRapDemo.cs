@@ -318,6 +318,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool tutorialBeatPreviewed;
     private bool tutorialLyricsGenerated;
     private bool tutorialTakePreviewed;
+    private Rect tutorialBeatKickRect;
+    private Rect tutorialMelodyTabRect;
+    private Rect tutorialMelodyGridRect;
+    private Rect tutorialBeatPlayRect;
+    private Rect tutorialBeatSaveRect;
     private Rect tutorialLyricsGenerateRect;
     private Rect tutorialLyricsContinueRect;
     private Rect tutorialLyricsTextRect;
@@ -1300,7 +1305,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             case Stage.Beat:
                 if (!tutorialBeatEdited)
                 {
-                    target = new Rect(240f, 272f, 39f, 52f);
+                    target = tutorialBeatKickRect;
                     heading = "STEP 1 // 放下一颗鼓点";
                     instruction = "点击这个暗格。亮起后，这个位置就会发声。";
                     action = () =>
@@ -1314,7 +1319,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 }
                 else if (!tutorialMelodyTabOpened)
                 {
-                    target = new Rect(594f, 152f, 522f, 36f);
+                    target = tutorialMelodyTabRect;
                     heading = "STEP 2 // 打开旋律轨";
                     instruction = "鼓点负责律动，旋律负责让这段音乐被记住。";
                     action = () =>
@@ -1326,27 +1331,29 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 }
                 else if (!tutorialMelodyAdded)
                 {
-                    // Melody Roll is rendered inside two nested GUI areas.
-                    // Use the complete visible grid as the tutorial hit target
-                    // so scaled/nested coordinates cannot make the spotlight
-                    // look clickable while its hit box sits elsewhere.
-                    target = new Rect(186f, 242f, 770f, 244f);
+                    target = tutorialMelodyGridRect;
                     heading = "STEP 3 // 添加一个旋律音符";
-                    instruction = "点击网格任意位置。教程会放入一个中央安全音高。";
+                    instruction = "点击你想要的音高和位置，音符会准确落在点击的格子里。";
                     action = () =>
                     {
-                        const int melodyStep = 2;
+                        var grid = tutorialMelodyGridRect;
+                        var point = Event.current.mousePosition;
+                        var melodyStep = Mathf.Clamp(Mathf.FloorToInt(
+                            (point.x - grid.x) / Mathf.Max(1f, grid.width) * 16f), 0, 15);
+                        var melodyRow = Mathf.Clamp(Mathf.FloorToInt(
+                            (point.y - grid.y) / Mathf.Max(1f, grid.height) * 5f), 0, 4);
+                        var melodyPitch = 4 - melodyRow;
                         pattern[3, melodyStep] = true;
-                        melodyPitches[melodyStep] = 2;
-                        melodyLengths[melodyStep] = 2;
+                        melodyPitches[melodyStep] = melodyPitch;
+                        melodyLengths[melodyStep] = Mathf.Min(2, 16 - melodyStep);
                         tutorialMelodyAdded = true;
                         RebuildBeat(melodyStep);
-                        status = "教程：旋律音符已加入，并自动限制在安全调式";
+                        status = $"教程：旋律音符已加入第 {melodyStep + 1} 格 · 音高 {melodyPitch + 1}";
                     };
                 }
                 else if (!tutorialBeatPreviewed)
                 {
-                    target = new Rect(64f, 542f, 142f, 44f);
+                    target = tutorialBeatPlayRect;
                     heading = "STEP 4 // 听一遍";
                     instruction = "点击 PLAY，听鼓点和旋律如何组合。";
                     action = () =>
@@ -1363,7 +1370,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 }
                 else
                 {
-                    target = new Rect(704f, 648f, 412f, 52f);
+                    target = tutorialBeatSaveRect;
                     heading = "STEP 5 // 保存 Beat";
                     instruction = "点击保存。之后再写歌词和录音。";
                     action = () =>
@@ -3513,10 +3520,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(700f, 5f, 326f, 22f),
             $"{beatBpms[beatIndex]} BPM　/　{beatNames[beatIndex]}", phoneNavStyle);
 
-        if (DrawBeatModeTab(new Rect(0f, 40f, 522f, 36f),
+        var drumTabRect = new Rect(0f, 40f, 522f, 36f);
+        var melodyTabRect = new Rect(530f, 40f, 522f, 36f);
+        if (tutorialRunActive)
+            tutorialMelodyTabRect = TutorialContentRect(melodyTabRect);
+        if (DrawBeatModeTab(drumTabRect,
                 "DRUM MACHINE // 鼓组", beatEditorTab == 0))
             beatEditorTab = 0;
-        if (DrawBeatModeTab(new Rect(530f, 40f, 522f, 36f),
+        if (DrawBeatModeTab(melodyTabRect,
                 "MELODY ROLL // 旋律", beatEditorTab == 1))
             beatEditorTab = 1;
 
@@ -3535,7 +3546,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         const float controlY = 430f;
-        if (DrawBeatHardwareButton(new Rect(0f, controlY, 142f, 44f),
+        var playRect = new Rect(0f, controlY, 142f, 44f);
+        if (tutorialRunActive)
+            tutorialBeatPlayRect = TutorialContentRect(playRect);
+        if (DrawBeatHardwareButton(playRect,
                 beatSource.isPlaying ? "PAUSE" : "PLAY", beatSource.isPlaying))
         {
             if (beatSource.isPlaying)
@@ -3591,6 +3605,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var advance = new Rect(704, 648, 412, 52);
+        if (tutorialRunActive)
+            tutorialBeatSaveRect = advance;
         var wasEnabled = GUI.enabled;
         if (tutorialRunActive && (!tutorialBeatEdited || !tutorialMelodyAdded || !tutorialBeatPreviewed))
             GUI.enabled = false;
@@ -3688,6 +3704,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             for (var step = 0; step < 16; step++)
             {
                 var cell = new Rect(gridX + step * stepPitch, rowY, stepWidth, stepHeight);
+                if (tutorialRunActive && track == 0 && step == 1)
+                    tutorialBeatKickRect = TutorialContentRect(cell);
                 if (!DrawBeatStepButton(cell, pattern[track, step],
                         step == currentBeatStep, step % 4 == 0,
                         $"{trackNames[track]} · 第 {step / 4 + 1} 拍第 {step % 4 + 1} 格"))
@@ -3801,6 +3819,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         const float footerWidth = 122f;
         var grid = new Rect(roll.x + labelWidth, roll.y + 2,
             roll.width - labelWidth - footerWidth, 240f);
+        if (tutorialRunActive)
+        {
+            // DrawMelodyRoll lives in the rack's nested area at (14, 96)
+            // inside the main tutorial content area. Capture the rendered
+            // grid instead of maintaining a second hard-coded hit box.
+            tutorialMelodyGridRect = TutorialContentRect(new Rect(
+                grid.x + 14f, grid.y + 96f, grid.width, grid.height));
+        }
         var cellWidth = grid.width / 16f;
         var rowHeight = grid.height / 5f;
         var pitchLabels = new[] { "高 / 明亮", "偏高", "中", "偏低", "低 / 阴暗" };
