@@ -271,7 +271,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         "热评：第一次听像事故，第三次听已经开始跟唱。",
         "黑粉：Beat没有等你，但后期老师把它拽回来了。",
-        "老粉：我从AI还没修完第三句时就在听了。",
+        "老粉：我从混音师还没修完第三句时就在听了。",
         "乐评人：这不是跑调，这是对音高体系的温柔反抗。",
         "路人：建议戴耳机，主要是不想让邻居发现。",
         "制作人粉丝：人声可以删，Beat留下，谢谢。",
@@ -352,7 +352,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string autoToneEngineStatus = "SIGNALSMITH DSP 待机";
     private int melodyInstrument;
     private readonly bool[] melodyInstrumentUnlocked = { true, false, false, false, false };
-    private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他", "NEON DUST AI SAMPLE" };
+    private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他", "NEON DUST SAMPLE" };
     private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
     private readonly bool[] storePurchased = new bool[14];
     private readonly bool[] gearEquipped = new bool[3];
@@ -371,7 +371,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "假钻金链 // 视觉增幅器",
         "劳力士（卖家自称）",
         "匪帮头巾 // 便利店限定",
-        "NEON DUST // AI 音色切片"
+        "NEON DUST // 朦胧音色切片"
     };
     private readonly string[] storeDescriptions =
     {
@@ -388,7 +388,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "镜头里至少值三张专辑。装备后模拟播放量 +8%，脖子负担 +40%。",
         "没人能看清表盘，但厂牌报价立刻自信。装备后本次发行收入 +12%。",
         "无法证明你来自哪个街区。装备后厂牌评分 +5，家人担忧 +20。",
-        "从你提供的 AI Beat 分离并重制的朦胧旋律切片。不是换皮：每颗 MELODY 格都会触发真实采样。"
+        "从你提供的参考 Beat 分离并重制的朦胧旋律切片。不是换皮：每颗 MELODY 格都会触发真实采样。"
     };
     private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
@@ -492,7 +492,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly List<string> liveComments = new List<string>();
     private bool localAiEnabled = true;
     private bool aiGenerating;
-    private string aiCommentStatus = "本地 AI 待机";
+    private string aiCommentStatus = "厂牌舆情组待机";
     private int releaseGeneration;
     private Vector2 commentsScroll;
     private readonly bool[] careerEventSeen = new bool[3];
@@ -812,13 +812,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 GUI.enabled = !tutorialRunActive;
                 var aiClicked = stage == Stage.Beat || tutorialRunActive
                     ? DrawBeatHardwareButton(new Rect(780, 704, 126, 34),
-                        localAiEnabled ? "AI / ON" : "AI / OFF", localAiEnabled)
+                        localAiEnabled ? "舆情 / ON" : "舆情 / OFF", localAiEnabled)
                     : GUI.Button(new Rect(780, 704, 126, 34),
-                        localAiEnabled ? "AI // ON" : "AI // OFF", buttonStyle);
+                        localAiEnabled ? "舆情 // ON" : "舆情 // OFF", buttonStyle);
                 if (aiClicked)
                 {
                     localAiEnabled = !localAiEnabled;
-                    aiCommentStatus = localAiEnabled ? "本地 AI 已启用" : "本地 AI 已关闭";
+                    aiCommentStatus = localAiEnabled ? "厂牌舆情组已上线" : "厂牌舆情组已下班";
                 }
                 GUI.enabled = true;
             }
@@ -1385,14 +1385,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 if (lyricsAiGenerating)
                 {
                     target = tutorialLyricsTextRect;
-                    heading = "LOCAL AI // 正在写新歌词";
+                    heading = "厂牌写手 // 正在写新歌词";
                     instruction = "根据任务主题和关键词生成中，请稍等。";
                 }
                 else if (!tutorialLyricsGenerated)
                 {
                     target = tutorialLyricsGenerateRect;
                     heading = "STEP 4 // 准备歌词";
-                    instruction = "点击后，本地 AI 会根据这次任务写一版新歌词。";
+                    instruction = "点击后，厂牌写手会根据这次任务写一版新歌词。";
                     action = RequestNewLyrics;
                 }
                 else
@@ -1439,7 +1439,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 {
                     target = tutorialTakeUseRect;
                     heading = "STEP 8 // 使用这个 Take";
-                    instruction = "确认后进入本地 AI 混音。";
+                    instruction = "确认后交给厂牌混音师处理。";
                     action = StartMix;
                 }
                 break;
@@ -1448,7 +1448,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 if (isMixing || isTranscribing)
                 {
                     target = new Rect(82f, 150f, 1016f, 360f);
-                    heading = "AI MIX // 本地处理中";
+                    heading = "MIX ROOM // 混音师处理中";
                     instruction = "这里不需要操作，等待进度完成。";
                 }
                 else
@@ -4215,7 +4215,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             else beatSource.UnPause();
         }
         var generateLyricsClicked = GUILayout.Button(
-            lyricsAiGenerating ? "本地 AI 正在写……" : "给我一版新歌词",
+            lyricsAiGenerating ? "厂牌写手正在写……" : "给我一版新歌词",
             buttonStyle, GUILayout.Height(58));
         if (tutorialRunActive)
             tutorialLyricsGenerateRect = TutorialContentRect(GUILayoutUtility.GetLastRect());
@@ -4406,7 +4406,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     GUI.backgroundColor = oldContentBackground;
                     GUILayout.EndHorizontal();
                     GUILayout.Label(vocalContentMode == 0
-                        ? "先标记实际唱法；未标记时 AI 不会假装听懂歌词。"
+                        ? "先标记实际唱法；未标记时系统不会假装听懂歌词。"
                         : vocalContentMode == 1 ? "评论可引用歌词本内容。" : "评论会忽略任务歌词，只评价本次声音与制作。",
                         smallStyle);
                     if (autoToneUnlocked &&
@@ -4464,7 +4464,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.BeginVertical(cardStyle, GUILayout.Height(360));
         GUILayout.Label(tutorialRunActive
             ? isMixing
-                ? "TUTORIAL 4/5 // AI 正在混音"
+                ? "TUTORIAL 4/5 // 混音师正在处理"
                 : "TUTORIAL 4/5 // 混音完成，提交厂牌"
             : isMixing ? "本地后期正在工作……" : "抢救完成", titleStyle);
         GUILayout.Space(30);
@@ -4512,7 +4512,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Space(18);
         GUILayout.Label(LeadReview(), bodyStyle);
         GUILayout.FlexibleSpace();
-        GUILayout.Label($"AI抢救程度：{Mathf.Clamp(103 - rating, 18, 91)}%", smallStyle);
+        GUILayout.Label($"混音师抢救程度：{Mathf.Clamp(103 - rating, 18, 91)}%", smallStyle);
         GUILayout.EndVertical();
         GUILayout.Space(20);
         GUILayout.BeginVertical(cardStyle, GUILayout.Width(630), GUILayout.Height(475));
@@ -5470,7 +5470,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!localAiEnabled)
         {
             aiGenerating = false;
-            aiCommentStatus = "本地 AI 已关闭 · 当前为人工评论包";
+            aiCommentStatus = "厂牌舆情组已下班 · 当前为预设评论包";
             return;
         }
         aiGenerating = true;
@@ -5588,11 +5588,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             lyrics = BuildOfflineLyricVariation(generation);
             tutorialLyricsGenerated = true;
-            status = "本地 AI 已关闭 · 使用离线歌词变体";
+            status = "厂牌写手已下班 · 使用备用歌词版本";
             return;
         }
         lyricsAiGenerating = true;
-        status = "本地 AI 正在根据当前任务重写歌词……";
+        status = "厂牌写手正在根据当前任务重写歌词……";
         StartCoroutine(GenerateNewLyrics(generation));
     }
 
@@ -5650,19 +5650,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 if (LyricsFollowRhymeScheme(candidate, rhymeEndings))
                 {
                     lyrics = string.Join("\n", candidate);
-                    status = $"本地 AI 已写出统一韵脚 · {string.Join(" / ", rhymeEndings)}";
+                    status = $"厂牌写手已写出统一韵脚 · {string.Join(" / ", rhymeEndings)}";
                 }
                 else
                 {
                     lyrics = BuildOfflineLyricVariation(generation);
-                    status = "AI 没守住句尾韵脚 · 已换成经过校验的押韵版本";
+                    status = "厂牌写手没守住句尾韵脚 · 已换成经过校验的押韵版本";
                 }
             }
             else
             {
                 lyrics = BuildOfflineLyricVariation(generation);
                 status = request.result == UnityWebRequest.Result.Success
-                    ? "AI 这次没写满四句 · 已使用离线歌词变体"
+                    ? "厂牌写手这次没写满四句 · 已使用备用歌词版本"
                     : "未连接 Ollama · 已使用离线歌词变体";
             }
         }
@@ -5737,7 +5737,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             (specialDissActive ? $"Diss对手：{DissOpponent}；对手正在暗示玩家旧组合解散后曾长期停麦，但不要解释完整背景。\n" : "") +
             $"Beat：{beatNames[beatIndex]}，{beatBpms[beatIndex]} BPM\n" +
             $"玩家行头：{EquippedGearSummary()}\n" +
-            $"评分：{rating}/100；播放：{plays}；AI修正：{Mathf.Clamp(103 - rating, 18, 91)}%\n" +
+            $"评分：{rating}/100；播放：{plays}；后期修正：{Mathf.Clamp(103 - rating, 18, 91)}%\n" +
             $"演唱状态：{takeSummary}\n" +
             $"允许引用歌词证据：{lyricEvidenceAllowed}\n" +
             $"可用的实际唱词证据：{(lyricEvidenceAllowed ? safeLyrics : "没有，禁止猜测")}\n" +
@@ -5771,7 +5771,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             if (lines.Count == 0)
             {
                 aiGenerating = false;
-                aiCommentStatus = "AI 本轮保持沉默 · 评论区认为这也是态度";
+                aiCommentStatus = "网友本轮保持沉默 · 评论区认为这也是态度";
                 yield break;
             }
 
@@ -5784,7 +5784,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 commentsScroll.y = 100000f;
             }
             aiGenerating = false;
-            aiCommentStatus = $"本地 AI 已追加 {lines.Count} 条 · 录音未发送";
+            aiCommentStatus = $"厂牌舆情组已追加 {lines.Count} 条 · 录音未发送";
         }
     }
 
@@ -6038,7 +6038,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         releaseGeneration++;
         aiGenerating = false;
         liveComments.Clear();
-        aiCommentStatus = localAiEnabled ? "本地 AI 待机" : "本地 AI 已关闭";
+        aiCommentStatus = localAiEnabled ? "厂牌舆情组待机" : "厂牌舆情组已下班";
         stage = Stage.Brief;
         freeSessionMode = false;
         taskUnread = true;
