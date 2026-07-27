@@ -166,16 +166,29 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private readonly string[] suggestedVerses =
     {
-        "早就放下 只是偶尔想起\n删掉照片 又从回收站捡起\n朋友问我 我说早已免疫\n凌晨两点 还在看你的轨迹",
-        "认识四天 已经想到以后\n你的名字 写进每个 Hook\n朋友说慢点 我假装没听懂\n这不是上头 是命运在催我走",
-        "我的兄弟 三个人占一条街\n一个管音乐 一个负责早点歇\n没有豪车 但气势不能缺\n房东一来 我们战略性撤退",
-        "我一定会 站到最高位置\n停更三年 名字还没消失\n现在没人听 以后都是历史\n先感谢世界 再想午饭吃什么",
-        "那年地下室 总有人抢 Hook\n没钱的晚上 也敢谈以后\n走远了记得 别把号码弄丢\n这句不是想你 只是刚好顺口",
-        "别担心 我最近真的挺好\n冰箱虽然空 梦想暂时没倒\n你问老朋友 我说很久没聊\n有些坏消息 等成功以后再讲",
+        "早就放下 却还等你回来\n删掉照片 又怕记忆空白\n朋友问起 我只说你离开\n凌晨两点 头像依旧还在",
+        "认识四天 已经想到以后\n你的名字 写在下个路口\n朋友叫我冷静 我不肯松手\n这不是上头 是命运要带走",
+        "我的兄弟 三个人站街上\n一个管音乐 一个负责声响\n没有豪车 也得保持嚣张\n房东一来 全员体面退场",
+        "我一定会 站上最高舞台\n停更多年 名字仍是招牌\n现在没人听 以后都是未来\n先感谢世界 再等掌声归来",
+        "那年地下室 你就在我身边\n没钱的晚上 也敢说明天\n走远了记得 别忘那个少年\n这句不是想你 只是说声再见",
+        "别担心 我最近真的挺好\n冰箱虽然空 梦想暂时没倒\n你问老朋友 我说很久没聊\n坏消息留到我成功再讲好",
         "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在",
-        "最后一根 在黑暗里发光\n便利店停电 像世界散场\n没人会记得 它曾经滚烫\n所以我替它 把这一段唱完",
-        "再睡五分钟 我还能改变世界\n闹钟不懂我 才华需要黑夜\n太阳太刺眼 梦想还没毕业\n迟到不是错 是时间不够体贴",
-        "现金还是扫码 气势不能少\n预算只有二十 口气两百兆\nLogo先做大 欠款以后聊\n听起来很贵 就算没人报销"
+        "最后一根 在黑暗里发光\n便利店停电 像世界散场\n没人会忘记 它曾经滚烫\n所以我替它 把最后一段唱响",
+        "再睡五分钟 等我彻底睡醒\n闹钟不懂我 房间需要安静\n太阳太刺眼 我拒绝先认命\n迟到不是错 是梦想还没天明",
+        "现金还是扫码 气势不能少\n预算只有二十 先画一张钞票\nLogo必须做大 本人保持低调\n听起来很贵 至少没人报销"
+    };
+    private readonly string[][] taskRhymeEndings =
+    {
+        new[] { "回来", "空白", "离开", "还在" },
+        new[] { "以后", "路口", "松手", "带走" },
+        new[] { "街上", "声响", "嚣张", "退场" },
+        new[] { "舞台", "招牌", "未来", "归来" },
+        new[] { "身边", "明天", "少年", "再见" },
+        new[] { "挺好", "没倒", "没聊", "讲好" },
+        new[] { "走开", "等待", "徘徊", "还在" },
+        new[] { "发光", "散场", "滚烫", "唱响" },
+        new[] { "睡醒", "安静", "认命", "天明" },
+        new[] { "不能少", "钞票", "低调", "报销" }
     };
 
     private readonly string[] publisherNames =
@@ -4102,8 +4115,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private static string ResolveLiveWhisperModel()
     {
-        var baseModel = "/Users/axis/whisper-models/ggml-base.bin";
-        return File.Exists(baseModel) ? baseModel : ResolveFinalWhisperModel();
+        return ResolveFinalWhisperModel();
     }
 
     private void EnterRecordingStudio(bool useLyricGuide)
@@ -4147,7 +4159,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.Space(12);
         GUILayout.Label(tutorialRunActive
             ? $"当前字数：{lyrics.Length}　·　写好后带着歌词进入录音棚"
-            : $"任务关键词：{CurrentKeyword()}　　当前字数：{lyrics.Length}　　歌词只辅助识别，不会替你演唱",
+            : $"任务关键词：{CurrentKeyword()}　　建议韵脚：{string.Join(" / ", CurrentTaskRhymeEndings())}\n" +
+              $"当前字数：{lyrics.Length}　　歌词只辅助识别，不会替你演唱",
             smallStyle);
         GUILayout.Space(12);
         GUILayout.BeginHorizontal();
@@ -4511,6 +4524,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             yield return null;
         if (!isArmingRecording) yield break;
 
+        beatSource.volume = .34f;
         beatSource.time = 0f;
         beatSource.Play();
         var secondsPerBeat = 60f / beatBpms[beatIndex];
@@ -4561,6 +4575,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         Microphone.End(null);
         isRecording = false;
         isArmingRecording = false;
+        beatSource.volume = .55f;
         CancelLiveTranscription(false);
         liveInputLevel = 0f;
         if (position <= recordingStartSample)
@@ -4582,7 +4597,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private IEnumerator LiveTranscriptionRoutine(int generation)
     {
-        var nextSnapshotAt = Time.realtimeSinceStartup + 2.4f;
+        var nextSnapshotAt = Time.realtimeSinceStartup + 2.0f;
         var voiceSeenSinceSnapshot = false;
         while (isRecording && generation == liveTranscriptionGeneration)
         {
@@ -4605,7 +4620,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 var snapshot = TrimClipRange(vocalClip, recordingStartSample, position);
                 SuppressRecordedBeatLeak(snapshot, recordingGateThreshold);
                 StartCoroutine(TranscribeAndDestroyLiveSnapshot(snapshot, generation));
-                nextSnapshotAt = Time.realtimeSinceStartup + 2.2f;
+                nextSnapshotAt = Time.realtimeSinceStartup + 3.0f;
                 voiceSeenSinceSnapshot = false;
             }
             yield return new WaitForSecondsRealtime(.08f);
@@ -4641,13 +4656,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!clip.GetData(samples, 0)) return;
 
         var envelope = 0f;
-        var gain = .10f;
+        var gain = .52f;
         var holdFrames = 0;
         // Calibration uses an RMS window while this pass follows sample peaks,
         // so the opening threshold must be higher than the measured RMS leak.
-        var openThreshold = Mathf.Max(.012f, threshold * 2.1f);
-        var closeThreshold = openThreshold * .72f;
-        var holdDuration = Mathf.RoundToInt(clip.frequency * .055f);
+        var openThreshold = Mathf.Max(.009f, threshold * 1.35f);
+        var closeThreshold = openThreshold * .68f;
+        var holdDuration = Mathf.RoundToInt(clip.frequency * .090f);
 
         for (var frame = 0; frame < clip.samples; frame++)
         {
@@ -4662,8 +4677,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             else if (holdFrames > 0)
                 holdFrames--;
 
-            var targetGain = holdFrames > 0 || envelope >= closeThreshold ? 1f : .10f;
-            var smoothing = targetGain > gain ? .045f : .0018f;
+            var targetGain = holdFrames > 0 || envelope >= closeThreshold ? 1f : .52f;
+            var smoothing = targetGain > gain ? .10f : .0012f;
             gain += (targetGain - gain) * smoothing;
             for (var channel = 0; channel < channels; channel++)
                 samples[sampleOffset + channel] *= gain;
@@ -4710,8 +4725,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l {WhisperLanguageCode()} -t 4 -bo 5 -bs 5 --prompt " +
-                            $"{QuoteProcessArgument(BuildWhisperPrompt())} " +
+                            $"-l {WhisperLanguageCode()} -t 8 -bo 5 -bs 5 -sns -nth 0.45 " +
                             $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -4728,7 +4742,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var process = liveWhisperProcess;
         var startedAt = Time.realtimeSinceStartup;
         while (process != null && !process.HasExited &&
-               Time.realtimeSinceStartup - startedAt < 35f &&
+               Time.realtimeSinceStartup - startedAt < 45f &&
                generation == liveTranscriptionGeneration)
             yield return null;
 
@@ -4945,13 +4959,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private static string RhymeFamily(char character)
     {
-        const string ao = "到好早老高笑掉要靠抱跑道帽";
-        const string ang = "上想忙光场强浪样方伤当唱";
-        const string ai = "来开爱在败外带海白坏";
+        const string ao = "到好早老高笑掉要靠抱跑道帽少票调聊销";
+        const string ang = "上想忙光场强浪样方伤当唱响张烫";
+        const string ai = "来开爱在败外带海白坏台牌待徊";
         const string ou = "头口走后手楼够酒愁收";
-        const string an = "难看完钱前天边脸烟年";
+        const string an = "难看完钱前天边脸烟年见";
         const string eng = "成生声等冷梦风疼能";
-        const string ing = "命听醒情赢名星心";
+        const string ing = "命听醒情赢名星心静明";
         const string i = "你里起自己地意记离";
         const string u = "路住输苦酷书不目";
         if (ao.IndexOf(character) >= 0) return "ao";
@@ -5065,7 +5079,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l {WhisperLanguageCode()} -t 8 -bo 5 -bs 5 --prompt " +
+                            $"-l {WhisperLanguageCode()} -t 8 -bo 5 -bs 5 -sns -nth 0.45 --prompt " +
                             $"{QuoteProcessArgument(BuildWhisperPrompt())} " +
                             $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
@@ -5415,11 +5429,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         var previous = lyrics ?? "";
         if (previous.Length > 240) previous = previous.Substring(0, 240);
+        var rhymeEndings = CurrentTaskRhymeEndings();
         var prompt =
             "/no_think\n" +
             "你在为一款地下说唱生涯游戏写四句中文说唱歌词。\n" +
             "要求：只输出四行歌词，不要标题、编号、解释或括号；每行8到18个汉字；口语化；" +
             "有具体物件或动作；可以好笑但不要像段子说明；四行要能连续唱；不要模仿或引用已有歌曲。\n" +
+            $"必须统一押韵：四行必须分别以“{string.Join("、", rhymeEndings)}”结尾，" +
+            "这些词必须放在每行最后，不能改字、不能在后面再加语气词或标点外的文字。\n" +
             $"任务主题：{CurrentBriefTitle()}\n" +
             $"情绪：{CurrentBriefMood()}\n" +
             $"任务描述：{CurrentBriefDescription()}\n" +
@@ -5458,8 +5475,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                         .Split('\n')[generatedLines.Count % 4]);
                 if (!string.Join("", generatedLines).Contains(CurrentKeyword()))
                     generatedLines[0] = CurrentKeyword() + "，" + generatedLines[0];
-                lyrics = string.Join("\n", generatedLines.GetRange(0, 4));
-                status = "本地 AI 已写出一版新歌词 · 可以继续改";
+                var candidate = generatedLines.GetRange(0, 4);
+                if (LyricsFollowRhymeScheme(candidate, rhymeEndings))
+                {
+                    lyrics = string.Join("\n", candidate);
+                    status = $"本地 AI 已写出统一韵脚 · {string.Join(" / ", rhymeEndings)}";
+                }
+                else
+                {
+                    lyrics = BuildOfflineLyricVariation(generation);
+                    status = "AI 没守住句尾韵脚 · 已换成经过校验的押韵版本";
+                }
             }
             else
             {
@@ -5471,6 +5497,24 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         lyricsAiGenerating = false;
         tutorialLyricsGenerated = true;
+    }
+
+    private string[] CurrentTaskRhymeEndings()
+    {
+        return taskRhymeEndings[Mathf.Clamp(briefIndex, 0, taskRhymeEndings.Length - 1)];
+    }
+
+    private static bool LyricsFollowRhymeScheme(IList<string> lines, IList<string> endings)
+    {
+        if (lines == null || endings == null || lines.Count < 4 || endings.Count < 4)
+            return false;
+        for (var index = 0; index < 4; index++)
+        {
+            var line = (lines[index] ?? "").Trim().TrimEnd('，', '。', '！', '？', '!', '?', ',', '.');
+            if (!line.EndsWith(endings[index], StringComparison.Ordinal))
+                return false;
+        }
+        return true;
     }
 
     private string BuildOfflineLyricVariation(int generation)
