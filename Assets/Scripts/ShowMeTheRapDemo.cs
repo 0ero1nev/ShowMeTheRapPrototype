@@ -368,6 +368,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string liveTranscript = "";
     private string liveTranscriptionStatus = "等待录音";
     private float liveInputLevel;
+    private int flowScore;
+    private int flowKeywordHits;
+    private int flowRhymeHits;
+    private string flowScoreFeedback = "等待开麦";
+    private string lastFlowScoredTranscript = "";
+    private float flowScoreFlashUntil;
     private float recordingLeakFloor;
     private float recordingGateThreshold = .012f;
     private System.Diagnostics.Process liveWhisperProcess;
@@ -3801,6 +3807,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUILayout.EndVertical();
         GUILayout.Space(20);
         GUILayout.BeginVertical(cardStyle, GUILayout.Width(360), GUILayout.Height(330));
+        DrawFlowScorePanel();
         if (!isRecording && !isArmingRecording)
         {
             if (vocalClip == null)
@@ -3987,11 +3994,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void StartRecording()
     {
         CancelLiveTranscription(true);
+        CancelFinalTranscription();
         vocalSource.Stop();
         vocalIsFallback = false;
         vocalContentMode = transcriptionUsesLyricGuide ? 1 : 2;
         transcribedLyrics = "";
         transcriptionStatus = "尚未分析实际唱词";
+        ResetFlowScore();
         if (Microphone.devices.Length == 0)
         {
             status = "没有检测到麦克风，已生成模拟Take供流程测试";
@@ -4080,7 +4089,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         SuppressRecordedBeatLeak(vocalClip, recordingGateThreshold);
         vocalIsFallback = false;
         autoToneClip = null;
-        status = "Take已保存 · 起点已对齐 Beat 第一拍";
+        status = "Take已保存 · 正在本地计算 FLOW SCORE";
+        transcriptionStatus = "正在分析关键词与押韵……";
+        flowScoreFeedback = "正在本地识别歌词并计算加分……";
+        var scoreGeneration = ++transcriptionGeneration;
+        StartCoroutine(TranscribeVocalRoutine(scoreGeneration));
     }
 
     private IEnumerator LiveTranscriptionRoutine(int generation)
@@ -4235,7 +4248,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             var result = CleanTranscript(File.ReadAllText(transcriptPath));
             if (IsUsefulTranscript(result))
+            {
                 liveTranscript = result;
+                UpdateFlowScore(result);
+            }
         }
         liveTranscriptionStatus = string.IsNullOrWhiteSpace(liveTranscript)
             ? "还没有听清"
@@ -4294,13 +4310,87 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return builder.ToString();
     }
 
+    private void DrawFlowScorePanel()
+    {
+        var flashing = Time.unscaledTime < flowScoreFlashUntil;
+        GUILayout.BeginHorizontal();
+        GUI.color = flashing ? acid : Color.white;
+        GUILayout.Label($"FLOW SCORE　{flowScore:000}", subtitleStyle);
+        GUI.color = Color.white;
+        GUILayout.FlexibleSpace();
+        GUILayout.Label($"词 {flowKeywordHits}　押韵 {flowRhymeHits}", smallStyle);
+        GUILayout.EndHorizontal();
+        GUILayout.Label(isArmingRecording
+                ? "倒数结束后开始听关键词"
+                : isRecording && string.IsNullOrWhiteSpace(liveTranscript)
+                    ? "正在听……提到任务词或句尾押韵就会加分"
+                    : flowScoreFeedback,
+            smallStyle, GUILayout.Height(22));
+        GUILayout.Space(6);
+    }
+
+    private void ResetFlowScore()
+    {
+        flowScore = 0;
+        flowKeywordHits = 0;
+        flowRhymeHits = 0;
+        flowScoreFeedback = "等待开麦";
+        lastFlowScoredTranscript = "";
+        flowScoreFlashUntil = 0f;
+    }
+
+    private void UpdateFlowScore(string transcript)
+    {
+        transcript = (transcript ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(transcript) ||
+            string.Equals(transcript, lastFlowScoredTranscript, StringComparison.Ordinal))
+            return;
+
+        var previousScore = flowScore;
+        var keyword = CurrentKeyword();
+        flowKeywordHits = KeywordMatched(transcript, keyword) ? 1 : 0;
+        var rhymeEndingCount = FindLikelyRhymeEndings(transcript).Count;
+        flowRhymeHits = rhymeEndingCount / 2;
+        flowScore = Mathf.Clamp(flowKeywordHits * 35 + flowRhymeHits * 20, 0, 100);
+        lastFlowScoredTranscript = transcript;
+
+        if (flowScore > previousScore)
+            flowScoreFlashUntil = Time.unscaledTime + 1.1f;
+        flowScoreFeedback = flowKeywordHits > 0 && flowRhymeHits > 0
+            ? $"+{flowScore - previousScore}　任务词命中，句尾也押上了"
+            : flowKeywordHits > 0
+                ? $"+{flowScore - previousScore}　听到任务词「{keyword}」"
+                : flowRhymeHits > 0
+                    ? $"+{flowScore - previousScore}　检测到 {flowRhymeHits} 组句尾押韵"
+                    : "没有命中也不扣分，乱唱同样可以发行";
+    }
+
+    private static bool KeywordMatched(string transcript, string keyword)
+    {
+        if (string.IsNullOrWhiteSpace(transcript) || string.IsNullOrWhiteSpace(keyword))
+            return false;
+        if (transcript.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+            return true;
+
+        // 中文语音识别偶尔会漏掉短虚词。长任务词允许命中开头或结尾
+        // 的两个核心字，让玩家确实提到主题时不会因为一个字识别错而丢分。
+        if (keyword.Length >= 3)
+        {
+            var prefix = keyword.Substring(0, 2);
+            var suffix = keyword.Substring(keyword.Length - 2, 2);
+            return transcript.IndexOf(prefix, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   transcript.IndexOf(suffix, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        return false;
+    }
+
     private static HashSet<int> FindLikelyRhymeEndings(string text)
     {
         var endings = new List<KeyValuePair<int, string>>();
         for (var index = 0; index <= text.Length; index++)
         {
             var boundary = index == text.Length ||
-                           "，。！？!?；;,.、".IndexOf(text[index]) >= 0;
+                           "，。！？!?；;,.、\n\r".IndexOf(text[index]) >= 0;
             if (!boundary) continue;
             var ending = index - 1;
             while (ending >= 0 && char.IsWhiteSpace(text[ending])) ending--;
@@ -4353,10 +4443,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         stage = Stage.Mix;
         isMixing = true;
         mixProgress = 0f;
-        transcribedLyrics = "";
-        transcriptionStatus = "正在准备本地语音识别……";
-        var currentTranscriptionGeneration = ++transcriptionGeneration;
-        StartCoroutine(TranscribeVocalRoutine(currentTranscriptionGeneration));
+        if (!isTranscribing && string.IsNullOrWhiteSpace(transcribedLyrics))
+        {
+            transcriptionStatus = "正在准备本地语音识别……";
+            var currentTranscriptionGeneration = ++transcriptionGeneration;
+            StartCoroutine(TranscribeVocalRoutine(currentTranscriptionGeneration));
+        }
         status = "本地处理：对齐句子、压缩、EQ、制造一点奇迹";
         StartCoroutine(MixRoutine());
     }
@@ -4394,6 +4486,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             transcriptionStatus = takeKind == VocalTakeKind.Silent
                 ? "本地识别：没有检测到足够清晰的人声"
                 : "本地识别：本次没有真实可转写的人声";
+            flowScoreFeedback = takeKind == VocalTakeKind.Silent
+                ? "没有听到清晰人声，靠近麦克风重录会更容易得分"
+                : "本次 Take 不计分，但仍然可以发行";
             isTranscribing = false;
             yield break;
         }
@@ -4403,6 +4498,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!File.Exists(whisperExecutable) || !File.Exists(whisperModel))
         {
             transcriptionStatus = "未找到本地 Whisper，评论将不引用歌词本";
+            flowScoreFeedback = "未找到本地识别模型，本次不计分也不扣分";
             isTranscribing = false;
             yield break;
         }
@@ -4419,6 +4515,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         catch (Exception exception)
         {
             transcriptionStatus = $"人声导出失败：{exception.Message}";
+            flowScoreFeedback = "人声分析失败，本次不计分也不扣分";
             isTranscribing = false;
             yield break;
         }
@@ -4446,6 +4543,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         catch (Exception exception)
         {
             transcriptionStatus = $"Whisper 启动失败：{exception.Message}";
+            flowScoreFeedback = "识别没有启动，本次不计分也不扣分";
             isTranscribing = false;
             yield break;
         }
@@ -4472,6 +4570,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             try { process?.Kill(); } catch { }
             transcriptionStatus = "Whisper 超时，评论不会擅自引用歌词";
+            flowScoreFeedback = "识别超时，本次不计分也不扣分";
             isTranscribing = false;
             finalWhisperProcess = null;
             yield break;
@@ -4490,6 +4589,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         transcriptionStatus = string.IsNullOrWhiteSpace(transcribedLyrics)
             ? "Whisper 没有听清实际唱词，评论不会套用任务歌词"
             : $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
+        if (!string.IsNullOrWhiteSpace(transcribedLyrics))
+            UpdateFlowScore(transcribedLyrics);
+        else
+            flowScoreFeedback = "没有听清也不扣分，这首仍然可以发行";
         isTranscribing = false;
         process.Dispose();
         if (finalWhisperProcess == process) finalWhisperProcess = null;
@@ -4984,9 +5087,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void GenerateRelease()
     {
         var evaluatedLyrics = !string.IsNullOrWhiteSpace(transcribedLyrics) ? transcribedLyrics : lyrics ?? "";
-        var keywordBonus = evaluatedLyrics.Contains(CurrentKeyword()) ? 9 : 0;
+        var keywordBonus = KeywordMatched(evaluatedLyrics, CurrentKeyword()) ? 9 : 0;
+        var rhymeBonus = Mathf.Clamp(flowRhymeHits * 3, 0, 8);
         var lengthBonus = Mathf.Clamp(evaluatedLyrics.Length / 8, 5, 20);
-        rating = 55 + keywordBonus + lengthBonus + beatIndex * 3 + (gearEquipped[2] ? 5 : 0);
+        rating = 55 + keywordBonus + rhymeBonus + lengthBonus + beatIndex * 3 + (gearEquipped[2] ? 5 : 0);
         rating = Mathf.Clamp(rating, 58, 93);
         plays = 620 + rating * rating + (briefIndex + 1) * 731;
         if (gearEquipped[0]) plays = Mathf.RoundToInt(plays * 1.08f);
@@ -5471,6 +5575,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         vocalContentMode = 0;
         transcribedLyrics = "";
         transcriptionStatus = "模拟 Take 不进行语音转写";
+        ResetFlowScore();
+        flowScoreFeedback = "模拟 Take 不计分，但可以继续测试流程";
         autoToneClip = null;
         status = "模拟Take已生成，可继续验证完整流程";
     }
