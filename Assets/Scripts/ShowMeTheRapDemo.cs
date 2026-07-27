@@ -240,6 +240,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     };
     private readonly int[] publisherFanRequirements = { 0, 0, 15, 50 };
     private readonly int[] briefPublishers = { 0, 0, 2, 0, 1, 0, 2, 2, 3, 3 };
+    private const int DissContactIndex = 4;
+    private readonly string[] dissWeakPointLabels =
+    {
+        "限量金链其实来自批发网站",
+        "自称北区传说，长期住在南区",
+        "说自己从不接广告，上周直播卖鞋垫"
+    };
+    private readonly string[][] dissWeakPointTerms =
+    {
+        new[] { "链子", "限量", "批发", "义乌", "假货" },
+        new[] { "北区", "南区", "街区", "传说", "搬家" },
+        new[] { "广告", "直播", "鞋垫", "带货", "恰饭" }
+    };
 
     private readonly string[] commentTemplates =
     {
@@ -264,6 +277,23 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private int phoneAppPage;
     private int selectedPublisher = -1;
     private Vector2 phoneScroll;
+    private bool dissBattleOpen;
+    private int dissBattleRound;
+    private int dissBattlePhase;
+    private int dissPlayerCrowd;
+    private int dissOpponentCrowd;
+    private string dissBattleBars = "";
+    private string dissBattleLog = "";
+    private string dissOpponentLastBar = "";
+    private int dissLastDamage;
+    private int dissLastWeakHits;
+    private int dissLastRhymeHits;
+    private float dissKnifeStartedAt;
+    private bool dissKnifeTargetsOpponent;
+    private float dissOpponentHitUntil;
+    private float dissPlayerHitUntil;
+    private bool dissRewardClaimed;
+    private int dissBattleGeneration;
     private bool taskUnread = true;
     private bool contactsUnread = true;
     private bool freeSessionMode;
@@ -561,7 +591,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.Escape) && !tutorialRunActive)
-            NavigateBack();
+        {
+            if (dissBattleOpen)
+                CloseDissBattle();
+            else
+                NavigateBack();
+        }
         if (isRecording && Time.time - recordStartedAt >= 12f)
             StopRecording();
         if (trackMixDirty && !Input.GetMouseButton(0) && stage == Stage.Beat)
@@ -680,11 +715,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             new Vector3(scale, scale, 1));
 
         DrawBackground();
-        if (studioHub)
+        if (studioHub && !dissBattleOpen)
             DrawStudioLampFlicker();
-        if (studioHub)
+        if (studioHub && !dissBattleOpen)
             DrawStudioMusicMeters();
-        if (studioHub)
+        if (studioHub && !dissBattleOpen)
             DrawStudioDust();
         if (!studioHub)
         {
@@ -702,7 +737,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         if (studioHub)
         {
-            DrawStudioHubInteractables();
+            if (!dissBattleOpen)
+                DrawStudioHubInteractables();
         }
         else
         {
@@ -735,9 +771,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.enabled = true;
         }
 
-        if (!showingPrologue && stage == Stage.Brief)
+        if (!showingPrologue && stage == Stage.Brief && !dissBattleOpen)
             DrawPhone();
-        if (!showingPrologue)
+        if (!showingPrologue && !dissBattleOpen)
         {
             GUI.enabled = !tutorialRunActive;
             DrawStore();
@@ -766,6 +802,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
         if (tutorialRunActive && !phoneOpen && !storeOpen)
             DrawTutorialSpotlight();
+        if (dissBattleOpen)
+            DrawDissBattle();
         DrawTooltip();
         GUI.matrix = oldMatrix;
     }
@@ -2188,9 +2226,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         switch (phoneAppPage)
         {
             case 1: return "CONTACTS";
-            case 2: return selectedPublisher >= 0 ? "JOBS // " + publisherNames[selectedPublisher] : "JOBS // ALL";
+            case 2: return selectedPublisher >= 0 && selectedPublisher < publisherNames.Length
+                ? "JOBS // " + publisherNames[selectedPublisher]
+                : "JOBS // ALL";
             case 3: return "SOUNDREIN";
-            case 4: return selectedPublisher >= 0 ? publisherNames[selectedPublisher] : "MESSAGES";
+            case 4: return selectedPublisher == DissContactIndex
+                ? "UNDERGROUND DISS"
+                : selectedPublisher >= 0 && selectedPublisher < publisherNames.Length
+                    ? publisherNames[selectedPublisher]
+                    : "MESSAGES";
             default: return "UNDERGO // PHONE";
         }
     }
@@ -2318,7 +2362,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         var scrollArea = new Rect(contentX, phone.y + 128, contentWidth, 438);
         var viewWidth = contentWidth - 18f;
-        var viewHeight = Mathf.Max(scrollArea.height, publisherNames.Length * 84f);
+        var viewHeight = Mathf.Max(scrollArea.height, (publisherNames.Length + 1) * 84f);
         phoneScroll = GUI.BeginScrollView(scrollArea, phoneScroll,
             new Rect(0, 0, viewWidth, viewHeight));
         for (var i = 0; i < publisherNames.Length; i++)
@@ -2368,6 +2412,38 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             }
             GUI.enabled = true;
         }
+
+        var dissRow = new Rect(0, publisherNames.Length * 84f, viewWidth - 4f, 76f);
+        var dissHovered = dissRow.Contains(Event.current.mousePosition);
+        var dissPressed = dissHovered && Event.current.type == EventType.MouseDown &&
+                          Event.current.button == 0;
+        var drawnDissRow = DrawPhoneInsetPanel(dissRow,
+            new Color(.072f, .030f, .050f), dissHovered, dissPressed);
+        GUI.color = warning;
+        GUI.DrawTexture(new Rect(drawnDissRow.x + 3f, drawnDissRow.y + 3f, 2f,
+            drawnDissRow.height - 6f), whiteTexture);
+        var dissAvatar = new Rect(drawnDissRow.x + 11f, drawnDissRow.y + 10f, 56f, 56f);
+        DrawDissAvatar(dissAvatar, false);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 7f,
+                drawnDissRow.width - 148f, 25f),
+            "地下 DISS 战", phoneContactNameStyle);
+        GUI.Label(new Rect(drawnDissRow.xMax - 65f, drawnDissRow.y + 8f, 54f, 22f),
+            "现在", phoneNavStyle);
+        GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 34f,
+                drawnDissRow.width - 91f, 34f),
+            "匿名匹配已开启。输赢都算节目效果。", smallStyle);
+        GUI.color = warning;
+        GUI.DrawTexture(new Rect(drawnDissRow.xMax - 12f, drawnDissRow.y + 36f, 4f, 4f),
+            whiteTexture);
+        GUI.color = Color.white;
+        if (dissHovered) UseHandCursor(dissRow);
+        if (GUI.Button(dissRow, new GUIContent("", "打开地下 DISS 战"), GUIStyle.none))
+        {
+            selectedPublisher = DissContactIndex;
+            phoneAppPage = 4;
+            phoneScroll = Vector2.zero;
+        }
         GUI.EndScrollView();
 
         GUI.Label(new Rect(contentX, phone.y + 574, contentWidth, 38),
@@ -2376,6 +2452,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawPhoneContactChat(Rect phone)
     {
+        if (selectedPublisher == DissContactIndex)
+        {
+            DrawDissContactChat(phone);
+            return;
+        }
         if (selectedPublisher < 0 || selectedPublisher >= publisherNames.Length)
         {
             phoneAppPage = 1;
@@ -2439,8 +2520,368 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.enabled = true;
     }
 
+    private void DrawDissContactChat(Rect phone)
+    {
+        var contentX = phone.x + 30f;
+        var contentWidth = phone.width - 60f;
+        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 96f, 70f, 30f), "< BACK"))
+        {
+            phoneAppPage = 1;
+            phoneScroll = Vector2.zero;
+            return;
+        }
+
+        DrawDissAvatar(new Rect(contentX + 80f, phone.y + 94f, 46f, 46f), false);
+        GUI.Label(new Rect(contentX + 136f, phone.y + 92f, contentWidth - 136f, 26f),
+            "地下 DISS 战", phoneContactNameStyle);
+        GUI.Label(new Rect(contentX + 136f, phone.y + 116f, contentWidth - 136f, 34f),
+            "匿名节目组 · 律师暂时在线", smallStyle);
+
+        var messagePanel = new Rect(contentX, phone.y + 158f, contentWidth, 120f);
+        DrawPhoneInsetPanel(messagePanel, new Color(.055f, .026f, .045f), false, false);
+        GUI.color = warning;
+        GUI.DrawTexture(new Rect(messagePanel.x + 3f, messagePanel.y + 3f, 3f,
+            messagePanel.height - 6f), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(messagePanel.x + 18f, messagePanel.y + 12f,
+                messagePanel.width - 36f, 96f),
+            "系统：今晚有个自称“北区传说”的人缺对手。\n" +
+            "两轮，每轮写 2–4 句。提到他的背景会造成弱点伤害，押韵会形成连击。",
+            smallStyle);
+
+        GUI.Label(new Rect(contentX, phone.y + 294f, contentWidth, 24f),
+            "对手档案 // 可攻击情报", subtitleStyle);
+        for (var i = 0; i < dissWeakPointLabels.Length; i++)
+        {
+            var dossier = new Rect(contentX, phone.y + 326f + i * 57f, contentWidth, 48f);
+            DrawPhoneInsetPanel(dossier, new Color(.035f, .027f, .044f), false, false);
+            GUI.color = warning;
+            GUI.DrawTexture(new Rect(dossier.x + 12f, dossier.center.y - 3f, 6f, 6f), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(dossier.x + 28f, dossier.y + 7f,
+                dossier.width - 40f, dossier.height - 12f),
+                $"0{i + 1}　{dissWeakPointLabels[i]}", smallStyle);
+        }
+
+        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 514f, contentWidth, 48f),
+                "接受匹配 // 进入地下擂台 →", true))
+            StartDissBattle();
+        GUI.Label(new Rect(contentX, phone.y + 570f, contentWidth, 36f),
+            "首版支持文字上麦。之后会接入录音 Take 与本地转写。", smallStyle);
+    }
+
+    private void DrawDissAvatar(Rect rect, bool player)
+    {
+        GUI.color = new Color(.018f, .012f, .024f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = player ? new Color(.20f, .10f, .30f) : new Color(.25f, .045f, .085f);
+        GUI.DrawTexture(new Rect(rect.x + rect.width * .18f, rect.y + rect.height * .14f,
+            rect.width * .64f, rect.height * .62f), whiteTexture);
+        GUI.color = new Color(.035f, .025f, .045f);
+        GUI.DrawTexture(new Rect(rect.x + rect.width * .10f, rect.y + rect.height * .08f,
+            rect.width * .80f, rect.height * .34f), whiteTexture);
+        GUI.color = player ? acid : warning;
+        GUI.DrawTexture(new Rect(rect.x + rect.width * .30f, rect.y + rect.height * .46f,
+            rect.width * .12f, rect.height * .08f), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x + rect.width * .58f, rect.y + rect.height * .46f,
+            rect.width * .12f, rect.height * .08f), whiteTexture);
+        GUI.color = new Color(.07f, .035f, .08f);
+        GUI.DrawTexture(new Rect(rect.x + rect.width * .12f, rect.y + rect.height * .76f,
+            rect.width * .76f, rect.height * .18f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void StartDissBattle()
+    {
+        dissBattleGeneration++;
+        phoneOpen = false;
+        dissBattleOpen = true;
+        dissBattleRound = 0;
+        dissBattlePhase = 0;
+        dissPlayerCrowd = 100;
+        dissOpponentCrowd = 100;
+        dissBattleBars = "";
+        dissBattleLog = "主持人：两轮。谁先解释自己为什么破防，谁输。";
+        dissOpponentLastBar = "";
+        dissLastDamage = 0;
+        dissLastWeakHits = 0;
+        dissLastRhymeHits = 0;
+        dissRewardClaimed = false;
+        beatSource.Stop();
+        status = "地下 DISS 战已开始 · 本场输赢不影响主线任务";
+    }
+
+    private void CloseDissBattle()
+    {
+        dissBattleGeneration++;
+        dissBattleOpen = false;
+        dissBattlePhase = 0;
+        phoneOpen = true;
+        phoneAppPage = 1;
+        selectedPublisher = DissContactIndex;
+        phoneScroll = Vector2.zero;
+        status = "已离开地下擂台 · 节目组正在剪掉最危险的部分";
+    }
+
+    private void DrawDissBattle()
+    {
+        GUI.color = new Color(.003f, .002f, .007f, .96f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+        GUI.color = new Color(.20f, .055f, .12f);
+        GUI.DrawTexture(new Rect(30f, 22f, 1120f, 716f), whiteTexture);
+        GUI.color = new Color(.012f, .008f, .018f);
+        GUI.DrawTexture(new Rect(35f, 27f, 1110f, 706f), whiteTexture);
+        GUI.color = warning;
+        GUI.DrawTexture(new Rect(35f, 27f, 1110f, 5f), whiteTexture);
+        GUI.color = Color.white;
+
+        GUI.Label(new Rect(62f, 45f, 720f, 44f),
+            "UNDERGROUND DISS // CROWD BATTLE", titleStyle);
+        GUI.Label(new Rect(850f, 52f, 240f, 30f),
+            dissBattlePhase == 2 ? "RESULT" : $"ROUND {dissBattleRound + 1} / 2",
+            subtitleStyle);
+
+        var opponentCard = new Rect(680f, 104f, 410f, 142f);
+        DrawPhoneInsetPanel(opponentCard, new Color(.070f, .022f, .046f),
+            Time.unscaledTime < dissOpponentHitUntil, false);
+        DrawDissAvatar(new Rect(opponentCard.x + 20f, opponentCard.y + 18f, 92f, 92f), false);
+        GUI.Label(new Rect(opponentCard.x + 132f, opponentCard.y + 15f, 250f, 30f),
+            "LIL HAOV // 北区传说", subtitleStyle);
+        GUI.Label(new Rect(opponentCard.x + 132f, opponentCard.y + 47f, 250f, 22f),
+            "CROWD CONTROL", smallStyle);
+        DrawDissCrowdBar(new Rect(opponentCard.x + 132f, opponentCard.y + 76f, 244f, 20f),
+            dissOpponentCrowd, warning);
+        GUI.Label(new Rect(opponentCard.x + 132f, opponentCard.y + 102f, 250f, 22f),
+            $"{dissOpponentCrowd:000}　假链仍在反光", phoneNavStyle);
+
+        var playerCard = new Rect(90f, 300f, 410f, 142f);
+        DrawPhoneInsetPanel(playerCard, new Color(.045f, .035f, .068f),
+            Time.unscaledTime < dissPlayerHitUntil, false);
+        DrawDissAvatar(new Rect(playerCard.x + 298f, playerCard.y + 18f, 92f, 92f), true);
+        GUI.Label(new Rect(playerCard.x + 24f, playerCard.y + 15f, 250f, 30f),
+            $"{DisplayPlayerId()} // UNDERGO", subtitleStyle);
+        GUI.Label(new Rect(playerCard.x + 24f, playerCard.y + 47f, 250f, 22f),
+            "CROWD CONTROL", smallStyle);
+        DrawDissCrowdBar(new Rect(playerCard.x + 24f, playerCard.y + 76f, 244f, 20f),
+            dissPlayerCrowd, acid);
+        GUI.Label(new Rect(playerCard.x + 24f, playerCard.y + 102f, 250f, 22f),
+            $"{dissPlayerCrowd:000}　厂牌还没拔网线", phoneNavStyle);
+
+        var logPanel = new Rect(520f, 276f, 570f, 166f);
+        DrawPhoneInsetPanel(logPanel, new Color(.030f, .022f, .040f), false, false);
+        GUI.Label(new Rect(logPanel.x + 18f, logPanel.y + 12f, logPanel.width - 36f, 26f),
+            dissBattlePhase == 1 ? "DISS BACK // 对方正在组织语言" : "BATTLE FEED",
+            subtitleStyle);
+        GUI.Label(new Rect(logPanel.x + 18f, logPanel.y + 44f, logPanel.width - 36f, 66f),
+            dissBattleLog, bodyStyle);
+        if (!string.IsNullOrWhiteSpace(dissOpponentLastBar))
+            GUI.Label(new Rect(logPanel.x + 18f, logPanel.y + 111f, logPanel.width - 36f, 42f),
+                $"对方：{dissOpponentLastBar}", smallStyle);
+
+        DrawDissKnifeAnimation();
+
+        var command = new Rect(70f, 468f, 1040f, 238f);
+        DrawPhoneInsetPanel(command, new Color(.022f, .016f, .030f), false, false);
+        if (dissBattlePhase == 0)
+        {
+            GUI.Label(new Rect(command.x + 20f, command.y + 14f, 650f, 26f),
+                "YOUR VERSE // 写 2–4 句", subtitleStyle);
+            GUI.Label(new Rect(command.x + 700f, command.y + 14f, 310f, 26f),
+                "弱点词：链子 / 北区 / 广告", phoneNavStyle);
+            dissBattleBars = GUI.TextArea(
+                new Rect(command.x + 20f, command.y + 48f, 770f, 154f),
+                dissBattleBars, bodyStyle);
+            GUI.enabled = !string.IsNullOrWhiteSpace(dissBattleBars);
+            if (DrawPhoneActionButton(new Rect(command.x + 812f, command.y + 48f, 204f, 70f),
+                    "DISS // 出招", true))
+                ResolvePlayerDiss();
+            GUI.enabled = true;
+            if (DrawPhoneActionButton(new Rect(command.x + 812f, command.y + 132f, 204f, 42f),
+                    "载入示例"))
+            {
+                dissBattleBars =
+                    "链子说限量 包装写着批发\n北区的传说 怎么住在南区家\n广告从不接 除非鞋垫加价\n别急着关麦 现在轮到你回答";
+            }
+            if (DrawPhoneActionButton(new Rect(command.x + 812f, command.y + 184f, 204f, 28f),
+                    "退出擂台"))
+                CloseDissBattle();
+        }
+        else if (dissBattlePhase == 1)
+        {
+            GUI.Label(new Rect(command.x + 28f, command.y + 30f, command.width - 56f, 42f),
+                "现场正在结算押韵、背景命中与对方破防程度……", subtitleStyle);
+            DrawDissCrowdBar(new Rect(command.x + 28f, command.y + 92f,
+                    command.width - 56f, 24f),
+                Mathf.Clamp(dissLastDamage * 2, 0, 100), warning);
+            GUI.Label(new Rect(command.x + 28f, command.y + 134f, command.width - 56f, 42f),
+                $"BACKGROUND HIT ×{dissLastWeakHits}　　RHYME CHAIN ×{dissLastRhymeHits}　　DAMAGE {dissLastDamage}",
+                bodyStyle);
+        }
+        else
+        {
+            var won = dissOpponentCrowd <= dissPlayerCrowd;
+            GUI.Label(new Rect(command.x + 28f, command.y + 26f, command.width - 56f, 50f),
+                won ? "YOU CONTROLLED THE CROWD" : "YOU BECAME A REACTION IMAGE",
+                titleStyle);
+            GUI.Label(new Rect(command.x + 28f, command.y + 86f, command.width - 56f, 48f),
+                won
+                    ? "观众开始复读你的 Punchline。对手说自己今天状态不好。"
+                    : "你输了对战，但节目切片播放量很高。厂牌决定把失败算宣发。",
+                bodyStyle);
+            if (DrawPhoneActionButton(new Rect(command.x + 28f, command.y + 156f,
+                    command.width - 56f, 48f), "返回通讯录 →", true))
+                CloseDissBattle();
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawDissCrowdBar(Rect rect, int value, Color fill)
+    {
+        GUI.color = new Color(.006f, .004f, .010f);
+        GUI.DrawTexture(new Rect(rect.x - 3f, rect.y - 3f, rect.width + 6f, rect.height + 6f),
+            whiteTexture);
+        GUI.color = new Color(.12f, .09f, .14f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = fill;
+        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width * Mathf.Clamp01(value / 100f),
+            rect.height), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void ResolvePlayerDiss()
+    {
+        if (dissBattlePhase != 0 || string.IsNullOrWhiteSpace(dissBattleBars)) return;
+        dissLastWeakHits = CountDissWeakPointHits(dissBattleBars);
+        dissLastRhymeHits = FindLikelyRhymeEndings(dissBattleBars).Count / 2;
+        dissLastDamage = Mathf.Clamp(8 + dissLastWeakHits * 22 + dissLastRhymeHits * 12, 8, 62);
+        dissBattleLog = dissLastWeakHits > 0
+            ? $"弱点命中 ×{dissLastWeakHits}！观众听见了不该公开的部分。"
+            : dissLastRhymeHits > 0
+                ? $"没有查档案，但押韵形成了 ×{dissLastRhymeHits} 连击。"
+                : "攻击方向不明。观众礼貌性发出了一声“喔”。";
+        dissBattlePhase = 1;
+        dissKnifeTargetsOpponent = true;
+        dissKnifeStartedAt = Time.unscaledTime;
+        StartCoroutine(ResolveDissRoundRoutine(dissBattleGeneration));
+    }
+
+    private int CountDissWeakPointHits(string bars)
+    {
+        var hits = 0;
+        foreach (var terms in dissWeakPointTerms)
+        {
+            foreach (var term in terms)
+            {
+                if (bars.IndexOf(term, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                hits++;
+                break;
+            }
+        }
+        return hits;
+    }
+
+    private IEnumerator ResolveDissRoundRoutine(int generation)
+    {
+        yield return new WaitForSecondsRealtime(.72f);
+        if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
+        dissOpponentCrowd = Mathf.Max(0, dissOpponentCrowd - dissLastDamage);
+        dissOpponentHitUntil = Time.unscaledTime + .42f;
+        if (dissOpponentCrowd <= 0)
+        {
+            FinishDissBattle();
+            yield break;
+        }
+
+        yield return new WaitForSecondsRealtime(.95f);
+        if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
+        BuildOpponentDiss(out dissOpponentLastBar, out var opponentDamage);
+        dissLastDamage = opponentDamage;
+        dissLastWeakHits = 1;
+        dissLastRhymeHits = 1;
+        dissBattleLog = $"DISS BACK！他翻出了你的厂牌旧账。BACKGROUND HIT ×1，RHYME CHAIN ×1。";
+        dissKnifeTargetsOpponent = false;
+        dissKnifeStartedAt = Time.unscaledTime;
+        yield return new WaitForSecondsRealtime(.72f);
+        if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
+        dissPlayerCrowd = Mathf.Max(0, dissPlayerCrowd - opponentDamage);
+        dissPlayerHitUntil = Time.unscaledTime + .42f;
+        yield return new WaitForSecondsRealtime(.80f);
+        if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
+
+        dissBattleRound++;
+        if (dissBattleRound >= 2 || dissPlayerCrowd <= 0)
+        {
+            FinishDissBattle();
+            yield break;
+        }
+
+        dissBattleBars = "";
+        dissBattlePhase = 0;
+        dissBattleLog = "ROUND 2：刚才那句已经被剪成短视频。现在轮到你把场子抢回来。";
+    }
+
+    private void BuildOpponentDiss(out string opponentBar, out int damage)
+    {
+        if (fans < 15)
+        {
+            opponentBar = "你说我链子来自批发网上／你全部粉丝还坐不满一辆大巴上";
+            damage = 32;
+        }
+        else if (cash < 250)
+        {
+            opponentBar = "你查我直播到底卖了几双／先看你厂牌账户还剩几张";
+            damage = 34;
+        }
+        else if (daysLeft <= 3)
+        {
+            opponentBar = "你忙着揭我住南区的底／你厂牌倒闭倒数只剩三日而已";
+            damage = 36;
+        }
+        else
+        {
+            opponentBar = "你把旧麦克风当传奇供养／买家催发货还在门外守望";
+            damage = 30;
+        }
+    }
+
+    private void FinishDissBattle()
+    {
+        dissBattlePhase = 2;
+        var won = dissOpponentCrowd <= dissPlayerCrowd;
+        dissBattleLog = won
+            ? "主持人：胜者 UNDERGO。输家要求删除未经授权的物流截图。"
+            : "主持人：对手获胜。但今晚传播最广的是你被击中的表情。";
+        if (dissRewardClaimed) return;
+        dissRewardClaimed = true;
+        var fanReward = won ? 18 : 6;
+        var cashReward = won ? 120 : 35;
+        fans += fanReward;
+        cash += cashReward;
+        status = $"DISS 战结束 · 粉丝 +{fanReward} · 演出费 ¥{cashReward}";
+    }
+
+    private void DrawDissKnifeAnimation()
+    {
+        var elapsed = Time.unscaledTime - dissKnifeStartedAt;
+        if (elapsed < 0f || elapsed > .72f) return;
+        var progress = Mathf.Clamp01(elapsed / .72f);
+        var from = dissKnifeTargetsOpponent ? new Vector2(390f, 345f) : new Vector2(760f, 190f);
+        var to = dissKnifeTargetsOpponent ? new Vector2(760f, 190f) : new Vector2(390f, 345f);
+        var point = Vector2.Lerp(from, to, progress);
+        GUI.color = dissKnifeTargetsOpponent ? acid : warning;
+        GUI.DrawTexture(new Rect(point.x - 23f, point.y - 4f, 46f, 8f), whiteTexture);
+        GUI.DrawTexture(new Rect(point.x + (dissKnifeTargetsOpponent ? 16f : -22f),
+            point.y - 9f, 8f, 18f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
     private void DrawContactAvatar(Rect rect, int publisher, bool unlocked)
     {
+        if (publisher == DissContactIndex)
+        {
+            DrawDissAvatar(rect, false);
+            return;
+        }
         if (contactAvatars != null)
         {
             GUI.color = unlocked ? Color.white : new Color(.20f, .20f, .24f);
