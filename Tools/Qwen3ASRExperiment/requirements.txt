@@ -1,0 +1,6 @@
+torch>=2.8
+transformers>=5.13.0
+accelerate
+numpy
+soundfile
+sounddevice
