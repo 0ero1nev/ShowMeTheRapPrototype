@@ -4100,6 +4100,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return Path.Combine(modelDirectory, "ggml-large-v3-turbo.bin");
     }
 
+    private static string ResolveLiveWhisperModel()
+    {
+        var baseModel = "/Users/axis/whisper-models/ggml-base.bin";
+        return File.Exists(baseModel) ? baseModel : ResolveFinalWhisperModel();
+    }
+
     private void EnterRecordingStudio(bool useLyricGuide)
     {
         transcriptionUsesLyricGuide = useLyricGuide && !string.IsNullOrWhiteSpace(lyrics);
@@ -4183,32 +4189,69 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (isArmingRecording || isRecording)
         {
             GUILayout.BeginHorizontal();
-            GUILayout.Label(transcriptionUsesLyricGuide
-                ? "LYRICS // 录音提词"
-                : "FREESTYLE // 现场发挥", subtitleStyle);
+            GUILayout.Label(isArmingRecording
+                ? "COUNT-IN // 漏音校准"
+                : "REC MONITOR // 本地实时识别", subtitleStyle);
             GUILayout.FlexibleSpace();
             GUILayout.Label(isArmingRecording
                 ? "正在校准 Beat 漏音"
-                : "● 正在收音", smallStyle);
+                : liveTranscriptionBusy ? "● Whisper 正在听" : liveTranscriptionStatus,
+                smallStyle);
             GUILayout.EndHorizontal();
             GUILayout.Space(8);
 
-            if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics))
+            if (isArmingRecording)
             {
-                foreach (var line in lyrics.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
-                    GUILayout.Label("  " + line, bodyStyle, GUILayout.Height(34));
+                if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics))
+                {
+                    foreach (var line in lyrics.Split(new[] { '\n' },
+                                 StringSplitOptions.RemoveEmptyEntries))
+                        GUILayout.Label("  " + line, bodyStyle, GUILayout.Height(34));
+                }
+                else
+                {
+                    GUILayout.Label("歌词本已合上。\n看着节拍，想到什么就唱什么。", bodyStyle,
+                        GUILayout.Height(112));
+                }
+                GUILayout.FlexibleSpace();
+                GUILayout.Label("请暂时不要说话，四拍后从第一句开始。", smallStyle,
+                    GUILayout.Height(30f));
             }
             else
             {
-                GUILayout.Label("歌词本已合上。\n看着节拍，想到什么就唱什么。", bodyStyle,
-                    GUILayout.Height(112));
+                GUILayout.BeginHorizontal();
+                GUILayout.BeginVertical(GUILayout.Width(282f));
+                GUILayout.Label(transcriptionUsesLyricGuide
+                    ? "LYRICS // 提词"
+                    : "FREESTYLE // 现场发挥", smallStyle);
+                if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics))
+                {
+                    foreach (var line in lyrics.Split(new[] { '\n' },
+                                 StringSplitOptions.RemoveEmptyEntries))
+                        GUILayout.Label("● " + line, smallStyle, GUILayout.Height(27f));
+                }
+                else
+                {
+                    GUILayout.Label("歌词本已合上。\n识别只根据真正唱出的内容。", smallStyle,
+                        GUILayout.Height(92f));
+                }
+                GUILayout.EndVertical();
+                GUILayout.Space(12f);
+                GUILayout.BeginVertical(GUILayout.Width(290f));
+                GUILayout.Label("LIVE TRANSCRIPT // 实际唱词", smallStyle);
+                GUILayout.Label(string.IsNullOrWhiteSpace(liveTranscript)
+                        ? "<color=#777180>……等待第一段可确认语句</color>"
+                        : BuildLiveTranscriptMarkup(liveTranscript),
+                    liveTranscriptStyle, GUILayout.Height(112f));
+                GUILayout.Label(
+                    $"<color=#BDFF14>绿色</color> 任务词　<color=#C58CFF>紫色</color> 押韵",
+                    liveTranscriptStyle, GUILayout.Height(26f));
+                GUILayout.EndVertical();
+                GUILayout.EndHorizontal();
+                GUILayout.FlexibleSpace();
+                GUILayout.Label(BuildCompactInputMeterMarkup(liveInputLevel),
+                    liveTranscriptStyle, GUILayout.Height(42f));
             }
-            GUILayout.FlexibleSpace();
-            GUILayout.Label(isArmingRecording
-                    ? "请暂时不要说话，四拍后从第一句开始。"
-                    : BuildCompactInputMeterMarkup(liveInputLevel),
-                isArmingRecording ? smallStyle : liveTranscriptStyle,
-                GUILayout.Height(isArmingRecording ? 30f : 55f));
         }
         else if (!string.IsNullOrWhiteSpace(liveTranscript))
         {
@@ -4539,17 +4582,41 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private IEnumerator LiveTranscriptionRoutine(int generation)
     {
+        var nextSnapshotAt = Time.realtimeSinceStartup + 2.4f;
+        var voiceSeenSinceSnapshot = false;
         while (isRecording && generation == liveTranscriptionGeneration)
         {
             var position = Microphone.GetPosition(null);
             var rawLevel = MeasureRecentInputLevel(vocalClip, position);
             var voiceOnlyLevel = Mathf.Max(0f, rawLevel - recordingGateThreshold);
             liveInputLevel = Mathf.Lerp(liveInputLevel, voiceOnlyLevel, .42f);
-            liveTranscriptionStatus = liveInputLevel > .018f
-                ? "检测到人声"
-                : "等待人声 · 已忽略 Beat 漏音";
+            if (liveInputLevel > .014f)
+                voiceSeenSinceSnapshot = true;
+            if (!liveTranscriptionBusy)
+                liveTranscriptionStatus = liveInputLevel > .018f
+                    ? "检测到人声 · 准备下一段识别"
+                    : "等待人声 · 已忽略 Beat 漏音";
+
+            if (!liveTranscriptionBusy &&
+                voiceSeenSinceSnapshot &&
+                Time.realtimeSinceStartup >= nextSnapshotAt &&
+                position > recordingStartSample + Mathf.RoundToInt(1.8f * 44100f))
+            {
+                var snapshot = TrimClipRange(vocalClip, recordingStartSample, position);
+                SuppressRecordedBeatLeak(snapshot, recordingGateThreshold);
+                StartCoroutine(TranscribeAndDestroyLiveSnapshot(snapshot, generation));
+                nextSnapshotAt = Time.realtimeSinceStartup + 2.2f;
+                voiceSeenSinceSnapshot = false;
+            }
             yield return new WaitForSecondsRealtime(.08f);
         }
+    }
+
+    private IEnumerator TranscribeAndDestroyLiveSnapshot(AudioClip snapshot, int generation)
+    {
+        yield return StartCoroutine(TranscribeLiveSnapshot(snapshot, generation));
+        if (snapshot != null)
+            Destroy(snapshot);
     }
 
     private static float MeasureRecentInputLevel(AudioClip clip, int position)
@@ -4622,7 +4689,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private IEnumerator TranscribeLiveSnapshot(AudioClip snapshot, int generation)
     {
         const string whisperExecutable = "/opt/homebrew/bin/whisper-cli";
-        const string whisperModel = "/Users/axis/whisper-models/ggml-base.bin";
+        var whisperModel = ResolveLiveWhisperModel();
         if (!File.Exists(whisperExecutable) || !File.Exists(whisperModel))
         {
             liveTranscriptionStatus = "未找到 Whisper";
@@ -4661,7 +4728,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var process = liveWhisperProcess;
         var startedAt = Time.realtimeSinceStartup;
         while (process != null && !process.HasExited &&
-               Time.realtimeSinceStartup - startedAt < 18f &&
+               Time.realtimeSinceStartup - startedAt < 35f &&
                generation == liveTranscriptionGeneration)
             yield return null;
 
@@ -4725,18 +4792,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private string BuildLiveTranscriptMarkup(string transcript)
     {
         var keyword = CurrentKeyword();
+        var highlightedKeyword = MatchedKeywordToken(transcript, keyword);
         var rhymeIndices = FindLikelyRhymeEndings(transcript);
         var builder = new StringBuilder("<color=#AAA6B5>");
         for (var index = 0; index < transcript.Length;)
         {
-            if (!string.IsNullOrWhiteSpace(keyword) &&
-                index + keyword.Length <= transcript.Length &&
-                string.CompareOrdinal(transcript, index, keyword, 0, keyword.Length) == 0)
+            if (!string.IsNullOrWhiteSpace(highlightedKeyword) &&
+                index + highlightedKeyword.Length <= transcript.Length &&
+                string.Compare(transcript, index, highlightedKeyword, 0,
+                    highlightedKeyword.Length, StringComparison.OrdinalIgnoreCase) == 0)
             {
                 builder.Append("<color=#BDFF14><b>")
-                    .Append(EscapeRichText(keyword))
+                    .Append(EscapeRichText(transcript.Substring(index, highlightedKeyword.Length)))
                     .Append("</b></color>");
-                index += keyword.Length;
+                index += highlightedKeyword.Length;
                 continue;
             }
 
@@ -4789,21 +4858,31 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         var previousScore = flowScore;
         var keyword = CurrentKeyword();
-        flowKeywordHits = KeywordMatched(transcript, keyword) ? 1 : 0;
+        var detectedKeywordHits = KeywordMatched(transcript, keyword) ? 1 : 0;
         var rhymeEndingCount = FindLikelyRhymeEndings(transcript).Count;
-        flowRhymeHits = rhymeEndingCount / 2;
-        flowScore = Mathf.Clamp(flowKeywordHits * 35 + flowRhymeHits * 20, 0, 100);
+        var detectedRhymeHits = rhymeEndingCount / 2;
+        var detectedScore = Mathf.Clamp(
+            detectedKeywordHits * 35 + detectedRhymeHits * 20, 0, 100);
+        if (detectedScore >= flowScore)
+        {
+            flowKeywordHits = detectedKeywordHits;
+            flowRhymeHits = detectedRhymeHits;
+            flowScore = detectedScore;
+        }
         lastFlowScoredTranscript = transcript;
 
-        if (flowScore > previousScore)
+        var gained = Mathf.Max(0, flowScore - previousScore);
+        if (gained > 0)
             flowScoreFlashUntil = Time.unscaledTime + 1.1f;
-        flowScoreFeedback = flowKeywordHits > 0 && flowRhymeHits > 0
-            ? $"+{flowScore - previousScore}　任务词命中，句尾也押上了"
-            : flowKeywordHits > 0
-                ? $"+{flowScore - previousScore}　听到任务词「{keyword}」"
-                : flowRhymeHits > 0
-                    ? $"+{flowScore - previousScore}　检测到 {flowRhymeHits} 组句尾押韵"
-                    : "没有命中也不扣分，乱唱同样可以发行";
+        flowScoreFeedback = gained == 0
+            ? "识别文字已更新 · 已获得的最高分不会被重复刷取"
+            : flowKeywordHits > 0 && flowRhymeHits > 0
+                ? $"+{gained}　任务词命中，句尾也押上了"
+                : flowKeywordHits > 0
+                    ? $"+{gained}　听到任务词「{keyword}」"
+                    : flowRhymeHits > 0
+                        ? $"+{gained}　检测到 {flowRhymeHits} 组句尾押韵"
+                        : "没有命中也不扣分，乱唱同样可以发行";
     }
 
     private static bool KeywordMatched(string transcript, string keyword)
@@ -4823,6 +4902,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                    transcript.IndexOf(suffix, StringComparison.OrdinalIgnoreCase) >= 0;
         }
         return false;
+    }
+
+    private static string MatchedKeywordToken(string transcript, string keyword)
+    {
+        if (string.IsNullOrWhiteSpace(transcript) || string.IsNullOrWhiteSpace(keyword))
+            return "";
+        if (transcript.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+            return keyword;
+        if (keyword.Length < 3) return "";
+        var prefix = keyword.Substring(0, 2);
+        if (transcript.IndexOf(prefix, StringComparison.OrdinalIgnoreCase) >= 0)
+            return prefix;
+        var suffix = keyword.Substring(keyword.Length - 2, 2);
+        return transcript.IndexOf(suffix, StringComparison.OrdinalIgnoreCase) >= 0 ? suffix : "";
     }
 
     private static HashSet<int> FindLikelyRhymeEndings(string text)
