@@ -215,6 +215,22 @@ def audio_duration(path: Path, sf: Any) -> float | None:
         return None
 
 
+def load_audio_waveform(path: Path, sf: Any, target_sample_rate: int = 16000) -> Any:
+    """Load audio ourselves so Transformers does not require librosa for local paths."""
+    import numpy as np
+
+    audio, sample_rate = sf.read(str(path), dtype="float32", always_2d=False)
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
+    if sample_rate != target_sample_rate:
+        source_length = len(audio)
+        target_length = max(1, int(round(source_length * target_sample_rate / sample_rate)))
+        source_positions = np.linspace(0.0, 1.0, source_length, endpoint=False)
+        target_positions = np.linspace(0.0, 1.0, target_length, endpoint=False)
+        audio = np.interp(target_positions, source_positions, audio).astype(np.float32)
+    return np.asarray(audio, dtype=np.float32)
+
+
 def build_prompt(args: argparse.Namespace) -> str | None:
     parts: list[str] = []
     if args.prompt.strip():
@@ -239,6 +255,19 @@ def move_inputs_to_device(inputs: Any, torch: Any, device: str, dtype: Any) -> A
             value = value.to(dtype=dtype)
         inputs[key] = value
     return inputs
+
+
+def resolve_cached_model(model: str) -> str:
+    """Prefer a complete local Hugging Face snapshot when it is already downloaded."""
+    model_path = Path(model).expanduser()
+    if model_path.exists():
+        return str(model_path.resolve())
+    try:
+        from huggingface_hub import snapshot_download
+
+        return snapshot_download(repo_id=model, local_files_only=True)
+    except Exception:
+        return model
 
 
 def main() -> int:
@@ -267,23 +296,26 @@ def main() -> int:
     device, dtype = choose_device(torch, args.device)
     language = None if args.language.lower() in {"auto", "none"} else args.language
     prompt = build_prompt(args)
-    print(f"\n模型：{args.model}")
+    model_source = resolve_cached_model(args.model)
+    print(f"\n模型：{model_source}")
     print(f"设备：{device} / {str(dtype).replace('torch.', '')}")
     print(f"音频：{audio_path}")
     print(f"语言：{language or '自动检测'}")
     print(f"提示：{'已启用' if prompt else '未启用'}")
 
     load_started = time.perf_counter()
-    processor = AutoProcessor.from_pretrained(args.model)
+    processor = AutoProcessor.from_pretrained(model_source)
     model = AutoModelForMultimodalLM.from_pretrained(
-        args.model,
+        model_source,
         torch_dtype=dtype,
         low_cpu_mem_usage=True,
     )
     model = model.to(device).eval()
     load_seconds = time.perf_counter() - load_started
 
-    request_kwargs: dict[str, Any] = {"audio": str(audio_path)}
+    # Passing a local path makes Transformers call librosa. Supplying the decoded
+    # 16 kHz waveform directly keeps this experiment lightweight.
+    request_kwargs: dict[str, Any] = {"audio": load_audio_waveform(audio_path, sf)}
     if language is not None:
         request_kwargs["language"] = language
     if prompt is not None:
@@ -309,7 +341,7 @@ def main() -> int:
     real_time_factor = inference_seconds / duration if duration and duration > 0 else None
 
     result = {
-        "model": args.model,
+        "model": model_source,
         "device": device,
         "dtype": str(dtype).replace("torch.", ""),
         "audio": str(audio_path),
