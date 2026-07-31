@@ -71,6 +71,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="列出可用的麦克风设备后退出",
     )
+    source.add_argument(
+        "--server-dir",
+        type=Path,
+        help="常驻模型并监听该目录中的 request-*.json 文件",
+    )
     parser.add_argument("--model", default=MODEL_ID, help="Hugging Face 模型名或本地模型目录")
     parser.add_argument(
         "--language",
@@ -91,7 +96,7 @@ def parse_args() -> argparse.Namespace:
         help="麦克风设备编号或名称；先使用 --list-devices 查询",
     )
     parser.add_argument("--output", type=Path, help="将结果和耗时保存为 JSON")
-    parser.add_argument("--max-new-tokens", type=int, default=256, help="最大输出 token 数")
+    parser.add_argument("--max-new-tokens", type=int, default=1024, help="最大输出 token 数")
     return parser.parse_args()
 
 
@@ -270,6 +275,133 @@ def resolve_cached_model(model: str) -> str:
         return model
 
 
+def load_transcriber(args: argparse.Namespace) -> tuple[Any, ...]:
+    _, torch, sf, transformer_classes = import_runtime()
+    AutoModelForMultimodalLM, AutoProcessor = transformer_classes
+    device, dtype = choose_device(torch, args.device)
+    model_source = resolve_cached_model(args.model)
+    load_started = time.perf_counter()
+    processor = AutoProcessor.from_pretrained(model_source)
+    model = AutoModelForMultimodalLM.from_pretrained(
+        model_source,
+        torch_dtype=dtype,
+        low_cpu_mem_usage=True,
+    )
+    model = model.to(device).eval()
+    load_seconds = time.perf_counter() - load_started
+    return torch, sf, processor, model, device, dtype, model_source, load_seconds
+
+
+def transcribe_audio(
+    audio_path: Path,
+    language_name: str,
+    prompt: str | None,
+    max_new_tokens: int,
+    runtime: tuple[Any, ...],
+) -> dict[str, Any]:
+    torch, sf, processor, model, device, dtype, model_source, load_seconds = runtime
+    audio_path = audio_path.expanduser().resolve()
+    if not audio_path.is_file():
+        raise FileNotFoundError(f"找不到音频文件：{audio_path}")
+
+    language = None if language_name.lower() in {"auto", "none", ""} else language_name
+    request_kwargs: dict[str, Any] = {"audio": load_audio_waveform(audio_path, sf)}
+    if language is not None:
+        request_kwargs["language"] = language
+    if prompt:
+        request_kwargs["prompt"] = prompt
+    inputs = processor.apply_transcription_request(**request_kwargs)
+    inputs = move_inputs_to_device(inputs, torch, device, dtype)
+
+    inference_started = time.perf_counter()
+    with torch.inference_mode():
+        output_ids = model.generate(
+            **inputs,
+            max_new_tokens=max_new_tokens,
+            do_sample=False,
+        )
+    inference_seconds = time.perf_counter() - inference_started
+    generated_ids = output_ids[:, inputs["input_ids"].shape[1] :]
+    text = processor.decode(
+        generated_ids,
+        return_format="transcription_only",
+    )[0].strip()
+    duration = audio_duration(audio_path, sf)
+    return {
+        "model": model_source,
+        "device": device,
+        "dtype": str(dtype).replace("torch.", ""),
+        "audio": str(audio_path),
+        "audio_seconds": duration,
+        "language": language,
+        "prompt_enabled": bool(prompt),
+        "load_seconds": load_seconds,
+        "inference_seconds": inference_seconds,
+        "real_time_factor": (
+            inference_seconds / duration if duration and duration > 0 else None
+        ),
+        "text": text,
+    }
+
+
+def write_json_atomically(path: Path, payload: dict[str, Any]) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    temporary.replace(path)
+
+
+def run_server(args: argparse.Namespace) -> int:
+    assert args.server_dir is not None
+    server_dir = args.server_dir.expanduser().resolve()
+    server_dir.mkdir(parents=True, exist_ok=True)
+    runtime = load_transcriber(args)
+    ready_path = server_dir / "ready.json"
+    write_json_atomically(
+        ready_path,
+        {
+            "ready": True,
+            "model": runtime[6],
+            "device": runtime[4],
+            "load_seconds": runtime[7],
+        },
+    )
+
+    while True:
+        requests = sorted(server_dir.glob("request-*.json"))
+        if not requests:
+            time.sleep(0.04)
+            continue
+        for request_path in requests:
+            request_id = request_path.stem.removeprefix("request-")
+            response_path = server_dir / f"response-{request_id}.json"
+            try:
+                payload = json.loads(request_path.read_text(encoding="utf-8"))
+                result = transcribe_audio(
+                    Path(payload["audio"]),
+                    str(payload.get("language", "auto")),
+                    str(payload.get("prompt", "")).strip() or None,
+                    int(payload.get("max_new_tokens", 256)),
+                    runtime,
+                )
+                result["id"] = request_id
+                result["ok"] = True
+            except Exception as error:
+                result = {
+                    "id": request_id,
+                    "ok": False,
+                    "text": "",
+                    "error": f"{type(error).__name__}: {error}",
+                }
+            write_json_atomically(response_path, result)
+            try:
+                request_path.unlink()
+            except FileNotFoundError:
+                pass
+
+
 def main() -> int:
     args = parse_args()
     if sys.version_info < (3, 10):
@@ -280,9 +412,11 @@ def main() -> int:
 
     if args.list_devices:
         return print_input_devices()
+    if args.server_dir is not None:
+        return run_server(args)
 
-    _, torch, sf, transformer_classes = import_runtime()
-    AutoModelForMultimodalLM, AutoProcessor = transformer_classes
+    runtime = load_transcriber(args)
+    _, sf, _, _, _, _, _, _ = runtime
     audio_path = (
         record_microphone(args.record, args.sample_rate, sf, args.input_device)
         if args.record is not None
@@ -293,66 +427,21 @@ def main() -> int:
     if not audio_path.is_file():
         raise SystemExit(f"找不到音频文件：{audio_path}")
 
-    device, dtype = choose_device(torch, args.device)
     language = None if args.language.lower() in {"auto", "none"} else args.language
     prompt = build_prompt(args)
-    model_source = resolve_cached_model(args.model)
+    _, _, _, _, device, dtype, model_source, load_seconds = runtime
     print(f"\n模型：{model_source}")
     print(f"设备：{device} / {str(dtype).replace('torch.', '')}")
     print(f"音频：{audio_path}")
     print(f"语言：{language or '自动检测'}")
     print(f"提示：{'已启用' if prompt else '未启用'}")
 
-    load_started = time.perf_counter()
-    processor = AutoProcessor.from_pretrained(model_source)
-    model = AutoModelForMultimodalLM.from_pretrained(
-        model_source,
-        torch_dtype=dtype,
-        low_cpu_mem_usage=True,
+    result = transcribe_audio(
+        audio_path, args.language, prompt, args.max_new_tokens, runtime
     )
-    model = model.to(device).eval()
-    load_seconds = time.perf_counter() - load_started
-
-    # Passing a local path makes Transformers call librosa. Supplying the decoded
-    # 16 kHz waveform directly keeps this experiment lightweight.
-    request_kwargs: dict[str, Any] = {"audio": load_audio_waveform(audio_path, sf)}
-    if language is not None:
-        request_kwargs["language"] = language
-    if prompt is not None:
-        request_kwargs["prompt"] = prompt
-    inputs = processor.apply_transcription_request(**request_kwargs)
-    inputs = move_inputs_to_device(inputs, torch, device, dtype)
-
-    inference_started = time.perf_counter()
-    with torch.inference_mode():
-        output_ids = model.generate(
-            **inputs,
-            max_new_tokens=args.max_new_tokens,
-            do_sample=False,
-        )
-    inference_seconds = time.perf_counter() - inference_started
-
-    generated_ids = output_ids[:, inputs["input_ids"].shape[1] :]
-    text = processor.decode(
-        generated_ids,
-        return_format="transcription_only",
-    )[0].strip()
-    duration = audio_duration(audio_path, sf)
-    real_time_factor = inference_seconds / duration if duration and duration > 0 else None
-
-    result = {
-        "model": model_source,
-        "device": device,
-        "dtype": str(dtype).replace("torch.", ""),
-        "audio": str(audio_path),
-        "audio_seconds": duration,
-        "language": language,
-        "prompt_enabled": bool(prompt),
-        "load_seconds": load_seconds,
-        "inference_seconds": inference_seconds,
-        "real_time_factor": real_time_factor,
-        "text": text,
-    }
+    text = result["text"]
+    inference_seconds = result["inference_seconds"]
+    real_time_factor = result["real_time_factor"]
     print("\n识别结果")
     print("────────")
     print(text or "（没有返回文字）")

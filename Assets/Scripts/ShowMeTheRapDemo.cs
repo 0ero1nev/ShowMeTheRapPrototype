@@ -49,10 +49,28 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         public string text;
     }
 
+    [Serializable]
+    private sealed class QwenServerRequest
+    {
+        public string audio;
+        public string language;
+        public string prompt;
+        public int max_new_tokens = 256;
+    }
+
+    [Serializable]
+    private sealed class QwenServerResponse
+    {
+        public bool ok;
+        public string text;
+        public string error;
+    }
+
     private const string LabelName = "UNDERGO RECORDS";
     private const string LabelNameCn = "UNDERGO 唱片";
     private enum Stage { Brief, Beat, Lyrics, Record, Mix, Release }
     private enum VocalTakeKind { Missing, Silent, Fragmented, Unscripted, Performed, Simulated, Quiet }
+    private enum CommentPersona { Fan, Hater, RapHead }
 
     private readonly string[] beatNames =
     {
@@ -100,6 +118,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private readonly bool[,] pattern = new bool[5, 16];
     private readonly int[] melodyPitches = new int[16];
     private readonly int[] melodyLengths = new int[16];
+    // A single timeline step can contain several pitch lanes. The legacy
+    // one-dimensional arrays remain the primary voice used by the existing
+    // synth, while this matrix preserves every placed note (including chords).
+    private readonly int[,] melodyLaneLengths = new int[5, 16];
     private readonly int[] safeMelodyDegrees = { 0, 3, 5, 7, 10 };
     // 原背景图中下排彩色 Pad 的真实像素区域（1672×941），不再使用估算的悬浮矩形。
     private readonly Rect[] studioPadSourceRects =
@@ -112,6 +134,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     };
     private int creativeMoodIndex;
     private int melodyDragStart = -1;
+    private int melodyDragPitch = -1;
+    private readonly string[] trackVolumeInput =
+        { "100", "90", "82", "135", "100" };
 
     private readonly string[] briefTitles =
     {
@@ -182,6 +207,71 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "再睡五分钟 等我彻底睡醒\n闹钟不懂我 房间需要安静\n太阳太刺眼 我拒绝先认命\n迟到不是错 是梦想还没天明",
         "现金还是扫码 气势不能少\n预算只有二十 先画一张钞票\nLogo必须做大 本人保持低调\n听起来很贵 至少没人报销"
     };
+    private readonly string[] briefTitlesEnglish =
+    {
+        "DON'T CALL ME AGAIN",
+        "FOUR DAYS, FOREVER",
+        "THREE DEEP",
+        "PRE-GRAMMY SPEECH",
+        "NO ONE GETS SENTIMENTAL",
+        "DOING FINE, MOM",
+        "DELIVERY DRIVER BLUES",
+        "LAST HOT DOG STANDING",
+        "FIVE MORE MINUTES",
+        "TWENTY-YUAN BUDGET"
+    };
+    private readonly string[] briefMoodsEnglish =
+    {
+        "HEARTBREAK / DENIAL",
+        "ROMANCE / TOO SOON",
+        "STREET / CREW",
+        "AMBITION / MANIFESTO",
+        "FRIENDSHIP / MEMORY",
+        "FAMILY / HIDING THE BAD NEWS",
+        "REGRET / CUSTOMER SERVICE",
+        "SMALL PEOPLE / EPIC SCALE",
+        "ANGER / FAILED TO WAKE UP",
+        "FLEX / NO BUDGET"
+    };
+    private readonly string[] briefsEnglish =
+    {
+        "You broke up three months ago. They just liked your 2 A.M. post. Write a song claiming you're over it while every line proves otherwise.",
+        "You met someone four days ago and already know where you'll retire together. Write a love song moving much faster than the relationship.",
+        "Your street crew is down to three people, and one has to be home early. Make everyone believe you still own the whole block.",
+        "The label has ¥120 left, but you're thanking the Grammys in advance. Write a victory speech with absolutely no exit strategy.",
+        "The friend who recorded your first basement track is leaving town. Write about it, but whoever gets sentimental first loses.",
+        "Mom asks how you're doing. You look at the overdue rent notice and type “fine.” Put everything you didn't send into the song.",
+        "Your delivery driver blocked you. Write an unnecessarily sincere song to win them back.",
+        "The convenience store lost power at midnight. Give the final hot dog the epic farewell it deserves.",
+        "Your alarm has gone off seven times. Prove in one song that morning is the real problem.",
+        "The label needs a single that sounds expensive. The total budget is twenty yuan."
+    };
+    private readonly string[] keywordsEnglish =
+    {
+        "over you",
+        "forever",
+        "my brothers",
+        "I will",
+        "back then",
+        "don't worry",
+        "no cilantro",
+        "last one",
+        "five more minutes",
+        "cash or scan"
+    };
+    private readonly string[] suggestedVersesEnglish =
+    {
+        "Said I'm over you, still waiting by the door\nDeleted every picture, still checking for more\nFriends bring you up, I don't react anymore\nTwo in the morning, your name lights up my phone",
+        "Four days in, I'm already saying forever\nMapped out a future where we wake up together\nMy friends say slow down, I call that pressure\nThis isn't obsession, it's destiny by measure",
+        "My brothers, all three of us, run the block\nOne makes the beat and one handles the talk\nNo car, but we still make the whole street walk\nLandlord pulls up, everybody checks the clock",
+        "I will put this broke little dream on a stage\nThank the whole world before they know my page\nNo streams yet, still pacing inside this cage\nSave the applause, I'm collecting it with age",
+        "Back then in the basement, you were my friend\nNo money in our pockets, still betting on the end\nLeave town if you need to, the tape will still send\nThis isn't me missing you, just goodbye again",
+        "Don't worry, Mom, I swear that I am fine\nEmpty fridge humming like a warning sign\nYou ask about the rent, I say give it time\nI'll send the bad news when success is on the line",
+        "No cilantro, but please come back tomorrow\nCold food on the doorstep, warm delivery sorrow\nI called twelve times, dignity can follow\nThis order came late, now my whole heart feels hollow",
+        "The last one in the heater held the light\nPower cut out and the store became the night\nNobody remembers how it burned so bright\nSo I give that final hot dog one last rite",
+        "Five more minutes, let me stay in bed\nAlarm keeps talking like it pays overhead\nMorning picked a fight and woke up dead\nBeing late isn't wrong, the clock is wrong instead",
+        "Cash or scan, either way I have a plan\nTwenty yuan budget, still building up the brand\nMake the logo huge so nobody sees my hand\nIf it sounds expensive, no one checks the stand"
+    };
     private readonly string[][] taskRhymeEndings =
     {
         new[] { "回来", "空白", "离开", "还在" },
@@ -194,6 +284,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         new[] { "发光", "散场", "滚烫", "唱响" },
         new[] { "睡醒", "安静", "认命", "天明" },
         new[] { "不能少", "钞票", "低调", "报销" }
+    };
+    private readonly string[][] taskRhymeEndingsEnglish =
+    {
+        new[] { "door", "more", "anymore", "phone" },
+        new[] { "forever", "together", "pressure", "measure" },
+        new[] { "block", "talk", "walk", "clock" },
+        new[] { "stage", "page", "cage", "age" },
+        new[] { "friend", "end", "send", "again" },
+        new[] { "fine", "sign", "time", "line" },
+        new[] { "tomorrow", "sorrow", "follow", "hollow" },
+        new[] { "light", "night", "bright", "rite" },
+        new[] { "bed", "overhead", "dead", "instead" },
+        new[] { "plan", "brand", "hand", "stand" }
     };
 
     private readonly string[] publisherNames =
@@ -293,6 +396,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float prologuePanelRevealAt;
     private string playerId = "";
     private bool phoneOpen;
+    private bool settingsOpen;
+    private bool settingsVolumeDragging;
+    private float masterVolume = .82f;
+    private float volumeBeforeMute = .82f;
+    private const string MasterVolumePreference = "show_me_the_rap.master_volume";
+    private const string LanguagePreference = "show_me_the_rap.language";
     private int phoneAppPage;
     private int selectedPublisher = -1;
     private Vector2 phoneScroll;
@@ -360,10 +469,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool autoToneEnabled;
     private string autoToneEngineStatus = "SIGNALSMITH DSP 待机";
     private int melodyInstrument;
-    private readonly bool[] melodyInstrumentUnlocked = { true, false, false, false, false };
-    private readonly string[] melodyInstrumentNames = { "厂牌旧合成器", "电钢琴", "葫芦丝", "旧木吉他", "NEON DUST SAMPLE" };
+    // The studio starts with its old synth, electric piano, and acoustic guitar.
+    // Hulusi and Neon Dust remain optional instruments discovered through the shop.
+    private readonly bool[] melodyInstrumentUnlocked = { true, true, false, true, false };
+    private readonly string[] melodyInstrumentNames =
+        { "厂牌旧合成器", "立式钢琴", "葫芦丝", "短拨电吉他", "NEON DUST SAMPLE" };
     private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
-    private readonly bool[] storePurchased = new bool[14];
+    private const int StoreHulusiIndex = 6;
+    private const int StoreAutoToneIndex = 7;
+    private const int StoreGearStartIndex = 8;
+    private const int StoreGearEndIndex = 10;
+    private const int StoreNeonDustIndex = 11;
+    private readonly bool[] storePurchased = new bool[12];
     private readonly bool[] gearEquipped = new bool[3];
     private readonly string[] storeNames =
     {
@@ -373,9 +490,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "BASEMENT CHROME KIT",
         "Y2K CYBER ANGEL PACK",
         "808 BASS TRACK // EXPANSION",
-        "DUSTY ELECTRIC PIANO",
         "地下室葫芦丝",
-        "二手木吉他",
         "AUTO TUNE // 人声改造",
         "假钻金链 // 视觉增幅器",
         "劳力士（卖家自称）",
@@ -390,16 +505,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         "冷硬 Kick、金属 Snare、失真 808，以及像坏掉地下室音箱一样的空间。解锁原创「Basement Chrome」。",
         "玻璃 Pluck、数码闪光和旧 MP3 播放器里的弹跳鼓组。解锁原创「Y2K 数码亚比」。",
         "不是换音色：给编曲器永久增加第 5 行独立 808 轨。附赠一套会震桌子的示范 Pattern。",
-        "带灰尘感的柔和电钢琴。适合失恋、友情和凌晨便利店。",
         "气声、簧片感和一点不合时宜的民族气质。适合把任何主题突然吹得很深情。",
-        "短促拨弦和旧琴箱共鸣。适合 Lo-fi、Boom Bap，以及假装自己会弹吉他。",
         "本地硬修音：将人声吸附到 Beat 调性并保留音色。录音页可随时关闭。",
         "镜头里至少值三张专辑。装备后播放量 +8%，脖子负担 +40%。",
         "没人能看清表盘，但厂牌报价立刻自信。装备后本次发行收入 +12%。",
         "无法证明你来自哪个街区。装备后厂牌评分 +5，家人担忧 +20。",
         "从你提供的参考 Beat 分离并重制的朦胧旋律切片。不是换皮：每颗 MELODY 格都会触发真实采样。"
     };
-    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
     private int gameLanguageIndex = -1;
@@ -418,7 +531,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private long recordButtonPressedTimestamp;
     private float microphoneAmbientLevel;
     private float recordingCountdownStepStartedAt;
-    private const int MicrophoneBufferSeconds = 30;
+    private const float MaximumRecordingSeconds = 60f;
+    // Keep the circular microphone buffer longer than the maximum take so a
+    // full minute never wraps onto its own starting sample.
+    private const int MicrophoneBufferSeconds = 65;
     private const int MicrophoneSampleRate = 44100;
     private int recordingStartSample;
     private int countInBeat;
@@ -434,6 +550,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private bool liveTranscriptionBusy;
     private int liveTranscriptionGeneration;
     private string liveTranscript = "";
+    private string liveConfirmedTranscript = "";
+    private string liveTentativeTranscript = "";
+    private string livePreviousHypothesis = "";
+    private int lyricEditorFirstLine;
+    private int transcriptViewportStart;
+    private int transcriptViewportTotalRows;
+    private bool transcriptViewportFollowsLatest = true;
     private string liveTranscriptionStatus = "等待录音";
     private float liveInputLevel;
     private int flowScore;
@@ -446,6 +569,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float flowScoreFlashUntil;
     private float flowPreviousVoiceLevel;
     private float flowLastOnsetAt = -10f;
+    private float lowVoiceSeconds;
+    private float lowVoiceWarningUntil;
     private float guidedLyricProgress;
     private float guidedConfirmedProgress;
     private float guidedVoiceSeconds;
@@ -453,6 +578,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float recordingLeakFloor;
     private float recordingGateThreshold = .012f;
     private System.Diagnostics.Process liveWhisperProcess;
+    private System.Diagnostics.Process qwenLiveServerProcess;
+    private bool qwenLiveServerStarting;
     private System.Diagnostics.Process finalWhisperProcess;
     private int transcriptionGeneration;
     private AudioClip autoToneClip;
@@ -480,6 +607,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private float[] electricPianoWave;
     private float[] hulusiWave;
     private float[] acousticGuitarWave;
+    private float[][] uprightPianoSamples;
+    private float[][] greenGuitarSamples;
+    private readonly float[] uprightPianoSampleFrequencies =
+        { 138.59f, 155.56f, 174.61f, 196f, 220f };
+    private readonly float[] greenGuitarSampleFrequencies =
+        { 164.81f, 174.61f, 185f, 196f, 207.65f };
     private float[] neonDustWave;
     private float[] neonDustLoop;
     private float[][] neonDustPitchLoops;
@@ -512,7 +645,29 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private int daysLeft = 7;
     private int plays;
     private int rating;
+    private bool releaseMemeViral;
+    private int releaseMemeBonusPlays;
+    private float releaseMemePotential;
+    private string releaseBossReview = "";
+    private bool releaseBossReviewUsesAi;
     private readonly List<string> liveComments = new List<string>();
+    private readonly List<string> liveCommentAuthors = new List<string>();
+    private readonly List<CommentPersona> liveCommentPersonas = new List<CommentPersona>();
+    private static readonly string[] FanCommentIds =
+        { "@dayone_dre", "@basementangel", "@nightbus.mp3" };
+    private static readonly string[] HaterCommentIds =
+        { "@skipbutton", "@refundmyears", "@wronglabel" };
+    private static readonly string[] RapHeadCommentIds =
+        { "@barcounter_16", "@pocketwatcher", "@808archive" };
+    private static readonly string[] MemeSpreadComments =
+    {
+        "This makes no sense. I've played it fourteen times.",
+        "Why is the nonsense part already stuck in my head?",
+        "What did you put in this song?"
+    };
+    private int releaseCommentTarget = 4;
+    private int releaseAiCommentSlots;
+    private int releaseCommentFirstVisible;
     private bool localAiEnabled = true;
     private bool aiGenerating;
     private string aiCommentStatus = "厂牌舆情组待机";
@@ -580,6 +735,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D mixHardwarePlateTexture;
     private Texture2D mixEngineerFramesTexture;
     private Texture2D releaseForumPlateTexture;
+    private Texture2D settingsButtonIconTexture;
     private Texture2D handCursorTexture;
     private Texture2D studioLampGlowTexture;
     private bool beatDeskLaunching;
@@ -603,7 +759,15 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void Awake()
     {
         Application.runInBackground = true;
-        if (gameLanguageIndex < 0)
+        masterVolume = Mathf.Clamp01(
+            PlayerPrefs.GetFloat(MasterVolumePreference, .82f));
+        volumeBeforeMute = masterVolume > .001f ? masterVolume : .82f;
+        AudioListener.volume = masterVolume;
+        if (PlayerPrefs.HasKey(LanguagePreference))
+            gameLanguageIndex = Mathf.Clamp(
+                PlayerPrefs.GetInt(LanguagePreference),
+                0, gameLanguageNames.Length - 1);
+        else if (gameLanguageIndex < 0)
             gameLanguageIndex = DetectInitialGameLanguage();
         if (FindObjectOfType<AudioListener>() == null)
             gameObject.AddComponent<AudioListener>();
@@ -646,6 +810,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         mixHardwarePlateTexture = Resources.Load<Texture2D>("UI/MixHardwarePlate");
         mixEngineerFramesTexture = Resources.Load<Texture2D>("UI/MixEngineerFrames");
         releaseForumPlateTexture = Resources.Load<Texture2D>("UI/ReleaseForumPlate");
+        settingsButtonIconTexture =
+            Resources.Load<Texture2D>("UI/SettingsButtonIcon");
+        if (settingsButtonIconTexture != null)
+        {
+            settingsButtonIconTexture.filterMode = FilterMode.Point;
+            settingsButtonIconTexture.wrapMode = TextureWrapMode.Clamp;
+        }
         handCursorTexture = BuildPixelHandCursor();
         studioLampGlowTexture = BuildStudioLampGlowTexture();
         LoadRealDrumKit();
@@ -663,6 +834,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         CancelLiveTranscription(false);
         CancelFinalTranscription();
+        StopQwenLiveServer();
         Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         if (handCursorTexture != null)
             Destroy(handCursorTexture);
@@ -682,16 +854,21 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             ResetRun();
             return;
         }
-        if (Input.GetKeyDown(KeyCode.Escape) && !tutorialRunActive)
+        if (Input.GetKeyDown(KeyCode.Escape))
         {
-            if (dissBattleOpen)
+            if (settingsOpen)
+                CloseSettings();
+            else if (tutorialRunActive)
+                return;
+            else if (dissBattleOpen)
                 CloseDissBattle();
             else if (stage == Stage.Release)
                 ReturnToStudioAfterRelease();
             else
                 NavigateBack();
         }
-        if (isRecording && Time.time - recordStartedAt >= 12f)
+        if (isRecording &&
+            Time.time - recordStartedAt >= MaximumRecordingSeconds)
             StopRecording();
         if (trackMixDirty && !Input.GetMouseButton(0) && stage == Stage.Beat)
         {
@@ -831,6 +1008,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             Quaternion.identity,
             new Vector3(scale, scale, 1));
 
+        HandleSettingsPointerInput();
         DrawBackground();
         if (studioHub && !dissBattleOpen)
             DrawStudioLampFlicker();
@@ -936,8 +1114,374 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             DrawTutorialSpotlight();
         if (dissBattleOpen)
             DrawDissBattle();
-        DrawTooltip();
+        DrawSettingsControl();
+        if (!settingsOpen)
+            DrawTooltip();
         GUI.matrix = oldMatrix;
+    }
+
+    private static Rect SettingsButtonRect()
+    {
+        return new Rect(1118f, 8f, 52f, 52f);
+    }
+
+    private static Rect SettingsPanelRect()
+    {
+        return new Rect(340f, 118f, 500f, 524f);
+    }
+
+    private static Rect SettingsCloseRect(Rect panel)
+    {
+        return new Rect(panel.xMax - 54f, panel.y + 15f, 36f, 32f);
+    }
+
+    private static Rect SettingsVolumeRect(Rect panel)
+    {
+        return new Rect(panel.x + 42f, panel.y + 145f,
+            panel.width - 84f, 38f);
+    }
+
+    private static Rect SettingsMuteRect(Rect panel)
+    {
+        return new Rect(panel.x + 42f, panel.y + 202f, 132f, 40f);
+    }
+
+    private static Rect SettingsLanguageRect(Rect panel, int index)
+    {
+        const float gap = 10f;
+        var width = (panel.width - 84f - gap * 2f) / 3f;
+        var row = index / 3;
+        var column = index % 3;
+        return new Rect(panel.x + 42f + column * (width + gap),
+            panel.y + 340f + row * 50f, width, 40f);
+    }
+
+    private string SettingsText(string chinese, string english)
+    {
+        return gameLanguageIndex == 0 ? chinese : english;
+    }
+
+    private bool UsesEnglishContent()
+    {
+        return gameLanguageIndex != 0;
+    }
+
+    private void HandleSettingsPointerInput()
+    {
+        var currentEvent = Event.current;
+        if (currentEvent == null)
+            return;
+
+        var button = SettingsButtonRect();
+        var panel = SettingsPanelRect();
+        var pointer = currentEvent.mousePosition;
+        if (!settingsOpen)
+        {
+            if (currentEvent.type == EventType.MouseDown &&
+                currentEvent.button == 0 && button.Contains(pointer))
+            {
+                settingsOpen = true;
+                currentEvent.Use();
+            }
+            return;
+        }
+
+        if (currentEvent.type == EventType.MouseDrag &&
+            currentEvent.button == 0 && settingsVolumeDragging)
+        {
+            SetMasterVolumeFromPointer(pointer.x, SettingsVolumeRect(panel));
+            currentEvent.Use();
+            return;
+        }
+
+        if (currentEvent.type == EventType.MouseUp &&
+            currentEvent.button == 0)
+        {
+            settingsVolumeDragging = false;
+            SaveSettings();
+            currentEvent.Use();
+            return;
+        }
+
+        if (currentEvent.type != EventType.MouseDown ||
+            currentEvent.button != 0)
+            return;
+
+        if (!panel.Contains(pointer) ||
+            SettingsCloseRect(panel).Contains(pointer))
+        {
+            CloseSettings();
+            currentEvent.Use();
+            return;
+        }
+
+        var volumeRect = SettingsVolumeRect(panel);
+        if (volumeRect.Contains(pointer))
+        {
+            settingsVolumeDragging = true;
+            SetMasterVolumeFromPointer(pointer.x, volumeRect);
+            currentEvent.Use();
+            return;
+        }
+
+        if (SettingsMuteRect(panel).Contains(pointer))
+        {
+            if (masterVolume > .001f)
+            {
+                volumeBeforeMute = Mathf.Max(.08f, masterVolume);
+                masterVolume = 0f;
+            }
+            else
+            {
+                masterVolume = Mathf.Clamp01(
+                    Mathf.Max(.08f, volumeBeforeMute));
+            }
+            AudioListener.volume = masterVolume;
+            SaveSettings();
+            currentEvent.Use();
+            return;
+        }
+
+        if (!isRecording && !isTranscribing)
+        {
+            for (var index = 0; index < gameLanguageNames.Length; index++)
+            {
+                if (!SettingsLanguageRect(panel, index).Contains(pointer))
+                    continue;
+                SetGameLanguage(index);
+                currentEvent.Use();
+                return;
+            }
+        }
+
+        // The modal owns every pointer press inside its chassis so controls
+        // underneath it cannot receive an accidental click.
+        currentEvent.Use();
+    }
+
+    private void SetMasterVolumeFromPointer(float pointerX, Rect rect)
+    {
+        masterVolume = Mathf.Clamp01((pointerX - rect.x) / rect.width);
+        if (masterVolume > .001f)
+            volumeBeforeMute = masterVolume;
+        AudioListener.volume = masterVolume;
+        PlayerPrefs.SetFloat(MasterVolumePreference, masterVolume);
+    }
+
+    private void SetGameLanguage(int index)
+    {
+        var previousSuggestedLyrics = SuggestedLyrics();
+        gameLanguageIndex = Mathf.Clamp(
+            index, 0, gameLanguageNames.Length - 1);
+        PlayerPrefs.SetInt(LanguagePreference, gameLanguageIndex);
+        PlayerPrefs.Save();
+        if (string.IsNullOrWhiteSpace(lyrics) ||
+            string.Equals(lyrics, previousSuggestedLyrics,
+                StringComparison.Ordinal))
+            lyrics = SuggestedLyrics();
+        liveTranscriptionStatus = gameLanguageIndex == 4
+            ? SettingsText("自动识别语言已启用",
+                "AUTOMATIC LANGUAGE DETECTION ENABLED")
+            : SettingsText(
+                $"识别语言：{gameLanguageNames[gameLanguageIndex]}",
+                $"RECOGNITION LANGUAGE: {gameLanguageNames[gameLanguageIndex]}");
+        status = SettingsText(
+            $"语言已切换：{gameLanguageNames[gameLanguageIndex]}",
+            $"LANGUAGE: {gameLanguageNames[gameLanguageIndex]}");
+    }
+
+    private void SaveSettings()
+    {
+        PlayerPrefs.SetFloat(MasterVolumePreference, masterVolume);
+        PlayerPrefs.SetInt(LanguagePreference, gameLanguageIndex);
+        PlayerPrefs.Save();
+    }
+
+    private void CloseSettings()
+    {
+        SaveSettings();
+        settingsVolumeDragging = false;
+        settingsOpen = false;
+    }
+
+    private void DrawSettingsControl()
+    {
+        if (!settingsOpen)
+        {
+            var button = SettingsButtonRect();
+            var hovered = button.Contains(Event.current.mousePosition);
+            if (hovered && studioLampGlowTexture != null)
+            {
+                GUI.color = new Color(beatIce.r, beatIce.g,
+                    beatIce.b, .22f);
+                GUI.DrawTexture(new Rect(button.x - 8f, button.y - 8f,
+                    button.width + 16f, button.height + 16f),
+                    studioLampGlowTexture);
+            }
+            if (settingsButtonIconTexture != null)
+            {
+                GUI.color = hovered
+                    ? Color.white
+                    : new Color(.88f, .85f, .94f, .96f);
+                GUI.DrawTexture(button, settingsButtonIconTexture,
+                    ScaleMode.ScaleToFit, true);
+            }
+            else
+            {
+                GUI.color = new Color(.035f, .032f, .060f, .92f);
+                GUI.DrawTexture(button, whiteTexture);
+                GUI.color = hovered ? beatIce : beatLavender;
+                GUI.Label(button, "⚙", beatHeaderStyle);
+            }
+            GUI.color = Color.white;
+            GUI.Label(button, new GUIContent("",
+                SettingsText("打开设置", "OPEN SETTINGS")),
+                GUIStyle.none);
+            if (hovered) UseHandCursor(button);
+            return;
+        }
+
+        GUI.color = new Color(.002f, .002f, .010f, .82f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+
+        var panel = SettingsPanelRect();
+        GUI.color = new Color(0f, 0f, 0f, .62f);
+        GUI.DrawTexture(new Rect(panel.x + 12f, panel.y + 14f,
+            panel.width, panel.height), whiteTexture);
+        GUI.color = new Color(.075f, .070f, .125f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(.018f, .020f, .044f);
+        GUI.DrawTexture(new Rect(panel.x + 5f, panel.y + 5f,
+            panel.width - 10f, panel.height - 10f), whiteTexture);
+        GUI.color = new Color(.18f, .13f, .25f);
+        GUI.DrawTexture(new Rect(panel.x + 6f, panel.y + 58f,
+            panel.width - 12f, 2f), whiteTexture);
+        GUI.color = beatIce;
+        GUI.DrawTexture(new Rect(panel.x + 6f, panel.y + 58f, 116f, 2f),
+            whiteTexture);
+        GUI.color = Color.white;
+
+        DrawPinnedLabel(new Rect(panel.x + 28f, panel.y + 16f,
+                panel.width - 96f, 36f),
+            SettingsText("系统设置 // SETTINGS", "SETTINGS // LOCAL SYSTEM"),
+            phoneHeaderStyle, new Color(.88f, .91f, .94f));
+
+        var close = SettingsCloseRect(panel);
+        var closeHovered = close.Contains(Event.current.mousePosition);
+        GUI.color = closeHovered ? beatRose : new Color(.17f, .12f, .22f);
+        GUI.DrawTexture(close, whiteTexture);
+        GUI.color = Color.white;
+        DrawPinnedLabel(close, "×", phoneContactNameStyle, Color.white);
+
+        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 86f, 280f, 30f),
+            SettingsText("主音量", "MASTER VOLUME"),
+            phoneContactNameStyle, beatLavender);
+        DrawPinnedLabel(new Rect(panel.xMax - 145f, panel.y + 86f, 100f, 30f),
+            $"{Mathf.RoundToInt(masterVolume * 100f):000}%",
+            phoneNavStyle, beatIce);
+
+        var volume = SettingsVolumeRect(panel);
+        GUI.color = new Color(.008f, .012f, .026f);
+        GUI.DrawTexture(volume, whiteTexture);
+        const int volumeSegments = 12;
+        var litSegments = Mathf.RoundToInt(masterVolume * volumeSegments);
+        for (var index = 0; index < volumeSegments; index++)
+        {
+            var segment = new Rect(
+                volume.x + 7f + index * ((volume.width - 14f) / volumeSegments),
+                volume.y + 8f,
+                (volume.width - 14f) / volumeSegments - 4f,
+                volume.height - 16f);
+            GUI.color = index < litSegments
+                ? index >= 10 ? beatRose : beatIce
+                : new Color(.08f, .085f, .14f);
+            GUI.DrawTexture(segment, whiteTexture);
+        }
+        GUI.color = Color.white;
+
+        var mute = SettingsMuteRect(panel);
+        DrawSettingsChoice(mute,
+            masterVolume <= .001f
+                ? SettingsText("恢复声音", "UNMUTE")
+                : SettingsText("静音", "MUTE"),
+            masterVolume <= .001f, false);
+        DrawPinnedLabel(new Rect(mute.xMax + 18f, mute.y + 7f,
+                panel.width - 242f, 30f),
+            SettingsText("所有 Beat、人声与界面音效", "BEAT, VOCAL AND UI AUDIO"),
+            releaseSmallStyle, new Color(.66f, .68f, .77f));
+
+        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 282f, 300f, 30f),
+            SettingsText("语言 / 本地歌词识别", "LANGUAGE / LOCAL TRANSCRIPT"),
+            phoneContactNameStyle, beatLavender);
+        var languageLocked = isRecording || isTranscribing;
+        for (var index = 0; index < gameLanguageNames.Length; index++)
+            DrawSettingsChoice(SettingsLanguageRect(panel, index),
+                gameLanguageNames[index], gameLanguageIndex == index,
+                languageLocked);
+
+        DrawPinnedLabel(new Rect(panel.x + 42f, panel.yMax - 62f,
+                panel.width - 84f, 32f),
+            languageLocked
+                ? SettingsText("录音识别结束后才能切换语言",
+                    "LANGUAGE IS LOCKED WHILE TRANSCRIBING")
+                : SettingsText("设置保存在本机，不需要联网",
+                    "SAVED LOCALLY // NO NETWORK REQUIRED"),
+            releaseSmallStyle, new Color(.55f, .55f, .66f));
+
+        GUI.color = new Color(0f, 0f, 0f, .15f);
+        GUI.DrawTexture(panel, noiseTexture);
+        GUI.color = Color.white;
+
+        if (closeHovered) UseHandCursor(close);
+        if (volume.Contains(Event.current.mousePosition))
+            UseHandCursor(volume);
+        if (mute.Contains(Event.current.mousePosition))
+            UseHandCursor(mute);
+        if (!languageLocked)
+            for (var index = 0; index < gameLanguageNames.Length; index++)
+                if (SettingsLanguageRect(panel, index)
+                    .Contains(Event.current.mousePosition))
+                    UseHandCursor(SettingsLanguageRect(panel, index));
+    }
+
+    private void DrawSettingsChoice(
+        Rect rect, string label, bool selected, bool disabled)
+    {
+        var hovered = !disabled && rect.Contains(Event.current.mousePosition);
+        GUI.color = disabled
+            ? new Color(.045f, .045f, .070f)
+            : selected
+                ? new Color(.12f, .25f, .30f)
+                : hovered
+                    ? new Color(.20f, .12f, .27f)
+                    : new Color(.065f, .055f, .105f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = disabled
+            ? new Color(.30f, .29f, .36f)
+            : selected ? beatIce : hovered ? beatRose : beatLavender;
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax - 3f, rect.width, 3f),
+            whiteTexture);
+        var labelColor = disabled
+            ? new Color(.38f, .37f, .44f)
+            : selected ? beatIce : new Color(.86f, .82f, .87f);
+        GUI.color = Color.white;
+        DrawPinnedLabel(rect, label, phoneNavStyle, labelColor);
+        GUI.color = Color.white;
+    }
+
+    private static void DrawPinnedLabel(
+        Rect rect, string text, GUIStyle sourceStyle, Color textColor)
+    {
+        var style = new GUIStyle(sourceStyle);
+        style.normal.textColor = textColor;
+        style.hover.textColor = textColor;
+        style.active.textColor = textColor;
+        style.focused.textColor = textColor;
+        style.onNormal.textColor = textColor;
+        style.onHover.textColor = textColor;
+        style.onActive.textColor = textColor;
+        style.onFocused.textColor = textColor;
+        GUI.Label(rect, text, style);
     }
 
     private void DrawBackground()
@@ -1394,17 +1938,26 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     var ringEnvelope = Mathf.Pow(
                         Mathf.Abs(Mathf.Sin(Time.unscaledTime * 14f)), 3f);
                     var shakeX = Mathf.Round(Mathf.Sin(Time.unscaledTime * 48f) *
-                                             2.8f * ringEnvelope);
+                                             1.4f * ringEnvelope);
                     var shakeY = Mathf.Round(Mathf.Sin(Time.unscaledTime * 64f) *
-                                             1.3f * ringEnvelope);
+                                             .7f * ringEnvelope);
                     var phoneRect = new Rect(panelRect.x + shakeX, panelRect.y + shakeY,
                         panelRect.width, panelRect.height);
                     DrawOpeningTexture(openingComicPanels[1], phoneRect);
-                    GUI.color = new Color(.16f, .92f, 1f,
-                        .018f + ringEnvelope * .052f);
-                    GUI.DrawTexture(new Rect(panelRect.x + panelRect.width * .33f,
-                        panelRect.y + panelRect.height * .25f,
-                        panelRect.width * .38f, panelRect.height * .48f), whiteTexture);
+                    if (studioLampGlowTexture != null)
+                    {
+                        // Use a feathered glow instead of a translucent solid
+                        // rectangle. The old rectangle exposed a cyan box as
+                        // soon as the ringing panel shifted by a few pixels.
+                        GUI.color = new Color(.16f, .92f, 1f,
+                            .09f + ringEnvelope * .16f);
+                        GUI.DrawTexture(new Rect(
+                                phoneRect.x + phoneRect.width * .22f,
+                                phoneRect.y + phoneRect.height * .08f,
+                                phoneRect.width * .60f,
+                                phoneRect.height * .78f),
+                            studioLampGlowTexture);
+                    }
                     break;
                 }
                 case 2:
@@ -1480,29 +2033,37 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         // Left side keeps the page cinematic and lets the open studio remain visible.
         GUI.color = new Color(.96f, .18f, .58f, reveal);
-        GUI.DrawTexture(new Rect(60f - slide, 66f, 8f, 82f), whiteTexture);
+        GUI.DrawTexture(new Rect(60f - slide, 58f, 8f, 98f), whiteTexture);
         GUI.color = Color.white;
         var eyebrowStyle = new GUIStyle(releaseSmallStyle)
         {
             alignment = TextAnchor.MiddleLeft,
             fontSize = 17,
-            fontStyle = FontStyle.Bold
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Overflow
         };
-        eyebrowStyle.normal.textColor = new Color(.92f, .30f, .62f, reveal);
-        GUI.Label(new Rect(84f - slide, 70f, 470f, 28f),
-            "UNDERGO // NEW ARTIST INTAKE", eyebrowStyle);
-        eyebrowStyle.normal.textColor = new Color(.48f, .87f, 1f, reveal);
-        GUI.Label(new Rect(84f - slide, 108f, 390f, 26f),
-            "SESSION 0007 · LOCAL / OFFLINE", eyebrowStyle);
+        DrawPinnedLabel(new Rect(84f - slide, 56f, 530f, 42f),
+            "UNDERGO // NEW ARTIST INTAKE", eyebrowStyle,
+            new Color(.92f, .30f, .62f, reveal));
+        DrawPinnedLabel(new Rect(84f - slide, 99f, 500f, 38f),
+            "SESSION 0007 · LOCAL / OFFLINE", eyebrowStyle,
+            new Color(.48f, .87f, 1f, reveal));
 
         var numberStyle = new GUIStyle(titleStyle)
         {
             alignment = TextAnchor.MiddleLeft,
             fontSize = 72,
-            fontStyle = FontStyle.Bold
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Overflow,
+            wordWrap = false
         };
-        numberStyle.normal.textColor = new Color(.96f, .16f, .54f, .13f * reveal);
-        GUI.Label(new Rect(50f - slide, 126f, 560f, 106f), "NEW VOICE", numberStyle);
+        var numberRect = new Rect(50f - slide, 126f, 600f, 112f);
+        DrawPinnedLabel(new Rect(numberRect.x + 3f, numberRect.y + 2f,
+                numberRect.width, numberRect.height),
+            "NEW VOICE", numberStyle,
+            new Color(.14f, .76f, 1f, .13f * reveal));
+        DrawPinnedLabel(numberRect, "NEW VOICE", numberStyle,
+            new Color(.98f, .16f, .55f, .43f * reveal));
 
         var identityTitleStyle = new GUIStyle(titleStyle)
         {
@@ -1562,25 +2123,64 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var terminalHeaderStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 16
+            fontSize = 16,
+            clipping = TextClipping.Overflow
         };
-        terminalHeaderStyle.normal.textColor = new Color(.90f, .84f, .92f, reveal);
-        GUI.Label(new Rect(cardRect.x + 34f, cardRect.y + 34f,
-            cardRect.width - 68f, 28f), "ARTIST REGISTRATION // 01", terminalHeaderStyle);
+        DrawPinnedLabel(new Rect(cardRect.x + 34f, cardRect.y + 26f,
+                cardRect.width - 68f, 42f),
+            "ARTIST REGISTRATION // 01", terminalHeaderStyle,
+            new Color(.90f, .84f, .92f, reveal));
         GUI.color = new Color(.24f, .22f, .31f, reveal);
         GUI.DrawTexture(new Rect(cardRect.x + 34f, cardRect.y + 78f,
             cardRect.width - 68f, 2f), whiteTexture);
 
-        terminalHeaderStyle.normal.textColor = new Color(.26f, .88f, 1f, reveal);
-        GUI.Label(new Rect(cardRect.x + 38f, cardRect.y + 114f,
-            cardRect.width - 76f, 26f), "STAGE NAME / 艺名", terminalHeaderStyle);
+        DrawPinnedLabel(new Rect(cardRect.x + 38f, cardRect.y + 106f,
+                cardRect.width - 76f, 42f),
+            "STAGE NAME / 艺名", terminalHeaderStyle,
+            new Color(.26f, .88f, 1f, reveal));
+
+        var playerIdRect = new Rect(cardRect.x + 36f, cardRect.y + 154f,
+            cardRect.width - 72f, 68f);
+        var playerIdFocused =
+            GUI.GetNameOfFocusedControl() == "PlayerIdField";
+        var inputAccent = playerIdFocused ? beatIce : beatLavender;
+        GUI.color = new Color(inputAccent.r, inputAccent.g, inputAccent.b,
+            (playerIdFocused ? .96f : .62f) * reveal);
+        GUI.DrawTexture(playerIdRect, whiteTexture);
+        GUI.color = new Color(.012f, .010f, .030f, .98f * reveal);
+        GUI.DrawTexture(new Rect(playerIdRect.x + 2f, playerIdRect.y + 2f,
+            playerIdRect.width - 4f, playerIdRect.height - 4f), whiteTexture);
+        GUI.color = new Color(inputAccent.r, inputAccent.g, inputAccent.b,
+            (playerIdFocused ? .92f : .48f) * reveal);
+        GUI.DrawTexture(new Rect(playerIdRect.x + 2f, playerIdRect.y + 2f,
+            6f, playerIdRect.height - 4f), whiteTexture);
+        GUI.DrawTexture(new Rect(playerIdRect.x + 12f, playerIdRect.yMax - 7f,
+            playerIdRect.width - 24f, 2f), whiteTexture);
 
         GUI.color = new Color(1f, 1f, 1f, reveal);
         GUI.SetNextControlName("PlayerIdField");
-        playerId = GUI.TextField(new Rect(cardRect.x + 36f, cardRect.y + 154f,
-            cardRect.width - 72f, 68f), playerId, 18, lyricEditorStyle);
+        playerId = GUI.TextField(new Rect(playerIdRect.x + 14f, playerIdRect.y,
+            playerIdRect.width - 24f, playerIdRect.height),
+            playerId, 18, lyricEditorStyle);
         if (elapsed < .12f)
             GUI.FocusControl("PlayerIdField");
+        if (string.IsNullOrEmpty(playerId))
+        {
+            var placeholderStyle = new GUIStyle(lyricEditorStyle)
+            {
+                fontSize = 16,
+                fontStyle = FontStyle.Normal,
+                alignment = TextAnchor.MiddleLeft,
+                clipping = TextClipping.Clip,
+                wordWrap = false
+            };
+            DrawPinnedLabel(new Rect(playerIdRect.x + 22f, playerIdRect.y,
+                    playerIdRect.width - 40f, playerIdRect.height),
+                SettingsText("输入你的艺名…", "TYPE YOUR STAGE NAME…"),
+                placeholderStyle,
+                new Color(.46f, .52f, .62f, .82f * reveal));
+        }
+        GUI.color = Color.white;
 
         var hasName = !string.IsNullOrWhiteSpace(playerId);
         var helperStyle = new GUIStyle(releaseSmallStyle)
@@ -1602,9 +2202,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(new Rect(cardRect.x + 34f, cardRect.y + 292f,
             cardRect.width - 68f, 2f), whiteTexture);
         GUI.color = Color.white;
-        terminalHeaderStyle.normal.textColor = new Color(.56f, .51f, .63f, reveal);
-        GUI.Label(new Rect(cardRect.x + 38f, cardRect.y + 316f,
-            cardRect.width - 76f, 24f), "STATUS", terminalHeaderStyle);
+        DrawPinnedLabel(new Rect(cardRect.x + 38f, cardRect.y + 308f,
+                cardRect.width - 76f, 40f),
+            "STATUS", terminalHeaderStyle,
+            new Color(.56f, .51f, .63f, reveal));
         var statusStyle = new GUIStyle(releaseCommentStyle)
         {
             alignment = TextAnchor.UpperLeft,
@@ -1687,7 +2288,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             fontStyle = FontStyle.Bold,
             wordWrap = true
         };
-        speechStyle.normal.textColor = new Color(.055f, .070f, .125f);
+        var speechColor = new Color(.055f, .070f, .125f);
+        // GUI.Label still switches to its inherited hover state when the
+        // full-screen "continue" hotspot is under the pointer. Pin every
+        // interaction state to the same ink color so the pale speech bubble
+        // cannot wash the dialogue out.
+        speechStyle.normal.textColor = speechColor;
+        speechStyle.hover.textColor = speechColor;
+        speechStyle.active.textColor = speechColor;
+        speechStyle.focused.textColor = speechColor;
+        speechStyle.onNormal.textColor = speechColor;
+        speechStyle.onHover.textColor = speechColor;
+        speechStyle.onActive.textColor = speechColor;
+        speechStyle.onFocused.textColor = speechColor;
         GUI.Label(new Rect(
             panelRect.x + panelRect.width * (548f / 1180f),
             panelRect.y + panelRect.height * (72f / 664f),
@@ -1957,7 +2570,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 {
                     target = new Rect(78f, 160f, 630f, 292f);
                     heading = "REC // 看着歌词唱";
-                    instruction = "最多录 12 秒，结束后会自动保存 Take。";
+                    instruction = "最多录 60 秒，也可以随时点击 STOP 保存 Take。";
                 }
                 else if (vocalClip == null)
                 {
@@ -2139,16 +2752,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         if (recordingDeskTexture != null && (pressed || beatDeskLaunching))
             DrawPressedStudioControl(playButton, StudioGuiToSourceRect(playButton));
-
-        if (hovered)
-        {
-            var tag = new Rect(744, 286, 128, 21);
-            GUI.color = new Color(.025f, .016f, .040f, .88f);
-            GUI.DrawTexture(tag, whiteTexture);
-            GUI.color = beatDeskLaunching ? acid : Color.white;
-            GUI.Label(new Rect(tag.x + 7f, tag.y + 1f, tag.width - 14f, 19f),
-                beatDeskLaunching ? "LOADING BEAT DESK" : "PLAY // 进入编曲", smallStyle);
-        }
 
         GUI.color = Color.white;
         GUI.enabled = !beatDeskLaunching;
@@ -3087,7 +3690,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         var job = LatestAvailableTaskForPublisher(selectedPublisher);
         GUI.enabled = job >= 0;
-        var jobLabel = job >= 0 ? $"查看委托 // {briefTitles[job]}  →" : "暂时没有新的委托";
+        var jobLabel = job >= 0
+            ? SettingsText($"查看委托 // {BriefTitleAt(job)}  →",
+                $"VIEW JOB // {BriefTitleAt(job)}  →")
+            : SettingsText("暂时没有新的委托", "NO NEW JOBS YET");
         if (DrawPhoneActionButton(new Rect(contentX, phone.y + 552f, contentWidth, 42f),
                 jobLabel, true))
         {
@@ -3516,10 +4122,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = Color.white;
             GUI.Label(new Rect(card.x + 20, card.y + 12, card.width - 150, 28),
                 !firstSongTutorialComplete && task == 0
-                    ? "新手委托 // " + briefTitles[task]
-                    : briefTitles[task], subtitleStyle);
+                    ? SettingsText("新手委托 // ", "FIRST JOB // ") +
+                      BriefTitleAt(task)
+                    : BriefTitleAt(task), subtitleStyle);
             GUI.Label(new Rect(card.x + 20, card.y + 45, card.width - 40, 48),
-                briefs[task], smallStyle);
+                BriefDescriptionAt(task), smallStyle);
             GUI.Label(new Rect(card.x + 20, card.y + 98, card.width - 150, 22),
                 $"{publisherNames[briefPublishers[task]]}　¥{200 + task * 15}", smallStyle);
             if (DrawPhoneActionButton(new Rect(card.xMax - 108, card.y + 94, 92, 28),
@@ -3531,12 +4138,16 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (taskIds.Count == 0)
         {
             GUI.Label(new Rect(contentX + 12, phone.y + 166, contentWidth - 24, 90),
-                "这个联系人目前没有适合你咖位的工作。\n先发几首歌，或者假装自己很忙。", bodyStyle);
+                SettingsText(
+                    "这个联系人目前没有适合你咖位的工作。\n先发几首歌，或者假装自己很忙。",
+                    "THIS CONTACT HAS NOTHING AT YOUR LEVEL YET.\nDROP A FEW TRACKS, OR PRETEND YOU'RE BUSY."),
+                bodyStyle);
         }
         else
         {
             if (DrawPhoneActionButton(new Rect(contentX, phone.y + 568, contentWidth, 42),
-                    $"接受《{briefTitles[briefIndex]}》 >", true))
+                    SettingsText($"接受《{BriefTitleAt(briefIndex)}》 >",
+                        $"ACCEPT // {BriefTitleAt(briefIndex)} >"), true))
                 EnterBeatWorkspace(true);
         }
     }
@@ -3546,7 +4157,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         briefIndex = task;
         lyrics = SuggestedLyrics();
         taskUnread = false;
-        status = $"已选择委托：{briefTitles[briefIndex]} · 还没有正式接单";
+        status = SettingsText(
+            $"已选择委托：{BriefTitleAt(briefIndex)} · 还没有正式接单",
+            $"JOB SELECTED: {BriefTitleAt(briefIndex)} · NOT ACCEPTED YET");
     }
 
     private int AvailableJobCount()
@@ -3839,22 +4452,22 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var owned = storePurchased[i];
             var canAfford = cash >= storePrices[i];
             var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4;
-            var isMelodyInstrument = (i >= 6 && i <= 8) || i == 13;
-            var isVocalEffect = i == 9;
-            var isGear = i >= 10 && i <= 12;
+            var isMelodyInstrument = i == StoreHulusiIndex || i == StoreNeonDustIndex;
+            var isVocalEffect = i == StoreAutoToneIndex;
+            var isGear = i >= StoreGearStartIndex && i <= StoreGearEndIndex;
             var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument || isVocalEffect || isGear);
             GUI.enabled = canSwitchPurchase || (!owned && canAfford);
             var buttonText = owned ? (canSwitchPurchase ?
                     (isMelodyInstrument ? "切换旋律" :
                         isVocalEffect ? (autoToneEnabled ? "关闭效果" : "启用效果") :
-                        isGear ? (gearEquipped[i - 10] ? "卸下道具" : "装备道具") : "切换试听") : "已拥有") :
+                        isGear ? (gearEquipped[i - StoreGearStartIndex] ? "卸下道具" : "装备道具") : "切换试听") : "已拥有") :
                 storePrices[i] == 0 ? "免费领取并试听" :
                 canAfford ? $"购买　¥{storePrices[i]}" : $"余额不足　¥{storePrices[i]}";
             if (GUI.Button(new Rect(card.x + 22, card.y + 123, 244, 44), buttonText, buttonStyle))
             {
                 if (owned && isVocalEffect) ToggleAutoTone();
                 else if (owned && isMelodyInstrument) SelectMelodyInstrument(StoreMelodyInstrumentIndex(i));
-                else if (owned && isGear) ToggleGear(i - 10);
+                else if (owned && isGear) ToggleGear(i - StoreGearStartIndex);
                 else if (owned) PreviewStoreSound(i);
                 else BuyStoreItem(i);
             }
@@ -3888,17 +4501,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             return;
         cash -= storePrices[index];
         storePurchased[index] = true;
-        if (index >= 10 && index <= 12)
+        if (index >= StoreGearStartIndex && index <= StoreGearEndIndex)
         {
-            gearEquipped[index - 10] = true;
-            status = $"{storeNames[index]} 已装备 · {GearEffectText(index - 10)}";
+            gearEquipped[index - StoreGearStartIndex] = true;
+            status = $"{storeNames[index]} 已装备 · {GearEffectText(index - StoreGearStartIndex)}";
             return;
         }
         if (index == 0) soundUnlocked[3] = true;
         if (index == 1) soundUnlocked[4] = true;
         if (index == 3) soundUnlocked[5] = true;
         if (index == 4) soundUnlocked[6] = true;
-        if (index == 9)
+        if (index == StoreAutoToneIndex)
         {
             autoToneUnlocked = true;
             autoToneEnabled = true;
@@ -3906,7 +4519,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             status = "AUTO TUNE 已解锁并启用 · 录音页可随时 A/B 对比";
             return;
         }
-        if ((index >= 6 && index <= 8) || index == 13)
+        if (index == StoreHulusiIndex || index == StoreNeonDustIndex)
         {
             var instrumentIndex = StoreMelodyInstrumentIndex(index);
             melodyInstrumentUnlocked[instrumentIndex] = true;
@@ -3933,16 +4546,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private static int StoreMelodyInstrumentIndex(int storeIndex)
     {
-        return storeIndex == 13 ? 4 : storeIndex - 5;
+        return storeIndex == StoreNeonDustIndex ? 4 : 2;
     }
 
     private void ToggleGear(int gearIndex)
     {
-        if (gearIndex < 0 || gearIndex >= gearEquipped.Length || !storePurchased[gearIndex + 10]) return;
+        if (gearIndex < 0 || gearIndex >= gearEquipped.Length ||
+            !storePurchased[gearIndex + StoreGearStartIndex]) return;
         gearEquipped[gearIndex] = !gearEquipped[gearIndex];
         status = gearEquipped[gearIndex]
-            ? $"{storeNames[gearIndex + 10]} 已装备 · {GearEffectText(gearIndex)}"
-            : $"{storeNames[gearIndex + 10]} 已卸下 · 数据暂时恢复诚实";
+            ? $"{storeNames[gearIndex + StoreGearStartIndex]} 已装备 · {GearEffectText(gearIndex)}"
+            : $"{storeNames[gearIndex + StoreGearStartIndex]} 已卸下 · 数据暂时恢复诚实";
     }
 
     private static string GearEffectText(int gearIndex)
@@ -3980,7 +4594,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (stage == Stage.Beat)
         {
             RebuildBeat();
-            status = $"旋律乐器已切换：{melodyInstrumentNames[melodyInstrument]} · 正在试听";
+            RestartBeatFromDownbeat();
+            PreviewSelectedMelodyInstrument();
+            status = $"旋律乐器已切换：{melodyInstrumentNames[melodyInstrument]} · 已从第 1 拍试听";
         }
         else
         {
@@ -3997,7 +4613,24 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             SelectMelodyInstrument(candidate);
             return;
         }
-        status = "还没有其他旋律乐器 · 去 SHOP 第 2/3 页免费领取";
+        status = "没有其他已解锁旋律乐器 · 去 SHOP 看看";
+    }
+
+    private void RestartBeatFromDownbeat()
+    {
+        if (beatSource == null || beatSource.clip == null) return;
+        beatSource.time = 0f;
+        beatSource.Play();
+        currentBeatStep = 0;
+    }
+
+    private void PreviewSelectedMelodyInstrument()
+    {
+        BuildPadPreviewClips();
+        if (padSource == null || padPreviewClips == null ||
+            padPreviewClips.Length <= 3 || padPreviewClips[3] == null) return;
+        padSource.Stop();
+        padSource.PlayOneShot(padPreviewClips[3], 1f);
     }
 
     private void UnlockBassTrack()
@@ -4049,7 +4682,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             beatIndex = candidate;
             ApplyStylePattern(beatIndex);
             RebuildBeat();
-            status = $"已切换为 {beatNames[beatIndex]} · Pattern 同步更换";
+            RestartBeatFromDownbeat();
+            status = $"已切换为 {beatNames[beatIndex]} · Pattern 已更换并从第 1 拍播放";
             return;
         }
         status = "没有其他已解锁音色 · 去右上角 SHOP 看看";
@@ -4082,7 +4716,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         DrawBeatSectionTitle(165f, 188f, 282f, "DRUMS", null);
         DrawBeatSectionTitle(1112f, 1136f, 282f,
-            "MELODY", "HIGHER = BRIGHTER");
+            null, "HIGHER = BRIGHTER");
+        if (!tutorialRunActive)
+            DrawMelodyVolumeControl();
 
         tutorialMelodyTabRect = TutorialContentRect(BeatPlateRect(1090f, 244f, 505f, 92f));
         DrawBeatDrumRack(BeatPlateRect(120f, 335f, 955f, 375f));
@@ -4111,23 +4747,223 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             beatSource.Pause();
             status = "PAUSE · 当前 Pattern 已保留";
         }
+        DrawBeatSelectorReadouts();
         var moodNames = new[] { "原始", "留白", "压迫", "梦幻", "商业" };
-        if (DrawPlateKnobControl(BeatPlateRect(672f, 785f, 178f, 133f), beatIce))
+        var moodTooltip = SettingsText(
+            $"MOOD // 编曲氛围\n当前：{moodNames[creativeMoodIndex]}\n" +
+            "点击会自动重排节奏：留白更疏，压迫更密，梦幻突出旋律，商业更规整。",
+            $"MOOD // Arrangement feel\nCurrent: {MoodEnglishName(creativeMoodIndex)}\n" +
+            "Click to reshape the pattern: SPACE is sparse, PRESSURE is dense, DREAM favors melody, and RADIO is cleaner.");
+        if (DrawPlateKnobControl(BeatPlateRect(672f, 785f, 178f, 133f),
+                beatIce, moodTooltip))
         {
             creativeMoodIndex = (creativeMoodIndex + 1) % moodNames.Length;
             ApplyCreativeMood(creativeMoodIndex);
             status = $"MOOD · {MoodEnglishName(creativeMoodIndex)}";
         }
-        if (DrawPlateKnobControl(BeatPlateRect(852f, 785f, 178f, 133f), beatIce))
+        var kitTooltip = SettingsText(
+            $"KIT // 鼓组与节奏风格\n当前：{beatNames[beatIndex]}\n" +
+            "点击切换整套鼓声和示范节奏。Kick 是底鼓，Snare 是军鼓，Hi-Hat 是踩镲。",
+            $"KIT // Drums and rhythm style\nCurrent: {beatNames[beatIndex]}\n" +
+            "Click to switch the full drum sound and demo pattern: Kick is the low thump, Snare is the crack, and Hi-Hat keeps time.");
+        if (DrawPlateKnobControl(BeatPlateRect(852f, 785f, 178f, 133f),
+                beatIce, kitTooltip))
         {
             SelectNextUnlockedSound();
-            status = $"KIT · {beatNames[beatIndex]} · {UnlockedSoundCount()}/{soundUnlocked.Length}";
+            status = $"KIT · {beatNames[beatIndex]} · FROM BAR 1";
         }
-        if (DrawPlateKnobControl(BeatPlateRect(1032f, 785f, 178f, 133f), beatIce))
+        var melodyTooltip = SettingsText(
+            $"MELODY // 旋律音色\n当前：{melodyInstrumentNames[melodyInstrument]}\n" +
+            "点击只更换演奏旋律的乐器，不会改变你已经放好的音符。",
+            $"MELODY // Instrument sound\nCurrent: {MelodyInstrumentPanelName()}\n" +
+            "Click to change the instrument playing your melody. Your placed notes stay where they are.");
+        if (DrawPlateKnobControl(BeatPlateRect(1032f, 785f, 178f, 133f),
+                beatIce, melodyTooltip))
         {
             CycleMelodyInstrument();
-            status = $"MELODY · {MelodyInstrumentPanelName()}";
+            status = $"MELODY · {MelodyInstrumentPanelName()} · SOLO PREVIEW";
         }
+    }
+
+    private void DrawBeatSelectorReadouts()
+    {
+        DrawBeatSelectorReadout(694f, MoodEnglishName(creativeMoodIndex));
+        DrawBeatSelectorReadout(874f, KitPanelName());
+        DrawBeatSelectorReadout(1054f, MelodyInstrumentPanelName());
+    }
+
+    private void DrawBeatSelectorReadout(float sourceX, string value)
+    {
+        var readout = BeatPlateRect(sourceX, 899f, 134f, 18f);
+        value = $"● {value}";
+
+        // Small illuminated stencils keep each selector state visible
+        // without adding another box on top of the painted hardware panel.
+        GUI.color = new Color(0f, 0f, 0f, .86f);
+        GUI.Label(new Rect(readout.x + 1f, readout.y + 1f,
+            readout.width, readout.height), value, beatHardwareSmallLabelStyle);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .96f);
+        GUI.Label(readout, value, beatHardwareSmallLabelStyle);
+        GUI.color = Color.white;
+    }
+
+    private string KitPanelName()
+    {
+        switch (beatIndex)
+        {
+            case 1: return "BOOM BAP";
+            case 2: return "PLUGGNB";
+            case 3: return "UK DRILL";
+            case 4: return "G-FUNK";
+            case 5: return "CHROME";
+            case 6: return "Y2K";
+            default: return "TRAP";
+        }
+    }
+
+    private void DrawMelodyVolumeControl()
+    {
+        DrawBakedVolumeInputControl(
+            BeatPlateRect(1386f, 252f, 190f, 55f),
+            BeatPlateRect(1400f, 270f, 72f, 29f),
+            BeatPlateRect(1483f, 264f, 40f, 36f),
+            BeatPlateRect(1528f, 264f, 40f, 36f),
+            3);
+    }
+
+    private void DrawBakedVolumeInputControl(Rect moduleRect, Rect fieldRect,
+        Rect minusRect, Rect plusRect, int track)
+    {
+        var controlName = $"TrackVolumeInput{track}";
+        var focused = GUI.GetNameOfFocusedControl() == controlName;
+        if (!focused)
+            trackVolumeInput[track] =
+                Mathf.RoundToInt(trackVolumes[track] * 100f).ToString();
+
+        var hovered = GUI.enabled &&
+            moduleRect.Contains(Event.current.mousePosition);
+        if (DrawBakedVolumeStepButton(minusRect, "降低音量 10%"))
+            SetTrackVolumePercent(track,
+                Mathf.RoundToInt(trackVolumes[track] * 100f) - 10);
+        if (DrawBakedVolumeStepButton(plusRect, "提高音量 10%"))
+            SetTrackVolumePercent(track,
+                Mathf.RoundToInt(trackVolumes[track] * 100f) + 10);
+
+        if (focused || fieldRect.Contains(Event.current.mousePosition))
+        {
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b,
+                focused ? .18f : .08f);
+            GUI.DrawTexture(new Rect(fieldRect.x + 2f, fieldRect.y + 2f,
+                fieldRect.width - 4f, fieldRect.height - 4f), whiteTexture);
+        }
+
+        // Keep the real text field invisible and paint its value separately.
+        // The shared phone style inherits eight-pixel padding from bodyStyle;
+        // Unity's TextField applies that padding differently from GUI.Label,
+        // which pulled the digits above the baked display window.
+        var inputStyle = new GUIStyle(GUIStyle.none)
+        {
+            font = phoneNavStyle.font,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            fontSize = 11,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        inputStyle.normal.textColor = Color.clear;
+        inputStyle.hover.textColor = Color.clear;
+        inputStyle.focused.textColor = Color.clear;
+        inputStyle.active.textColor = Color.clear;
+        inputStyle.onNormal.textColor = Color.clear;
+        inputStyle.onHover.textColor = Color.clear;
+        inputStyle.onFocused.textColor = Color.clear;
+        inputStyle.onActive.textColor = Color.clear;
+
+        GUI.color = Color.white;
+        GUI.SetNextControlName(controlName);
+        var edited = GUI.TextField(fieldRect, trackVolumeInput[track], 3,
+            inputStyle);
+        var digits = "";
+        for (var i = 0; i < edited.Length; i++)
+            if (char.IsDigit(edited[i])) digits += edited[i];
+        trackVolumeInput[track] = digits;
+        if (int.TryParse(digits, out var percent))
+            SetTrackVolumePercent(track, percent, false);
+
+        focused = GUI.GetNameOfFocusedControl() == controlName;
+        var displayStyle = new GUIStyle(GUI.skin.label)
+        {
+            font = phoneNavStyle.font,
+            fontSize = 11,
+            fontStyle = FontStyle.Normal,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        DrawPinnedLabel(fieldRect, trackVolumeInput[track], displayStyle,
+            focused ? beatIce : Color.white);
+
+        if (focused && Event.current.type == EventType.KeyDown &&
+            (Event.current.keyCode == KeyCode.Return ||
+             Event.current.keyCode == KeyCode.KeypadEnter))
+        {
+            CommitTrackVolumeInput(track);
+            GUI.FocusControl(null);
+            GUIUtility.keyboardControl = 0;
+            Event.current.Use();
+        }
+        else if (!focused && string.IsNullOrEmpty(trackVolumeInput[track]))
+        {
+            CommitTrackVolumeInput(track);
+        }
+
+        GUI.Label(moduleRect, new GUIContent("",
+            $"{trackNames[track]} 音量：{Mathf.RoundToInt(trackVolumes[track] * 100f)}%\n点击 ± 每次调整 10%，也可以直接输入 0–180。"),
+            GUIStyle.none);
+        if (hovered) UseHandCursor(moduleRect);
+        GUI.color = Color.white;
+    }
+
+    private bool DrawBakedVolumeStepButton(Rect rect, string tooltip)
+    {
+        var hovered = GUI.enabled && rect.Contains(Event.current.mousePosition);
+        var clicked = GUI.Button(rect, new GUIContent("", tooltip),
+            GUIStyle.none);
+        if (hovered)
+        {
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .12f);
+            GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 2f,
+                rect.width - 4f, rect.height - 4f), whiteTexture);
+            UseHandCursor(rect);
+        }
+        GUI.color = Color.white;
+        return clicked;
+    }
+
+    private void SetTrackVolumePercent(int track, int percent,
+        bool updateInput = true)
+    {
+        percent = Mathf.Clamp(percent, 0, 180);
+        var next = percent / 100f;
+        if (!Mathf.Approximately(trackVolumes[track], next))
+        {
+            trackVolumes[track] = next;
+            trackMixDirty = true;
+            status = $"{trackNames[track]} 音量 · {percent}%";
+        }
+        if (updateInput) trackVolumeInput[track] = percent.ToString();
+    }
+
+    private void CommitTrackVolumeInput(int track)
+    {
+        if (!int.TryParse(trackVolumeInput[track], out var percent))
+            percent = Mathf.RoundToInt(trackVolumes[track] * 100f);
+        SetTrackVolumePercent(track, percent);
     }
 
     private void DrawBeatSectionTitle(float lampX, float labelX, float railY,
@@ -4140,10 +4976,13 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(new Rect(lamp.x + 2f, lamp.y + 2f,
             lamp.width - 4f, lamp.height - 4f), whiteTexture);
 
-        GUI.color = beatLavender;
-        GUI.Label(BeatPlateRect(labelX, railY - 22f,
-            string.IsNullOrEmpty(subtitle) ? 140f : 180f, 30f),
-            title, beatSectionTitleStyle);
+        if (!string.IsNullOrEmpty(title))
+        {
+            GUI.color = beatLavender;
+            GUI.Label(BeatPlateRect(labelX, railY - 22f,
+                string.IsNullOrEmpty(subtitle) ? 140f : 180f, 30f),
+                title, beatSectionTitleStyle);
+        }
         if (!string.IsNullOrEmpty(subtitle))
         {
             GUI.color = new Color(.66f, .57f, .75f);
@@ -4157,9 +4996,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         switch (melodyInstrument)
         {
-            case 1: return "E-PIANO";
+            case 1: return "UPRIGHT";
             case 2: return "HULUSI";
-            case 3: return "GUITAR";
+            case 3: return "E-GUITAR";
             case 4: return "NEON DUST";
             default: return "SYNTH 07";
         }
@@ -4435,7 +5274,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
-    private bool DrawPlateKnobControl(Rect rect, Color accent)
+    private bool DrawPlateKnobControl(Rect rect, Color accent, string tooltip)
     {
         var interactive = GUI.enabled;
         var hovered = interactive && rect.Contains(Event.current.mousePosition);
@@ -4454,7 +5293,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             UseHandCursor(rect);
         }
         GUI.color = Color.white;
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
     private bool DrawBeatModeTab(Rect rect, string label, bool selected)
@@ -4518,7 +5357,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         for (var shownRow = 0; shownRow < visibleTracks.Length; shownRow++)
         {
             var rowCenterSource = rowCenters[shownRow];
-            var tray = BeatPlateRect(270f, rowCenterSource - 40f, 700f, 80f);
+            var tray = BeatPlateRect(270f, rowCenterSource - 40f, 693f, 80f);
             DrawBeatPlateCrop(tray, new Rect(334f, 302f, 410f, 37f));
             GUI.color = new Color(.42f, .30f, .51f, .42f);
             GUI.DrawTexture(new Rect(tray.x, tray.y, tray.width, 1f), whiteTexture);
@@ -4578,7 +5417,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 RebuildBeat(step);
                 status = $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格";
             }
-            DrawPlateVolumeKnob(BeatPlateRect(981f, rowCenters[shownRow] - 44f, 80f, 88f), track);
+            DrawPlateVolumeControl(shownRow, track);
         }
     }
 
@@ -4660,29 +5499,28 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
-    private void DrawPlateVolumeKnob(Rect rect, int track)
+    private void DrawPlateVolumeControl(int shownRow, int track)
     {
-        var input = Event.current;
-        if (GUI.enabled && rect.Contains(input.mousePosition) &&
-            (input.type == EventType.MouseDown || input.type == EventType.MouseDrag) &&
-            input.button == 0)
-        {
-            trackVolumes[track] = Mathf.Clamp01(1f - (input.mousePosition.y - rect.y) / rect.height) * 1.8f;
-            trackMixDirty = true;
-            input.Use();
-        }
-        if (GUI.enabled && rect.Contains(input.mousePosition)) UseHandCursor(rect);
+        // These three generated modules are not spaced at the old drum-row
+        // pitch. Address every LCD and button by its measured source pixels;
+        // deriving them from the former knob centers caused a different
+        // vertical error on every row.
+        var moduleY = new[] { 318f, 451f, 572f };
+        var fieldY = new[] { 342f, 475f, 596f };
+        var buttonY = new[] { 396f, 529f, 649f };
+        shownRow = Mathf.Clamp(shownRow, 0, 2);
+        DrawBakedVolumeInputControl(
+            BeatPlateRect(964f, moduleY[shownRow], 86f, 113f),
+            BeatPlateRect(977f, fieldY[shownRow], 62f, 45f),
+            BeatPlateRect(974f, buttonY[shownRow], 35f, 32f),
+            BeatPlateRect(1010f, buttonY[shownRow], 35f, 32f),
+            track);
+    }
 
-        var normalized = Mathf.Clamp01(trackVolumes[track] / 1.8f);
-        var angle = Mathf.Lerp(-2.35f, .78f, normalized);
-        var center = new Vector2(rect.center.x, rect.y + rect.height * .46f);
-        var markerX = center.x + Mathf.Cos(angle) * rect.width * .24f;
-        var markerY = center.y + Mathf.Sin(angle) * rect.width * .24f;
-        GUI.color = beatIce;
-        GUI.DrawTexture(new Rect(Mathf.Round(markerX) - 2f, Mathf.Round(markerY) - 2f, 4f, 4f), whiteTexture);
-        GUI.color = new Color(.70f, .61f, .78f);
-        GUI.Label(new Rect(rect.x, rect.yMax - 19f, rect.width, 18f), "VOL", phoneNavStyle);
-        GUI.color = Color.white;
+    private static float VolumeKnobAngle(float normalized)
+    {
+        // Standard 270° knob path: lower-left -> top -> lower-right.
+        return Mathf.Lerp(2.35f, 7.07f, Mathf.Clamp01(normalized));
     }
 
     private static string BeatTrackRole(int track)
@@ -4759,7 +5597,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(new Rect(knob.x - 2f, knob.y - 2f, knob.width + 4f, knob.height + 4f), whiteTexture);
         GUI.color = new Color(.055f, .055f, .11f);
         GUI.DrawTexture(knob, whiteTexture);
-        var angle = Mathf.Lerp(-2.35f, .78f, normalized);
+        var angle = VolumeKnobAngle(normalized);
         var markerX = knob.center.x + Mathf.Cos(angle) * (knob.width * .34f);
         var markerY = knob.center.y + Mathf.Sin(angle) * (knob.height * .34f);
         GUI.color = beatIce;
@@ -4865,33 +5703,38 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         DrawMelodyComputerNoise(grid, false);
 
-        for (var step = 0; step < 16; step++)
+        for (var pitch = 0; pitch < 5; pitch++)
         {
-            if (melodyPitches[step] < 0 || melodyLengths[step] <= 0) continue;
-            var pitch = Mathf.Clamp(melodyPitches[step], 0, 4);
-            var row = 4 - pitch;
-            var note = new Rect(
-                grid.x + step * cellWidth + 2f,
-                grid.y + row * rowHeight + rowHeight * .34f,
-                Mathf.Max(5f, Mathf.Min(melodyLengths[step], 16 - step) * cellWidth - 4f),
-                Mathf.Max(7f, rowHeight * .32f));
-            GUI.color = new Color(0f, 0f, 0f, .62f);
-            GUI.DrawTexture(new Rect(note.x + 2f, note.y + 3f, note.width, note.height), whiteTexture);
-            if (studioLampGlowTexture != null)
+            for (var step = 0; step < 16; step++)
             {
-                GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .27f);
-                GUI.DrawTexture(new Rect(note.x - 8f, note.y - note.height,
-                    note.width + 16f, note.height * 3f), studioLampGlowTexture);
+                var noteLength = melodyLaneLengths[pitch, step];
+                if (noteLength <= 0) continue;
+                var row = 4 - pitch;
+                var note = new Rect(
+                    grid.x + step * cellWidth + 2f,
+                    grid.y + row * rowHeight + rowHeight * .34f,
+                    Mathf.Max(5f, Mathf.Min(noteLength, 16 - step) * cellWidth - 4f),
+                    Mathf.Max(7f, rowHeight * .32f));
+                GUI.color = new Color(0f, 0f, 0f, .62f);
+                GUI.DrawTexture(new Rect(note.x + 2f, note.y + 3f,
+                    note.width, note.height), whiteTexture);
+                if (studioLampGlowTexture != null)
+                {
+                    GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .27f);
+                    GUI.DrawTexture(new Rect(note.x - 8f, note.y - note.height,
+                        note.width + 16f, note.height * 3f), studioLampGlowTexture);
+                }
+                GUI.color = new Color(.12f, .42f, .53f, .92f);
+                GUI.DrawTexture(new Rect(note.x - 1f, note.y - 1f,
+                    note.width + 2f, note.height + 2f), whiteTexture);
+                GUI.color = step == melodyDragStart && pitch == melodyDragPitch
+                    ? new Color(.77f, 1f, 1f)
+                    : new Color(.33f, .80f, .90f);
+                GUI.DrawTexture(note, whiteTexture);
+                GUI.color = new Color(.88f, 1f, 1f, .68f);
+                GUI.DrawTexture(new Rect(note.x + 3f, note.y + 2f,
+                    Mathf.Max(1f, note.width - 6f), 1f), whiteTexture);
             }
-            GUI.color = new Color(.12f, .42f, .53f, .92f);
-            GUI.DrawTexture(new Rect(note.x - 1f, note.y - 1f, note.width + 2f, note.height + 2f), whiteTexture);
-            GUI.color = step == melodyDragStart
-                ? new Color(.77f, 1f, 1f)
-                : new Color(.33f, .80f, .90f);
-            GUI.DrawTexture(note, whiteTexture);
-            GUI.color = new Color(.88f, 1f, 1f, .68f);
-            GUI.DrawTexture(new Rect(note.x + 3f, note.y + 2f,
-                Mathf.Max(1f, note.width - 6f), 1f), whiteTexture);
         }
 
         if (currentBeatStep >= 0)
@@ -4919,9 +5762,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 var existing = FindMelodyNoteAt(pointedStep, pointedPitch);
                 if (existing >= 0)
                 {
-                    pattern[3, existing] = false;
-                    melodyPitches[existing] = -1;
-                    melodyLengths[existing] = 0;
+                    melodyLaneLengths[pointedPitch, existing] = 0;
+                    RefreshPrimaryMelodyNote(existing);
                     RebuildBeat(existing);
                     status = $"已删除第 {existing / 4 + 1} 拍的旋律音符";
                 }
@@ -4935,16 +5777,24 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     if (melodyDragStart < 0)
                     {
                         melodyDragStart = pointedStep;
-                        pattern[3, melodyDragStart] = true;
-                        melodyLengths[melodyDragStart] = 1;
+                        melodyLaneLengths[pointedPitch, melodyDragStart] = 1;
                     }
+                    melodyDragPitch = pointedPitch;
                 }
                 if (melodyDragStart >= 0)
                 {
-                    melodyPitches[melodyDragStart] = pointedPitch;
-                    melodyLengths[melodyDragStart] =
+                    if (melodyDragPitch != pointedPitch)
+                    {
+                        var previousLength =
+                            melodyLaneLengths[melodyDragPitch, melodyDragStart];
+                        melodyLaneLengths[melodyDragPitch, melodyDragStart] = 0;
+                        melodyLaneLengths[pointedPitch, melodyDragStart] =
+                            Mathf.Max(1, previousLength);
+                        melodyDragPitch = pointedPitch;
+                    }
+                    melodyLaneLengths[melodyDragPitch, melodyDragStart] =
                         Mathf.Clamp(pointedStep - melodyDragStart + 1, 1, 16 - melodyDragStart);
-                    pattern[3, melodyDragStart] = true;
+                    RefreshPrimaryMelodyNote(melodyDragStart, melodyDragPitch);
                 }
                 currentEvent.Use();
             }
@@ -4955,8 +5805,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         {
             var completedStep = melodyDragStart;
             melodyDragStart = -1;
+            var completedPitch = melodyDragPitch;
+            melodyDragPitch = -1;
             RebuildBeat(completedStep);
-            status = $"旋律音符已保存：第 {completedStep / 4 + 1} 拍开始，长度 {melodyLengths[completedStep]} 格";
+            status = $"旋律音符已保存：第 {completedStep / 4 + 1} 拍开始，长度 " +
+                     $"{melodyLaneLengths[Mathf.Clamp(completedPitch, 0, 4), completedStep]} 格";
             currentEvent.Use();
         }
     }
@@ -4997,8 +5850,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         for (var start = 0; start < 16; start++)
         {
-            if (melodyPitches[start] != pitch || melodyLengths[start] <= 0) continue;
-            if (step >= start && step < start + melodyLengths[start])
+            var length = melodyLaneLengths[pitch, start];
+            if (length <= 0) continue;
+            if (step >= start && step < start + length)
                 return start;
         }
         return -1;
@@ -5094,15 +5948,54 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         for (var sample = 0; sample < length; sample++)
         {
             var t = sample / (float)rate;
-            var envelope = melodyInstrument == 2
-                ? Mathf.Min(1f, t * 8f) * Mathf.Min(1f, (length - sample) / (rate * .16f))
-                : Mathf.Exp(-t * (melodyInstrument == 1 ? 3.2f : 5.5f));
-            var vibrato = melodyInstrument == 2
-                ? 1f + Mathf.Sin(2f * Mathf.PI * 5.2f * t) * .008f
-                : 1f;
-            data[sample] = melodyInstrument == 4
-                ? ReadSample(wave, sample) * envelope * .88f
-                : ReadWavetable(wave, frequency * vibrato, t) * envelope * .72f;
+            if (melodyInstrument == 1)
+            {
+                if (HasSampleBank(uprightPianoSamples))
+                    data[sample] = ReadPitchedInstrumentSample(
+                        uprightPianoSamples, uprightPianoSampleFrequencies,
+                        frequency, t) * Mathf.Clamp01(t * 80f) * .92f;
+                else
+                {
+                    var envelope = Mathf.Clamp01(t * 60f) * Mathf.Exp(-t * 2.4f);
+                    var hammer = Mathf.Sin(2f * Mathf.PI * frequency * 4f * t) *
+                                 Mathf.Exp(-t * 28f) * .28f;
+                    data[sample] =
+                        (ReadWavetable(wave, frequency, t) * .78f +
+                         ReadWavetable(wave, frequency * .5f, t) * .18f +
+                         hammer) * envelope * .86f;
+                }
+            }
+            else if (melodyInstrument == 3)
+            {
+                if (HasSampleBank(greenGuitarSamples))
+                    data[sample] = ReadPitchedInstrumentSample(
+                        greenGuitarSamples, greenGuitarSampleFrequencies,
+                        frequency, t) * Mathf.Clamp01(t * 100f);
+                else
+                {
+                    var envelope = Mathf.Clamp01(t * 90f) * Mathf.Exp(-t * 5.8f);
+                    var pick = Mathf.Sin(2f * Mathf.PI * frequency * 3.01f * t) *
+                               Mathf.Exp(-t * 34f) * .38f;
+                    data[sample] =
+                        (ReadWavetable(wave, frequency, t) * .82f +
+                         ReadWavetable(wave, frequency * 2.01f, t) * .16f +
+                         pick) * envelope;
+                }
+            }
+            else
+            {
+                var envelope = melodyInstrument == 2
+                    ? Mathf.Min(1f, t * 8f) *
+                      Mathf.Min(1f, (length - sample) / (rate * .16f))
+                    : Mathf.Exp(-t * 5.5f);
+                var vibrato = melodyInstrument == 2
+                    ? 1f + Mathf.Sin(2f * Mathf.PI * 5.2f * t) * .008f
+                    : 1f;
+                data[sample] = melodyInstrument == 4
+                    ? ReadSample(wave, sample) * envelope * .88f
+                    : ReadWavetable(wave, frequency * vibrato, t) *
+                      envelope * .72f;
+            }
         }
         var clip = AudioClip.Create($"Pad {melodyInstrumentNames[melodyInstrument]}",
             length, 1, rate, false);
@@ -5239,8 +6132,136 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return Path.Combine(projectDirectory, "Tools", "Qwen3ASRExperiment", "qwen3_asr_test.py");
     }
 
+    private static string ResolveQwenPythonExecutable()
+    {
+        var overridePath = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_QWEN_PYTHON");
+        if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
+            return overridePath;
+        var candidates = new[]
+        {
+            "/opt/homebrew/Caskroom/miniconda/base/envs/qwen3-asr/bin/python",
+            "/usr/local/Caskroom/miniconda/base/envs/qwen3-asr/bin/python",
+            "/opt/homebrew/anaconda3/envs/qwen3-asr/bin/python",
+            "/usr/local/anaconda3/envs/qwen3-asr/bin/python"
+        };
+        foreach (var candidate in candidates)
+            if (File.Exists(candidate))
+                return candidate;
+        return "";
+    }
+
+    private static string QwenLiveServerDirectory()
+    {
+        return Path.Combine(Application.temporaryCachePath, "undergo-qwen-live-server");
+    }
+
+    private void StartQwenLiveServer()
+    {
+        if (qwenLiveServerProcess != null)
+        {
+            try
+            {
+                if (!qwenLiveServerProcess.HasExited)
+                    return;
+            }
+            catch { }
+            try { qwenLiveServerProcess.Dispose(); }
+            catch { }
+            qwenLiveServerProcess = null;
+        }
+
+        var python = ResolveQwenPythonExecutable();
+        var script = ResolveQwenExperimentScript();
+        if (string.IsNullOrWhiteSpace(python) || !File.Exists(script))
+        {
+            qwenLiveServerStarting = false;
+            return;
+        }
+
+        var serverDirectory = QwenLiveServerDirectory();
+        Directory.CreateDirectory(serverDirectory);
+        try
+        {
+            var readyPath = Path.Combine(serverDirectory, "ready.json");
+            if (File.Exists(readyPath))
+                File.Delete(readyPath);
+            foreach (var stalePath in Directory.GetFiles(serverDirectory, "request-*.json"))
+                File.Delete(stalePath);
+            foreach (var stalePath in Directory.GetFiles(serverDirectory, "response-*.json"))
+                File.Delete(stalePath);
+        }
+        catch { }
+
+        try
+        {
+            qwenLiveServerProcess = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = python,
+                    Arguments = $"-u {QuoteProcessArgument(script)} --server-dir " +
+                                $"{QuoteProcessArgument(serverDirectory)} --language auto",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+            qwenLiveServerStarting = qwenLiveServerProcess != null;
+            if (qwenLiveServerStarting)
+                StartCoroutine(WatchQwenLiveServerStartup(qwenLiveServerProcess));
+        }
+        catch
+        {
+            qwenLiveServerProcess = null;
+            qwenLiveServerStarting = false;
+        }
+    }
+
+    private IEnumerator WatchQwenLiveServerStartup(System.Diagnostics.Process process)
+    {
+        var readyPath = Path.Combine(QwenLiveServerDirectory(), "ready.json");
+        var startedAt = Time.realtimeSinceStartup;
+        while (process != null && Time.realtimeSinceStartup - startedAt < 30f)
+        {
+            if (File.Exists(readyPath))
+            {
+                qwenLiveServerStarting = false;
+                if (stage == Stage.Record && !isRecording)
+                    liveTranscriptionStatus = transcriptionUsesLyricGuide
+                        ? "歌词本辅助已开启 · 高精度识别就绪"
+                        : "Freestyle 高精度识别已就绪";
+                yield break;
+            }
+            try
+            {
+                if (process.HasExited)
+                    break;
+            }
+            catch { break; }
+            yield return null;
+        }
+        if (ReferenceEquals(qwenLiveServerProcess, process))
+            qwenLiveServerStarting = false;
+    }
+
+    private void StopQwenLiveServer()
+    {
+        var process = qwenLiveServerProcess;
+        qwenLiveServerProcess = null;
+        qwenLiveServerStarting = false;
+        TerminateProcessInBackground(process);
+    }
+
+    private bool QwenLiveServerIsReady()
+    {
+        if (qwenLiveServerProcess == null ||
+            !File.Exists(Path.Combine(QwenLiveServerDirectory(), "ready.json")))
+            return false;
+        try { return !qwenLiveServerProcess.HasExited; }
+        catch { return false; }
+    }
+
     private string QwenLanguageName()
     {
+        if (!transcriptionUsesLyricGuide)
+            return "auto";
         switch (WhisperLanguageCode())
         {
             case "zh": return "Chinese";
@@ -5256,14 +6277,22 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         transcriptionUsesLyricGuide = useLyricGuide && !string.IsNullOrWhiteSpace(lyrics);
         vocalContentMode = transcriptionUsesLyricGuide ? 1 : 2;
         liveTranscript = "";
+        liveConfirmedTranscript = "";
+        liveTentativeTranscript = "";
+        livePreviousHypothesis = "";
+        transcriptViewportStart = 0;
+        transcriptViewportTotalRows = 0;
+        transcriptViewportFollowsLatest = true;
         liveTranscriptionStatus = transcriptionUsesLyricGuide ? "歌词本辅助已开启" : "现场发挥，不参考歌词本";
         stage = Stage.Record;
         status = "录音棚已就绪 · 正在后台准备麦克风";
+        StartQwenLiveServer();
         BeginMicrophoneWarmup();
     }
 
     private void DrawLyrics()
     {
+        SyncKnownDraftToLanguage();
         var pageEnabled = GUI.enabled;
         var plate = LyricPlateLocalRect();
         if (lyricHardwarePlateTexture != null)
@@ -5288,8 +6317,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!tutorialRunActive &&
             DrawLyricHotspot(languageDisplay, "切换本地语音识别语言"))
         {
-            gameLanguageIndex = (gameLanguageIndex + 1) % gameLanguageNames.Length;
-            status = $"识别语言已切换：{gameLanguageNames[gameLanguageIndex]}";
+            SetGameLanguage(
+                (gameLanguageIndex + 1) % gameLanguageNames.Length);
         }
 
         // 左侧 CRT 是真正可编辑的歌词区。覆盖生成稿中的示例句，但保留玻璃与机身。
@@ -5302,14 +6331,30 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 editorScreen.width - 6f, 1f), whiteTexture);
         GUI.color = Color.white;
 
-        var lyricLines = SplitLyricEditorLines(lyrics);
-        var rhymeEndings = CurrentTaskRhymeEndings();
-        for (var line = 0; line < 4; line++)
+        var lyricLines = new List<string>(SplitLyricEditorLines(lyrics));
+        var maximumEditorStart = Mathf.Max(0, lyricLines.Count - 4);
+        lyricEditorFirstLine = Mathf.Clamp(
+            lyricEditorFirstLine, 0, maximumEditorStart);
+        if (editorScreen.Contains(Event.current.mousePosition) &&
+            Event.current.type == EventType.ScrollWheel &&
+            lyricLines.Count > 4)
         {
-            var numberRect = LyricPlateRect(108f, 257f + line * 96f, 70f, 54f);
-            var lyricRow = LyricPlateRect(184f, 257f + line * 96f, 750f, 54f);
+            lyricEditorFirstLine = Mathf.Clamp(
+                lyricEditorFirstLine +
+                (Event.current.delta.y > 0f ? 1 : -1),
+                0, maximumEditorStart);
+            Event.current.Use();
+        }
+        var rhymeEndings = CurrentTaskRhymeEndings();
+        for (var visibleLine = 0; visibleLine < 4; visibleLine++)
+        {
+            var line = lyricEditorFirstLine + visibleLine;
+            var numberRect = LyricPlateRect(
+                108f, 257f + visibleLine * 96f, 70f, 54f);
+            var lyricRow = LyricPlateRect(
+                184f, 257f + visibleLine * 96f, 750f, 54f);
             GUI.Label(numberRect, $"{line + 1:00}", lyricLineNumberStyle);
-            lyricLines[line] = GUI.TextField(lyricRow, lyricLines[line], 64,
+            lyricLines[line] = GUI.TextField(lyricRow, lyricLines[line], 96,
                 lyricEditorStyle);
 
             var cleanLine = lyricLines[line].Trim()
@@ -5322,6 +6367,25 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             GUI.DrawTexture(new Rect(lyricRow.xMax - 7f, lyricRow.center.y - 3f,
                 5f, 5f), whiteTexture);
             GUI.color = Color.white;
+        }
+        GUI.color = new Color(.49f, .62f, .69f);
+        GUI.Label(LyricPlateRect(184f, 625f, 350f, 28f),
+            lyricLines.Count > 4
+                ? $"LINES {lyricEditorFirstLine + 1}-" +
+                  $"{Mathf.Min(lyricEditorFirstLine + 4, lyricLines.Count)} / " +
+                  $"{lyricLines.Count} · SCROLL"
+                : "4 LINES · ADD MORE IF NEEDED",
+            phoneNavStyle);
+        var addLineRect = LyricPlateRect(790f, 621f, 144f, 34f);
+        GUI.color = beatIce;
+        GUI.Label(addLineRect, "+ ADD LINE", phoneNavStyle);
+        GUI.color = Color.white;
+        if (GUI.Button(addLineRect,
+                new GUIContent("", "新增一行歌词；AI 生成仍固定为四行"),
+                GUIStyle.none))
+        {
+            lyricLines.Add("");
+            lyricEditorFirstLine = Mathf.Max(0, lyricLines.Count - 4);
         }
         lyrics = JoinLyricEditorLines(lyricLines);
         tutorialLyricsTextRect = TutorialContentRect(editorScreen);
@@ -5428,34 +6492,21 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private static string[] SplitLyricEditorLines(string draft)
     {
-        var result = new string[4];
         var normalized = (draft ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
         var sourceLines = normalized.Split(new[] { '\n' },
             StringSplitOptions.None);
-        for (var index = 0; index < sourceLines.Length; index++)
-        {
-            var target = Mathf.Min(index, result.Length - 1);
-            if (string.IsNullOrEmpty(result[target]))
-                result[target] = sourceLines[index];
-            else if (!string.IsNullOrWhiteSpace(sourceLines[index]))
-                result[target] += " " + sourceLines[index].Trim();
-        }
+        var result = new string[Mathf.Max(4, sourceLines.Length)];
         for (var index = 0; index < result.Length; index++)
-            if (result[index] == null)
-                result[index] = "";
+            result[index] = index < sourceLines.Length
+                ? sourceLines[index]
+                : "";
         return result;
     }
 
     private static string JoinLyricEditorLines(IList<string> lines)
     {
-        var lastContentLine = -1;
-        for (var index = 0; index < Mathf.Min(4, lines.Count); index++)
-            if (!string.IsNullOrWhiteSpace(lines[index]))
-                lastContentLine = index;
-        if (lastContentLine < 0) return "";
-
         var builder = new StringBuilder();
-        for (var index = 0; index <= lastContentLine; index++)
+        for (var index = 0; index < lines.Count; index++)
         {
             if (index > 0) builder.Append('\n');
             builder.Append(lines[index] ?? "");
@@ -5597,7 +6648,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = new Color(.63f, .87f, .91f);
         GUI.Label(new Rect(screen.x + 9f, screen.y + 7f,
                 screen.width - 18f, screen.height - 14f),
-            $"LINES WRITTEN  {writtenLines} / 4\n" +
+            $"LINES WRITTEN  {writtenLines}\n" +
             $"KEYWORD HIT    {(KeywordMatched(lyrics ?? "", CurrentKeyword()) ? "YES" : "NO")}\n" +
             $"RHYME MATCHES  {rhymeMatches}\n" +
             $"DRAFT SCORE    {score}%",
@@ -5718,9 +6769,17 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         // Top rack displays.
-        GUI.color = new Color(.94f, .89f, .82f);
-        GUI.Label(RecordPlateRect(88f, 67f, 442f, 68f),
-            "UNDERGO // VOCAL BOOTH", beatHeaderStyle);
+        var boothTitleStyle = new GUIStyle(beatHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        DrawPinnedLabel(RecordPlateRect(88f, 67f, 442f, 68f),
+            "UNDERGO // VOCAL BOOTH", boothTitleStyle,
+            new Color(.94f, .89f, .82f));
         GUI.color = beatIce;
         GUI.Label(RecordPlateRect(570f, 69f, 146f, 62f),
             $"{beatBpms[beatIndex]} BPM", phoneButtonLabelStyle);
@@ -5731,10 +6790,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(RecordPlateRect(1087f, 69f, 132f, 62f),
             isArmingRecording && countInBeat > 0
                 ? "STANDBY"
-                : $"{Mathf.Clamp(elapsed, 0f, 12f):00.00}",
+                : FormatRecordingTime(
+                    Mathf.Clamp(elapsed, 0f, MaximumRecordingSeconds)),
             phoneNavStyle);
         GUI.Label(RecordPlateRect(1232f, 69f, 190f, 62f),
-            $"{WhisperLanguageCode().ToUpperInvariant()} / OFFLINE", phoneNavStyle);
+            $"{(transcriptionUsesLyricGuide ? WhisperLanguageCode().ToUpperInvariant() : "AUTO")} / OFFLINE",
+            phoneNavStyle);
         GUI.color = Color.white;
 
         GUI.color = beatLavender;
@@ -5752,31 +6813,43 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         // Lyric CRT: keep the guide visible during recording; confirmed words and
         // rhyme/keyword hits are layered through the existing rich-text markup.
+        HandleTranscriptViewportScroll(
+            RecordPlateRect(86f, 218f, 665f, 405f));
         var recordLyricRows = BuildRecordLyricRows();
         for (var line = 0; line < recordLyricRows.Length; line++)
         {
             var rowY = 248f + line * 82f;
             var numberRect = RecordPlateRect(104f, rowY, 58f, 54f);
             var lyricRow = RecordPlateRect(166f, rowY, 562f, 54f);
-            GUI.Label(numberRect, $"{line + 1:00}", lyricLineNumberStyle);
+            var displayLineNumber = transcriptViewportStart + line + 1;
+            GUI.Label(numberRect, $"{displayLineNumber:00}",
+                lyricLineNumberStyle);
             GUI.Label(lyricRow, recordLyricRows[line], liveTranscriptStyle);
         }
         GUI.color = new Color(.44f, .53f, .62f);
+        var transcriptRangeSuffix =
+            transcriptViewportTotalRows > 4
+                ? $" // {TranscriptViewportRangeLabel()}"
+                : "";
         GUI.Label(RecordPlateRect(100f, 588f, 635f, 30f),
             isArmingRecording
                 ? "GET READY // 倒数结束后从第一拍开始"
                 : isRecording
                     ? transcriptionUsesLyricGuide
-                        ? $"REC {elapsed:0.0}s / 12.0s // 青色=确认　粉色=押韵"
-                        : $"REC {elapsed:0.0}s / 12.0s // 唱词会在左侧逐段出现"
+                        ? $"REC {elapsed:0.0}s / 60.0s // STOP 可随时保存"
+                        : $"REC {elapsed:0.0}s / 60.0s // STOP 可随时保存" +
+                          transcriptRangeSuffix
                     : vocalClip != null
                         ? !transcriptionUsesLyricGuide && isTranscribing
                             ? $"TAKE SAVED {vocalClip.length:0.0}s // 正在识别完整唱词"
                             : !transcriptionUsesLyricGuide &&
                               !string.IsNullOrWhiteSpace(transcribedLyrics)
-                                ? $"TRANSCRIPT SAVED // {transcribedLyrics.Length} 字已保留"
+                                ? $"TRANSCRIPT SAVED // {transcribedLyrics.Length} 字 · " +
+                                  $"{TranscriptViewportRangeLabel()}"
                                 : $"TAKE SAVED {vocalClip.length:0.0}s // 可试听、重录或送去混音"
-                        : "最多录 12 秒 // 逐句念也行，唱出来更好",
+                        : transcriptionUsesLyricGuide
+                            ? "最多录 60 秒 // 可随时 STOP // 唱出来更好"
+                            : "最多录 60 秒 // 可随时 STOP // 戴耳机识别更准",
             phoneNavStyle);
 
         // Live waveform, clock and input strips.
@@ -5787,7 +6860,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             DrawRecordCountdownOverlay(recordWaveformRect);
         GUI.color = new Color(.50f, .48f, .58f);
         GUI.Label(RecordPlateRect(858f, 490f, 320f, 28f),
-            $"00:00                 00:06                 00:12", phoneNavStyle);
+            "00:00                 00:30                 01:00", phoneNavStyle);
         GUI.color = Color.white;
         DrawRecordLevelStrip(RecordPlateRect(930f, 550f, 245f, 28f),
             beatSource.isPlaying ? .68f : .12f, beatIce);
@@ -5797,34 +6870,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(RecordPlateRect(852f, 548f, 80f, 30f), "BEAT", phoneNavStyle);
         GUI.Label(RecordPlateRect(852f, 604f, 80f, 30f), "VOICE", phoneNavStyle);
 
-        // Score module. Rhythm is immediate; keyword and rhyme wait for ASR.
-        var flashing = Time.unscaledTime < flowScoreFlashUntil;
-        GUI.color = flashing ? beatRose : new Color(.94f, .89f, .82f);
-        GUI.Label(RecordPlateRect(1260f, 224f, 218f, 48f),
-            "FLOW SCORE", beatButtonLabelStyle);
-        GUI.color = flashing ? beatRose : beatIce;
-        GUI.Label(RecordPlateRect(1475f, 224f, 105f, 48f),
-            $"{flowScore:000}", beatHeaderStyle);
-        GUI.color = beatIce;
-        GUI.Label(RecordPlateRect(1265f, 270f, 150f, 35f),
-            $"FLOW {flowRhythmHits}", phoneNavStyle);
-        GUI.color = beatRose;
-        GUI.Label(RecordPlateRect(1440f, 270f, 145f, 35f),
-            $"RHYME {flowRhymeHits}", phoneNavStyle);
-        GUI.color = Color.white;
-        DrawRecordVuMeter(RecordPlateRect(1286f, 363f, 62f, 270f),
-            Mathf.Clamp01(liveInputLevel * 22f));
-        GUI.color = new Color(.73f, .69f, .76f);
-        GUI.Label(RecordPlateRect(1378f, 348f, 205f, 235f),
-            BuildRecordEventFeed(), lyricBriefStyle);
-        GUI.color = beatIce;
-        GUI.Label(RecordPlateRect(1378f, 587f, 205f, 54f),
-            isTranscribing ? "ANALYZING TAKE..." :
-            liveTranscriptionBusy ? "LISTENING..." :
-            $"{liveTranscriptionStatus}" +
-            (autoToneUnlocked ? autoToneEnabled ? " // TUNE ON" : " // TUNE OFF" : ""),
-            phoneNavStyle);
-        GUI.color = Color.white;
+        // Performance feedback must compete with the lyric CRT for attention.
+        // Use a bright live instrument hierarchy instead of a passive text log.
+        DrawProminentFlowScorePanel();
         var cassetteRect = RecordPlateRect(1430f, 38f, 190f, 118f);
         if (autoToneUnlocked &&
             DrawLyricHotspot(cassetteRect,
@@ -5881,6 +6929,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             StartMix();
         tutorialTakeUseRect = TutorialContentRect(mixRect);
         GUI.enabled = pageEnabled;
+        DrawLowVoiceWarningOverlay();
     }
 
     private static Rect RecordPlateLocalRect()
@@ -5901,13 +6950,47 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             sourceHeight / sourceHeightPixels * plate.height);
     }
 
+    private static string FormatRecordingTime(float elapsedSeconds)
+    {
+        var wholeSeconds = Mathf.Clamp(
+            Mathf.FloorToInt(elapsedSeconds), 0,
+            Mathf.RoundToInt(MaximumRecordingSeconds));
+        return $"{wholeSeconds / 60:00}:{wholeSeconds % 60:00}";
+    }
+
     private string[] BuildRecordLyricRows()
     {
-        // Guided recording always keeps the four lyric-deck rows authoritative.
-        // Recognition updates progress/highlights and score, but must never
-        // reorder the written verse.
+        // Guided recording keeps the written verse authoritative. The hardware
+        // can show four rows at once, so longer player-written verses scroll
+        // through the same viewport instead of being collapsed into row four.
         if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics))
+        {
+            var guideLines = SplitLyricEditorLines(lyrics);
+            transcriptViewportTotalRows = guideLines.Length;
+            var maximumStart = Mathf.Max(0, guideLines.Length - 4);
+            if (isRecording && transcriptViewportFollowsLatest)
+            {
+                var totalCharacters = Mathf.Max(1, CompactLyricText(lyrics).Length);
+                var currentCharacter = Mathf.RoundToInt(
+                    guidedLyricProgress * totalCharacters);
+                var traversed = 0;
+                var currentLine = 0;
+                for (var index = 0; index < guideLines.Length; index++)
+                {
+                    traversed += CompactLyricText(guideLines[index]).Length;
+                    currentLine = index;
+                    if (traversed >= currentCharacter) break;
+                }
+                transcriptViewportStart = Mathf.Clamp(
+                    currentLine - 2, 0, maximumStart);
+            }
+            else
+            {
+                transcriptViewportStart = Mathf.Clamp(
+                    transcriptViewportStart, 0, maximumStart);
+            }
             return BuildGuidedLyricRows();
+        }
 
         // During freestyle recording the newest low-latency hypothesis must
         // stay visible. Once recording stops, replace it with the final
@@ -5919,12 +7002,47 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 : liveTranscript;
         if (!string.IsNullOrWhiteSpace(transcript))
         {
-            var sourceRows = SplitRecordTranscriptRows(transcript);
+            var allRows = SplitRecordTranscriptRows(transcript);
+            transcriptViewportTotalRows = allRows.Count;
+            var maximumStart = Mathf.Max(0, allRows.Count - 4);
+            if (transcriptViewportFollowsLatest)
+                transcriptViewportStart = maximumStart;
+            transcriptViewportStart = Mathf.Clamp(
+                transcriptViewportStart, 0, maximumStart);
             var markedRows = new string[4];
+            var transcriptSearchCursor = 0;
+            for (var skipped = 0;
+                 skipped < transcriptViewportStart && skipped < allRows.Count;
+                 skipped++)
+            {
+                var skippedRow = allRows[skipped];
+                var skippedStart = transcript.IndexOf(skippedRow,
+                    transcriptSearchCursor, StringComparison.Ordinal);
+                transcriptSearchCursor = (skippedStart < 0
+                    ? transcriptSearchCursor
+                    : skippedStart) + skippedRow.Length;
+            }
             for (var index = 0; index < markedRows.Length; index++)
-                markedRows[index] = string.IsNullOrWhiteSpace(sourceRows[index])
+            {
+                var sourceIndex = transcriptViewportStart + index;
+                var row = sourceIndex < allRows.Count
+                    ? allRows[sourceIndex]
+                    : "";
+                var rowStart = string.IsNullOrWhiteSpace(row)
+                    ? transcriptSearchCursor
+                    : transcript.IndexOf(row, transcriptSearchCursor,
+                        StringComparison.Ordinal);
+                if (rowStart < 0) rowStart = transcriptSearchCursor;
+                var confirmedInRow = isRecording &&
+                                     !transcriptionUsesLyricGuide
+                    ? Mathf.Clamp(liveConfirmedTranscript.Length - rowStart,
+                        0, row != null ? row.Length : 0)
+                    : -1;
+                markedRows[index] = string.IsNullOrWhiteSpace(row)
                     ? ""
-                    : BuildLiveTranscriptMarkup(sourceRows[index]);
+                    : BuildLiveTranscriptMarkup(row, confirmedInRow);
+                transcriptSearchCursor = rowStart + (row != null ? row.Length : 0);
+            }
             if (isRecording)
             {
                 for (var index = markedRows.Length - 1; index >= 0; index--)
@@ -5939,6 +7057,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var emptyRows = new string[4];
+        transcriptViewportStart = 0;
+        transcriptViewportTotalRows = 0;
         emptyRows[0] = vocalClip != null && isTranscribing
             ? "<color=#66E0F0>ANALYZING TAKE // 正在识别完整唱词……</color>"
             : isRecording
@@ -6078,6 +7198,187 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
     }
 
+    private void DrawProminentFlowScorePanel()
+    {
+        var flashing = Time.unscaledTime < flowScoreFlashUntil;
+        var accent = flashing ? beatRose : beatIce;
+
+        // Every dynamic element now sits inside a window baked into the new
+        // plate. Only glow, numbers and meter fills are painted at runtime.
+        var scoreWindow = RecordPlateRect(1268f, 209f, 330f, 80f);
+        var scoreStyle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 30,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        if (flashing)
+        {
+            GUI.color = new Color(accent.r, accent.g, accent.b, .12f);
+            GUI.DrawTexture(new Rect(scoreWindow.x + 3f,
+                scoreWindow.y + 3f, scoreWindow.width - 6f,
+                scoreWindow.height - 6f), whiteTexture);
+        }
+        DrawPinnedLabel(scoreWindow, $"{flowScore:000}",
+            scoreStyle, accent);
+
+        const int scoreSegments = 12;
+        var litSegments = Mathf.RoundToInt(
+            Mathf.Clamp01(flowScore / 100f) * scoreSegments);
+        var rail = RecordPlateRect(1269f, 296f, 331f, 19f);
+        var slotWidth = rail.width / scoreSegments;
+        for (var index = 0; index < scoreSegments; index++)
+        {
+            if (index >= litSegments) continue;
+            GUI.color = index >= 9 ? beatRose : beatIce;
+            GUI.DrawTexture(new Rect(rail.x + index * slotWidth + 2f,
+                rail.y + 3f, slotWidth - 4f, rail.height - 6f),
+                whiteTexture);
+        }
+
+        DrawRecordVuMeter(RecordPlateRect(1258f, 365f, 69f, 246f),
+            Mathf.Clamp01(liveInputLevel * 22f));
+
+        DrawBakedFlowValue(RecordPlateRect(1392f, 373f, 202f, 39f),
+            flowRhythmHits, beatIce);
+        DrawBakedFlowValue(RecordPlateRect(1392f, 446f, 202f, 39f),
+            flowRhythmChain, flowRhythmChain > 1 ? beatRose : beatLavender);
+        DrawBakedFlowValue(RecordPlateRect(1392f, 519f, 202f, 39f),
+            flowKeywordHits, new Color(.72f, 1f, .24f));
+        DrawBakedFlowValue(RecordPlateRect(1392f, 591f, 202f, 39f),
+            flowRhymeHits, beatRose);
+
+        var headphoneMessage = SettingsText(
+            "建议佩戴耳机，可获得更好的录音效果",
+            "WEAR HEADPHONES FOR A CLEANER RECORDING");
+        var headphoneStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 9,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(6, 3, 0, 0)
+        };
+        DrawPinnedLabel(RecordPlateRect(1301f, 642f, 302f, 33f),
+            headphoneMessage, headphoneStyle,
+            new Color(.60f, .84f, .88f));
+
+        if (flashing)
+            DrawFlowGainCue();
+        GUI.color = Color.white;
+    }
+
+    private void DrawBakedFlowValue(Rect rect, int value,
+        Color accent)
+    {
+        var active = value > 0;
+        if (active)
+        {
+            GUI.color = new Color(accent.r, accent.g, accent.b, .08f);
+            GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 2f,
+                rect.width - 4f, rect.height - 4f), whiteTexture);
+        }
+        var valueStyle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 15,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        DrawPinnedLabel(rect, $"{value:00}", valueStyle,
+            active ? accent : new Color(.32f, .35f, .42f));
+
+        var lamp = new Rect(rect.x - 27f, rect.center.y - 4f, 7f, 7f);
+        GUI.color = active ? accent : new Color(.16f, .09f, .14f);
+        GUI.DrawTexture(lamp, whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private string VisibleFlowFeedback()
+    {
+        if (!UsesEnglishContent())
+            return flowScoreFeedback;
+        if (isArmingRecording)
+            return "SCORING STARTS AFTER THE COUNT-IN";
+        if (isTranscribing)
+            return "CHECKING KEYWORDS AND END RHYMES...";
+        if (flowScore <= 0)
+            return isRecording
+                ? "LAND A WORD ON THE BEAT TO START THE CHAIN"
+                : "MIC READY";
+        if (Time.unscaledTime < flowScoreFlashUntil)
+            return $"SCORE UPDATED // {flowScore:000}";
+        return flowRhythmChain > 1
+            ? $"KEEP THE CHAIN // ×{flowRhythmChain}"
+            : "KEEP RAPPING // NO PENALTY FOR MISSES";
+    }
+
+    private void DrawFlowGainCue()
+    {
+        // A short peripheral cue touches the lyric CRT, so players notice a
+        // score event without having to abandon the line they are reading.
+        var cue = RecordPlateRect(595f, 220f, 155f, 38f);
+        var pulse = .72f + Mathf.Sin(Time.unscaledTime * 18f) * .18f;
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
+        GUI.DrawTexture(cue, whiteTexture);
+        var cueStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(3, 3, 0, 0)
+        };
+        DrawPinnedLabel(cue, $"FLOW +  {flowScore:000}  →",
+            cueStyle, Color.white);
+    }
+
+    private void DrawLowVoiceWarningOverlay()
+    {
+        if (!isRecording ||
+            Time.unscaledTime >= lowVoiceWarningUntil)
+            return;
+
+        var panel = RecordPlateRect(505f, 374f, 662f, 122f);
+        var pulse = .82f + Mathf.Sin(Time.unscaledTime * 9f) * .10f;
+        GUI.color = new Color(.005f, .008f, .018f, .93f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(beatRose.r, beatRose.g,
+            beatRose.b, pulse);
+        GUI.DrawTexture(new Rect(panel.x, panel.y,
+            panel.width, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.yMax - 3f,
+            panel.width, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.y,
+            4f, panel.height), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.xMax - 4f, panel.y,
+            4f, panel.height), whiteTexture);
+
+        var titleStyle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 22,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var body = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        DrawPinnedLabel(new Rect(panel.x + 16f, panel.y + 18f,
+                panel.width - 32f, 42f),
+            SettingsText("声音太小了", "YOUR VOICE IS TOO QUIET"),
+            titleStyle, Color.white);
+        DrawPinnedLabel(new Rect(panel.x + 16f, panel.y + 65f,
+                panel.width - 32f, 28f),
+            SettingsText("靠近麦克风一点，或者提高输入音量",
+                "MOVE CLOSER TO THE MIC OR RAISE THE INPUT LEVEL"),
+            body, beatIce);
+        GUI.color = Color.white;
+    }
+
     private string BuildRecordEventFeed()
     {
         var builder = new StringBuilder();
@@ -6110,7 +7411,12 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = GUI.enabled
             ? new Color(accent.r, accent.g, accent.b, .98f)
             : new Color(.30f, .28f, .34f);
-        GUI.Label(new Rect(rect.x + 8f, rect.y + 8f + (pressed ? 2f : 0f),
+        // The generated button faces sit above the full hardware-module
+        // bounds. Centering against the outer module put every caption down
+        // near the lower bevel, especially the two-line buttons.
+        var labelLift = primary ? 8f : 17f;
+        GUI.Label(new Rect(rect.x + 8f,
+            rect.y + 8f - labelLift + (pressed ? 2f : 0f),
             rect.width - 16f, rect.height - 16f), label,
             primary ? beatButtonLabelStyle : beatSaveButtonStyle);
         GUI.color = Color.white;
@@ -6341,24 +7647,33 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!string.IsNullOrWhiteSpace(transcribedLyrics))
         {
             var rows = SplitRecordTranscriptRows(transcribedLyrics);
+            transcriptViewportTotalRows = rows.Count;
+            var maximumStart = Mathf.Max(0, rows.Count - 4);
+            if (transcriptViewportFollowsLatest)
+                transcriptViewportStart = maximumStart;
+            transcriptViewportStart = Mathf.Clamp(
+                transcriptViewportStart, 0, maximumStart);
+            HandleTranscriptViewportScroll(rect);
             var rowsTop = rect.y + headerHeight + 18f;
             var footerHeight = Mathf.Max(28f, rect.height * .10f);
             var rowHeight = (rect.yMax - footerHeight - rowsTop - 8f) / 4f;
-            for (var index = 0; index < rows.Length; index++)
+            for (var index = 0; index < 4; index++)
             {
+                var sourceIndex = transcriptViewportStart + index;
+                var row = sourceIndex < rows.Count ? rows[sourceIndex] : "";
                 var rowRect = new Rect(rect.x + inset, rowsTop + index * rowHeight,
                     rect.width - inset * 2f, rowHeight);
                 GUI.color = new Color(.40f, .45f, .54f);
                 GUI.Label(new Rect(rowRect.x, rowRect.y, 38f, rowRect.height),
-                    $"{index + 1:00}", lyricLineNumberStyle);
+                    $"{sourceIndex + 1:00}", lyricLineNumberStyle);
                 GUI.color = Color.white;
                 GUI.Label(new Rect(rowRect.x + 42f, rowRect.y,
                         rowRect.width - 42f, rowRect.height),
-                    string.IsNullOrWhiteSpace(rows[index])
+                    string.IsNullOrWhiteSpace(row)
                         ? "<color=#343B48>· · ·</color>"
-                        : BuildLiveTranscriptMarkup(rows[index]),
+                        : BuildLiveTranscriptMarkup(row),
                     liveTranscriptStyle);
-                if (index < rows.Length - 1)
+                if (index < 3)
                 {
                     GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .065f);
                     GUI.DrawTexture(new Rect(rowRect.x, rowRect.yMax - 1f,
@@ -6379,7 +7694,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(rect.x + inset, rect.yMax - rect.height * .10f,
                 rect.width - inset * 2f, rect.height * .08f),
             !string.IsNullOrWhiteSpace(transcribedLyrics)
-                ? $"TRANSCRIPT SAVED // {transcribedLyrics.Length} 字 // 录音未上传"
+                ? $"TRANSCRIPT SAVED // {transcribedLyrics.Length} 字 // " +
+                  $"{TranscriptViewportRangeLabel()} // 录音未上传"
                 : $"TRANSCRIPT EMPTY // {transcriptionStatus}",
             releaseSmallStyle);
         GUI.color = Color.white;
@@ -6510,10 +7826,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             $"本次收入：¥{releaseIncome}", releaseLabelStyle);
         GUI.Label(ReleasePlateRect(174f, 681f, 304f, 34f),
             EquippedGearSummary(), releaseSmallStyle);
+        if (releaseMemeViral)
+        {
+            GUI.color = acid;
+            GUI.Label(ReleasePlateRect(174f, 715f, 320f, 42f),
+                SettingsText(
+                    $"⚡ MEME传播：+{releaseMemeBonusPlays:N0} 播放",
+                    $"⚡ MEME SPREAD: +{releaseMemeBonusPlays:N0} PLAYS"),
+                releaseSmallStyle);
+            GUI.color = Color.white;
+        }
 
         GUI.Label(ReleasePlateRect(555f, 178f, 430f, 34f),
             "置顶  厂牌老板 // UNDERGO", releaseHeaderStyle);
-        DrawReleaseAvatar(ReleasePlateRect(555f, 225f, 76f, 76f), 7, acid);
+        DrawReleaseAvatar(ReleasePlateRect(559f, 232f, 73f, 82f), 7, acid);
         GUI.Label(ReleasePlateRect(652f, 220f, 720f, 88f),
             ReleaseBossReview(), releaseCommentStyle);
         GUI.Label(ReleasePlateRect(652f, 301f, 360f, 28f),
@@ -6571,12 +7897,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private string ReleaseGrade()
     {
-        if (rating >= 90) return "A+";
-        if (rating >= 86) return "A";
-        if (rating >= 82) return "B+";
-        if (rating >= 76) return "B";
-        if (rating >= 68) return "C+";
-        if (rating >= 62) return "C";
+        if (rating >= 90) return "S";
+        if (rating >= 82) return "A";
+        if (rating >= 74) return "B";
+        if (rating >= 64) return "C";
         return "D";
     }
 
@@ -6627,31 +7951,49 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private string ReleaseBossReview()
     {
-        var review = LeadReview();
-        var separator = review.IndexOf('：');
-        return separator >= 0 && separator + 1 < review.Length
-            ? review.Substring(separator + 1).Trim()
-            : review;
+        if (string.IsNullOrWhiteSpace(releaseBossReview))
+            releaseBossReview = PickBossReview();
+        return releaseBossReview;
     }
 
     private void DrawReleaseCommentRows()
     {
-        var usernames = new[] { "beat猎人_88", "地下铁路R41", "雾都少年", "旧磁带收藏者" };
-        var accents = new[] { beatIce, acid, beatLavender, beatIceSoft };
-        var firstComment = Mathf.Max(0, liveComments.Count - 4);
+        var commentPanel = ReleasePlateRect(540f, 390f, 865f, 350f);
+        if (commentPanel.Contains(Event.current.mousePosition) &&
+            Event.current.type == EventType.ScrollWheel && liveComments.Count > 4)
+        {
+            releaseCommentFirstVisible = Mathf.Clamp(
+                releaseCommentFirstVisible + (Event.current.delta.y > 0f ? 1 : -1),
+                0, Mathf.Max(0, liveComments.Count - 4));
+            Event.current.Use();
+        }
+
+        var firstComment = Mathf.Clamp(releaseCommentFirstVisible,
+            0, Mathf.Max(0, liveComments.Count - 4));
         for (var row = 0; row < 4; row++)
         {
-            var y = 399f + row * 87f;
-            DrawReleaseAvatar(ReleasePlateRect(548f, y, 64f, 64f),
-                row + briefIndex * 3, accents[row]);
-            GUI.color = accents[row];
+            // The artwork uses a 90 px row pitch. The previous 87 px spacing
+            // accumulated error, leaving every subsequent avatar farther above
+            // its frame. Draw inside the frame so its baked border stays visible.
+            var y = 399f + row * 90f;
+            var commentIndex = firstComment + row;
+            var hasComment = commentIndex < liveComments.Count;
+            var author = hasComment && commentIndex < liveCommentAuthors.Count
+                ? liveCommentAuthors[commentIndex]
+                : "---";
+            var persona = hasComment && commentIndex < liveCommentPersonas.Count
+                ? liveCommentPersonas[commentIndex]
+                : CommentPersona.RapHead;
+            var accent = CommentPersonaAccent(persona);
+            DrawReleaseAvatar(ReleasePlateRect(552f, y + 5f, 54f, 54f),
+                StableCommentSeed(author), accent);
+            GUI.color = accent;
             GUI.Label(ReleasePlateRect(625f, y - 2f, 230f, 28f),
-                usernames[row], releaseLabelStyle);
+                author, releaseLabelStyle);
             GUI.color = Color.white;
             GUI.Label(ReleasePlateRect(800f, y - 2f, 170f, 28f),
                 $"刚刚 · #{firstComment + row + 1:00}", releaseSmallStyle);
-            var commentIndex = firstComment + row;
-            var comment = commentIndex < liveComments.Count
+            var comment = hasComment
                 ? liveComments[commentIndex]
                 : row == 0 && aiGenerating
                     ? "新回复正在连接本地节点……"
@@ -6662,6 +8004,27 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
     }
 
+    private Color CommentPersonaAccent(CommentPersona persona)
+    {
+        switch (persona)
+        {
+            case CommentPersona.Fan: return acid;
+            case CommentPersona.Hater: return beatRose;
+            default: return beatIce;
+        }
+    }
+
+    private static int StableCommentSeed(string author)
+    {
+        unchecked
+        {
+            var hash = 17;
+            foreach (var character in author ?? "")
+                hash = hash * 31 + character;
+            return hash;
+        }
+    }
+
     private void DrawReleaseAvatar(Rect rect, int seed, Color accentColor)
     {
         GUI.color = new Color(.015f, .025f, .045f);
@@ -6670,13 +8033,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f, rect.width - 6f, 2f), whiteTexture);
         GUI.DrawTexture(new Rect(rect.x + 3f, rect.yMax - 5f, rect.width - 6f, 2f), whiteTexture);
         var cell = Mathf.Max(3f, rect.width / 10f);
+        var artTop = rect.center.y - cell * 2.5f;
         for (var y = 0; y < 5; y++)
         for (var x = 0; x < 6; x++)
         {
             if (Hash01(seed * 97 + x * 17 + y * 31) < .48f) continue;
             GUI.DrawTexture(new Rect(
                 rect.center.x + (x - 3) * cell,
-                rect.y + 12f + y * cell,
+                artTop + y * cell,
                 cell - 1f, cell - 1f), whiteTexture);
         }
         GUI.color = Color.white;
@@ -6940,7 +8304,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         liveTranscriptionStatus = "正在检测输入音量";
         var liveGeneration = liveTranscriptionGeneration;
         StartCoroutine(LiveTranscriptionRoutine(liveGeneration));
-        status = "● REC　从第一拍开始 · 最多录12秒";
+        status = "● REC　从第一拍开始 · 最多录60秒 · 可随时STOP";
     }
 
     private void StopRecording()
@@ -6980,7 +8344,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private IEnumerator LiveTranscriptionRoutine(int generation)
     {
-        var nextSnapshotAt = Time.realtimeSinceStartup + 2.0f;
+        var nextSnapshotAt = Time.realtimeSinceStartup + 2.2f;
         var voiceSeenSinceSnapshot = false;
         var previousMonitorAt = Time.realtimeSinceStartup;
         while (isRecording && generation == liveTranscriptionGeneration)
@@ -7004,16 +8368,23 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 voiceSeenSinceSnapshot &&
                 Time.realtimeSinceStartup >= nextSnapshotAt &&
                 CircularSampleDistance(recordingStartSample, position,
-                    microphoneInputClip != null ? microphoneInputClip.samples : 0) >
+                    microphoneInputClip != null ? microphoneInputClip.samples : 0) >=
                 Mathf.RoundToInt(1.8f * MicrophoneSampleRate))
             {
-                var snapshot = TrimCircularClipRange(microphoneInputClip, recordingStartSample, position);
+                var recordedSamples = CircularSampleDistance(
+                    recordingStartSample, position, microphoneInputClip.samples);
+                var windowSamples = Mathf.Min(recordedSamples,
+                    Mathf.RoundToInt(5.5f * microphoneInputClip.frequency));
+                var windowStart = PositiveModulo(position - windowSamples,
+                    microphoneInputClip.samples);
+                var snapshot = TrimCircularClipRange(
+                    microphoneInputClip, windowStart, position);
                 if (snapshot != null)
                 {
                     SuppressRecordedBeatLeak(snapshot, recordingGateThreshold);
                     StartCoroutine(TranscribeAndDestroyLiveSnapshot(snapshot, generation));
                 }
-                nextSnapshotAt = Time.realtimeSinceStartup + 3.0f;
+                nextSnapshotAt = Time.realtimeSinceStartup + 1.6f;
                 voiceSeenSinceSnapshot = false;
             }
             yield return new WaitForSecondsRealtime(.08f);
@@ -7106,18 +8477,114 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return builder.ToString();
     }
 
-    private IEnumerator TranscribeLiveSnapshot(AudioClip snapshot, int generation)
+    private IEnumerator TranscribeWithPersistentQwenRoutine(
+        string wavPath,
+        int generation,
+        bool liveRequest,
+        Action<bool, string> completed)
     {
-        const string whisperExecutable = "/opt/homebrew/bin/whisper-cli";
-        var whisperModel = ResolveLiveWhisperModel();
-        if (!File.Exists(whisperExecutable) || !File.Exists(whisperModel))
+        StartQwenLiveServer();
+        if (qwenLiveServerProcess == null && !qwenLiveServerStarting)
         {
-            liveTranscriptionStatus = "未找到轻量识别组件";
+            completed(false, "");
+            yield break;
+        }
+        var readyPath = Path.Combine(QwenLiveServerDirectory(), "ready.json");
+        var readyStartedAt = Time.realtimeSinceStartup;
+        var readyTimeout = liveRequest ? 14f : 30f;
+        while (!QwenLiveServerIsReady() &&
+               Time.realtimeSinceStartup - readyStartedAt < readyTimeout)
+        {
+            if (liveRequest && generation != liveTranscriptionGeneration ||
+                !liveRequest && generation != transcriptionGeneration)
+            {
+                completed(false, "");
+                yield break;
+            }
+            if (qwenLiveServerProcess != null)
+            {
+                try
+                {
+                    if (qwenLiveServerProcess.HasExited)
+                        break;
+                }
+                catch { break; }
+            }
+            yield return null;
+        }
+        if (!File.Exists(readyPath) || !QwenLiveServerIsReady())
+        {
+            completed(false, "");
             yield break;
         }
 
+        var requestId = DateTime.UtcNow.Ticks + "-" +
+                        UnityEngine.Random.Range(1000, 9999);
+        var serverDirectory = QwenLiveServerDirectory();
+        var requestPath = Path.Combine(serverDirectory,
+            $"request-{requestId}.json");
+        var temporaryRequestPath = requestPath + ".tmp";
+        var responsePath = Path.Combine(serverDirectory,
+            $"response-{requestId}.json");
+        try
+        {
+            var requestPayload = new QwenServerRequest
+            {
+                audio = wavPath,
+                language = QwenLanguageName(),
+                prompt = transcriptionUsesLyricGuide
+                    ? BuildWhisperPrompt()
+                    : "Rap vocal. Preserve slang, code-switching and proper nouns.",
+                max_new_tokens = liveRequest ? 256 : 1024
+            };
+            File.WriteAllText(temporaryRequestPath,
+                JsonUtility.ToJson(requestPayload));
+            File.Move(temporaryRequestPath, requestPath);
+        }
+        catch
+        {
+            completed(false, "");
+            yield break;
+        }
+
+        var startedAt = Time.realtimeSinceStartup;
+        var timeout = liveRequest ? 18f : 60f;
+        while (!File.Exists(responsePath) &&
+               Time.realtimeSinceStartup - startedAt < timeout)
+        {
+            if (liveRequest && generation != liveTranscriptionGeneration ||
+                !liveRequest && generation != transcriptionGeneration)
+            {
+                completed(false, "");
+                yield break;
+            }
+            yield return null;
+        }
+
+        var succeeded = false;
+        var transcript = "";
+        if (File.Exists(responsePath))
+        {
+            try
+            {
+                var payload = JsonUtility.FromJson<QwenServerResponse>(
+                    File.ReadAllText(responsePath));
+                succeeded = payload != null && payload.ok &&
+                            IsUsefulTranscript(payload.text);
+                transcript = payload != null ? payload.text : "";
+                File.Delete(responsePath);
+            }
+            catch { }
+        }
+        completed(succeeded, transcript);
+    }
+
+    private IEnumerator TranscribeLiveSnapshot(AudioClip snapshot, int generation)
+    {
         liveTranscriptionBusy = true;
-        liveTranscriptionStatus = "正在识别临时唱词";
+        liveTranscriptionStatus = qwenLiveServerStarting
+            ? "高精度识别正在启动"
+            : "正在确认最近一句";
         var workDirectory = Path.Combine(Application.temporaryCachePath, "undergo-whisper-live");
         Directory.CreateDirectory(workDirectory);
         var token = DateTime.UtcNow.Ticks.ToString();
@@ -7126,6 +8593,49 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         try
         {
             WriteClipAsWav(snapshot, wavPath);
+        }
+        catch (Exception exception)
+        {
+            liveTranscriptionStatus = $"音频切片失败：{exception.Message}";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        var qwenSucceeded = false;
+        var qwenTranscript = "";
+        yield return StartCoroutine(TranscribeWithPersistentQwenRoutine(
+            wavPath, generation, true,
+            (succeeded, transcript) =>
+            {
+                qwenSucceeded = succeeded;
+                qwenTranscript = transcript;
+            }));
+        if (generation != liveTranscriptionGeneration)
+        {
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+        if (qwenSucceeded)
+        {
+            ApplyLiveHypothesis(qwenTranscript);
+            liveTranscriptionStatus =
+                $"高精度临时识别 · 已确认 {liveConfirmedTranscript.Length} 字";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        const string whisperExecutable = "/opt/homebrew/bin/whisper-cli";
+        var whisperModel = ResolveLiveWhisperModel();
+        if (!File.Exists(whisperExecutable) || !File.Exists(whisperModel))
+        {
+            liveTranscriptionStatus = "实时识别暂时不可用";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        liveTranscriptionStatus = "高精度识别未就绪 · 使用兼容模式";
+        try
+        {
             var startInfo = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = whisperExecutable,
@@ -7147,7 +8657,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         var process = liveWhisperProcess;
         var startedAt = Time.realtimeSinceStartup;
-        while (process != null && !process.HasExited &&
+        while (ProcessIsRunning(process) &&
                Time.realtimeSinceStartup - startedAt < 45f &&
                generation == liveTranscriptionGeneration)
             yield return null;
@@ -7159,7 +8669,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             yield break;
         }
 
-        if (process == null || !process.HasExited)
+        if (process == null || ProcessIsRunning(process))
         {
             TerminateProcessInBackground(process);
             liveTranscriptionStatus = "实时识别暂时跟不上";
@@ -7173,9 +8683,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var result = CleanTranscript(File.ReadAllText(transcriptPath));
             if (IsUsefulTranscript(result))
             {
-                liveTranscript = MergeLiveTranscript(liveTranscript, result);
-                UpdateGuidedAlignmentFromTranscript(result);
-                UpdateFlowScore(result);
+                ApplyLiveHypothesis(result);
             }
         }
         liveTranscriptionStatus = string.IsNullOrWhiteSpace(liveTranscript)
@@ -7185,6 +8693,124 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (ReferenceEquals(liveWhisperProcess, process))
             liveWhisperProcess = null;
         process.Dispose();
+    }
+
+    private void ApplyLiveHypothesis(string incoming)
+    {
+        incoming = CleanTranscript(incoming);
+        if (!IsUsefulTranscript(incoming))
+            return;
+
+        if (string.IsNullOrWhiteSpace(livePreviousHypothesis))
+        {
+            liveTentativeTranscript = incoming;
+        }
+        else if (TryFindStableTranscriptSpan(
+                     livePreviousHypothesis, incoming,
+                     out var previousEnd, out var incomingEnd))
+        {
+            var stableChunk = livePreviousHypothesis.Substring(0, previousEnd);
+            liveConfirmedTranscript = AppendTranscriptChunk(
+                liveConfirmedTranscript, stableChunk);
+            liveTentativeTranscript = incoming.Substring(incomingEnd).Trim();
+            UpdateGuidedAlignmentFromTranscript(liveConfirmedTranscript);
+            UpdateFlowScore(liveConfirmedTranscript);
+        }
+        else
+        {
+            // Do not let one unstable window rewrite text that has already been
+            // confirmed by two recognitions.
+            liveTentativeTranscript = incoming;
+        }
+
+        livePreviousHypothesis = incoming;
+        liveTranscript = JoinTranscriptParts(
+            liveConfirmedTranscript, liveTentativeTranscript);
+    }
+
+    private static bool TryFindStableTranscriptSpan(
+        string previous,
+        string incoming,
+        out int previousEnd,
+        out int incomingEnd)
+    {
+        previousEnd = 0;
+        incomingEnd = 0;
+        if (string.IsNullOrWhiteSpace(previous) ||
+            string.IsNullOrWhiteSpace(incoming))
+            return false;
+
+        var bestLength = 0;
+        var bestPreviousStart = 0;
+        var bestIncomingStart = 0;
+        for (var previousStart = 0; previousStart < previous.Length; previousStart++)
+        {
+            for (var incomingStart = 0; incomingStart < incoming.Length; incomingStart++)
+            {
+                var length = 0;
+                while (previousStart + length < previous.Length &&
+                       incomingStart + length < incoming.Length &&
+                       char.ToLowerInvariant(previous[previousStart + length]) ==
+                       char.ToLowerInvariant(incoming[incomingStart + length]))
+                    length++;
+                if (length <= bestLength)
+                    continue;
+                bestLength = length;
+                bestPreviousStart = previousStart;
+                bestIncomingStart = incomingStart;
+            }
+        }
+
+        var containsCjk = false;
+        for (var index = 0; index < bestLength; index++)
+        {
+            var character = previous[bestPreviousStart + index];
+            if (character >= 0x4e00 && character <= 0x9fff)
+            {
+                containsCjk = true;
+                break;
+            }
+        }
+        var requiredLength = containsCjk ? 2 : 5;
+        if (bestLength < requiredLength)
+            return false;
+
+        previousEnd = bestPreviousStart + bestLength;
+        incomingEnd = bestIncomingStart + bestLength;
+        return true;
+    }
+
+    private static string AppendTranscriptChunk(string existing, string chunk)
+    {
+        existing = CleanTranscript(existing);
+        chunk = CleanTranscript(chunk);
+        if (string.IsNullOrWhiteSpace(existing)) return chunk;
+        if (string.IsNullOrWhiteSpace(chunk)) return existing;
+        if (existing.IndexOf(chunk, StringComparison.OrdinalIgnoreCase) >= 0)
+            return existing;
+
+        var maximumOverlap = Mathf.Min(existing.Length, chunk.Length);
+        for (var overlap = maximumOverlap; overlap >= 2; overlap--)
+        {
+            if (string.Compare(existing, existing.Length - overlap,
+                    chunk, 0, overlap, StringComparison.OrdinalIgnoreCase) != 0)
+                continue;
+            return existing + chunk.Substring(overlap);
+        }
+        return JoinTranscriptParts(existing, chunk);
+    }
+
+    private static string JoinTranscriptParts(string first, string second)
+    {
+        first = (first ?? "").Trim();
+        second = (second ?? "").Trim();
+        if (first.Length == 0) return second;
+        if (second.Length == 0) return first;
+        var needsSpace = char.IsLetterOrDigit(first[first.Length - 1]) &&
+                         char.IsLetterOrDigit(second[0]) &&
+                         first[first.Length - 1] < 0x4e00 &&
+                         second[0] < 0x4e00;
+        return first + (needsSpace ? " " : "") + second;
     }
 
     private static string MergeLiveTranscript(string existing, string incoming)
@@ -7222,11 +8848,18 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (clearText)
         {
             liveTranscript = "";
+            liveConfirmedTranscript = "";
+            liveTentativeTranscript = "";
+            livePreviousHypothesis = "";
+            transcriptViewportStart = 0;
+            transcriptViewportTotalRows = 0;
+            transcriptViewportFollowsLatest = true;
             liveTranscriptionStatus = "等待录音";
         }
     }
 
-    private string BuildLiveTranscriptMarkup(string transcript)
+    private string BuildLiveTranscriptMarkup(
+        string transcript, int confirmedCharacterCount = -1)
     {
         var keyword = CurrentKeyword();
         var highlightedKeyword = MatchedKeywordToken(transcript, keyword);
@@ -7234,7 +8867,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var builder = new StringBuilder("<color=#AAA6B5>");
         for (var index = 0; index < transcript.Length;)
         {
+            var tentative = confirmedCharacterCount >= 0 &&
+                            index >= confirmedCharacterCount;
             if (!string.IsNullOrWhiteSpace(highlightedKeyword) &&
+                !tentative &&
                 index + highlightedKeyword.Length <= transcript.Length &&
                 string.Compare(transcript, index, highlightedKeyword, 0,
                     highlightedKeyword.Length, StringComparison.OrdinalIgnoreCase) == 0)
@@ -7247,7 +8883,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             }
 
             var character = EscapeRichText(transcript[index].ToString());
-            if (rhymeIndices.Contains(index))
+            if (tentative)
+                builder.Append("<color=#596572>").Append(character).Append("</color>");
+            else if (rhymeIndices.Contains(index))
                 builder.Append("<color=#C58CFF><b>").Append(character).Append("</b></color>");
             else
                 builder.Append(character);
@@ -7262,15 +8900,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (!isRecording)
             return;
 
+        UpdateLowVoiceWarning(deltaTime);
         var voicePresent = liveInputLevel > .012f;
         if (voicePresent && transcriptionUsesLyricGuide &&
             !string.IsNullOrWhiteSpace(lyrics))
         {
             guidedVoiceSeconds += Mathf.Max(0f, deltaTime);
             var lyricCharacters = Mathf.Max(1, CompactLyricText(lyrics).Length);
-            var expectedVocalSeconds = Mathf.Clamp(lyricCharacters * .12f, 4.5f, 11f);
+            var expectedVocalSeconds = Mathf.Clamp(
+                lyricCharacters * .12f, 4.5f,
+                MaximumRecordingSeconds - 2f);
             var voiceProgress = guidedVoiceSeconds / expectedVocalSeconds;
-            var elapsedProgress = Mathf.Clamp01((Time.time - recordStartedAt) / 11.5f);
+            var elapsedProgress = Mathf.Clamp01(
+                (Time.time - recordStartedAt) /
+                (MaximumRecordingSeconds - .5f));
             guidedLyricProgress = Mathf.Max(guidedLyricProgress,
                 Mathf.Clamp01(Mathf.Min(voiceProgress, elapsedProgress + .16f)));
         }
@@ -7284,7 +8927,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         flowPreviousVoiceLevel = liveInputLevel;
         var now = Time.time;
         if (!risingTransient || now - flowLastOnsetAt < .16f ||
-            flowRhythmHits >= 10)
+            flowRhythmHits >= 25)
             return;
 
         flowLastOnsetAt = now;
@@ -7302,7 +8945,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             var gained = RecalculateFlowScore();
             if (gained > 0)
             {
-                flowScoreFlashUntil = Time.unscaledTime + .55f;
+                flowScoreFlashUntil = Time.unscaledTime + .90f;
                 flowScoreFeedback =
                     $"+{gained}　踩中节拍 · FLOW CHAIN ×{flowRhythmChain}";
             }
@@ -7312,6 +8955,26 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             flowRhythmChain = 0;
             flowScoreFeedback = "擦过拍点 · 不扣分，下一句继续";
         }
+    }
+
+    private void UpdateLowVoiceWarning(float deltaTime)
+    {
+        if (Time.time - recordStartedAt < 1.25f)
+        {
+            lowVoiceSeconds = 0f;
+            return;
+        }
+
+        var warningThreshold = Mathf.Max(.0045f,
+            recordingGateThreshold * .72f);
+        if (liveInputLevel < warningThreshold)
+            lowVoiceSeconds += Mathf.Max(0f, deltaTime);
+        else
+            lowVoiceSeconds = Mathf.Max(0f,
+                lowVoiceSeconds - Mathf.Max(0f, deltaTime) * 2.4f);
+
+        if (lowVoiceSeconds >= 1.15f)
+            lowVoiceWarningUntil = Time.unscaledTime + .22f;
     }
 
     private void UpdateGuidedAlignmentFromTranscript(string transcript)
@@ -7352,8 +9015,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var meaningfulIndex = 0;
         var rows = new string[4];
         var rhymeEndings = CurrentTaskRhymeEndings();
-        for (var lineIndex = 0; lineIndex < rows.Length; lineIndex++)
+        for (var skippedLine = 0;
+             skippedLine < transcriptViewportStart &&
+             skippedLine < lines.Length;
+             skippedLine++)
+            meaningfulIndex += CompactLyricText(lines[skippedLine]).Length;
+        for (var visibleLine = 0; visibleLine < rows.Length; visibleLine++)
         {
+            var lineIndex = transcriptViewportStart + visibleLine;
+            if (lineIndex >= lines.Length)
+            {
+                rows[visibleLine] = "";
+                continue;
+            }
             var line = lines[lineIndex] ?? "";
             var keywordToken = MatchedKeywordToken(line, CurrentKeyword());
             var keywordStart = string.IsNullOrWhiteSpace(keywordToken)
@@ -7397,20 +9071,19 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     .Append(EscapeRichText(character.ToString())).Append("</color>");
                 if (meaningful) meaningfulIndex++;
             }
-            rows[lineIndex] = builder.ToString();
+            rows[visibleLine] = builder.ToString();
         }
         return rows;
     }
 
-    private static string[] SplitRecordTranscriptRows(string transcript)
+    private static List<string> SplitRecordTranscriptRows(string transcript)
     {
-        var rows = new string[4];
+        var rows = new List<string>();
         if (string.IsNullOrWhiteSpace(transcript))
             return rows;
 
         var normalized = transcript.Replace("\r\n", "\n").Replace('\r', '\n');
         var builder = new StringBuilder();
-        var row = 0;
         for (var index = 0; index < normalized.Length; index++)
         {
             var character = normalized[index];
@@ -7421,18 +9094,53 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 "，。！？!?；;\n".IndexOf(character) >= 0;
             var longBoundary = builder.Length >= 28 &&
                                (char.IsWhiteSpace(character) ||
-                                "、,.".IndexOf(character) >= 0);
-            if (row >= rows.Length - 1 ||
-                (!punctuationBoundary && !longBoundary))
+                                "、,.".IndexOf(character) >= 0 ||
+                                character >= 0x4e00 && character <= 0x9fff);
+            if (!punctuationBoundary && !longBoundary)
                 continue;
 
-            rows[row++] = builder.ToString().Trim();
+            var completedRow = builder.ToString().Trim();
+            if (!string.IsNullOrWhiteSpace(completedRow))
+                rows.Add(completedRow);
             builder.Length = 0;
         }
 
         if (builder.Length > 0)
-            rows[row] = builder.ToString().Trim();
+        {
+            var finalRow = builder.ToString().Trim();
+            if (!string.IsNullOrWhiteSpace(finalRow))
+                rows.Add(finalRow);
+        }
         return rows;
+    }
+
+    private void HandleTranscriptViewportScroll(Rect rect)
+    {
+        if (transcriptViewportTotalRows <= 4 ||
+            !rect.Contains(Event.current.mousePosition) ||
+            Event.current.type != EventType.ScrollWheel)
+            return;
+
+        var direction = Event.current.delta.y > 0f ? 1 : -1;
+        var maximumStart = Mathf.Max(0, transcriptViewportTotalRows - 4);
+        transcriptViewportStart = Mathf.Clamp(
+            transcriptViewportStart + direction, 0, maximumStart);
+        transcriptViewportFollowsLatest =
+            transcriptViewportStart >= maximumStart;
+        Event.current.Use();
+    }
+
+    private string TranscriptViewportRangeLabel()
+    {
+        if (transcriptViewportTotalRows <= 0)
+            return "0 / 0";
+        var first = Mathf.Clamp(transcriptViewportStart + 1,
+            1, transcriptViewportTotalRows);
+        var last = Mathf.Min(
+            transcriptViewportStart + 4, transcriptViewportTotalRows);
+        return transcriptViewportTotalRows > 4
+            ? $"LINES {first}-{last} / {transcriptViewportTotalRows} · SCROLL"
+            : $"LINES {first}-{last} / {transcriptViewportTotalRows}";
     }
 
     private static string CompactLyricText(string value)
@@ -7477,6 +9185,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         flowScoreFlashUntil = 0f;
         flowPreviousVoiceLevel = 0f;
         flowLastOnsetAt = -10f;
+        lowVoiceSeconds = 0f;
+        lowVoiceWarningUntil = 0f;
         guidedLyricProgress = 0f;
         guidedConfirmedProgress = 0f;
         guidedVoiceSeconds = 0f;
@@ -7521,12 +9231,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return Mathf.Max(0, flowScore - previousScore);
     }
 
-    private static bool KeywordMatched(string transcript, string keyword)
+    private bool KeywordMatched(string transcript, string keyword)
     {
         if (string.IsNullOrWhiteSpace(transcript) || string.IsNullOrWhiteSpace(keyword))
             return false;
         if (transcript.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
             return true;
+        if (UsesEnglishContent())
+            return false;
 
         // 中文语音识别偶尔会漏掉短虚词。长任务词允许命中开头或结尾
         // 的两个核心字，让玩家确实提到主题时不会因为一个字识别错而丢分。
@@ -7540,12 +9252,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return false;
     }
 
-    private static string MatchedKeywordToken(string transcript, string keyword)
+    private string MatchedKeywordToken(string transcript, string keyword)
     {
         if (string.IsNullOrWhiteSpace(transcript) || string.IsNullOrWhiteSpace(keyword))
             return "";
         if (transcript.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
             return keyword;
+        if (UsesEnglishContent())
+            return "";
         if (keyword.Length < 3) return "";
         var prefix = keyword.Substring(0, 2);
         if (transcript.IndexOf(prefix, StringComparison.OrdinalIgnoreCase) >= 0)
@@ -7689,15 +9403,27 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
         var highAccuracySucceeded = false;
         var highAccuracyTranscript = "";
-        yield return StartCoroutine(TranscribeWithQwenRoutine(
+        yield return StartCoroutine(TranscribeWithPersistentQwenRoutine(
             wavPath,
-            outputPrefix + "-qwen.json",
             generation,
+            false,
             (succeeded, transcript) =>
             {
                 highAccuracySucceeded = succeeded;
                 highAccuracyTranscript = transcript;
             }));
+        if (!highAccuracySucceeded && generation == transcriptionGeneration)
+        {
+            yield return StartCoroutine(TranscribeWithQwenRoutine(
+                wavPath,
+                outputPrefix + "-qwen.json",
+                generation,
+                (succeeded, transcript) =>
+                {
+                    highAccuracySucceeded = succeeded;
+                    highAccuracyTranscript = transcript;
+                }));
+        }
         if (generation != transcriptionGeneration)
         {
             isTranscribing = false;
@@ -7766,7 +9492,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var startedAt = Time.realtimeSinceStartup;
-        while (process != null && !process.HasExited &&
+        while (ProcessIsRunning(process) &&
                Time.realtimeSinceStartup - startedAt < 150f &&
                generation == transcriptionGeneration)
             yield return null;
@@ -7778,7 +9504,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             yield break;
         }
 
-        if (process == null || !process.HasExited)
+        if (process == null || ProcessIsRunning(process))
         {
             TerminateProcessInBackground(process);
             transcriptionStatus = "本地识别超时，评论不会擅自引用歌词";
@@ -7843,7 +9569,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 FileName = condaExecutable,
                 Arguments = $"run -n qwen3-asr python -u {QuoteProcessArgument(scriptPath)} " +
                             $"{QuoteProcessArgument(wavPath)} --language {QwenLanguageName()} " +
-                            $"--output {QuoteProcessArgument(outputPath)} --max-new-tokens 256",
+                            $"--output {QuoteProcessArgument(outputPath)} --max-new-tokens 1024",
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
@@ -7857,7 +9583,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var startedAt = Time.realtimeSinceStartup;
-        while (process != null && !process.HasExited &&
+        while (ProcessIsRunning(process) &&
                Time.realtimeSinceStartup - startedAt < 90f &&
                generation == transcriptionGeneration)
             yield return null;
@@ -7870,7 +9596,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             yield break;
         }
 
-        if (process == null || !process.HasExited)
+        if (process == null || ProcessIsRunning(process))
         {
             TerminateProcessInBackground(process);
             if (finalWhisperProcess == process) finalWhisperProcess = null;
@@ -7937,6 +9663,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         });
     }
 
+    private static bool ProcessIsRunning(System.Diagnostics.Process process)
+    {
+        if (process == null)
+            return false;
+        try { return !process.HasExited; }
+        catch { return false; }
+    }
+
     private static void WriteClipAsWav(AudioClip clip, string path)
     {
         if (clip == null) throw new InvalidOperationException("没有人声 Take");
@@ -7974,7 +9708,6 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         if (string.IsNullOrWhiteSpace(raw)) return "";
         var cleaned = raw.Replace("\r", " ").Replace("\n", " ").Trim();
         while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
-        if (cleaned.Length > 240) cleaned = cleaned.Substring(0, 240);
         return cleaned;
     }
 
@@ -8060,29 +9793,211 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     {
         releaseGeneration++;
         liveComments.Clear();
-        var takeKind = AnalyzeVocalTake(out var takeRms, out var takeActivity);
-        if (specialDissActive)
+        liveCommentAuthors.Clear();
+        liveCommentPersonas.Clear();
+        releaseCommentFirstVisible = 0;
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        releaseCommentTarget = TargetReleaseCommentCount();
+        if (releaseMemeViral)
         {
-            liveComments.Add($"@{DissOpponent}：你那七个人的厂牌群，现在还剩几个在线？");
-            liveComments.Add("@地下档案馆：他说你组合散了以后半年没开麦，真的假的");
-            liveComments.Add("路人：等下，他第三句是不是提到了那张没发完的 mixtape");
+            var firstMemeComment = UnityEngine.Random.Range(0, MemeSpreadComments.Length);
+            var secondMemeComment = (firstMemeComment +
+                                     UnityEngine.Random.Range(1, MemeSpreadComments.Length)) %
+                                    MemeSpreadComments.Length;
+            AddReleaseComment("@nightbus.mp3", CommentPersona.Fan,
+                MemeSpreadComments[firstMemeComment]);
+            AddReleaseComment("@skipbutton", CommentPersona.Hater,
+                MemeSpreadComments[secondMemeComment]);
         }
-        AddTakeAwareOfflineComments(takeKind);
-        liveComments.Add("前排");
-        liveComments.Add("🔥🔥🔥");
-        if (takeKind == VocalTakeKind.Performed)
-            liveComments.Add(commentTemplates[(briefIndex + beatIndex + 4) % commentTemplates.Length]);
+        releaseAiCommentSlots = localAiEnabled
+            ? RandomAiCommentSlotCount(releaseCommentTarget)
+            : 0;
+        var offlineComments = Mathf.Max(0,
+            releaseCommentTarget - releaseAiCommentSlots - liveComments.Count);
+        for (var index = 0; index < offlineComments; index++)
+            AddOfflinePersonaComment(takeKind, index);
         commentsScroll = Vector2.zero;
 
-        if (!localAiEnabled)
+        if (!localAiEnabled || releaseAiCommentSlots == 0 && !releaseBossReviewUsesAi)
         {
             aiGenerating = false;
-            aiCommentStatus = "厂牌舆情组已下班 · 当前为预设评论包";
+            aiCommentStatus = localAiEnabled
+                ? $"评论区已加载 {liveComments.Count} 条"
+                : "厂牌舆情组已下班 · 当前为预设评论包";
             return;
         }
         aiGenerating = true;
         aiCommentStatus = "更多网友正在赶来……";
         StartCoroutine(GenerateAiComments(releaseGeneration));
+    }
+
+    private static int RandomAiCommentSlotCount(int target)
+    {
+        var aiSlots = 0;
+        for (var index = 0; index < target; index++)
+            if (UnityEngine.Random.value < .5f)
+                aiSlots++;
+        // Always show at least two immediate fixed-persona comments while the
+        // local model responds, and keep a single request reasonably short.
+        return Mathf.Clamp(aiSlots, 0, Mathf.Min(6, Mathf.Max(0, target - 2)));
+    }
+
+    private int TargetReleaseCommentCount()
+    {
+        var fanBonus = fans >= 1000 ? 6 :
+            fans >= 400 ? 5 :
+            fans >= 150 ? 4 :
+            fans >= 60 ? 3 :
+            fans >= 25 ? 2 :
+            fans >= 10 ? 1 : 0;
+        var gradeBonus = ReleaseGrade() == "S" ? 3 :
+            ReleaseGrade() == "A" ? 2 :
+            ReleaseGrade() == "B" ? 1 :
+            ReleaseGrade() == "D" ? -1 : 0;
+        var memeBonus = releaseMemeViral ? 3 : 0;
+        return Mathf.Clamp(3 + fanBonus + gradeBonus + memeBonus +
+                           UnityEngine.Random.Range(-1, 2), 3, 14);
+    }
+
+    private float ReleasePraiseChance()
+    {
+        var baseChance = ReleaseGrade() == "S" ? .75f :
+            ReleaseGrade() == "A" ? .65f :
+            ReleaseGrade() == "B" ? .45f :
+            ReleaseGrade() == "C" ? .25f : .10f;
+        var fanBoost = Mathf.Clamp(
+            Mathf.Log10(Mathf.Max(1f, fans) / 3f) * .10f, 0f, .22f);
+        return Mathf.Clamp(baseChance + fanBoost, .08f, .90f);
+    }
+
+    private void AddOfflinePersonaComment(VocalTakeKind takeKind, int sequence)
+    {
+        var praise = UnityEngine.Random.value < ReleasePraiseChance();
+        var persona = praise
+            ? (UnityEngine.Random.value < .72f ? CommentPersona.Fan : CommentPersona.RapHead)
+            : (UnityEngine.Random.value < .72f ? CommentPersona.Hater : CommentPersona.RapHead);
+        var author = PickCommentAuthor(persona, sequence);
+        AddReleaseComment(author, persona,
+            BuildPersonaComment(author, persona, praise, takeKind));
+    }
+
+    private string PickCommentAuthor(CommentPersona persona, int sequence)
+    {
+        var ids = persona == CommentPersona.Fan ? FanCommentIds :
+            persona == CommentPersona.Hater ? HaterCommentIds : RapHeadCommentIds;
+        var index = Mathf.Abs(releaseGeneration * 7 + briefIndex * 3 +
+                              sequence + UnityEngine.Random.Range(0, ids.Length)) % ids.Length;
+        if (liveCommentAuthors.Count > 0 && ids[index] == liveCommentAuthors[liveCommentAuthors.Count - 1])
+            index = (index + 1) % ids.Length;
+        return ids[index];
+    }
+
+    private string BuildPersonaComment(string author, CommentPersona persona,
+        bool praise, VocalTakeKind takeKind)
+    {
+        if (takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent)
+        {
+            if (persona == CommentPersona.Fan)
+                return "The mic was off. I'm calling this a teaser.";
+            if (persona == CommentPersona.Hater)
+                return "The beat showed up. You didn't.";
+            return "No vocal take. The beat wins by default.";
+        }
+
+        if (praise && ReleaseGrade() == "S" && UnityEngine.Random.value < .28f)
+            return "This better be on the GTA VI radio.";
+
+        if (persona == CommentPersona.Fan)
+        {
+            if (author == "@dayone_dre")
+                return praise
+                    ? "Been here since the mic was still for sale."
+                    : "The next one is definitely the one.";
+            if (author == "@basementangel")
+                return praise
+                    ? "UNDERGO survived another upload. We won."
+                    : "I'm defending this with my life. Don't ask why.";
+            return praise
+                ? "That second line had no reason to hit that hard."
+                : "It's not bad. It's early.";
+        }
+
+        if (persona == CommentPersona.Hater)
+        {
+            if (praise)
+            {
+                if (author == "@skipbutton") return "I came here to hate. This is inconvenient.";
+                if (author == "@refundmyears") return "Delete this before I accidentally become a fan.";
+                return "This account was clearly hacked by someone talented.";
+            }
+            if (author == "@skipbutton") return "This made the skip button feel useful.";
+            if (author == "@refundmyears") return "I listened for free and still want a refund.";
+            return "Who let this guy use UNDERGO's account again?";
+        }
+
+        if (author == "@barcounter_16")
+            return praise
+                ? "The third bar carried the entire verse."
+                : "Four bars entered. One bar made it out.";
+        if (author == "@pocketwatcher")
+            return praise
+                ? "You found the pocket. Try not to lose it next song."
+                : "The beat and vocal are in different time zones.";
+        return praise
+            ? "The low end survived. Respect."
+            : "The beat is carrying, but at least you packed light.";
+    }
+
+    private void AddReleaseComment(string author, CommentPersona persona, string comment)
+    {
+        liveCommentAuthors.Add(author);
+        liveCommentPersonas.Add(persona);
+        liveComments.Add(comment);
+        releaseCommentFirstVisible = Mathf.Max(0, liveComments.Count - 4);
+    }
+
+    private void FillOfflineCommentsToTarget(VocalTakeKind takeKind)
+    {
+        while (liveComments.Count < releaseCommentTarget)
+            AddOfflinePersonaComment(takeKind, liveComments.Count);
+    }
+
+    private static bool TryParsePersonaComment(string raw, out string author,
+        out CommentPersona persona, out string comment)
+    {
+        author = "";
+        comment = "";
+        persona = CommentPersona.RapHead;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var separator = raw.IndexOfAny(new[] { '|', '｜' });
+        if (separator <= 0 || separator >= raw.Length - 1) return false;
+        author = raw.Substring(0, separator).Trim();
+        comment = raw.Substring(separator + 1).Trim();
+        if (!TryGetCommentPersona(author, out persona) || comment.Length < 2)
+            return false;
+        if (comment.Length > 80) comment = comment.Substring(0, 80);
+        return true;
+    }
+
+    private static bool TryGetCommentPersona(string author, out CommentPersona persona)
+    {
+        if (Array.IndexOf(FanCommentIds, author) >= 0)
+        {
+            persona = CommentPersona.Fan;
+            return true;
+        }
+        if (Array.IndexOf(HaterCommentIds, author) >= 0)
+        {
+            persona = CommentPersona.Hater;
+            return true;
+        }
+        if (Array.IndexOf(RapHeadCommentIds, author) >= 0)
+        {
+            persona = CommentPersona.RapHead;
+            return true;
+        }
+        persona = CommentPersona.RapHead;
+        return false;
     }
 
     private VocalTakeKind AnalyzeVocalTake(out float rms, out float activeRatio)
@@ -8197,16 +10112,21 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private void RequestNewLyrics()
     {
         if (lyricsAiGenerating) return;
+        lyricEditorFirstLine = 0;
         var generation = ++lyricsGeneration;
         if (!localAiEnabled)
         {
             lyrics = BuildOfflineLyricVariation(generation);
             tutorialLyricsGenerated = true;
-            status = "厂牌写手已下班 · 使用备用歌词版本";
+            status = SettingsText(
+                "厂牌写手已下班 · 使用备用歌词版本",
+                "LABEL WRITER OFFLINE · USING A VERIFIED BACKUP DRAFT");
             return;
         }
         lyricsAiGenerating = true;
-        status = "厂牌写手正在根据当前任务重写歌词……";
+        status = SettingsText(
+            "厂牌写手正在根据当前任务重写歌词……",
+            "LABEL WRITER IS REWORKING THE CURRENT BRIEF...");
         StartCoroutine(GenerateNewLyrics(generation));
     }
 
@@ -8215,20 +10135,34 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var previous = lyrics ?? "";
         if (previous.Length > 240) previous = previous.Substring(0, 240);
         var rhymeEndings = CurrentTaskRhymeEndings();
-        var prompt =
-            "/no_think\n" +
-            "你在为一款地下说唱生涯游戏写四句中文说唱歌词。\n" +
-            "要求：只输出四行歌词，不要标题、编号、解释或括号；每行8到18个汉字；口语化；" +
-            "有具体物件或动作；可以好笑但不要像段子说明；四行要能连续唱；不要模仿或引用已有歌曲。\n" +
-            $"必须统一押韵：四行必须分别以“{string.Join("、", rhymeEndings)}”结尾，" +
-            "这些词必须放在每行最后，不能改字、不能在后面再加语气词或标点外的文字。\n" +
-            $"任务主题：{CurrentBriefTitle()}\n" +
-            $"情绪：{CurrentBriefMood()}\n" +
-            $"任务描述：{CurrentBriefDescription()}\n" +
-            $"玩家ID：{DisplayPlayerId()}\n" +
-            $"必须自然包含一次关键词：{CurrentKeyword()}\n" +
-            $"上一版歌词：{previous}\n" +
-            "新版本必须与上一版明显不同。只输出四行。";
+        var prompt = UsesEnglishContent()
+            ? "/no_think\n" +
+              "Write four lines of original English rap lyrics for an underground rap career game.\n" +
+              "Output exactly four lyric lines with no title, numbering, explanation or brackets. " +
+              "Use conversational English, concrete objects or actions, and a continuous performable flow. " +
+              "It may be funny, but it must still sound like lyrics. Never imitate or quote an existing song.\n" +
+              $"The four lines must end respectively with these exact words: {string.Join(", ", rhymeEndings)}. " +
+              "Each required word must be the final word of its line, followed only by optional punctuation.\n" +
+              $"Brief: {CurrentBriefTitle()}\n" +
+              $"Mood: {CurrentBriefMood()}\n" +
+              $"Description: {CurrentBriefDescription()}\n" +
+              $"Artist ID: {DisplayPlayerId()}\n" +
+              $"Naturally include this keyword phrase once: {CurrentKeyword()}\n" +
+              $"Previous draft:\n{previous}\n" +
+              "Make the new version clearly different. Output exactly four lines."
+            : "/no_think\n" +
+              "你在为一款地下说唱生涯游戏写四句中文说唱歌词。\n" +
+              "要求：只输出四行歌词，不要标题、编号、解释或括号；每行8到18个汉字；口语化；" +
+              "有具体物件或动作；可以好笑但不要像段子说明；四行要能连续唱；不要模仿或引用已有歌曲。\n" +
+              $"必须统一押韵：四行必须分别以“{string.Join("、", rhymeEndings)}”结尾，" +
+              "这些词必须放在每行最后，不能改字、不能在后面再加语气词或标点外的文字。\n" +
+              $"任务主题：{CurrentBriefTitle()}\n" +
+              $"情绪：{CurrentBriefMood()}\n" +
+              $"任务描述：{CurrentBriefDescription()}\n" +
+              $"玩家ID：{DisplayPlayerId()}\n" +
+              $"必须自然包含一次关键词：{CurrentKeyword()}\n" +
+              $"上一版歌词：{previous}\n" +
+              "新版本必须与上一版明显不同。只输出四行。";
         var requestData = new OllamaRequest
         {
             prompt = prompt,
@@ -8259,25 +10193,34 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                     generatedLines.Add(BuildOfflineLyricVariation(generation + generatedLines.Count)
                         .Split('\n')[generatedLines.Count % 4]);
                 if (!string.Join("", generatedLines).Contains(CurrentKeyword()))
-                    generatedLines[0] = CurrentKeyword() + "，" + generatedLines[0];
+                    generatedLines[0] = CurrentKeyword() +
+                        (UsesEnglishContent() ? " " : "，") + generatedLines[0];
                 var candidate = generatedLines.GetRange(0, 4);
                 if (LyricsFollowRhymeScheme(candidate, rhymeEndings))
                 {
                     lyrics = string.Join("\n", candidate);
-                    status = $"厂牌写手已写出统一韵脚 · {string.Join(" / ", rhymeEndings)}";
+                    status = SettingsText(
+                        $"厂牌写手已写出统一韵脚 · {string.Join(" / ", rhymeEndings)}",
+                        $"NEW DRAFT LOCKED TO RHYMES · {string.Join(" / ", rhymeEndings)}");
                 }
                 else
                 {
                     lyrics = BuildOfflineLyricVariation(generation);
-                    status = "厂牌写手没守住句尾韵脚 · 已换成经过校验的押韵版本";
+                    status = SettingsText(
+                        "厂牌写手没守住句尾韵脚 · 已换成经过校验的押韵版本",
+                        "WRITER MISSED THE END RHYMES · USING A VERIFIED DRAFT");
                 }
             }
             else
             {
                 lyrics = BuildOfflineLyricVariation(generation);
                 status = request.result == UnityWebRequest.Result.Success
-                    ? "厂牌写手这次没写满四句 · 已使用备用歌词版本"
-                    : "未连接 Ollama · 已使用离线歌词变体";
+                    ? SettingsText(
+                        "厂牌写手这次没写满四句 · 已使用备用歌词版本",
+                        "WRITER RETURNED FEWER THAN FOUR LINES · USING BACKUP")
+                    : SettingsText(
+                        "未连接 Ollama · 已使用离线歌词变体",
+                        "OLLAMA OFFLINE · USING AN OFFLINE DRAFT");
             }
         }
         lyricsAiGenerating = false;
@@ -8286,7 +10229,11 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
     private string[] CurrentTaskRhymeEndings()
     {
-        return taskRhymeEndings[Mathf.Clamp(briefIndex, 0, taskRhymeEndings.Length - 1)];
+        var index = Mathf.Clamp(briefIndex, 0,
+            taskRhymeEndings.Length - 1);
+        return UsesEnglishContent()
+            ? taskRhymeEndingsEnglish[index]
+            : taskRhymeEndings[index];
     }
 
     private static bool LyricsFollowRhymeScheme(IList<string> lines, IList<string> endings)
@@ -8312,7 +10259,8 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         for (var index = 0; index < result.Length; index++)
             result[index] = lines[(index + shift) % lines.Length];
         if (!string.Join("", result).Contains(CurrentKeyword()))
-            result[0] = CurrentKeyword() + "，" + result[0];
+            result[0] = CurrentKeyword() +
+                (UsesEnglishContent() ? " " : "，") + result[0];
         return string.Join("\n", result);
     }
 
@@ -8329,20 +10277,45 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                           (vocalContentMode == 1 ? "；玩家确认照歌词本演唱" :
                            vocalContentMode == 2 ? "；玩家确认自由发挥，实际唱词未知" :
                            "；玩家未确认实际演唱内容"));
+        var bossInstruction = releaseBossReviewUsesAi
+            ? "第1行必须以“BOSS|”开头，后面只写一条英文老板评价；老板毒舌、抽象、像真人网络短评，" +
+              "可以荒谬但不要解释笑点；最多一句、最多90个英文字符；必须符合当前等级强度；" +
+              "不要照抄参考句，也不要凭空引用不存在的歌词。\n" +
+              $"老板等级：{ReleaseGrade()}；同等级语气参考：" +
+              $"{string.Join(" / ", BossReviewPoolForGrade())}\n"
+            : "";
+        var audienceInstruction = releaseAiCommentSlots > 0
+            ? $"再输出{releaseAiCommentSlots}条英文观众评论，每行必须严格使用“@固定ID|评论”格式。\n" +
+              "只能使用以下固定账号，且必须遵守人设：" +
+              "@dayone_dre、@basementangel、@nightbus.mp3 是长期粉丝；" +
+              "@skipbutton、@refundmyears、@wronglabel 是黑粉；" +
+              "@barcounter_16 只看歌词结构，@pocketwatcher 只看flow与节奏，" +
+              "@808archive 只看Beat和低频。\n" +
+              $"本轮正面评论目标约 {Mathf.RoundToInt(ReleasePraiseChance() * 100f)}%；" +
+              "粉丝可以替差歌嘴硬，黑粉面对好歌也只能勉强承认，Rap爱好者按证据评价。\n" +
+              "风格参考：@dayone_dre|Been here since the mic was still for sale. / " +
+              "@basementangel|I'm defending this with my life. Don't ask why. / " +
+              "@skipbutton|I came here to hate. This is inconvenient. / " +
+              "@refundmyears|I listened for free and still want a refund. / " +
+              "@barcounter_16|The third bar carried the entire verse. / " +
+              "@pocketwatcher|The beat and vocal are in different time zones.\n" +
+              "学习这种简短、抽象、像真人留言的语气，但禁止照抄参考句。\n" +
+              "每条最多一句、最多80个英文字符；像真人短评，不解释梗，不使用陌生账号。\n"
+            : "不要输出观众评论。\n";
+        var expectedAiLines = releaseAiCommentSlots + (releaseBossReviewUsesAi ? 1 : 0);
         var prompt =
             "/no_think\n" +
-            "你在模拟一款地下说唱生涯游戏的中文评论区。根据本次作品的真实证据生成4条评论。\n" +
-            "规则：每行一条；不要编号；每条6到22字；不要解释笑点；不要写完整小作文；" +
-            "不要重复事实；口语化；四条语气必须不同；最多一条使用比喻；可以有一条只写几个字。\n" +
+            "你在模拟一款地下说唱生涯游戏的评论区。根据本次作品的真实证据写评论。\n" +
+            bossInstruction +
+            audienceInstruction +
+            "不要编号，不要重复事实，不要写完整小作文。\n" +
             "禁止通用夸奖，禁止凭空声称听到了录音里不存在的歌词。\n" +
-            "若演唱状态是没录、近乎静音或系统模拟：四条都优先吐槽这个事实，不得引用歌词本内容，" +
+            "若演唱状态是没录、近乎静音或系统模拟：优先评论这个事实，不得引用歌词本内容，" +
             "可以称为实验音乐，但必须指出实验具体失败在哪里。\n" +
-            "若演唱状态是无歌词即兴或断断续续：至少两条评论吐槽人声表现，不得假装逐字听懂。\n" +
-            "只有“允许引用歌词证据”为真时，至少两条必须直接抓住歌词中的具体原词、物件或行为来开玩笑；" +
-            "不能只说“歌词很真实”“很有感觉”。\n" +
+            "若演唱状态是无歌词即兴或断断续续：不得假装逐字听懂。\n" +
+            "只有“允许引用歌词证据”为真时，才可以抓住歌词中的具体原词、物件或行为来开玩笑。\n" +
             "“允许引用歌词证据”为假时，必须忽略任务主题、必须词和歌词本内容，禁止说玩家唱了失恋、恋爱等主题，" +
             "只能评论可确认的人声状态、Beat、评分、行头或无法听懂这一事实。\n" +
-            "账号任选：@beat警察只谈节奏，@厂牌财务只谈钱，@地下档案馆翻旧账，普通路人随口说。\n" +
             $"玩家ID：{DisplayPlayerId()}\n" +
             $"主题：{CurrentBriefTitle()}；情绪：{CurrentBriefMood()}\n" +
             $"任务：{CurrentBriefDescription()}\n" +
@@ -8352,12 +10325,24 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             $"Beat：{beatNames[beatIndex]}，{beatBpms[beatIndex]} BPM\n" +
             $"玩家行头：{EquippedGearSummary()}\n" +
             $"评分：{rating}/100；播放：{plays}；后期修正：{Mathf.Clamp(103 - rating, 18, 91)}%\n" +
+            $"是否触发互联网Meme传播：{releaseMemeViral}；Meme潜力：{releaseMemePotential:0.00}\n" +
+            (releaseMemeViral
+                ? "这首歌因为意义不明但容易记住的唱词意外传播；评论可以困惑、玩梗或承认上头，不能假装歌曲本身因此变专业。\n"
+                : "") +
             $"演唱状态：{takeSummary}\n" +
             $"允许引用歌词证据：{lyricEvidenceAllowed}\n" +
             $"可用的实际唱词证据：{(lyricEvidenceAllowed ? safeLyrics : "没有，禁止猜测")}\n" +
-            "只输出4行评论。";
+            $"严格只输出{expectedAiLines}行，不要输出任何其他内容。";
 
-        var requestData = new OllamaRequest { prompt = prompt };
+        var requestData = new OllamaRequest
+        {
+            prompt = prompt,
+            options = new OllamaOptions
+            {
+                temperature = .94f,
+                num_predict = Mathf.Clamp(100 + expectedAiLines * 38, 160, 360)
+            }
+        };
         using (var request = CreateOllamaRequest(requestData, 30))
         {
             yield return request.SendWebRequest();
@@ -8365,6 +10350,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
             if (request.result != UnityWebRequest.Result.Success)
             {
+                FillOfflineCommentsToTarget(takeKind);
                 aiGenerating = false;
                 aiCommentStatus = request.error != null && request.error.Contains("timed out")
                     ? "网友还在路上 · 已使用离线评论包"
@@ -8381,24 +10367,72 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 response = null;
             }
-            var lines = CleanAiLines(response != null ? response.response : "");
+            var lines = CleanAiLines(response != null ? response.response : "",
+                Mathf.Max(1, expectedAiLines), 120);
             if (lines.Count == 0)
             {
+                FillOfflineCommentsToTarget(takeKind);
                 aiGenerating = false;
                 aiCommentStatus = "网友本轮保持沉默 · 评论区认为这也是态度";
                 yield break;
             }
 
+            if (releaseBossReviewUsesAi)
+            {
+                var bossLineIndex = lines.FindIndex(line =>
+                    line.StartsWith("BOSS|", StringComparison.OrdinalIgnoreCase) ||
+                    line.StartsWith("BOSS｜", StringComparison.OrdinalIgnoreCase) ||
+                    line.StartsWith("BOSS:", StringComparison.OrdinalIgnoreCase) ||
+                    line.StartsWith("BOSS：", StringComparison.OrdinalIgnoreCase));
+                if (bossLineIndex >= 0)
+                {
+                    var bossLine = lines[bossLineIndex];
+                    var separator = bossLine.IndexOfAny(new[] { '|', '｜', ':', '：' });
+                    var generatedBossReview = separator >= 0
+                        ? bossLine.Substring(separator + 1).Trim()
+                        : "";
+                    if (generatedBossReview.Length >= 8)
+                        releaseBossReview = generatedBossReview.Length > 90
+                            ? generatedBossReview.Substring(0, 90)
+                            : generatedBossReview;
+                    lines.RemoveAt(bossLineIndex);
+                }
+                else if (lines.Count > releaseAiCommentSlots)
+                {
+                    // The model produced five lines but ignored the required
+                    // prefix. Keep the fixed boss fallback and discard the
+                    // untrusted first line rather than showing it as a fan.
+                    lines.RemoveAt(0);
+                }
+            }
+            if (lines.Count > releaseAiCommentSlots)
+                lines.RemoveRange(releaseAiCommentSlots,
+                    lines.Count - releaseAiCommentSlots);
+
             aiCommentStatus = "评论正在涌入……";
-            foreach (var line in lines)
+            foreach (var rawLine in lines)
             {
                 if (generation != releaseGeneration) yield break;
                 yield return new WaitForSecondsRealtime(.7f);
-                liveComments.Add(line);
+                if (TryParsePersonaComment(rawLine, out var author,
+                        out var persona, out var comment))
+                    AddReleaseComment(author, persona, comment);
+                else
+                {
+                    var praise = UnityEngine.Random.value < ReleasePraiseChance();
+                    var fallbackPersona = praise
+                        ? CommentPersona.Fan : CommentPersona.Hater;
+                    var fallbackAuthor = PickCommentAuthor(
+                        fallbackPersona, liveComments.Count);
+                    var cleanComment = rawLine.Length > 80
+                        ? rawLine.Substring(0, 80) : rawLine;
+                    AddReleaseComment(fallbackAuthor, fallbackPersona, cleanComment);
+                }
                 commentsScroll.y = 100000f;
             }
+            FillOfflineCommentsToTarget(takeKind);
             aiGenerating = false;
-            aiCommentStatus = $"厂牌舆情组已追加 {lines.Count} 条 · 录音未发送";
+            aiCommentStatus = $"评论区已加载 {liveComments.Count} 条 · 录音未发送";
         }
     }
 
@@ -8413,7 +10447,7 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         return request;
     }
 
-    private static List<string> CleanAiLines(string raw)
+    private static List<string> CleanAiLines(string raw, int maxLines = 4, int maxLength = 48)
     {
         var result = new List<string>();
         if (string.IsNullOrWhiteSpace(raw)) return result;
@@ -8427,9 +10461,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 line = line.Substring(2).Trim();
             if (line.Length < 2 || line.StartsWith("Thinking", StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (line.Length > 48) line = line.Substring(0, 48);
+            if (line.Length > maxLength) line = line.Substring(0, maxLength);
             result.Add(line);
-            if (result.Count == 4) break;
+            if (result.Count == maxLines) break;
         }
         return result;
     }
@@ -8457,90 +10491,310 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         rating = Mathf.Clamp(rating, 58, 93);
         plays = 620 + rating * rating + (briefIndex + 1) * 731;
         if (gearEquipped[0]) plays = Mathf.RoundToInt(plays * 1.08f);
+        EvaluateMemeSpread(evaluatedLyrics);
+        if (releaseMemeViral)
+        {
+            releaseMemeBonusPlays = Mathf.RoundToInt(
+                plays * UnityEngine.Random.Range(1.8f, 5.4f));
+            plays += releaseMemeBonusPlays;
+        }
         releaseIncome = Mathf.Max(38, plays / 23);
         if (gearEquipped[1]) releaseIncome = Mathf.RoundToInt(releaseIncome * 1.12f);
         cash += releaseIncome;
         fans += Mathf.Max(4, plays / 420);
         labelHealth = Mathf.Clamp(labelHealth + Mathf.Max(4, rating / 8), 0, 100);
         daysLeft = Mathf.Max(0, daysLeft - 1);
+        // Pick once per release so the boss does not change their mind every
+        // time Unity repaints the result screen.
+        releaseBossReview = PickBossReview();
+        releaseBossReviewUsesAi = localAiEnabled && UnityEngine.Random.value < .5f;
+    }
+
+    private void EvaluateMemeSpread(string evaluatedLyrics)
+    {
+        releaseMemeViral = false;
+        releaseMemeBonusPlays = 0;
+        releaseMemePotential = 0f;
+
+        // Meme virality is tied to words that were actually recognized from a
+        // take. A strange draft in the notebook cannot go viral by itself.
+        if (string.IsNullOrWhiteSpace(transcribedLyrics) ||
+            evaluatedLyrics == null || evaluatedLyrics.Length < 18)
+            return;
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        if (takeKind == VocalTakeKind.Missing ||
+            takeKind == VocalTakeKind.Silent ||
+            takeKind == VocalTakeKind.Fragmented ||
+            takeKind == VocalTakeKind.Simulated)
+            return;
+
+        releaseMemePotential = CalculateMemePotential(evaluatedLyrics);
+        if (releaseMemePotential < .38f) return;
+        var chance = Mathf.Lerp(.16f, .58f,
+            Mathf.InverseLerp(.38f, .82f, releaseMemePotential));
+        releaseMemeViral = UnityEngine.Random.value < chance;
+    }
+
+    private float CalculateMemePotential(string source)
+    {
+        var lines = source.ToLowerInvariant().Split(
+            new[] { '\r', '\n', '。', '！', '？', '!', '?' },
+            StringSplitOptions.RemoveEmptyEntries);
+        var normalizedLines = new HashSet<string>();
+        var shortLines = 0;
+        foreach (var rawLine in lines)
+        {
+            var normalized = NormalizeLyricFragment(rawLine);
+            if (normalized.Length == 0) continue;
+            normalizedLines.Add(normalized);
+            if (normalized.Length <= 5) shortLines++;
+        }
+        var duplicateLineRatio = lines.Length > 1
+            ? 1f - normalizedLines.Count / (float)lines.Length
+            : 0f;
+        var fragmentRatio = lines.Length > 0
+            ? shortLines / (float)lines.Length
+            : 0f;
+
+        var tokens = ExtractMemeTokens(source.ToLowerInvariant());
+        if (tokens.Count < 4) return 0f;
+        var counts = new Dictionary<string, int>();
+        var fillerCount = 0;
+        var strangeCount = 0;
+        var fillers = new HashSet<string>
+        {
+            "yeah", "ayy", "ay", "uh", "huh", "skrrt", "what", "okay",
+            "blah", "la", "na", "da", "yo", "啊", "哈", "啦", "呃", "哦", "哟", "嘿"
+        };
+        foreach (var token in tokens)
+        {
+            if (!counts.ContainsKey(token)) counts[token] = 0;
+            counts[token]++;
+            if (fillers.Contains(token)) fillerCount++;
+            if (IsStrangeEnglishToken(token)) strangeCount++;
+        }
+        var highestRepeat = 0;
+        foreach (var count in counts.Values)
+            highestRepeat = Mathf.Max(highestRepeat, count);
+        var repeatRatio = highestRepeat / (float)tokens.Count;
+        var fillerRatio = fillerCount / (float)tokens.Count;
+        var strangeRatio = strangeCount / (float)tokens.Count;
+        var disconnectedBonus =
+            !KeywordMatched(source, CurrentKeyword()) ? .08f : 0f;
+        if (vocalContentMode == 2 && disconnectedBonus > 0f)
+            disconnectedBonus += .10f;
+
+        return Mathf.Clamp01(
+            repeatRatio * .72f +
+            duplicateLineRatio * .42f +
+            fragmentRatio * .20f +
+            fillerRatio * .52f +
+            strangeRatio * .45f +
+            disconnectedBonus);
+    }
+
+    private static string NormalizeLyricFragment(string value)
+    {
+        var builder = new StringBuilder();
+        foreach (var character in value)
+            if (char.IsLetterOrDigit(character))
+                builder.Append(char.ToLowerInvariant(character));
+        return builder.ToString();
+    }
+
+    private static List<string> ExtractMemeTokens(string source)
+    {
+        var tokens = new List<string>();
+        var word = new StringBuilder();
+        var cjkRun = new StringBuilder();
+        Action flushWord = () =>
+        {
+            if (word.Length > 0)
+            {
+                tokens.Add(word.ToString());
+                word.Length = 0;
+            }
+        };
+        Action flushCjk = () =>
+        {
+            if (cjkRun.Length == 1)
+                tokens.Add(cjkRun.ToString());
+            else
+                for (var index = 0; index < cjkRun.Length - 1; index++)
+                    tokens.Add(cjkRun.ToString(index, 2));
+            cjkRun.Length = 0;
+        };
+        foreach (var character in source)
+        {
+            var cjk = character >= 0x4e00 && character <= 0x9fff;
+            if (cjk)
+            {
+                flushWord();
+                cjkRun.Append(character);
+            }
+            else if (character <= 127 && char.IsLetterOrDigit(character))
+            {
+                flushCjk();
+                word.Append(char.ToLowerInvariant(character));
+            }
+            else
+            {
+                flushWord();
+                flushCjk();
+            }
+        }
+        flushWord();
+        flushCjk();
+        return tokens;
+    }
+
+    private static bool IsStrangeEnglishToken(string token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length < 5) return false;
+        var hasAsciiLetter = false;
+        var hasVowel = false;
+        foreach (var character in token)
+        {
+            if (character < 'a' || character > 'z') continue;
+            hasAsciiLetter = true;
+            if ("aeiouy".IndexOf(character) >= 0) hasVowel = true;
+        }
+        return hasAsciiLetter && !hasVowel || token.Length >= 16;
     }
 
     private string RatingName()
     {
-        if (rating >= 88) return "A · 立刻发行";
-        if (rating >= 76) return "B · 有点东西";
-        if (rating >= 65) return "C · 黑红候选";
+        if (rating >= 90) return "S · 先把门锁上";
+        if (rating >= 82) return "A · 立刻发行";
+        if (rating >= 74) return "B · 有点东西";
+        if (rating >= 64) return "C · 黑红候选";
         return "D · 烂得具体";
     }
 
-    private string LeadReview()
+    private string PickBossReview()
     {
-        var takeKind = AnalyzeVocalTake(out _, out _);
-        var actualLyrics = !string.IsNullOrWhiteSpace(transcribedLyrics) ? transcribedLyrics : lyrics ?? "";
-        if (takeKind == VocalTakeKind.Missing)
-            return "制作总监：你提交了一首没有人声的 Rap。概念很大胆，歌手本人更加大胆地没有出现。";
-        if (takeKind == VocalTakeKind.Silent)
-            return "制作总监：这是实验音乐，但这场实验很失败。我们把监听音量开到最大，只听见了厂牌的电流声。";
-        if (takeKind == VocalTakeKind.Fragmented)
-            return "A&R：人声断断续续，像每唱半句就收到一次欠款提醒。至少情绪非常符合厂牌现状。";
-        if (takeKind == VocalTakeKind.Unscripted)
-            return "制作总监：歌词本是空的，人声却很忙。我们暂时把它归类为即兴，避免归类为事故。";
-        if (takeKind == VocalTakeKind.Simulated)
-            return "A&R：系统替你唱完了这一段。严格来说这是厂牌历史上出勤最稳定的艺人。";
-        if (takeKind == VocalTakeKind.Quiet)
-            return "A&R：这次没开麦，只交了歌词本。厂牌决定先评价你写了什么，至于唱功等室友出门再说。";
-        if (string.IsNullOrWhiteSpace(transcribedLyrics) && vocalContentMode == 2)
-            return "A&R：你确认这段属于自由发挥。自由是听见了，具体发挥到哪里暂时没有人能作证。";
-        if (string.IsNullOrWhiteSpace(transcribedLyrics) && vocalContentMode == 0)
-            return "制作总监：检测到了人声，但没有转写结果。为了避免造谣，本轮只确认你确实来过录音棚。";
-        if (!actualLyrics.Contains(CurrentKeyword()))
-            return $"A&R：要求你唱“{CurrentKeyword()}”，你一句没提。态度很地下，执行很地底。";
-        if (specialDissActive)
-            return rating >= 76
-                ? $"节目导演：{DissOpponent} 的档案你用了三条，唯独没提高鞋垫。克制得像有律师在场。"
-                : "节目导演：攻击点很多，但你的 Punchline 像在排队进场。对手已经开始截表情包。";
-        if (actualLyrics.Length < 28)
-            return "制作总监：歌词不多，但每个字都像按字收费。极简主义部门表示认可。";
-        if (briefIndex == 0)
-            return "A&R：你用了四句话证明自己早就放下了，其中没有一句听起来像放下。很诚实。";
-        if (briefIndex == 1)
-            return "制作总监：关系进度只有四天，混响已经加到了婚礼现场。建议先发行，别先求婚。";
-        if (briefIndex == 2)
-            return "A&R：三个人唱出了三百人的压迫感。唯一的问题是其中一位九点前必须回家。";
-        if (briefIndex == 3)
-            return "厂牌老板：歌里已经拿奖了，现实里还欠房租。这个落差非常具有国际巨星气质。";
-        if (briefIndex == 4)
-            return "A&R：前两句都在互损，最后一句差点说出舍不得。好在你及时把情绪压回去了。";
-        if (briefIndex == 5)
-            return "厂牌财务：这首不能立刻解决欠租，但建议发行后先打电话回家。评级不重要。";
-        return $"A&R：你把“{CurrentKeyword()}”唱出了年度预算会的紧张感。第三句经过抢救，现在已经能独立呼吸。";
+        var pool = BossReviewPoolForGrade();
+        return pool[UnityEngine.Random.Range(0, pool.Length)];
+    }
+
+    private string[] BossReviewPoolForGrade()
+    {
+        switch (ReleaseGrade())
+        {
+            case "S":
+                return new[]
+                {
+                    "Kendrick Llama, get out of this man's body.",
+                    "So you were just pretending to suck before?"
+                };
+            case "A":
+            case "B":
+                return new[]
+                {
+                    "If you'd rapped like this sooner, we'd still have two microphones.",
+                    "Looks like booze and cigarettes do help with rap after all."
+                };
+            case "C":
+            case "D":
+                return new[]
+                {
+                    "Releasing this wastes bandwidth. Keeping it wastes storage.",
+                    "Fine. Hate-listens still count as streams.",
+                    "I need a pair of ears that have never heard this song.",
+                    "You had the guts to rap this. I didn't have the guts to listen.",
+                    "The mix engineer finished this and left the mortal plane.",
+                    "I should've shipped the microphone yesterday.",
+                    "I spent hours begging our fans not to unfollow us.",
+                    "Wait, who even are you? Why are you releasing music under UNDERGO's name?"
+                };
+            default:
+                return new[] { "I should've shipped the microphone yesterday." };
+        }
     }
 
     private string SuggestedLyrics()
     {
         if (specialDissActive)
-            return "链子说限量 包装写着批发\n北区的传说穿着南区校花\n广告从不接 除非鞋垫加价\n小豪别关麦 轮到你回答";
-        return suggestedVerses[briefIndex];
+            return UsesEnglishContent()
+                ? "Limited chain, wholesale tag on the back\nNorthside legend with a southside address on the map\nNever takes ads unless the insoles pay the stack\nDon't mute the mic, Xiao Hao, it's your turn to answer back"
+                : "链子说限量 包装写着批发\n北区的传说穿着南区校花\n广告从不接 除非鞋垫加价\n小豪别关麦 轮到你回答";
+        return UsesEnglishContent()
+            ? suggestedVersesEnglish[briefIndex]
+            : suggestedVerses[briefIndex];
+    }
+
+    private void SyncKnownDraftToLanguage()
+    {
+        if (string.IsNullOrWhiteSpace(lyrics) || specialDissActive)
+            return;
+        for (var index = 0; index < suggestedVerses.Length; index++)
+        {
+            if (UsesEnglishContent() &&
+                string.Equals(lyrics, suggestedVerses[index],
+                    StringComparison.Ordinal))
+            {
+                lyrics = suggestedVersesEnglish[index];
+                return;
+            }
+            if (!UsesEnglishContent() &&
+                string.Equals(lyrics, suggestedVersesEnglish[index],
+                    StringComparison.Ordinal))
+            {
+                lyrics = suggestedVerses[index];
+                return;
+            }
+        }
     }
 
     private string CurrentKeyword()
     {
-        return specialDissActive ? DissKeyword : keywords[briefIndex];
+        if (specialDissActive)
+            return UsesEnglishContent() ? "wholesale chain" : DissKeyword;
+        return UsesEnglishContent()
+            ? keywordsEnglish[briefIndex]
+            : keywords[briefIndex];
     }
 
     private string CurrentBriefTitle()
     {
-        return specialDissActive ? $"DISS PROGRAM：VS. {DissOpponent}" : briefTitles[briefIndex];
+        return specialDissActive
+            ? $"DISS PROGRAM：VS. {DissOpponent}"
+            : BriefTitleAt(briefIndex);
     }
 
     private string CurrentBriefMood()
     {
-        return specialDissActive ? "节目效果 / 有律师在场" : briefMoods[briefIndex];
+        if (specialDissActive)
+            return SettingsText("节目效果 / 有律师在场",
+                "SHOW BUSINESS / LAWYER PRESENT");
+        return UsesEnglishContent()
+            ? briefMoodsEnglish[briefIndex]
+            : briefMoods[briefIndex];
     }
 
     private string CurrentBriefDescription()
     {
-        return specialDissActive ? $"使用节目组 Beat，根据档案回击 {DissOpponent}。" : briefs[briefIndex];
+        if (specialDissActive)
+            return SettingsText(
+                $"使用节目组 Beat，根据档案回击 {DissOpponent}。",
+                $"USE THE PROGRAM BEAT AND THE DOSSIER TO ANSWER {DissOpponent}.");
+        return BriefDescriptionAt(briefIndex);
+    }
+
+    private string BriefTitleAt(int index)
+    {
+        index = Mathf.Clamp(index, 0, briefTitles.Length - 1);
+        return UsesEnglishContent()
+            ? briefTitlesEnglish[index]
+            : briefTitles[index];
+    }
+
+    private string BriefDescriptionAt(int index)
+    {
+        index = Mathf.Clamp(index, 0, briefs.Length - 1);
+        return UsesEnglishContent()
+            ? briefsEnglish[index]
+            : briefs[index];
     }
 
     private void SelectBeat(int index, bool playPreview = true)
@@ -8595,6 +10849,10 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         });
         electricPianoWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/epiano");
         acousticGuitarWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/aguitar");
+        uprightPianoSamples = LoadSampleBank("Audio/Instruments/VCSLKnightPiano",
+            new[] { "Cs3", "Ds3", "F3", "G3", "A3" });
+        greenGuitarSamples = LoadSampleBank("Audio/Instruments/KaroryferGreenGuitar",
+            new[] { "E3", "F3", "Gb3", "G3", "Ab3" });
         hulusiWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/flute");
         neonDustWave = LoadMonoSample("Audio/Kits/UserAI/NeonDustOneShot");
         neonDustLoop = LoadMonoSample("Audio/Kits/UserAI/NeonDustReferenceLoop");
@@ -8609,6 +10867,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         var samples = new float[names.Length][];
         for (var i = 0; i < names.Length; i++)
             samples[i] = LoadMonoSample($"Audio/Kits/SamplePi/{names[i]}");
+        return samples;
+    }
+
+    private static float[][] LoadSampleBank(string resourceDirectory, string[] noteNames)
+    {
+        var samples = new float[noteNames.Length][];
+        for (var i = 0; i < noteNames.Length; i++)
+            samples[i] = LoadMonoSample($"{resourceDirectory}/{noteNames[i]}");
         return samples;
     }
 
@@ -8657,12 +10923,22 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         releaseGeneration++;
         aiGenerating = false;
         liveComments.Clear();
+        liveCommentAuthors.Clear();
+        liveCommentPersonas.Clear();
+        releaseCommentFirstVisible = 0;
+        releaseAiCommentSlots = 0;
+        releaseMemeViral = false;
+        releaseMemeBonusPlays = 0;
+        releaseMemePotential = 0f;
+        releaseBossReview = "";
+        releaseBossReviewUsesAi = false;
         aiCommentStatus = localAiEnabled ? "厂牌舆情组待机" : "厂牌舆情组已下班";
         stage = Stage.Brief;
         freeSessionMode = false;
         taskUnread = true;
         contactsUnread = true;
         phoneOpen = false;
+        settingsOpen = false;
         storeOpen = false;
         briefIndex = (briefIndex + 1) % briefs.Length;
         lyrics = SuggestedLyrics();
@@ -8673,6 +10949,14 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         transcriptionUsesLyricGuide = true;
         isTranscribing = false;
         transcribedLyrics = "";
+        liveTranscript = "";
+        liveConfirmedTranscript = "";
+        liveTentativeTranscript = "";
+        livePreviousHypothesis = "";
+        lyricEditorFirstLine = 0;
+        transcriptViewportStart = 0;
+        transcriptViewportTotalRows = 0;
+        transcriptViewportFollowsLatest = true;
         transcriptionStatus = "尚未分析实际唱词";
         autoToneClip = null;
         vocalSource.Stop();
@@ -8712,7 +10996,9 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
         creativeMoodIndex = 0;
         ApplyStylePattern(beatIndex);
         RebuildBeat();
-        status = $"主题“{briefTitles[briefIndex]}”已匹配 {beatNames[beatIndex]}";
+        status = SettingsText(
+            $"主题“{BriefTitleAt(briefIndex)}”已匹配 {beatNames[beatIndex]}",
+            $"BRIEF “{BriefTitleAt(briefIndex)}” MATCHED WITH {beatNames[beatIndex]}");
     }
 
     private string BeatCharacterSummary()
@@ -8915,13 +11201,48 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             {
                 melodyPitches[step] = -1;
                 melodyLengths[step] = 0;
+                for (var pitch = 0; pitch < 5; pitch++)
+                    melodyLaneLengths[pitch, step] = 0;
                 continue;
             }
             if (melodyPitches[step] < 0)
                 melodyPitches[step] = (step / 2) % safeMelodyDegrees.Length;
             if (melodyLengths[step] <= 0)
                 melodyLengths[step] = 2;
+            var hasLaneNote = false;
+            for (var pitch = 0; pitch < 5; pitch++)
+                hasLaneNote |= melodyLaneLengths[pitch, step] > 0;
+            if (!hasLaneNote)
+                melodyLaneLengths[Mathf.Clamp(melodyPitches[step], 0, 4), step] =
+                    melodyLengths[step];
+            RefreshPrimaryMelodyNote(step, melodyPitches[step]);
         }
+    }
+
+    private void RefreshPrimaryMelodyNote(int step, int preferredPitch = -1)
+    {
+        if (step < 0 || step >= 16) return;
+        var selectedPitch = -1;
+        if (preferredPitch >= 0 && preferredPitch < 5 &&
+            melodyLaneLengths[preferredPitch, step] > 0)
+        {
+            selectedPitch = preferredPitch;
+        }
+        else
+        {
+            for (var pitch = 0; pitch < 5; pitch++)
+            {
+                if (melodyLaneLengths[pitch, step] <= 0) continue;
+                selectedPitch = pitch;
+                break;
+            }
+        }
+
+        pattern[3, step] = selectedPitch >= 0;
+        melodyPitches[step] = selectedPitch;
+        melodyLengths[step] = selectedPitch >= 0
+            ? melodyLaneLengths[selectedPitch, step]
+            : 0;
     }
 
     private void CreateFallbackVocal()
@@ -9373,10 +11694,29 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
 
                 if (melodyInstrument == 1)
                 {
-                    var pianoDecay = Mathf.Exp(-melodyAgeSteps * .34f);
-                    lead = ReadWavetable(electricPianoWave, note, t) * .72f +
-                           ReadWavetable(electricPianoWave, note * 2f, t) * .18f;
-                    melodyEnvelope *= pianoDecay;
+                    if (HasSampleBank(uprightPianoSamples))
+                    {
+                        lead = ReadPitchedInstrumentSample(
+                            uprightPianoSamples, uprightPianoSampleFrequencies,
+                            note, melodyAgeSeconds);
+                        var noteDuration = melodyNoteLength * secondsPerBeat / 4f;
+                        melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 70f) *
+                                         Mathf.Clamp01((noteDuration - melodyAgeSeconds) * 12f);
+                    }
+                    else
+                    {
+                        var pianoAttack = Mathf.Clamp01(melodyAgeSeconds * 55f);
+                        var pianoDecay = Mathf.Exp(-melodyAgeSeconds * 2.15f);
+                        var hammer = Mathf.Sin(2f * Mathf.PI * note * 4f *
+                                               melodyAgeSeconds) *
+                                     Mathf.Exp(-melodyAgeSeconds * 30f) * .30f;
+                        lead = ReadWavetable(electricPianoWave, note,
+                                   melodyAgeSeconds) * .78f +
+                               ReadWavetable(electricPianoWave, note * .5f,
+                                   melodyAgeSeconds) * .18f +
+                               hammer;
+                        melodyEnvelope = pianoAttack * pianoDecay;
+                    }
                 }
                 else if (melodyInstrument == 2)
                 {
@@ -9387,10 +11727,27 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                 }
                 else if (melodyInstrument == 3)
                 {
-                    var guitarDecay = Mathf.Exp(-melodyAgeSteps * .62f);
-                    lead = ReadWavetable(acousticGuitarWave, note, t) * .76f +
-                           ReadWavetable(acousticGuitarWave, note * 2f, t) * .14f;
-                    melodyEnvelope *= guitarDecay;
+                    if (HasSampleBank(greenGuitarSamples))
+                    {
+                        lead = ReadPitchedInstrumentSample(
+                            greenGuitarSamples, greenGuitarSampleFrequencies,
+                            note, melodyAgeSeconds);
+                        melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 90f);
+                    }
+                    else
+                    {
+                        var guitarAttack = Mathf.Clamp01(melodyAgeSeconds * 80f);
+                        var guitarDecay = Mathf.Exp(-melodyAgeSeconds * 4.8f);
+                        var pick = Mathf.Sin(2f * Mathf.PI * note * 3.01f *
+                                             melodyAgeSeconds) *
+                                   Mathf.Exp(-melodyAgeSeconds * 36f) * .42f;
+                        lead = ReadWavetable(acousticGuitarWave, note,
+                                   melodyAgeSeconds) * .82f +
+                               ReadWavetable(acousticGuitarWave, note * 2.01f,
+                                   melodyAgeSeconds) * .16f +
+                               pick;
+                        melodyEnvelope = guitarAttack * guitarDecay;
+                    }
                 }
                 var chordThird = note * (style == 1 || style == 4 ? 1.25992f : 1.18921f);
                 var chordFifth = note * 1.49831f;
@@ -9401,14 +11758,51 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
                       Mathf.Exp(-(melodyAgeSteps - 2f) * .7f) * .16f
                     : 0f;
                 var melodyGain = style == 3 ? .085f : style == 5 ? .075f : .105f;
-                value += (lead + chord + echo) * melodyEnvelope * melodyGain;
+                var instrumentGain = melodyInstrument == 1 ? 1.34f :
+                    melodyInstrument == 3 ? 1.46f : 1f;
+                var sharedLayerGain = melodyInstrument == 0 ? 1f : .34f;
+                value += (lead * instrumentGain +
+                          (chord + echo) * sharedLayerGain) *
+                         melodyEnvelope * melodyGain;
 
                 // A melody row should not secretly add another bass instrument.
                 var bassFrequency = note / (style == 4 ? 2f : 4f);
                 value += Mathf.Sin(2f * Mathf.PI * bassFrequency * t) *
                          melodyEnvelope * (style == 1 ? .012f : .018f);
             }
-            value = trackStart + (value - trackStart) * trackVolumes[3];
+
+            // Preserve additional notes placed on the same timeline step.
+            // The original synth voice remains the loud primary note; extra
+            // lanes become quieter chord tones instead of being discarded.
+            if (melodyTriggerStep >= 0 && melodyTriggerStep < 16)
+            {
+                var absoluteStep = Mathf.FloorToInt(beat * 4f);
+                var triggerAbsoluteStep = absoluteStep - melodyBackSteps;
+                var triggerBar = ((triggerAbsoluteStep / 16) % 4 + 4) % 4;
+                for (var pitchLane = 0; pitchLane < 5; pitchLane++)
+                {
+                    var laneLength = melodyLaneLengths[pitchLane, melodyTriggerStep];
+                    if (pitchLane == activePitchLane || laneLength <= 0 ||
+                        melodyAgeSteps >= laneLength)
+                        continue;
+                    var semitones = chordProgressions[style, triggerBar] +
+                                    safeMelodyDegrees[pitchLane];
+                    var laneNote = melodyRoots[style] *
+                                   Mathf.Pow(2f, semitones / 12f);
+                    var laneAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
+                    var laneEnvelope = Mathf.Clamp01(laneAgeSeconds * 16f) *
+                                       Mathf.Clamp01((laneLength - melodyAgeSteps) * 3f);
+                    value += Mathf.Sin(2f * Mathf.PI * laneNote * t) *
+                             laneEnvelope * .034f;
+                }
+            }
+            // The melody oscillator sits underneath full-scale drum samples,
+            // so a nominal 100% previously sounded quiet even when the UI was
+            // pushed to 180%. Raise the actual melody bus (not just its number)
+            // and use a gentle saturating curve to keep stacked notes clean.
+            var melodyBus = (value - trackStart) * trackVolumes[3] * 2f;
+            melodyBus /= 1f + Mathf.Abs(melodyBus) * .55f;
+            value = trackStart + melodyBus;
             trackStart = value;
             if (bassTrackUnlocked)
             {
@@ -9450,6 +11844,40 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
     private static float ReadSample(float[] sample, int index)
     {
         return sample != null && index >= 0 && index < sample.Length ? sample[index] : 0f;
+    }
+
+    private static bool HasSampleBank(float[][] samples)
+    {
+        if (samples == null || samples.Length == 0) return false;
+        for (var i = 0; i < samples.Length; i++)
+            if (samples[i] != null && samples[i].Length > 1)
+                return true;
+        return false;
+    }
+
+    private static float ReadPitchedInstrumentSample(float[][] samples,
+        float[] rootFrequencies, float targetFrequency, float ageSeconds)
+    {
+        if (!HasSampleBank(samples) || rootFrequencies == null ||
+            rootFrequencies.Length != samples.Length) return 0f;
+        var nearest = -1;
+        var nearestDistance = float.MaxValue;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            if (samples[i] == null || samples[i].Length < 2) continue;
+            var distance = Mathf.Abs(Mathf.Log(
+                Mathf.Max(1f, targetFrequency) / rootFrequencies[i], 2f));
+            if (distance >= nearestDistance) continue;
+            nearestDistance = distance;
+            nearest = i;
+        }
+        if (nearest < 0) return 0f;
+        var playbackRate = targetFrequency / rootFrequencies[nearest];
+        var position = ageSeconds * 44100f * playbackRate;
+        var first = Mathf.FloorToInt(position);
+        if (first < 0 || first >= samples[nearest].Length - 1) return 0f;
+        return Mathf.Lerp(samples[nearest][first], samples[nearest][first + 1],
+            position - first);
     }
 
     private static float ReadWavetable(float[] wavetable, float frequency, float time)
@@ -9763,6 +12191,20 @@ public sealed class ShowMeTheRapDemo : MonoBehaviour
             padding = new RectOffset(16, 16, 12, 12),
             wordWrap = true
         };
+        // The tooltip can overlap the pointer near a screen edge. Keep every
+        // GUI state identical so its text never fades when that happens.
+        tooltipStyle.hover.textColor = Color.white;
+        tooltipStyle.hover.background = tooltipStyle.normal.background;
+        tooltipStyle.active.textColor = Color.white;
+        tooltipStyle.active.background = tooltipStyle.normal.background;
+        tooltipStyle.focused.textColor = Color.white;
+        tooltipStyle.focused.background = tooltipStyle.normal.background;
+        tooltipStyle.onHover.textColor = Color.white;
+        tooltipStyle.onHover.background = tooltipStyle.normal.background;
+        tooltipStyle.onActive.textColor = Color.white;
+        tooltipStyle.onActive.background = tooltipStyle.normal.background;
+        tooltipStyle.onFocused.textColor = Color.white;
+        tooltipStyle.onFocused.background = tooltipStyle.normal.background;
     }
 
     private void DrawTooltip()
