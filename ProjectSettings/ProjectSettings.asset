@@ -14,7 +14,7 @@ PlayerSettings:
   useOnDemandResources: 0
   accelerometerFrequency: 60
   companyName: AFTERBLUE RECORDS
-  productName: Show Me The Rap
+  productName: RapOrDie
   defaultCursor: {fileID: 0}
   cursorHotspot: {x: 0, y: 0}
   m_SplashScreenBackgroundColor: {r: 0.12156863, g: 0.12156863, b: 0.1254902, a: 1}
@@ -42,7 +42,7 @@ PlayerSettings:
     height: 1
   m_SplashScreenLogos: []
   m_VirtualRealitySplashScreen: {fileID: 0}
-  expectedBundleIdentifier: com.AFTERBLUE-RECORDS.Show-Me-The-Rap
+  expectedBundleIdentifier: com.underground.rapordie
   integrityHash: 
   m_HolographicTrackingLossScreen: {fileID: 0}
   defaultScreenWidth: 1920
@@ -197,7 +197,8 @@ PlayerSettings:
   resetResolutionOnWindowResize: 0
   androidSupportedAspectRatio: 1
   androidMaxAspectRatio: 2.1
-  applicationIdentifier: {}
+  applicationIdentifier:
+    Standalone: com.underground.rapordie
   buildNumber:
     Standalone: 0
     VisionOS: 0
@@ -414,8 +415,8 @@ PlayerSettings:
   enableCrashReportAPI: 0
   cameraUsageDescription: 
   locationUsageDescription: 
-  microphoneUsageDescription: "Show Me The Rap \u4F7F\u7528\u9EA6\u514B\u98CE\u5728\u672C\u5730\u5F55\u5236\u4F60\u7684\u56DB\u53E5
-    Verse\uFF0C\u5F55\u97F3\u4E0D\u4F1A\u4E0A\u4F20\u3002"
+  microphoneUsageDescription: RapOrDie uses the microphone to record up to 60 seconds
+    locally. Audio is not uploaded.
   bluetoothUsageDescription: 
   macOSTargetOSVersion: 10.13.0
   switchNMETAOverride: 
@@ -668,7 +669,8 @@ PlayerSettings:
   scriptingDefineSymbols: {}
   additionalCompilerArguments: {}
   platformArchitecture: {}
-  scriptingBackend: {}
+  scriptingBackend:
+    Standalone: 0
   il2cppCompilerConfiguration: {}
   il2cppCodeGeneration: {}
   managedStrippingLevel: {}
