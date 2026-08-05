@@ -1,0 +1,2639 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEngine;
+using UnityEngine.Networking;
+
+public sealed partial class ShowMeTheRapDemo : MonoBehaviour
+{
+    // ──────────────────────────────────────────────
+    //  Release sequence helpers  (lines 1047 – 1136)
+    // ──────────────────────────────────────────────
+
+    private float ReleaseSequenceElapsed()
+    {
+        return Mathf.Max(0f, Time.unscaledTime - releaseSequenceStartedAt);
+    }
+
+    private bool ReleaseSequenceComplete()
+    {
+        return ReleaseSequenceElapsed() >= ReleaseSequenceDuration;
+    }
+
+    private void BeginReleaseSequence()
+    {
+        releaseSequenceStartedAt = Time.unscaledTime;
+        releaseSequenceCueMask = 0;
+        releaseVisibleCommentCount = 0;
+        releaseNextCommentRevealAt = releaseSequenceStartedAt + ReleaseCommentsBeginAt;
+        releaseNextCountTickAt = releaseSequenceStartedAt + .92f;
+        releaseCommentPopUntil = 0f;
+    }
+
+    private void SkipReleaseSequence()
+    {
+        releaseSequenceStartedAt = Time.unscaledTime - ReleaseCommentsBeginAt;
+        releaseSequenceCueMask = (1 << 7) - 1;
+        releaseVisibleCommentCount = 0;
+        releaseNextCommentRevealAt = Time.unscaledTime;
+        PlayReleaseSfx(releaseCommentClip, 1f, .72f);
+    }
+
+    private void UpdateReleaseSequence()
+    {
+        if (stage != Stage.Release || releaseSequenceStartedAt < 0f)
+            return;
+
+        var elapsed = ReleaseSequenceElapsed();
+        PlayReleaseCue(0, .30f, elapsed, releaseRevealClip, .86f, .94f);
+        PlayReleaseCue(1, .92f, elapsed, releaseTickClip, .84f, .48f);
+        PlayReleaseCue(2, 2.02f, elapsed, releaseTickClip, .96f, .50f);
+        PlayReleaseCue(3, 3.12f, elapsed, releaseRevealClip, 1.08f, .74f);
+        PlayReleaseCue(4, 4.30f, elapsed, releaseRewardClip, 1f, .96f);
+        PlayReleaseCue(5, 5.48f, elapsed, releaseRevealClip, 1.16f, .78f);
+        PlayReleaseCue(6, 6.62f, elapsed, releaseRewardClip, 1.12f, .72f);
+
+        var counting = elapsed >= .92f && elapsed <= 1.82f ||
+                       elapsed >= 2.02f && elapsed <= 2.92f ||
+                       elapsed >= 3.12f && elapsed <= 4.02f ||
+                       elapsed >= 5.48f && elapsed <= 6.48f;
+        if (counting && Time.unscaledTime >= releaseNextCountTickAt)
+        {
+            var localProgress = elapsed < 2f
+                ? Mathf.InverseLerp(.92f, 1.82f, elapsed)
+                : elapsed < 3f
+                    ? Mathf.InverseLerp(2.02f, 2.92f, elapsed)
+                    : elapsed < 5f
+                        ? Mathf.InverseLerp(3.12f, 4.02f, elapsed)
+                        : Mathf.InverseLerp(5.48f, 6.48f, elapsed);
+            PlayReleaseSfx(releaseTickClip, .82f + localProgress * .48f, .30f);
+            releaseNextCountTickAt = Time.unscaledTime + .095f;
+        }
+
+        if (elapsed >= ReleaseCommentsBeginAt &&
+            releaseVisibleCommentCount < liveComments.Count &&
+            Time.unscaledTime >= releaseNextCommentRevealAt)
+        {
+            releaseVisibleCommentCount++;
+            releaseCommentFirstVisible = Mathf.Max(0, releaseVisibleCommentCount - 4);
+            releaseCommentPopUntil = Time.unscaledTime + .24f;
+            releaseNextCommentRevealAt = Time.unscaledTime + .72f;
+            PlayReleaseSfx(releaseCommentClip,
+                .92f + Mathf.Repeat(releaseVisibleCommentCount * .09f, .22f), .62f);
+        }
+    }
+
+    private void PlayReleaseCue(int cue, float cueAt, float elapsed,
+        AudioClip clip, float pitch, float volume)
+    {
+        var mask = 1 << cue;
+        if (elapsed < cueAt || (releaseSequenceCueMask & mask) != 0)
+            return;
+        releaseSequenceCueMask |= mask;
+        PlayReleaseSfx(clip, pitch, volume);
+    }
+
+    private void PlayReleaseSfx(AudioClip clip, float pitch, float volume)
+    {
+        if (releaseSfxSource == null || clip == null)
+            return;
+        releaseSfxSource.pitch = pitch;
+        releaseSfxSource.PlayOneShot(clip, volume);
+    }
+
+    // ──────────────────────────────────────────────
+    //  Gear summary  (line 6539)
+    // ──────────────────────────────────────────────
+
+    // ──────────────────────────────────────────────
+    //  Release drawing  (lines 10572 – 11146)
+    // ──────────────────────────────────────────────
+
+    private void DrawRelease()
+    {
+        var elapsed = ReleaseSequenceElapsed();
+        var plate = ReleasePlateLocalRect();
+        GUI.color = Color.white;
+        if (releaseForumPlateTexture != null)
+            GUI.DrawTexture(plate, releaseForumPlateTexture, ScaleMode.StretchToFill);
+        else
+        {
+            GUI.color = new Color(.012f, .014f, .026f);
+            GUI.DrawTexture(plate, whiteTexture);
+        }
+
+        var screen = ReleasePlateRect(125f, 92f, 1320f, 742f);
+        GUI.color = new Color(1f, 1f, 1f, .035f);
+        GUI.DrawTextureWithTexCoords(screen, noiseTexture,
+            new Rect(Time.unscaledTime * .31f, Time.unscaledTime * .07f, 14f, 8f));
+        GUI.color = Color.white;
+
+        GUI.Label(ReleasePlateRect(165f, 104f, 560f, 45f),
+            "UNDERGO BBS // RELEASE THREAD", releaseHeaderStyle);
+        GUI.Label(ReleasePlateRect(785f, 105f, 168f, 42f),
+            "● LOCAL / OFFLINE", releaseSmallStyle);
+        var releaseOnlineCount = Mathf.Clamp(18 + releaseCommentTarget * 4 +
+            (undergroundChartRank > 0 ? 12 : 0), 18, 199);
+        GUI.Label(ReleasePlateRect(970f, 105f, 112f, 42f),
+            $"在线 {releaseOnlineCount}", releaseSmallStyle);
+        GUI.Label(ReleasePlateRect(1110f, 105f, 100f, 42f),
+            $"回复 {releaseVisibleCommentCount}/{releaseCommentTarget}", releaseSmallStyle);
+        GUI.Label(ReleasePlateRect(1265f, 105f, 155f, 42f),
+            $"THREAD #{briefIndex + 1:0000}", releaseSmallStyle);
+
+        if (elapsed < 6.78f)
+        {
+            DrawReleaseCinematicScores(elapsed);
+            DrawReleaseSkipButton();
+            GUI.color = Color.white;
+            return;
+        }
+
+        var slide = Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(6.78f, 7.55f, elapsed));
+        var centered = new Rect(220f, 144f, 740f, 500f);
+        var docked = ReleasePlateRect(145f, 174f, 370f, 588f);
+        var summaryRect = LerpRect(centered, docked, slide);
+        DrawReleaseSummaryPanel(summaryRect, slide);
+        if (slide < .999f)
+        {
+            DrawReleaseSkipButton();
+            GUI.color = Color.white;
+            return;
+        }
+
+        GUI.Label(ReleasePlateRect(555f, 178f, 430f, 34f),
+            "置顶  厂牌老板 // UNDERGO", releaseHeaderStyle);
+        DrawReleaseAvatar(ReleasePlateRect(559f, 232f, 73f, 82f), 7, acid);
+        GUI.Label(ReleasePlateRect(652f, 220f, 720f, 88f),
+            ReleaseBossReview(), releaseCommentStyle);
+        GUI.Label(ReleasePlateRect(652f, 301f, 360f, 28f),
+            $"刚刚  ·  综合 {rating}/100", releaseSmallStyle);
+
+        GUI.Label(ReleasePlateRect(548f, 355f, 300f, 34f),
+            "听众评价", releaseHeaderStyle);
+        DrawReleaseCommentRows();
+        DrawReleaseCommentLoading();
+
+        var nextButton = ReleasePlateRect(618f, 772f, 374f, 52f);
+        var studioButton = ReleasePlateRect(1015f, 772f, 386f, 52f);
+        if (ReleaseSequenceComplete())
+        {
+            if (GUI.Button(nextButton, GUIContent.none, GUIStyle.none))
+                ResetRun();
+            if (GUI.Button(studioButton, GUIContent.none, GUIStyle.none))
+                ReturnToStudioAfterRelease();
+            GUI.Label(nextButton, tutorialRunActive
+                ? !tutorialReleaseCommentsAcknowledged
+                    ? aiGenerating ? "评论加载中……" : "先看看评论区"
+                    : "完成教程  [F5]"
+                : "再做一首  [F5]", releaseButtonStyle);
+            GUI.Label(studioButton, "返回工作室  [ESC]", releaseButtonStyle);
+            if (tutorialRunActive)
+                tutorialReleaseFinishRect = TutorialContentRect(nextButton);
+            if (nextButton.Contains(Event.current.mousePosition))
+                UseHandCursor(nextButton);
+            if (studioButton.Contains(Event.current.mousePosition))
+                UseHandCursor(studioButton);
+        }
+
+        GUI.color = Color.white;
+    }
+
+    private void DrawReleaseCinematicScores(float elapsed)
+    {
+        var panel = new Rect(190f, 118f, 800f, 525f);
+        GUI.color = new Color(.005f, .009f, .018f, .97f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(beatLavender.r, beatLavender.g, beatLavender.b, .75f);
+        DrawOutline(panel, 2f);
+        GUI.color = Color.white;
+
+        GUI.Label(new Rect(panel.x + 26f, panel.y + 16f, panel.width - 52f, 38f),
+            "RELEASE RESULT // FINAL MASTER", releaseHeaderStyle);
+
+        if (elapsed >= .30f)
+        {
+            var pulse = 1f + Mathf.Clamp01(1.02f - elapsed) * .12f;
+            var gradeRect = ScaleRectAroundCenter(
+                new Rect(panel.x + 170f, panel.y + 62f, panel.width - 340f, 96f), pulse);
+            GUI.color = ReleaseGrade() == "S" ? acid : beatIce;
+            GUI.Label(new Rect(panel.x + 70f, panel.y + 72f, 170f, 56f),
+                SettingsText("综合等级", "GRADE"), releaseHeaderStyle);
+            GUI.Label(gradeRect, ReleaseGrade(), releaseBadgeStyle);
+            GUI.color = Color.white;
+        }
+
+        var recordingProgress = Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(.92f, 1.82f, elapsed));
+        var beatProgress = Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(2.02f, 2.92f, elapsed));
+        var totalProgress = Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(3.12f, 4.02f, elapsed));
+        DrawCinematicScoreRow(panel, panel.y + 180f,
+            SettingsText("录音评分", "VOCAL SCORE"), ReleaseRecordingScore(),
+            recordingProgress, beatIce, elapsed >= .92f);
+        DrawCinematicScoreRow(panel, panel.y + 270f,
+            SettingsText("BEAT 评分", "BEAT SCORE"), ReleaseBeatScore(),
+            beatProgress, acid, elapsed >= 2.02f);
+        DrawCinematicScoreRow(panel, panel.y + 360f,
+            SettingsText("综合评分", "OVERALL SCORE"), rating,
+            totalProgress, beatRose, elapsed >= 3.12f);
+
+        if (elapsed >= 4.30f)
+        {
+            var rewardProgress = Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(4.30f, 5.38f, elapsed));
+            GUI.color = new Color(.025f, .045f, .06f, .95f);
+            GUI.DrawTexture(new Rect(panel.x + 28f, panel.yMax - 76f,
+                panel.width - 56f, 54f), whiteTexture);
+            GUI.color = acid;
+            GUI.Label(new Rect(panel.x + 48f, panel.yMax - 70f,
+                    panel.width - 96f, 42f),
+                $"▶ {Mathf.RoundToInt(plays * rewardProgress):N0}　" +
+                $"¥ {Mathf.RoundToInt(releaseIncome * rewardProgress):N0}　" +
+                $"{SettingsText("粉丝", "FANS")} +{Mathf.RoundToInt(releaseFanGain * rewardProgress)}　" +
+                $"{SettingsText("声望", "REP")} +{Mathf.RoundToInt(releaseLabelGain * rewardProgress)}",
+                releaseLabelStyle);
+            GUI.color = Color.white;
+        }
+
+        if (elapsed >= 5.42f)
+            DrawReleaseChartRankReveal(panel, elapsed);
+    }
+
+    private void DrawReleaseChartRankReveal(Rect panel, float elapsed)
+    {
+        var reveal = Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(5.42f, 5.70f, elapsed));
+        GUI.color = new Color(.004f, .009f, .017f, .98f * reveal);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .72f * reveal);
+        DrawOutline(panel, 2f);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 34f, panel.y + 20f,
+            panel.width - 68f, 38f), "UNDERGROUND TOP 50 // CHART UPDATE",
+            releaseHeaderStyle);
+
+        var progress = Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(5.48f, 6.48f, elapsed));
+        var beforeText = releaseChartRankBefore > 0
+            ? $"#{releaseChartRankBefore:00}" : "UNRANKED";
+        string afterText;
+        if (releaseChartRankAfter <= 0)
+        {
+            afterText = "UNRANKED";
+        }
+        else
+        {
+            var startRank = releaseChartRankBefore > 0
+                ? releaseChartRankBefore : 50;
+            var animatedRank = Mathf.RoundToInt(Mathf.Lerp(
+                startRank, releaseChartRankAfter, progress));
+            afterText = $"#{animatedRank:00}";
+        }
+
+        var rankStyle = new GUIStyle(releaseBadgeStyle)
+        {
+            fontSize = 62,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        GUI.color = new Color(.62f, .58f, .70f);
+        GUI.Label(new Rect(panel.x + 42f, panel.y + 92f,
+            270f, 100f), beforeText, rankStyle);
+        GUI.color = releaseChartRankAfter > 0 ? acid : beatLavender;
+        GUI.Label(new Rect(panel.x + panel.width - 312f, panel.y + 92f,
+            270f, 100f), afterText, rankStyle);
+        GUI.color = beatRose;
+        GUI.Label(new Rect(panel.center.x - 55f, panel.y + 112f,
+            110f, 64f), "→", rankStyle);
+        GUI.color = Color.white;
+
+        var movement = releaseChartRankBefore <= 0 && releaseChartRankAfter > 0
+            ? SettingsText("NEW ENTRY // 首次上榜", "NEW ENTRY")
+            : releaseChartRankAfter <= 0
+                ? SettingsText($"榜单指数 {undergroundChartScore:000} · 至少需要 040",
+                    $"CHART INDEX {undergroundChartScore:000} · NEED 040")
+                : releaseChartRankBefore <= 0
+                    ? "NEW ENTRY"
+                    : releaseChartRankAfter < releaseChartRankBefore
+                        ? $"▲ UP {releaseChartRankBefore - releaseChartRankAfter}"
+                        : releaseChartRankAfter > releaseChartRankBefore
+                            ? $"▼ DOWN {releaseChartRankAfter - releaseChartRankBefore}"
+                            : "— HOLD";
+        GUI.Label(new Rect(panel.x + 80f, panel.y + 198f,
+            panel.width - 160f, 34f), movement, releaseLabelStyle);
+        DrawReleaseScoreMeter(new Rect(panel.x + 80f, panel.y + 240f,
+            panel.width - 160f, 13f), undergroundChartScore, beatRose);
+
+        GUI.Label(new Rect(panel.x + 48f, panel.y + 276f,
+            panel.width - 96f, 27f),
+            SettingsText("厂牌目标结算", "LABEL GOALS"), releaseHeaderStyle);
+        if (releaseCompletedObjectives.Count == 0)
+        {
+            GUI.Label(new Rect(panel.x + 64f, panel.y + 316f,
+                panel.width - 128f, 42f),
+                SettingsText("本次没有完成目标 · 进度已经更新",
+                    "NO GOAL CLEARED · PROGRESS UPDATED"), releaseSmallStyle);
+        }
+        else
+        {
+            for (var index = 0; index < releaseCompletedObjectives.Count; index++)
+            {
+                GUI.color = index % 2 == 0 ? beatIce : acid;
+                GUI.Label(new Rect(panel.x + 64f, panel.y + 310f + index * 34f,
+                    panel.width - 128f, 30f),
+                    "✓ " + releaseCompletedObjectives[index], releaseSmallStyle);
+            }
+            GUI.color = Color.white;
+            GUI.Label(new Rect(panel.x + 64f, panel.yMax - 68f,
+                panel.width - 128f, 38f),
+                $"REWARD　¥{releaseObjectiveRewardCash:N0}　" +
+                $"FANS +{releaseObjectiveRewardFans}　REP +{releaseObjectiveRewardRep}",
+                releaseLabelStyle);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawCinematicScoreRow(Rect panel, float y, string label,
+        int target, float progress, Color accentColor, bool visible)
+    {
+        if (!visible) return;
+        var current = Mathf.RoundToInt(target * progress);
+        GUI.Label(new Rect(panel.x + 58f, y, 230f, 42f), label, releaseLabelStyle);
+        var numberStyle = new GUIStyle(releaseBadgeStyle)
+        {
+            alignment = TextAnchor.MiddleRight,
+            fontSize = 34
+        };
+        GUI.color = accentColor;
+        GUI.Label(new Rect(panel.x + panel.width - 285f, y - 8f, 220f, 56f),
+            $"{current:000} / 100", numberStyle);
+        GUI.color = Color.white;
+        DrawReleaseScoreMeter(new Rect(panel.x + 58f, y + 48f,
+            panel.width - 116f, 15f), current, accentColor);
+    }
+
+    private void DrawReleaseSummaryPanel(Rect panel, float compactness)
+    {
+        GUI.color = new Color(.005f, .009f, .018f, .97f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(beatLavender.r, beatLavender.g, beatLavender.b, .75f);
+        DrawOutline(panel, 2f);
+        GUI.color = Color.white;
+
+        var font = Mathf.RoundToInt(Mathf.Lerp(23f, 15f, compactness));
+        var title = new GUIStyle(releaseHeaderStyle) { fontSize = font };
+        var label = new GUIStyle(releaseLabelStyle)
+        {
+            fontSize = Mathf.RoundToInt(Mathf.Lerp(21f, 14f, compactness))
+        };
+        var badge = new GUIStyle(releaseBadgeStyle)
+        {
+            fontSize = Mathf.RoundToInt(Mathf.Lerp(56f, 40f, compactness)),
+            alignment = TextAnchor.MiddleCenter
+        };
+        GUI.Label(new Rect(panel.x + 18f, panel.y + 10f, panel.width - 36f, 38f),
+            "RELEASE RESULT", title);
+        GUI.color = acid;
+        GUI.Label(new Rect(panel.x + panel.width * .52f, panel.y + 48f,
+            panel.width * .40f, 66f), ReleaseGrade(), badge);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 20f, panel.y + 58f,
+            panel.width * .48f, 42f), SettingsText("综合等级", "GRADE"), label);
+
+        var rowY = panel.y + 125f;
+        var rowGap = (panel.height - 260f) / 3f;
+        DrawDockedScoreRow(panel, rowY, SettingsText("录音", "VOCAL"),
+            ReleaseRecordingScore(), beatIce, label);
+        DrawDockedScoreRow(panel, rowY + rowGap, "BEAT",
+            ReleaseBeatScore(), acid, label);
+        DrawDockedScoreRow(panel, rowY + rowGap * 2f,
+            SettingsText("综合", "OVERALL"), rating, beatRose, label);
+
+        GUI.Label(new Rect(panel.x + 20f, panel.yMax - 104f,
+            panel.width - 40f, 34f), $"▶ {plays:N0}　　¥ {releaseIncome:N0}", label);
+        GUI.Label(new Rect(panel.x + 20f, panel.yMax - 69f,
+            panel.width - 40f, 34f),
+            $"{SettingsText("粉丝", "FANS")} +{releaseFanGain}　" +
+            $"{SettingsText("声望", "REP")} +{releaseLabelGain}", releaseSmallStyle);
+        if (releaseMemeViral)
+        {
+            GUI.color = acid;
+            GUI.Label(new Rect(panel.x + 20f, panel.yMax - 39f,
+                    panel.width - 40f, 28f),
+                SettingsText($"⚡ MEME +{releaseMemeBonusPlays:N0}",
+                    $"⚡ MEME +{releaseMemeBonusPlays:N0}"), releaseSmallStyle);
+            GUI.color = Color.white;
+        }
+        else if (producerCollabReleased)
+        {
+            GUI.color = producerCollabSucceeded ? acid : beatRose;
+            GUI.Label(new Rect(panel.x + 20f, panel.yMax - 39f,
+                    panel.width - 40f, 28f),
+                producerCollabSucceeded
+                    ? SettingsText("制作人合作达标 +¥120", "PRODUCER GOAL CLEARED +¥120")
+                    : SettingsText("制作人合作未达 B 级", "PRODUCER GOAL MISSED"),
+                releaseSmallStyle);
+            GUI.color = Color.white;
+        }
+    }
+
+    private void DrawDockedScoreRow(Rect panel, float y, string name,
+        int score, Color accentColor, GUIStyle label)
+    {
+        GUI.Label(new Rect(panel.x + 20f, y, panel.width - 40f, 30f),
+            $"{name}　{score:000}", label);
+        DrawReleaseScoreMeter(new Rect(panel.x + 20f, y + 31f,
+            panel.width - 40f, 12f), score, accentColor);
+    }
+
+    private void DrawReleaseCommentLoading()
+    {
+        var loading = releaseVisibleCommentCount < liveComments.Count || aiGenerating;
+        var rect = ReleasePlateRect(985f, 710f, 405f, 42f);
+        if (!loading)
+        {
+            GUI.Label(rect, aiCommentStatus, releaseSmallStyle);
+            return;
+        }
+
+        var frame = Mathf.FloorToInt(Time.unscaledTime * 5f) % 4;
+        var dots = new string('●', frame) + new string('·', 3 - frame);
+        GUI.color = beatIce;
+        GUI.Label(rect, SettingsText($"评论加载中 {dots}", $"LOADING COMMENTS {dots}"),
+            releaseSmallStyle);
+        GUI.color = Color.white;
+    }
+
+    private void DrawReleaseSkipButton()
+    {
+        var skip = new Rect(925f, 676f, 190f, 42f);
+        GUI.color = new Color(.01f, .02f, .035f, .94f);
+        GUI.DrawTexture(skip, whiteTexture);
+        GUI.color = Color.white;
+        if (GUI.Button(skip, GUIContent.none, GUIStyle.none))
+            SkipReleaseSequence();
+        GUI.Label(skip, SettingsText("跳过  [空格]", "SKIP  [SPACE]"), releaseSmallStyle);
+        if (skip.Contains(Event.current.mousePosition)) UseHandCursor(skip);
+    }
+
+    private static Rect LerpRect(Rect from, Rect to, float progress)
+    {
+        return new Rect(
+            Mathf.Lerp(from.x, to.x, progress),
+            Mathf.Lerp(from.y, to.y, progress),
+            Mathf.Lerp(from.width, to.width, progress),
+            Mathf.Lerp(from.height, to.height, progress));
+    }
+
+    private void DrawOutline(Rect rect, float thickness)
+    {
+        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, thickness), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, thickness, rect.height), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), whiteTexture);
+    }
+
+    private static Rect ScaleRectAroundCenter(Rect rect, float scale)
+    {
+        var width = rect.width * scale;
+        var height = rect.height * scale;
+        return new Rect(rect.center.x - width * .5f, rect.center.y - height * .5f,
+            width, height);
+    }
+
+    private void ReturnToStudioAfterRelease()
+    {
+        ResetRun();
+        status = "已返回工作室 · 发行数据已经结算";
+    }
+
+    private static Rect ReleasePlateLocalRect()
+    {
+        return new Rect(0f, 48f, 1180f, 663.4f);
+    }
+
+    private static Rect ReleasePlateRect(float x, float y, float width, float height)
+    {
+        var plate = ReleasePlateLocalRect();
+        const float sourceWidth = 1672f;
+        const float sourceHeight = 941f;
+        return new Rect(
+            plate.x + x / sourceWidth * plate.width,
+            plate.y + y / sourceHeight * plate.height,
+            width / sourceWidth * plate.width,
+            height / sourceHeight * plate.height);
+    }
+
+    private string ReleaseGrade()
+    {
+        if (rating >= 88) return "S";
+        if (rating >= 75) return "A";
+        if (rating >= 58) return "B";
+        if (rating >= 35) return "C";
+        return "D";
+    }
+
+    private int ReleaseRecordingScore()
+    {
+        var kind = AnalyzeVocalTake(out _, out _);
+        if (kind == VocalTakeKind.Missing || kind == VocalTakeKind.Silent)
+            return Mathf.Clamp(flowScore, 0, 24);
+        if (kind == VocalTakeKind.Fragmented)
+            return Mathf.Clamp(flowScore, 20, 58);
+        if (kind == VocalTakeKind.Simulated)
+            return 45;
+        if (kind == VocalTakeKind.Quiet)
+            return Mathf.Clamp(CurrentLyricDraftScore(), 42, 72);
+        return Mathf.Clamp(flowScore, 25, 100);
+    }
+
+    private int ReleaseBeatScore()
+    {
+        if (rhythmHits > 0)
+            return Mathf.Clamp(Mathf.RoundToInt(RhythmGroove()), 35, 100);
+        var activeSteps = 0;
+        var melodySteps = 0;
+        for (var track = 0; track < pattern.GetLength(0); track++)
+        for (var step = 0; step < pattern.GetLength(1); step++)
+        {
+            if (!pattern[track, step]) continue;
+            activeSteps++;
+            if (track == 3) melodySteps++;
+        }
+        var themeBonus = beatIndex == ThemeBeatIndex() ? 5 : 0;
+        return Mathf.Clamp(Mathf.RoundToInt(
+            62f + activeSteps * .55f + melodySteps * 1.2f + themeBonus), 55, 96);
+    }
+
+    private void DrawReleaseScoreMeter(Rect rect, int score, Color accentColor)
+    {
+        GUI.color = new Color(.10f, .11f, .18f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(accentColor.r, accentColor.g, accentColor.b, .90f);
+        GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 2f,
+            (rect.width - 4f) * Mathf.Clamp01(score / 100f), rect.height - 4f), whiteTexture);
+        GUI.color = new Color(.02f, .03f, .05f, .62f);
+        for (var x = rect.x + 12f; x < rect.xMax; x += 14f)
+            GUI.DrawTexture(new Rect(x, rect.y, 2f, rect.height), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private string ReleaseBossReview()
+    {
+        if (string.IsNullOrWhiteSpace(releaseBossReview))
+            releaseBossReview = PickBossReview();
+        return releaseBossReview;
+    }
+
+    private void DrawReleaseCommentRows()
+    {
+        var commentPanel = ReleasePlateRect(540f, 390f, 865f, 350f);
+        var visibleCount = Mathf.Min(releaseVisibleCommentCount, liveComments.Count);
+        if (commentPanel.Contains(Event.current.mousePosition) &&
+            Event.current.type == EventType.ScrollWheel && visibleCount > 4)
+        {
+            releaseCommentFirstVisible = Mathf.Clamp(
+                releaseCommentFirstVisible + (Event.current.delta.y > 0f ? 1 : -1),
+                0, Mathf.Max(0, visibleCount - 4));
+            Event.current.Use();
+        }
+
+        var firstComment = Mathf.Clamp(releaseCommentFirstVisible,
+            0, Mathf.Max(0, visibleCount - 4));
+        for (var row = 0; row < 4; row++)
+        {
+            // The artwork uses a 90 px row pitch. The previous 87 px spacing
+            // accumulated error, leaving every subsequent avatar farther above
+            // its frame. Draw inside the frame so its baked border stays visible.
+            var y = 399f + row * 90f;
+            var commentIndex = firstComment + row;
+            if (commentIndex >= visibleCount)
+                continue;
+            var author = commentIndex < liveCommentAuthors.Count
+                ? liveCommentAuthors[commentIndex]
+                : "---";
+            var persona = commentIndex < liveCommentPersonas.Count
+                ? liveCommentPersonas[commentIndex]
+                : CommentPersona.RapHead;
+            var accent = CommentPersonaAccent(persona);
+            if (commentIndex == visibleCount - 1 &&
+                Time.unscaledTime < releaseCommentPopUntil)
+            {
+                var flash = Mathf.InverseLerp(releaseCommentPopUntil,
+                    releaseCommentPopUntil - .24f, Time.unscaledTime);
+                GUI.color = new Color(accent.r, accent.g, accent.b, .10f * flash);
+                GUI.DrawTexture(ReleasePlateRect(543f, y - 3f, 854f, 78f), whiteTexture);
+            }
+            DrawReleaseAvatar(ReleasePlateRect(552f, y + 5f, 54f, 54f),
+                StableCommentSeed(author), accent);
+            GUI.color = accent;
+            GUI.Label(ReleasePlateRect(625f, y - 2f, 230f, 28f),
+                author, releaseLabelStyle);
+            GUI.color = Color.white;
+            GUI.Label(ReleasePlateRect(800f, y - 2f, 170f, 28f),
+                $"刚刚 · #{firstComment + row + 1:00}", releaseSmallStyle);
+            var comment = liveComments[commentIndex];
+            GUI.Label(ReleasePlateRect(625f, y + 27f, 720f, 38f),
+                comment, releaseCommentStyle);
+        }
+        GUI.color = Color.white;
+    }
+
+    private Color CommentPersonaAccent(CommentPersona persona)
+    {
+        switch (persona)
+        {
+            case CommentPersona.Fan: return acid;
+            case CommentPersona.Hater: return beatRose;
+            default: return beatIce;
+        }
+    }
+
+    private static int StableCommentSeed(string author)
+    {
+        unchecked
+        {
+            var hash = 17;
+            foreach (var character in author ?? "")
+                hash = hash * 31 + character;
+            return hash;
+        }
+    }
+
+    private void DrawReleaseAvatar(Rect rect, int seed, Color accentColor)
+    {
+        GUI.color = new Color(.015f, .025f, .045f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(accentColor.r, accentColor.g, accentColor.b, .72f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f, rect.width - 6f, 2f), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.yMax - 5f, rect.width - 6f, 2f), whiteTexture);
+        var cell = Mathf.Max(3f, rect.width / 10f);
+        var artTop = rect.center.y - cell * 2.5f;
+        for (var y = 0; y < 5; y++)
+        for (var x = 0; x < 6; x++)
+        {
+            if (Hash01(seed * 97 + x * 17 + y * 31) < .48f) continue;
+            GUI.DrawTexture(new Rect(
+                rect.center.x + (x - 3) * cell,
+                artTop + y * cell,
+                cell - 1f, cell - 1f), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    // ──────────────────────────────────────────────
+    //  Vocal take analysis  (lines 13803 – 13913)
+    // ──────────────────────────────────────────────
+
+    private VocalTakeKind AnalyzeVocalTake(out float rms, out float activeRatio)
+    {
+        rms = 0f;
+        activeRatio = 0f;
+        if (vocalClip == null) return VocalTakeKind.Missing;
+        if (quietModeTake) return VocalTakeKind.Quiet;
+        if (vocalIsFallback) return VocalTakeKind.Simulated;
+
+        var sampleCount = vocalClip.samples * vocalClip.channels;
+        if (sampleCount <= 0) return VocalTakeKind.Missing;
+        var samples = new float[sampleCount];
+        if (!vocalClip.GetData(samples, 0)) return VocalTakeKind.Missing;
+
+        double energy = 0d;
+        var activeSamples = 0;
+        var peak = 0f;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var magnitude = Mathf.Abs(samples[i]);
+            energy += samples[i] * samples[i];
+            if (magnitude > .012f) activeSamples++;
+            if (magnitude > peak) peak = magnitude;
+        }
+
+        rms = Mathf.Sqrt((float)(energy / samples.Length));
+        activeRatio = activeSamples / (float)samples.Length;
+        if (peak < .018f || rms < .004f || activeRatio < .015f)
+            return VocalTakeKind.Silent;
+        if (vocalClip.length < 1.4f || activeRatio < .10f)
+            return VocalTakeKind.Fragmented;
+        if (string.IsNullOrWhiteSpace(lyrics) || lyrics.Trim().Length < 8)
+            return VocalTakeKind.Unscripted;
+        return VocalTakeKind.Performed;
+    }
+
+    private void FinalizeVocalPerformanceScores()
+    {
+        var kind = AnalyzeVocalTake(out var rms, out var activeRatio);
+        if (kind == VocalTakeKind.Missing || kind == VocalTakeKind.Silent)
+        {
+            vocalRhythmStabilityScore = 0;
+            vocalActivityScore = 0;
+            vocalClarityScore = 0;
+            vocalCompletenessScore = 0;
+            RecalculateFlowScore();
+            return;
+        }
+
+        if (kind == VocalTakeKind.Simulated)
+        {
+            vocalRhythmStabilityScore = 45;
+            vocalActivityScore = 45;
+            vocalClarityScore = 45;
+            vocalCompletenessScore = 45;
+            RecalculateFlowScore();
+            return;
+        }
+
+        if (kind == VocalTakeKind.Quiet)
+        {
+            var lyricScore = CurrentLyricDraftScore();
+            vocalRhythmStabilityScore = 0;
+            vocalActivityScore = 0;
+            vocalClarityScore = 0;
+            vocalCompletenessScore = Mathf.Clamp(lyricScore, 0, 72);
+            RecalculateFlowScore();
+            return;
+        }
+
+        if (flowRhythmAttempts == 0)
+            vocalRhythmStabilityScore = 30;
+
+        vocalActivityScore = Mathf.Clamp(Mathf.RoundToInt(
+            Mathf.InverseLerp(.05f, .38f, activeRatio) * 100f), 0, 100);
+
+        var loudnessQuality = Mathf.InverseLerp(.004f, .035f, rms);
+        var signalMargin = rms / Mathf.Max(.0035f,
+            recordingGateThreshold * .65f);
+        var separationQuality = Mathf.InverseLerp(.70f, 3.2f, signalMargin);
+        vocalClarityScore = Mathf.Clamp(Mathf.RoundToInt(
+            (loudnessQuality * .45f + separationQuality * .55f) * 100f),
+            0, 100);
+
+        var audibleSeconds = activeRatio * Mathf.Max(0f, vocalClip.length);
+        if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics))
+        {
+            var lyricCharacters = Mathf.Max(1, CompactLyricText(lyrics).Length);
+            var expectedVocalSeconds = Mathf.Clamp(lyricCharacters * .12f,
+                4.5f, MaximumRecordingSeconds - 2f);
+            var voiceCoverage = Mathf.Clamp01(audibleSeconds /
+                                               expectedVocalSeconds);
+            var guideCoverage = Mathf.Max(guidedLyricProgress,
+                guidedConfirmedProgress);
+            vocalCompletenessScore = Mathf.RoundToInt(
+                (voiceCoverage * .75f + guideCoverage * .25f) * 100f);
+        }
+        else
+        {
+            vocalCompletenessScore = Mathf.RoundToInt(
+                Mathf.InverseLerp(2f, 10f, vocalClip.length) * 100f);
+        }
+
+        if (kind == VocalTakeKind.Fragmented)
+        {
+            vocalActivityScore = Mathf.Min(vocalActivityScore, 55);
+            vocalClarityScore = Mathf.Min(vocalClarityScore, 65);
+            vocalCompletenessScore = Mathf.Min(vocalCompletenessScore, 45);
+        }
+
+        RecalculateFlowScore();
+    }
+
+    // ──────────────────────────────────────────────
+    //  AI warmup  (lines 13391 – 13402)
+    // ──────────────────────────────────────────────
+
+    private IEnumerator WarmupLocalAi()
+    {
+        yield return new WaitForSecondsRealtime(1.2f);
+        if (!localAiEnabled) yield break;
+        var requestData = new OllamaRequest
+        {
+            prompt = "/no_think 只回复OK",
+            options = new OllamaOptions { temperature = .1f, num_predict = 3 }
+        };
+        using (var request = CreateOllamaRequest(requestData, 30))
+            yield return request.SendWebRequest();
+    }
+
+    // ──────────────────────────────────────────────
+    //  Release comment orchestration  (lines 13404 – 13801)
+    // ──────────────────────────────────────────────
+
+    private void BeginReleaseComments()
+    {
+        releaseGeneration++;
+        liveComments.Clear();
+        liveCommentAuthors.Clear();
+        liveCommentPersonas.Clear();
+        releaseCommentFirstVisible = 0;
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        releaseCommentTarget = TargetReleaseCommentCount();
+        if (releaseMemeViral)
+        {
+            var firstMemeComment = UnityEngine.Random.Range(0, MemeSpreadComments.Length);
+            var secondMemeComment = (firstMemeComment +
+                                     UnityEngine.Random.Range(1, MemeSpreadComments.Length)) %
+                                    MemeSpreadComments.Length;
+            AddReleaseComment("@nightbus.mp3", CommentPersona.Fan,
+                UsesEnglishContent()
+                    ? MemeSpreadComments[firstMemeComment]
+                    : MemeSpreadCommentsChinese[firstMemeComment]);
+            AddReleaseComment("@skipbutton", CommentPersona.Hater,
+                UsesEnglishContent()
+                    ? MemeSpreadComments[secondMemeComment]
+                    : MemeSpreadCommentsChinese[secondMemeComment]);
+        }
+        if (producerCollabReleased)
+        {
+            AddReleaseComment("@808archive", CommentPersona.RapHead,
+                UsesEnglishContent()
+                    ? producerCollabSucceeded
+                        ? "You stayed on my beat and left fingerprints. Sending the split before I change my mind."
+                        : "I sent you a beat, not an opponent. Why did you spend the whole track fighting it?"
+                    : producerCollabSucceeded
+                        ? "你没被我的 Beat 甩下去，还在上面留了指纹。趁我没反悔，合作费已转。"
+                        : "我发给你的是 Beat，不是对手。你为什么整首都在跟它打架？");
+        }
+        AddEvidenceCoverageComments(takeKind);
+        releaseAiCommentSlots = localAiEnabled
+            ? RandomAiCommentSlotCount(Mathf.Max(0,
+                releaseCommentTarget - liveComments.Count))
+            : 0;
+        var offlineComments = Mathf.Max(0,
+            releaseCommentTarget - releaseAiCommentSlots - liveComments.Count);
+        for (var index = 0; index < offlineComments; index++)
+            AddOfflinePersonaComment(takeKind, index);
+        commentsScroll = Vector2.zero;
+
+        if (!localAiEnabled || releaseAiCommentSlots == 0 && !releaseBossReviewUsesAi)
+        {
+            aiGenerating = false;
+            aiCommentStatus = localAiEnabled
+                ? $"评论区已加载 {liveComments.Count} 条"
+                : "厂牌舆情组已下班 · 当前为预设评论包";
+            return;
+        }
+        aiGenerating = true;
+        aiCommentStatus = "更多网友正在赶来……";
+        StartCoroutine(GenerateAiComments(releaseGeneration));
+    }
+
+    private static int RandomAiCommentSlotCount(int target)
+    {
+        var aiSlots = 0;
+        for (var index = 0; index < target; index++)
+            if (UnityEngine.Random.value < .5f)
+                aiSlots++;
+        // The lyric/beat specialists are already added before this runs, so
+        // every remaining seat can independently use AI at the intended 50%.
+        return Mathf.Clamp(aiSlots, 0, Mathf.Min(6, target));
+    }
+
+    private int TargetReleaseCommentCount()
+    {
+        var fanBonus = fans >= 1000 ? 5 :
+            fans >= 400 ? 4 :
+            fans >= 150 ? 3 :
+            fans >= 60 ? 3 :
+            fans >= 25 ? 2 :
+            fans >= 10 ? 1 : 0;
+        var gradeBonus = ReleaseGrade() == "S" ? 3 :
+            ReleaseGrade() == "A" ? 2 :
+            ReleaseGrade() == "B" ? 1 :
+            ReleaseGrade() == "D" ? -1 : 0;
+        var chartBonus = undergroundChartRank > 0 && undergroundChartRank <= 10 ? 5 :
+            undergroundChartRank > 0 && undergroundChartRank <= 25 ? 4 :
+            undergroundChartRank > 0 && undergroundChartRank <= 40 ? 2 :
+            undergroundChartRank > 0 ? 1 : 0;
+        var controversyBonus = Mathf.Clamp(
+            Mathf.RoundToInt(releaseControversyScore / 24f), 0, 4);
+        var memeBonus = releaseMemeViral ? 2 : 0;
+        return Mathf.Clamp(3 + fanBonus + gradeBonus + chartBonus +
+                           controversyBonus + memeBonus +
+                           UnityEngine.Random.Range(-1, 2), 3, 18);
+    }
+
+    private float ReleasePraiseChance()
+    {
+        var baseChance = ReleaseGrade() == "S" ? .75f :
+            ReleaseGrade() == "A" ? .65f :
+            ReleaseGrade() == "B" ? .45f :
+            ReleaseGrade() == "C" ? .25f : .10f;
+        var fanBoost = Mathf.Clamp(
+            Mathf.Log10(Mathf.Max(1f, fans) / 3f) * .10f, 0f, .22f);
+        return Mathf.Clamp(baseChance + fanBoost, .08f, .90f);
+    }
+
+    private void AddOfflinePersonaComment(VocalTakeKind takeKind, int sequence)
+    {
+        var praise = UnityEngine.Random.value < ReleasePraiseChance();
+        var persona = praise
+            ? (UnityEngine.Random.value < .72f ? CommentPersona.Fan : CommentPersona.RapHead)
+            : (UnityEngine.Random.value < .72f ? CommentPersona.Hater : CommentPersona.RapHead);
+        var author = PickCommentAuthor(persona, sequence);
+        AddReleaseComment(author, persona,
+            BuildPersonaComment(author, persona, praise, takeKind));
+    }
+
+    private void AddEvidenceCoverageComments(VocalTakeKind takeKind)
+    {
+        var beatScore = ReleaseBeatScore();
+        var lyricEvidenceAvailable = !string.IsNullOrWhiteSpace(transcribedLyrics) ||
+                                     (takeKind == VocalTakeKind.Performed && vocalContentMode == 1) ||
+                                     takeKind == VocalTakeKind.Quiet;
+        var flowEvidenceAvailable = takeKind != VocalTakeKind.Missing &&
+                                    takeKind != VocalTakeKind.Silent &&
+                                    takeKind != VocalTakeKind.Simulated;
+        if (lyricEvidenceAvailable && liveComments.Count < releaseCommentTarget)
+            AddReleaseComment("@barcounter_16", CommentPersona.RapHead,
+                BuildLyricContentReaction(flowRhymeHits > 0));
+
+        if (liveComments.Count < releaseCommentTarget)
+            AddReleaseComment("@808archive", CommentPersona.RapHead,
+                BuildBeatContentReaction(beatScore >= 65));
+
+        if (!lyricEvidenceAvailable && flowEvidenceAvailable &&
+            liveComments.Count < releaseCommentTarget)
+            AddReleaseComment("@pocketwatcher", CommentPersona.RapHead,
+                BuildPersonaComment("@pocketwatcher", CommentPersona.RapHead,
+                    ReleaseRecordingScore() >= 65, takeKind));
+    }
+
+    private string BuildLyricContentReaction(bool praise)
+    {
+        var source = !string.IsNullOrWhiteSpace(transcribedLyrics)
+            ? transcribedLyrics : lyrics ?? "";
+        var separators = UsesEnglishContent()
+            ? new[] { '\r', '\n', '.', '!', '?', ',' }
+            : new[] { '\r', '\n', '。', '！', '？', '，' };
+        var lines = source.Split(separators, StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length == 0)
+            return BuildPersonaComment("@barcounter_16", CommentPersona.RapHead,
+                praise, VocalTakeKind.Performed);
+        var anchor = lines[Mathf.Abs(briefIndex + flowRhymeHits) % lines.Length].Trim();
+        var maxLength = UsesEnglishContent() ? 34 : 18;
+        if (anchor.Length > maxLength) anchor = anchor.Substring(0, maxLength).Trim() + "…";
+        if (UsesEnglishContent())
+            return praise
+                ? $"\"{anchor}\" walked in and the rest of the verse stood up straight."
+                : $"\"{anchor}\" entered the bar and forgot why it came.";
+        return praise
+            ? $"“{anchor}”一出来，后面几句突然都坐直了。"
+            : $"“{anchor}”推门进来，然后忘了自己要说什么。";
+    }
+
+    private string BuildBeatContentReaction(bool praise)
+    {
+        var beatName = beatNames[Mathf.Clamp(beatIndex, 0, beatNames.Length - 1)];
+        if (UsesEnglishContent())
+            return praise
+                ? $"{beatName}'s low end walked in and paid everybody's rent."
+                : $"{beatName}'s kick and 808 are still waiting to be introduced.";
+        return praise
+            ? $"{beatName}的低频一进门就把全场房租交了。"
+            : $"{beatName}的Kick和808到现在还在等人介绍。";
+    }
+
+    private string PickCommentAuthor(CommentPersona persona, int sequence)
+    {
+        var ids = persona == CommentPersona.Fan ? FanCommentIds :
+            persona == CommentPersona.Hater ? HaterCommentIds : RapHeadCommentIds;
+        var index = Mathf.Abs(releaseGeneration * 7 + briefIndex * 3 +
+                              sequence + UnityEngine.Random.Range(0, ids.Length)) % ids.Length;
+        for (var offset = 0; offset < ids.Length; offset++)
+        {
+            var candidateIndex = (index + offset) % ids.Length;
+            if (!liveCommentAuthors.Contains(ids[candidateIndex]))
+                return ids[candidateIndex];
+        }
+        if (liveCommentAuthors.Count > 0 && ids[index] == liveCommentAuthors[liveCommentAuthors.Count - 1])
+            index = (index + 1) % ids.Length;
+        return ids[index];
+    }
+
+    private string ResolveCommentAuthor(string requested, CommentPersona persona, int sequence)
+    {
+        if (!liveCommentAuthors.Contains(requested)) return requested;
+        return PickCommentAuthor(persona, sequence);
+    }
+
+    private static string PickCommentLine(params string[] lines)
+    {
+        return lines[UnityEngine.Random.Range(0, lines.Length)];
+    }
+
+    private string BuildPersonaComment(string author, CommentPersona persona,
+        bool praise, VocalTakeKind takeKind)
+    {
+        if (!UsesEnglishContent())
+            return BuildChinesePersonaComment(author, persona, praise, takeKind);
+
+        if (takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent)
+        {
+            if (persona == CommentPersona.Fan)
+                return "The mic was off. I'm calling this a teaser.";
+            if (persona == CommentPersona.Hater)
+                return "The beat showed up. You didn't.";
+            return "No vocal take. The beat wins by default.";
+        }
+
+        if (praise && ReleaseGrade() == "S" && UnityEngine.Random.value < .28f)
+            return "This better be on the GTA VI radio.";
+
+        if (persona == CommentPersona.Fan)
+        {
+            if (author == "@dayone_dre")
+                return praise
+                    ? "Been here since the mic was still for sale."
+                    : "The next one is definitely the one.";
+            if (author == "@basementangel")
+                return praise
+                    ? "UNDERGO survived another upload. We won."
+                    : "I'm defending this with my life. Don't ask why.";
+            return praise
+                ? "That second line had no reason to hit that hard."
+                : "It's not bad. It's early.";
+        }
+
+        if (persona == CommentPersona.Hater)
+        {
+            if (praise)
+            {
+                if (author == "@skipbutton") return "I came here to hate. This is inconvenient.";
+                if (author == "@refundmyears") return "Delete this before I accidentally become a fan.";
+                return "This account was clearly hacked by someone talented.";
+            }
+            if (author == "@skipbutton") return "This made the skip button feel useful.";
+            if (author == "@refundmyears") return "I listened for free and still want a refund.";
+            return "Who let this guy use UNDERGO's account again?";
+        }
+
+        if (author == "@barcounter_16")
+            return praise
+                ? PickCommentLine("The third bar pulled the whole verse out of the river.",
+                    "Those rhymes finally met without a mutual friend.")
+                : PickCommentLine("Four bars entered. One bar made it out.",
+                    "These rhymes keep saying the next bar will do the dishes.");
+        if (author == "@pocketwatcher")
+            return praise
+                ? PickCommentLine("You found the pocket. Don't tell your old songs.",
+                    "The vocal and beat finally accepted each other's follow request.")
+                : PickCommentLine("The beat and vocal are in different time zones.",
+                    "The vocal chased the beat for two blocks and still missed it.");
+        return praise
+            ? PickCommentLine("The low end walked in and paid the rent.",
+                "The 808 just put the whole song on its family plan.")
+            : PickCommentLine("The 808 is downstairs while the kick is looking for the keys.",
+                "The beat is carrying, but at least you packed light.");
+    }
+
+    private string BuildChinesePersonaComment(string author, CommentPersona persona,
+        bool praise, VocalTakeKind takeKind)
+    {
+        if (takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent)
+        {
+            if (persona == CommentPersona.Fan)
+                return "麦没开，我先把这次算作预告片。";
+            if (persona == CommentPersona.Hater)
+                return "Beat到了，你本人还在路上。";
+            return "没有有效人声，这轮只能判Beat单方面获胜。";
+        }
+
+        if (praise && ReleaseGrade() == "S" && UnityEngine.Random.value < .28f)
+            return "这首最好赶紧出现在游戏电台里。";
+
+        if (persona == CommentPersona.Fan)
+        {
+            if (author == "@dayone_dre")
+                return praise ? "麦克风还在二手转卖的时候我就在了。" : "下一首肯定就是那一首。";
+            if (author == "@basementangel")
+                return praise ? "UNDERGO又撑过一次上传，我们赢了。" : "我用命维护这首，别问原因。";
+            return praise ? "第二句没必要这么狠，真的。" : "不算难听，只能说还在发育。";
+        }
+
+        if (persona == CommentPersona.Hater)
+        {
+            if (praise)
+            {
+                if (author == "@skipbutton") return "我是来骂的，现在场面有点尴尬。";
+                if (author == "@refundmyears") return "快删掉，别逼我不小心变成粉丝。";
+                return "这个账号明显被一个会唱的人盗了。";
+            }
+            if (author == "@skipbutton") return "这首歌终于证明跳过键不是摆设。";
+            if (author == "@refundmyears") return "免费听的，我还是觉得亏。";
+            return "谁又让他登录UNDERGO的账号了？";
+        }
+
+        if (author == "@barcounter_16")
+            return praise
+                ? PickCommentLine("第三句把整段verse从水里捞出来了。",
+                    "这次押韵不是亲戚介绍的，自己认识了。")
+                : PickCommentLine("四句进去，只有一句活着出来。",
+                    "这些押韵像室友轮流洗碗，谁都说下一句来。");
+        if (author == "@pocketwatcher")
+            return praise
+                ? PickCommentLine("这次找到pocket了，先别告诉以前的你。",
+                    "人声终于和Beat互加好友了。")
+                : PickCommentLine("Beat和人声活在两个时区。",
+                    "人声追了Beat两条街，最后还是没赶上。");
+        return praise
+            ? PickCommentLine("低频一进门就把房租交了。",
+                "808把整首歌的户口办下来了。")
+            : PickCommentLine("808在地下室，Kick还在楼上找钥匙。",
+                "Beat背着整首歌走，幸好它体力不错。");
+    }
+
+    private void AddReleaseComment(string author, CommentPersona persona, string comment)
+    {
+        liveCommentAuthors.Add(author);
+        liveCommentPersonas.Add(persona);
+        liveComments.Add(comment);
+        if (briefIndex >= 0 && briefIndex < completedTasks.Length &&
+            completedTasks[briefIndex] &&
+            string.IsNullOrWhiteSpace(completedTaskAudienceComments[briefIndex]))
+            completedTaskAudienceComments[briefIndex] = author + "：" + comment;
+        releaseCommentFirstVisible = Mathf.Max(0, liveComments.Count - 4);
+    }
+
+    private void FillOfflineCommentsToTarget(VocalTakeKind takeKind)
+    {
+        while (liveComments.Count < releaseCommentTarget)
+            AddOfflinePersonaComment(takeKind, liveComments.Count);
+    }
+
+    private static bool TryParsePersonaComment(string raw, out string author,
+        out CommentPersona persona, out string comment)
+    {
+        author = "";
+        comment = "";
+        persona = CommentPersona.RapHead;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var separator = raw.IndexOfAny(new[] { '|', '｜' });
+        if (separator <= 0 || separator >= raw.Length - 1) return false;
+        author = raw.Substring(0, separator).Trim();
+        comment = raw.Substring(separator + 1).Trim();
+        if (!TryGetCommentPersona(author, out persona) || comment.Length < 2)
+            return false;
+        if (comment.Length > 80) comment = comment.Substring(0, 80);
+        return true;
+    }
+
+    private static bool IsNaturalAudienceComment(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        var lower = comment.ToLowerInvariant();
+        return !lower.Contains("/100") &&
+               !lower.Contains(" bpm") &&
+               !lower.Contains("score") &&
+               !lower.Contains("tested") &&
+               !lower.Contains("detected") &&
+               !lower.Contains("analysis") &&
+               !comment.Contains("测试") &&
+               !comment.Contains("检测") &&
+               !comment.Contains("证据") &&
+               !comment.Contains("命中") &&
+               !comment.Contains("分，") &&
+               !comment.Contains("分。") &&
+               !comment.Contains("分；");
+    }
+
+    private static bool TryGetCommentPersona(string author, out CommentPersona persona)
+    {
+        if (Array.IndexOf(FanCommentIds, author) >= 0)
+        {
+            persona = CommentPersona.Fan;
+            return true;
+        }
+        if (Array.IndexOf(HaterCommentIds, author) >= 0)
+        {
+            persona = CommentPersona.Hater;
+            return true;
+        }
+        if (Array.IndexOf(RapHeadCommentIds, author) >= 0)
+        {
+            persona = CommentPersona.RapHead;
+            return true;
+        }
+        persona = CommentPersona.RapHead;
+        return false;
+    }
+
+    // ──────────────────────────────────────────────
+    //  Vocal take summary & take-aware comments  (lines 13915 – 14001)
+    // ──────────────────────────────────────────────
+
+    private string VocalTakeSummary(VocalTakeKind kind, float rms, float activeRatio)
+    {
+        if (UsesEnglishContent())
+        {
+            var evidence = $"RMS {rms:0.000}, active voice {activeRatio * 100f:0}%";
+            switch (kind)
+            {
+                case VocalTakeKind.Missing: return $"No vocal take recorded: {evidence}";
+                case VocalTakeKind.Silent: return $"Near-silent: {evidence}";
+                case VocalTakeKind.Fragmented: return $"Fragmented, cannot confirm full performance: {evidence}";
+                case VocalTakeKind.Unscripted: return $"Audible vocal but no lyric sheet — treated as freestyle or experimental: {evidence}";
+                case VocalTakeKind.Simulated: return "System-simulated: no real microphone recording, placeholder vocal used";
+                case VocalTakeKind.Quiet: return "Quiet mode: lyric sheet submitted, real vocal performance not scored";
+                default: return $"Normal performance: sustained active vocal detected, lyric sheet usable as evidence; {evidence}";
+            }
+        }
+        var cnEvidence = $"本地响度 {rms:0.000}，有效声音 {activeRatio * 100f:0}%";
+        switch (kind)
+        {
+            case VocalTakeKind.Missing: return "没录：没有人声 Take";
+            case VocalTakeKind.Silent: return $"近乎静音：{cnEvidence}";
+            case VocalTakeKind.Fragmented: return $"断断续续，无法确认完整演唱：{cnEvidence}";
+            case VocalTakeKind.Unscripted: return $"有明显人声但歌词本为空，视为无歌词即兴或实验演唱：{cnEvidence}";
+            case VocalTakeKind.Simulated: return "系统模拟：没有真实麦克风录音，使用测试人声占位";
+            case VocalTakeKind.Quiet: return "安静模式：玩家提交歌词本，不评价真实人声表现";
+            default: return $"正常演唱：检测到持续有效人声，歌词本可作为评论依据；{cnEvidence}";
+        }
+    }
+
+    private void AddTakeAwareOfflineComments(VocalTakeKind kind)
+    {
+        if (kind == VocalTakeKind.Missing)
+        {
+            liveComments.Add("热评：人没来，Beat替他完成了出道。");
+            liveComments.Add("@厂牌财务：麦克风没开，电费倒是照算。");
+        }
+        else if (kind == VocalTakeKind.Silent)
+        {
+            liveComments.Add("热评：这是实验音乐，但这场实验很失败。");
+            liveComments.Add("@beat警察：人声最大的优点是不打扰鼓点。");
+        }
+        else if (kind == VocalTakeKind.Fragmented)
+        {
+            liveComments.Add("路人：每次刚要听懂，他就先消失了。");
+            liveComments.Add("@地下档案馆：这不是留白，这是忘了继续唱。");
+        }
+        else if (kind == VocalTakeKind.Unscripted)
+        {
+            liveComments.Add("热评：歌词本一片空白，嘴倒是有自己的计划。");
+            liveComments.Add("@beat警察：听不懂，但至少本人听起来很确定。");
+        }
+        else if (kind == VocalTakeKind.Simulated)
+        {
+            liveComments.Add("热评：这人声像厂牌从旧硬盘里临时借的。");
+            liveComments.Add("@厂牌财务：没买麦克风也算一种成本控制。");
+        }
+        else if (kind == VocalTakeKind.Quiet)
+        {
+            liveComments.Add(TargetedLyricComment());
+            liveComments.Add("@宿舍纪律委员：这次没开麦，但歌词本先泄露了。");
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(transcribedLyrics) || vocalContentMode == 1)
+            {
+                liveComments.Add(TargetedLyricComment());
+                liveComments.Add($"热评：{DisplayPlayerId()} 第一次听像事故，第三次已经记住那句了。");
+            }
+            else
+            {
+                liveComments.Add(vocalContentMode == 2
+                    ? "热评：自由发挥得很自由，理解起来也很自由。"
+                    : "路人：听见人声了，但他唱什么暂时没有证人。");
+                liveComments.Add("@地下档案馆：歌词本仅供参考，本人拒绝配合调查。");
+            }
+        }
+    }
+
+    private string TargetedLyricComment()
+    {
+        var source = !string.IsNullOrWhiteSpace(transcribedLyrics) ? transcribedLyrics : lyrics ?? "";
+        var lines = source.Split(new[] { '\r', '\n', '。', '！', '？' }, StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length == 0) return "路人：唱得挺具体，具体哪里好再听一次。";
+        var anchor = lines[Mathf.Abs(briefIndex + beatIndex) % lines.Length].Trim();
+        if (anchor.Length > 18) anchor = anchor.Substring(0, 18);
+        return $"路人：“{anchor}”这句到底经历了什么？";
+    }
+
+    // ──────────────────────────────────────────────
+    //  Lyric generation  (lines 14003 – 14156)
+    // ──────────────────────────────────────────────
+
+    private void RequestNewLyrics()
+    {
+        if (lyricsAiGenerating) return;
+        lyricEditorFirstLine = 0;
+        var generation = ++lyricsGeneration;
+        if (!localAiEnabled)
+        {
+            lyrics = BuildOfflineLyricVariation(generation);
+            tutorialLyricsGenerated = true;
+            status = SettingsText(
+                "厂牌写手已下班 · 使用备用歌词版本",
+                "LABEL WRITER OFFLINE · USING A VERIFIED BACKUP DRAFT");
+            return;
+        }
+        lyricsAiGenerating = true;
+        status = SettingsText(
+            "厂牌写手正在根据当前任务重写歌词……",
+            "LABEL WRITER IS REWORKING THE CURRENT BRIEF...");
+        StartCoroutine(GenerateNewLyrics(generation));
+    }
+
+    private IEnumerator GenerateNewLyrics(int generation)
+    {
+        var previous = lyrics ?? "";
+        if (previous.Length > 240) previous = previous.Substring(0, 240);
+        var rhymeEndings = CurrentTaskRhymeEndings();
+        var prompt = UsesEnglishContent()
+            ? "/no_think\n" +
+              "Write four lines of original English rap lyrics for an underground rap career game.\n" +
+              "Output exactly four lyric lines with no title, numbering, explanation or brackets. " +
+              "Use conversational English, concrete objects or actions, and a continuous performable flow. " +
+              "It may be funny, but it must still sound like lyrics. Never imitate or quote an existing song.\n" +
+              $"The four lines must end respectively with these exact words: {string.Join(", ", rhymeEndings)}. " +
+              "Each required word must be the final word of its line, followed only by optional punctuation.\n" +
+              $"Brief: {CurrentBriefTitle()}\n" +
+              $"Mood: {CurrentBriefMood()}\n" +
+              $"Description: {CurrentBriefDescription()}\n" +
+              $"Artist ID: {DisplayPlayerId()}\n" +
+              $"Naturally include this keyword phrase once: {CurrentKeyword()}\n" +
+              $"Previous draft:\n{previous}\n" +
+              "Make the new version clearly different. Output exactly four lines."
+            : "/no_think\n" +
+              "你在为一款地下说唱生涯游戏写四句中文说唱歌词。\n" +
+              "要求：只输出四行歌词，不要标题、编号、解释或括号；每行8到18个汉字；口语化；" +
+              "有具体物件或动作；可以好笑但不要像段子说明；四行要能连续唱；不要模仿或引用已有歌曲。\n" +
+              $"必须统一押韵：四行必须分别以“{string.Join("、", rhymeEndings)}”结尾，" +
+              "这些词必须放在每行最后，不能改字、不能在后面再加语气词或标点外的文字。\n" +
+              $"任务主题：{CurrentBriefTitle()}\n" +
+              $"情绪：{CurrentBriefMood()}\n" +
+              $"任务描述：{CurrentBriefDescription()}\n" +
+              $"玩家ID：{DisplayPlayerId()}\n" +
+              $"必须自然包含一次关键词：{CurrentKeyword()}\n" +
+              $"上一版歌词：{previous}\n" +
+              "新版本必须与上一版明显不同。只输出四行。";
+        var requestData = new OllamaRequest
+        {
+            prompt = prompt,
+            options = new OllamaOptions { temperature = .96f, num_predict = 120 }
+        };
+        using (var request = CreateOllamaRequest(requestData, 35))
+        {
+            yield return request.SendWebRequest();
+            if (generation != lyricsGeneration) yield break;
+
+            var generatedLines = new List<string>();
+            if (request.result == UnityWebRequest.Result.Success)
+            {
+                try
+                {
+                    var response = JsonUtility.FromJson<OllamaResponse>(request.downloadHandler.text);
+                    generatedLines = CleanAiLines(response != null ? response.response : "");
+                }
+                catch
+                {
+                    generatedLines.Clear();
+                }
+            }
+
+            if (generatedLines.Count >= 2)
+            {
+                while (generatedLines.Count < 4)
+                    generatedLines.Add(BuildOfflineLyricVariation(generation + generatedLines.Count)
+                        .Split('\n')[generatedLines.Count % 4]);
+                if (!string.Join("", generatedLines).Contains(CurrentKeyword()))
+                    generatedLines[0] = CurrentKeyword() +
+                        (UsesEnglishContent() ? " " : "，") + generatedLines[0];
+                var candidate = generatedLines.GetRange(0, 4);
+                if (LyricsFollowRhymeScheme(candidate, rhymeEndings))
+                {
+                    lyrics = string.Join("\n", candidate);
+                    status = SettingsText(
+                        $"厂牌写手已写出统一韵脚 · {string.Join(" / ", rhymeEndings)}",
+                        $"NEW DRAFT LOCKED TO RHYMES · {string.Join(" / ", rhymeEndings)}");
+                }
+                else
+                {
+                    lyrics = BuildOfflineLyricVariation(generation);
+                    status = SettingsText(
+                        "厂牌写手没守住句尾韵脚 · 已换成经过校验的押韵版本",
+                        "WRITER MISSED THE END RHYMES · USING A VERIFIED DRAFT");
+                }
+            }
+            else
+            {
+                lyrics = BuildOfflineLyricVariation(generation);
+                status = request.result == UnityWebRequest.Result.Success
+                    ? SettingsText(
+                        "厂牌写手这次没写满四句 · 已使用备用歌词版本",
+                        "WRITER RETURNED FEWER THAN FOUR LINES · USING BACKUP")
+                    : SettingsText(
+                        "未连接 Ollama · 已使用离线歌词变体",
+                        "OLLAMA OFFLINE · USING AN OFFLINE DRAFT");
+            }
+        }
+        lyricsAiGenerating = false;
+        tutorialLyricsGenerated = true;
+    }
+
+    private string[] CurrentTaskRhymeEndings()
+    {
+        var index = Mathf.Clamp(briefIndex, 0,
+            taskRhymeEndings.Length - 1);
+        return UsesEnglishContent()
+            ? taskRhymeEndingsEnglish[index]
+            : taskRhymeEndings[index];
+    }
+
+    private static bool LyricsFollowRhymeScheme(IList<string> lines, IList<string> endings)
+    {
+        if (lines == null || endings == null || lines.Count < 4 || endings.Count < 4)
+            return false;
+        for (var index = 0; index < 4; index++)
+        {
+            var line = (lines[index] ?? "").Trim().TrimEnd('，', '。', '！', '？', '!', '?', ',', '.');
+            if (!line.EndsWith(endings[index], StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    private string BuildOfflineLyricVariation(int generation)
+    {
+        var lines = SuggestedLyrics().Split(new[] { '\r', '\n' },
+            StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length == 0) return CurrentKeyword();
+        var shift = Mathf.Abs(generation) % lines.Length;
+        var result = new string[Mathf.Min(4, lines.Length)];
+        for (var index = 0; index < result.Length; index++)
+            result[index] = lines[(index + shift) % lines.Length];
+        if (!string.Join("", result).Contains(CurrentKeyword()))
+            result[0] = CurrentKeyword() +
+                (UsesEnglishContent() ? " " : "，") + result[0];
+        return string.Join("\n", result);
+    }
+
+    // ──────────────────────────────────────────────
+    //  AI comment generation  (lines 14158 – 14462)
+    // ──────────────────────────────────────────────
+
+    private IEnumerator GenerateAiComments(int generation)
+    {
+        var transcriptAvailable = !string.IsNullOrWhiteSpace(transcribedLyrics);
+        var safeLyrics = transcriptAvailable ? transcribedLyrics : lyrics ?? "";
+        if (safeLyrics.Length > 240) safeLyrics = safeLyrics.Substring(0, 240);
+        var takeKind = AnalyzeVocalTake(out var takeRms, out var takeActivity);
+        var lyricEvidenceAllowed = transcriptAvailable ||
+                                   (takeKind == VocalTakeKind.Performed && vocalContentMode == 1);
+        var takeSummary = VocalTakeSummary(takeKind, takeRms, takeActivity) +
+                          (transcriptAvailable
+                              ? (UsesEnglishContent()
+                                  ? $"; actual transcript: {transcribedLyrics}"
+                                  : $"；本地实际转写：{transcribedLyrics}")
+                              : (vocalContentMode == 1
+                                  ? (UsesEnglishContent()
+                                      ? "; performer confirmed singing from lyric sheet"
+                                      : "；玩家确认照歌词本演唱")
+                                  : vocalContentMode == 2
+                                      ? (UsesEnglishContent()
+                                          ? "; performer claims freestyle, actual lyrics unknown"
+                                          : "；玩家确认自由发挥，实际唱词未知")
+                                      : (UsesEnglishContent()
+                                          ? "; performer did not confirm actual lyrics"
+                                          : "；玩家未确认实际演唱内容")));
+        var englishMode = UsesEnglishContent();
+        var bossInstruction = "";
+        var audienceInstruction = "";
+        var expectedAiLines = releaseAiCommentSlots + (releaseBossReviewUsesAi ? 1 : 0);
+        string prompt;
+
+        if (englishMode)
+        {
+            bossInstruction = releaseBossReviewUsesAi
+                ? "Line 1 MUST start with \"BOSS|\" followed by one English boss review. " +
+                  "The boss is a professional A&R and producer. Pick the two most noticeable aspects of this song " +
+                  "from lyrics/bars, flow/pocket, and beat/drums/808, then evaluate them using the evidence below. " +
+                  "Write it as two natural sentences: first evaluate the song itself, then land one short absurd or sarcastic joke. " +
+                  "Do not print raw scores, list categories, use report-card phrasing, or chain three clauses with semicolons. " +
+                  "Never use labels such as 'Boss note', 'summary', 'extra note', or 'advice'. " +
+                  "The joke must feel like part of the review, not an appended report field. One line max, 180 characters max. " +
+                  "Match the rating tier. Don't copy reference lines or invent non-existent lyrics.\n" +
+                  $"Boss grade: {ReleaseGrade()}. Reference tone for this tier: " +
+                  $"{string.Join(" / ", BossReviewPoolForGrade())}\n"
+                : "";
+            audienceInstruction = releaseAiCommentSlots > 0
+                ? $"Then output {releaseAiCommentSlots} English audience comments, one per line, " +
+                  "strictly using the \"@FixedID|Comment\" format.\n" +
+                  "Only use these accounts, and stay in character: " +
+                  "@dayone_dre, @basementangel, @nightbus.mp3 are long-time fans; " +
+                  "@skipbutton, @refundmyears, @wronglabel are haters; " +
+                  "@barcounter_16 only judges lyrics/wordplay, @pocketwatcher only judges flow and delivery, " +
+                  "@808archive only judges the beat and low-end.\n" +
+                  "Keep those specialist identities visible: when @barcounter_16 appears, react to or briefly " +
+                  "quote an actual lyric only if lyric evidence is allowed; when @808archive appears, react to " +
+                  "the current beat, drums, kick, or 808; when @pocketwatcher appears, react to delivery or pocket.\n" +
+                  "Every line is a person's reaction, never a review form or test report. Do not force one " +
+                  "comment per scoring category. A comment may notice at most one musical detail. " +
+                  "Never print raw scores, BPM, hit counts, detected results, or analysis language.\n" +
+                  $"Target praise ratio for this round: around {Mathf.RoundToInt(ReleasePraiseChance() * 100f)}%. " +
+                  "Fans can defend a bad song with their life; haters must begrudgingly admit when a song is good; " +
+                  "rap-heads judge based on evidence.\n" +
+                  "Tone reference: @dayone_dre|Been here since the mic was still for sale. / " +
+                  "@basementangel|I'm defending this with my life. Don't ask why. / " +
+                  "@skipbutton|I came here to hate. This is inconvenient. / " +
+                  "@refundmyears|I listened for free and still want a refund. / " +
+                  "@barcounter_16|Four bars entered. One bar made it out. / " +
+                  "@pocketwatcher|The vocal chased the beat for two blocks and still missed it. / " +
+                  "@808archive|The 808 is downstairs while the kick is looking for the keys.\n" +
+                  "Prefer absurd metaphors, self-owns, and specific internet reactions. Vary the accounts " +
+                  "and do not repeat a handle in this batch. Match this short, real-human tone without copying it.\n" +
+                  "One sentence max per comment, 80 characters max. No explaining the joke. No made-up handles.\n"
+                : "Do not output audience comments.\n";
+            prompt =
+                "/no_think\n" +
+                "You are simulating the comment section of an underground rap career game. " +
+                "Write comments based on the actual evidence about this release.\n" +
+                bossInstruction +
+                audienceInstruction +
+                "No numbering. No repeating facts. No full essays.\n" +
+                "No generic praise. Never claim to hear lyrics that do not exist in the recording.\n" +
+                "If the vocal state is missing, near-silent, or system-simulated: prioritize commenting on that fact. " +
+                "Do not reference the lyric sheet. You may call it experimental music, " +
+                "but explain specifically how the experiment failed.\n" +
+                "If the vocal state is improvised or fragmented: do not pretend to have understood every word.\n" +
+                "Only when \"lyric evidence allowed\" is true may you quote specific original words, objects, " +
+                "or actions from the lyrics to make jokes.\n" +
+                "When \"lyric evidence allowed\" is false, ignore the theme, the keyword, and the lyric sheet. " +
+                "Do not claim the player sang about love, friendship, ambition, etc. " +
+                "Only comment on verifiable facts: vocal delivery, beat quality, rating, gear, or inaudibility.\n" +
+                $"Artist ID: {DisplayPlayerId()}\n" +
+                $"Theme: {CurrentBriefTitle()} | Mood: {CurrentBriefMood()}\n" +
+                $"Brief: {CurrentBriefDescription()}\n" +
+                $"Keyword: {CurrentKeyword()}\n" +
+                $"Keyword in lyrics: {safeLyrics.Contains(CurrentKeyword())}\n" +
+                (specialDissActive ? $"Diss opponent: {DissOpponent}. The opponent is hinting the player went silent after their old crew disbanded. Don't explain this backstory.\n" : "") +
+                $"Beat: {beatNames[beatIndex]}, {beatBpms[beatIndex]} BPM\n" +
+                $"Beat evidence: production score {ReleaseBeatScore()}/100; active rhythm hits {rhythmHits}.\n" +
+                $"Vocal evidence: score {flowScore}/100; rhythm stability {vocalRhythmStabilityScore}/100; " +
+                $"active voice {vocalActivityScore}/100; clarity {vocalClarityScore}/100; " +
+                $"completeness {vocalCompletenessScore}/100; keyword bonus {flowKeywordHits * 5}; " +
+                $"rhyme bonus +{flowRhymeBonus} ({flowRhymeHits} accepted links ×5); scheme {flowRhymeScheme}; " +
+                $"rhyme accuracy {flowRhymeAccuracy}/100; density {flowRhymeDensity}/100; " +
+                $"chain {flowRhymeChainScore}/100; complexity {flowRhymeComplexity}/100.\n" +
+                $"Artist gear: {EquippedGearSummary()}\n" +
+                $"Rating: {rating}/100 | Plays: {plays} | Auto-tune correction: {Mathf.Clamp(105 - rating, 5, 85)}%\n" +
+                $"Meme viral: {releaseMemeViral} | Meme potential: {releaseMemePotential:0.00}\n" +
+                (releaseMemeViral
+                    ? "This track went viral for a nonsensical but catchy phrase. Comments may be confused, meme along, or admit it's stuck in their head. Don't pretend the song became professional because it went viral.\n"
+                    : "") +
+                $"Vocal state: {takeSummary}\n" +
+                $"Lyric evidence allowed: {lyricEvidenceAllowed}\n" +
+                $"Available lyric evidence: {(lyricEvidenceAllowed ? safeLyrics : "none — do not guess")}\n" +
+                $"Output exactly {expectedAiLines} lines. No other output whatsoever.";
+        }
+        else
+        {
+            bossInstruction = releaseBossReviewUsesAi
+                ? "第1行必须以\"BOSS|\"开头，后面只写一条中文老板评价；老板毒舌、抽象、像真人网络短评，" +
+                  "同时也是专业A&R和制作人；从歌词/押韵、玩家Flow/pocket、Beat/鼓/808中挑这首歌最明显的两个方面评价，" +
+                  "并使用下方真实证据；自然写成两句话：第一句评价歌曲本身，第二句用一句简短、荒谬或毒舌的话收尾；" +
+                  "禁止直接念具体分数、逐项列清单、写成评测报告，禁止用多个分号硬拼三项结论；" +
+                  "禁止出现“老板补充”“总结”“额外评价”“建议”等报告式标签，抽象评论必须像评价自然延伸出来；" +
+                  "最多一行、最多180个中文字符；必须符合当前等级强度；" +
+                  "不要照抄参考句，也不要凭空引用不存在的歌词。\n" +
+                  $"老板等级：{ReleaseGrade()}；同等级语气参考：" +
+                  $"{string.Join(" / ", BossReviewPoolForGrade())}\n"
+                : "";
+            audienceInstruction = releaseAiCommentSlots > 0
+                ? $"再输出{releaseAiCommentSlots}条中文观众评论，每行必须严格使用\"@固定ID|评论\"格式。\n" +
+                  "只能使用以下固定账号，且必须遵守人设：" +
+                  "@dayone_dre、@basementangel、@nightbus.mp3 是长期粉丝；" +
+                  "@skipbutton、@refundmyears、@wronglabel 是黑粉；" +
+                  "@barcounter_16 只看歌词结构，@pocketwatcher 只看flow与节奏，" +
+                  "@808archive 只看Beat和低频。\n" +
+                  "专业人格必须明显：@barcounter_16 出现时，只在允许引用歌词证据时针对或简短引用玩家真正唱的一句；" +
+                  "@808archive 必须针对当前Beat、鼓、Kick或808；@pocketwatcher 必须针对唱法、节奏或pocket。\n" +
+                  "每条都必须是一个人的即时反应，不是评测表或检测报告；不要强制按Beat、Flow、歌词逐项覆盖。" +
+                  "每条最多提一个乐理点；禁止输出原始分数、BPM、命中次数、检测结果或分析报告用语。\n" +
+                  $"本轮正面评论目标约 {Mathf.RoundToInt(ReleasePraiseChance() * 100f)}%；" +
+                  "粉丝可以替差歌嘴硬，黑粉面对好歌也只能勉强承认，Rap爱好者按证据评价。\n" +
+                  "风格参考：@dayone_dre|麦克风还在二手转卖的时候我就在了。 / " +
+                  "@basementangel|我用性命维护这首歌，别问为什么。 / " +
+                  "@skipbutton|我是来骂的，这让我很尴尬。 / " +
+                  "@refundmyears|免费听的我也觉得亏。 / " +
+                  "@barcounter_16|四句进去，只有一句活着出来。 / " +
+                  "@pocketwatcher|人声追了Beat两条街，最后还是没赶上。 / " +
+                  "@808archive|808在地下室，Kick还在楼上找钥匙。\n" +
+                  "优先使用荒诞比喻、自嘲和具体的互联网反应；同一批不重复ID。" +
+                  "学习这种简短、抽象、像真人留言的语气，但禁止照抄参考句。\n" +
+                  "每条最多一句、最多80个中文字符；像真人短评，不解释梗，不使用陌生账号。\n"
+                : "不要输出观众评论。\n";
+            prompt =
+                "/no_think\n" +
+                "你在模拟一款地下说唱生涯游戏的评论区。根据本次作品的真实证据写评论。\n" +
+                bossInstruction +
+                audienceInstruction +
+                "不要编号，不要重复事实，不要写完整小作文。\n" +
+                "禁止通用夸奖，禁止凭空声称听到了录音里不存在的歌词。\n" +
+                "若演唱状态是没录、近乎静音或系统模拟：优先评论这个事实，不得引用歌词本内容，" +
+                "可以称为实验音乐，但必须指出实验具体失败在哪里。\n" +
+                "若演唱状态是无歌词即兴或断断续续：不得假装逐字听懂。\n" +
+                "只有“允许引用歌词证据”为真时，才可以抓住歌词中的具体原词、物件或行为来开玩笑。\n" +
+                "“允许引用歌词证据”为假时，必须忽略任务主题、必须词和歌词本内容，禁止说玩家唱了失恋、恋爱等主题，" +
+                "只能评论可确认的人声状态、Beat、评分、行头或无法听懂这一事实。\n" +
+                $"玩家ID：{DisplayPlayerId()}\n" +
+                $"主题：{CurrentBriefTitle()}；情绪：{CurrentBriefMood()}\n" +
+                $"任务：{CurrentBriefDescription()}\n" +
+                $"必须词：{CurrentKeyword()}\n" +
+                $"是否完成必须词：{safeLyrics.Contains(CurrentKeyword())}\n" +
+                (specialDissActive ? $"Diss对手：{DissOpponent}；对手正在暗示玩家旧组合解散后曾长期停麦，但不要解释完整背景。\n" : "") +
+                $"Beat：{beatNames[beatIndex]}，{beatBpms[beatIndex]} BPM\n" +
+                $"Beat证据：制作分 {ReleaseBeatScore()}/100；有效节奏触发 {rhythmHits} 次。\n" +
+                $"人声证据：录音分 {flowScore}/100；节奏稳定 {vocalRhythmStabilityScore}/100；" +
+                $"有效演唱 {vocalActivityScore}/100；声音清晰 {vocalClarityScore}/100；" +
+                $"完整度 {vocalCompletenessScore}/100；关键词小额加分 {flowKeywordHits * 5}；" +
+                $"押韵加分 +{flowRhymeBonus}（{flowRhymeHits} 组×5）；韵式 {flowRhymeScheme}；" +
+                $"押韵准确 {flowRhymeAccuracy}/100；密度 {flowRhymeDensity}/100；" +
+                $"连续性 {flowRhymeChainScore}/100；复杂度 {flowRhymeComplexity}/100。\n" +
+                $"玩家行头：{EquippedGearSummary()}\n" +
+                $"评分：{rating}/100；播放：{plays}；后期修正：{Mathf.Clamp(105 - rating, 5, 85)}%\n" +
+                $"是否触发互联网Meme传播：{releaseMemeViral}；Meme潜力：{releaseMemePotential:0.00}\n" +
+                (releaseMemeViral
+                    ? "这首歌因为意义不明但容易记住的唱词意外传播；评论可以困惑、玩梗或承认上头，不能假装歌曲本身因此变专业。\n"
+                    : "") +
+                $"演唱状态：{takeSummary}\n" +
+                $"允许引用歌词证据：{lyricEvidenceAllowed}\n" +
+                $"可用的实际唱词证据：{(lyricEvidenceAllowed ? safeLyrics : "没有，禁止猜测")}\n" +
+                $"严格只输出{expectedAiLines}行，不要输出任何其他内容。";
+        }
+
+        var requestData = new OllamaRequest
+        {
+            prompt = prompt,
+            options = new OllamaOptions
+            {
+                temperature = .94f,
+                num_predict = Mathf.Clamp(100 + expectedAiLines * 38, 160, 360)
+            }
+        };
+        using (var request = CreateOllamaRequest(requestData, 30))
+        {
+            yield return request.SendWebRequest();
+            if (generation != releaseGeneration) yield break;
+
+            if (request.result != UnityWebRequest.Result.Success)
+            {
+                FillOfflineCommentsToTarget(takeKind);
+                aiGenerating = false;
+                aiCommentStatus = request.error != null && request.error.Contains("timed out")
+                    ? "网友还在路上 · 已使用离线评论包"
+                    : "未连接 Ollama · 已使用离线评论包";
+                yield break;
+            }
+
+            OllamaResponse response;
+            try
+            {
+                response = JsonUtility.FromJson<OllamaResponse>(request.downloadHandler.text);
+            }
+            catch
+            {
+                response = null;
+            }
+            var lines = CleanAiLines(response != null ? response.response : "",
+                Mathf.Max(1, expectedAiLines), 120);
+            if (lines.Count == 0)
+            {
+                FillOfflineCommentsToTarget(takeKind);
+                aiGenerating = false;
+                aiCommentStatus = "网友本轮保持沉默 · 评论区认为这也是态度";
+                yield break;
+            }
+
+            if (releaseBossReviewUsesAi)
+            {
+                var bossLineIndex = lines.FindIndex(line =>
+                    line.StartsWith("BOSS|", StringComparison.OrdinalIgnoreCase) ||
+                    line.StartsWith("BOSS｜", StringComparison.OrdinalIgnoreCase) ||
+                    line.StartsWith("BOSS:", StringComparison.OrdinalIgnoreCase) ||
+                    line.StartsWith("BOSS：", StringComparison.OrdinalIgnoreCase));
+                if (bossLineIndex >= 0)
+                {
+                    var bossLine = lines[bossLineIndex];
+                    var separator = bossLine.IndexOfAny(new[] { '|', '｜', ':', '：' });
+                    var generatedBossReview = separator >= 0
+                        ? bossLine.Substring(separator + 1).Trim()
+                        : "";
+                    if (generatedBossReview.Length >= 8 &&
+                        IsProfessionalBossReview(generatedBossReview) &&
+                        (UsesEnglishContent() ||
+                         !LooksLikeEnglishComment(generatedBossReview)))
+                        releaseBossReview = generatedBossReview.Length > 180
+                            ? generatedBossReview.Substring(0, 180)
+                            : generatedBossReview;
+                    lines.RemoveAt(bossLineIndex);
+                }
+                else if (lines.Count > releaseAiCommentSlots)
+                {
+                    // The model produced five lines but ignored the required
+                    // prefix. Keep the fixed boss fallback and discard the
+                    // untrusted first line rather than showing it as a fan.
+                    lines.RemoveAt(0);
+                }
+            }
+            if (briefIndex >= 0 && briefIndex < completedTasks.Length &&
+                completedTasks[briefIndex])
+                completedTaskBossComments[briefIndex] = releaseBossReview;
+            if (lines.Count > releaseAiCommentSlots)
+                lines.RemoveRange(releaseAiCommentSlots,
+                    lines.Count - releaseAiCommentSlots);
+
+            aiCommentStatus = "评论正在涌入……";
+            foreach (var rawLine in lines)
+            {
+                if (generation != releaseGeneration) yield break;
+                yield return new WaitForSecondsRealtime(.7f);
+                if (TryParsePersonaComment(rawLine, out var author,
+                        out var persona, out var comment))
+                {
+                    var praise = UnityEngine.Random.value < ReleasePraiseChance();
+                    author = ResolveCommentAuthor(author, persona, liveComments.Count);
+                    if ((!UsesEnglishContent() && LooksLikeEnglishComment(comment)) ||
+                        !IsNaturalAudienceComment(comment))
+                        comment = BuildPersonaComment(author, persona,
+                            praise, takeKind);
+                    AddReleaseComment(author, persona, comment);
+                }
+                else
+                {
+                    var praise = UnityEngine.Random.value < ReleasePraiseChance();
+                    var fallbackPersona = praise
+                        ? CommentPersona.Fan : CommentPersona.Hater;
+                    var fallbackAuthor = PickCommentAuthor(
+                        fallbackPersona, liveComments.Count);
+                    AddReleaseComment(fallbackAuthor, fallbackPersona,
+                        BuildPersonaComment(fallbackAuthor, fallbackPersona,
+                            praise, takeKind));
+                }
+                commentsScroll.y = 100000f;
+            }
+            FillOfflineCommentsToTarget(takeKind);
+            aiGenerating = false;
+            aiCommentStatus = $"评论区已加载 {liveComments.Count} 条 · 录音未发送";
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    //  Ollama communication  (lines 14464 – 14534)
+    // ──────────────────────────────────────────────
+
+    private static UnityWebRequest CreateOllamaRequest(OllamaRequest data, int timeoutSeconds)
+    {
+        var ollamaUrl = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_OLLAMA_URL");
+        if (string.IsNullOrWhiteSpace(ollamaUrl))
+        {
+            var bundledOllama = ResolveBundledOllamaExecutable();
+            ollamaUrl = File.Exists(bundledOllama)
+                ? "http://127.0.0.1:11435/api/generate"
+                : "http://127.0.0.1:11434/api/generate";
+        }
+        var request = new UnityWebRequest(ollamaUrl, "POST");
+        var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(data));
+        request.uploadHandler = new UploadHandlerRaw(bytes);
+        request.downloadHandler = new DownloadHandlerBuffer();
+        request.SetRequestHeader("Content-Type", "application/json");
+        request.timeout = timeoutSeconds;
+        return request;
+    }
+
+    private static string ResolveBundledOllamaExecutable()
+    {
+        var directory = Path.Combine(BundledAiRoot(), "Ollama");
+        var candidates = new[]
+        {
+            Path.Combine(directory, "ollama.exe"),
+            Path.Combine(directory, "ollama")
+        };
+        foreach (var candidate in candidates)
+            if (File.Exists(candidate))
+                return candidate;
+        return candidates[0];
+    }
+
+    private static List<string> CleanAiLines(string raw, int maxLines = 4, int maxLength = 48)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrWhiteSpace(raw)) return result;
+        raw = raw.Replace("<think>", "").Replace("</think>", "");
+        var lines = raw.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var original in lines)
+        {
+            var line = original.Trim().Trim('"', '“', '”', '\'', ' ');
+            line = line.TrimStart('-', '•', '*', ' ');
+            if (line.Length > 2 && char.IsDigit(line[0]) && (line[1] == '.' || line[1] == '、'))
+                line = line.Substring(2).Trim();
+            if (line.Length < 2 || line.StartsWith("Thinking", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (line.Length > maxLength) line = line.Substring(0, maxLength);
+            result.Add(line);
+            if (result.Count == maxLines) break;
+        }
+        return result;
+    }
+
+    private static bool LooksLikeEnglishComment(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var latinLetters = 0;
+        var cjkCharacters = 0;
+        foreach (var character in value)
+        {
+            if (character >= 'A' && character <= 'Z' ||
+                character >= 'a' && character <= 'z')
+                latinLetters++;
+            else if (character >= 0x3400 && character <= 0x9fff)
+                cjkCharacters++;
+        }
+        // Allow handles and common rap terms inside Chinese sentences, but
+        // reject a full English response from a model that ignored language.
+        return cjkCharacters == 0 && latinLetters >= 8;
+    }
+
+    // ──────────────────────────────────────────────
+    //  Release generation & scoring  (lines 14549 – 14741)
+    // ──────────────────────────────────────────────
+
+    private void GenerateRelease()
+    {
+        FinalizeVocalPerformanceScores();
+        var evaluatedLyrics = !string.IsNullOrWhiteSpace(transcribedLyrics) ? transcribedLyrics : lyrics ?? "";
+        var takeKind = AnalyzeVocalTake(out _, out _);
+
+        // --- Voice quality multiplier ---
+        // Real recording with clean delivery earns full credit.
+        // Mumbling, silent takes, or simulated takes are penalised.
+        var qualityMultiplier = takeKind switch
+        {
+            VocalTakeKind.Performed  => 1.00f,
+            VocalTakeKind.Unscripted => 0.85f,
+            VocalTakeKind.Fragmented => 0.70f,
+            VocalTakeKind.Quiet      => 0.65f,
+            VocalTakeKind.Simulated  => 0.55f,
+            VocalTakeKind.Silent     => 0.45f,
+            _                        => 0.35f  // Missing
+        };
+
+        // --- Vocal contribution ---
+        // Delivery metrics update live. Keyword and the final phonetic rhyme
+        // analysis are applied only after the full local transcript is ready.
+        var flowContribution = flowScore * 0.42f;  // 0 – 42
+
+        var keywordBonus = KeywordMatched(evaluatedLyrics, CurrentKeyword()) ? 3f : 0f;
+        // Longer lyrics still help, but the ceiling is lower and it takes
+        // more text to reach it so mumbling isn't over-rewarded.
+        var lengthBonus = Mathf.Clamp(evaluatedLyrics.Length / 10f, 3f, 15f);
+        var beatBonus = beatIndex * 2f;               // 0 – 14
+        var gearBonus = gearEquipped[2] ? 3f : 0f;    // 匪帮头巾
+
+        var raw = 20f + flowContribution + keywordBonus + lengthBonus + beatBonus + gearBonus;
+        rating = Mathf.Clamp(Mathf.RoundToInt(raw * qualityMultiplier), 20, 100);
+
+        plays = 620 + rating * rating + (briefIndex + 1) * 731;
+        if (gearEquipped[0]) plays = Mathf.RoundToInt(plays * 1.08f);
+        EvaluateMemeSpread(evaluatedLyrics);
+        if (releaseMemeViral)
+        {
+            releaseMemeBonusPlays = Mathf.RoundToInt(
+                plays * UnityEngine.Random.Range(1.8f, 5.4f));
+            plays += releaseMemeBonusPlays;
+        }
+        releaseIncome = Mathf.Max(38, plays / 23);
+        if (gearEquipped[1]) releaseIncome = Mathf.RoundToInt(releaseIncome * 1.12f);
+        releaseFanGain = Mathf.Max(4, plays / 420);
+        releaseLabelGain = Mathf.Max(4, rating / 8);
+        producerCollabReleased = producerCollabActive;
+        producerCollabSucceeded = producerCollabReleased &&
+                                  beatIndex == ProducerCollabBeatIndex &&
+                                  rating >= 58;
+        if (producerCollabReleased)
+        {
+            releaseFanGain += producerCollabSucceeded ? 12 : 2;
+            releaseLabelGain += producerCollabSucceeded ? 3 : 0;
+            if (producerCollabSucceeded) releaseIncome += 120;
+            producerCollabActive = false;
+        }
+        cash += releaseIncome;
+        fans += releaseFanGain;
+        labelHealth = Mathf.Clamp(labelHealth + releaseLabelGain, 0, 100);
+        daysLeft = Mathf.Max(0, daysLeft - 1);
+        cumulativeReleaseIncome += releaseIncome;
+        bestReleaseRating = Mathf.Max(bestReleaseRating, rating);
+        releaseCount++;
+        releaseControversyScore = CalculateReleaseControversyScore();
+        UpdateUndergroundChartAfterRelease();
+        EvaluateLabelObjectivesAfterRelease();
+        // Pick once per release so the boss does not change their mind every
+        // time Unity repaints the result screen.
+        releaseBossReview = PickBossReview();
+        releaseBossReviewUsesAi = localAiEnabled && UnityEngine.Random.value < .5f;
+        StoreTaskArchiveSnapshot();
+        BeginReleaseSequence();
+    }
+
+    private int CalculateReleaseControversyScore()
+    {
+        var score = Mathf.RoundToInt(releaseMemePotential * 58f);
+        if (releaseMemeViral) score += 24;
+        if (rating < 45) score += 16;
+        if (specialDissActive) score += 24;
+        if (producerCollabReleased && !producerCollabSucceeded) score += 9;
+        return Mathf.Clamp(score, 0, 100);
+    }
+
+    private void UpdateUndergroundChartAfterRelease()
+    {
+        releaseChartRankBefore = undergroundChartRank;
+        recentReleaseRatings.Add(rating);
+        recentReleasePlays.Add(plays);
+        recentReleaseControversy.Add(releaseControversyScore);
+        while (recentReleaseRatings.Count > 3) recentReleaseRatings.RemoveAt(0);
+        while (recentReleasePlays.Count > 3) recentReleasePlays.RemoveAt(0);
+        while (recentReleaseControversy.Count > 3)
+            recentReleaseControversy.RemoveAt(0);
+
+        var averageRating = AverageIntList(recentReleaseRatings);
+        var averagePlays = AverageIntList(recentReleasePlays);
+        var averageControversy = AverageIntList(recentReleaseControversy);
+        var playHeat = Mathf.Clamp01(Mathf.Log10(Mathf.Max(10f, averagePlays)) / 5f) * 100f;
+        var fanHeat = Mathf.Clamp01(Mathf.Log10(Mathf.Max(1f, fans + 1f)) / 3.7f) * 100f;
+        undergroundChartScore = Mathf.Clamp(Mathf.RoundToInt(
+            averageRating * .48f + playHeat * .22f + fanHeat * .15f +
+            averageControversy * .15f), 0, 100);
+
+        var eligible = releaseCount >= 2 || releaseMemeViral ||
+                       rating >= 85 && plays >= 7000;
+        if (!eligible || undergroundChartScore < 40)
+        {
+            undergroundChartRank = 0;
+        }
+        else
+        {
+            undergroundChartRank = Mathf.Clamp(50 - Mathf.RoundToInt(
+                Mathf.InverseLerp(40f, 100f, undergroundChartScore) * 49f),
+                1, 50);
+        }
+        releaseChartRankAfter = undergroundChartRank;
+    }
+
+    private static float AverageIntList(List<int> values)
+    {
+        if (values == null || values.Count == 0) return 0f;
+        var total = 0f;
+        foreach (var value in values) total += value;
+        return total / values.Count;
+    }
+
+    private void EvaluateLabelObjectivesAfterRelease()
+    {
+        releaseCompletedObjectives.Clear();
+        releaseObjectiveRewardCash = 0;
+        releaseObjectiveRewardFans = 0;
+        releaseObjectiveRewardRep = 0;
+
+        var incomeTier = labelObjectiveTiers[0];
+        if (incomeTier < IncomeObjectiveTargets.Length &&
+            cumulativeReleaseIncome >= IncomeObjectiveTargets[incomeTier])
+        {
+            releaseCompletedObjectives.Add(SettingsText(
+                $"资金目标完成：累计发行收入 ¥{IncomeObjectiveTargets[incomeTier]:N0}",
+                $"CASHFLOW GOAL: ¥{IncomeObjectiveTargets[incomeTier]:N0} RELEASE INCOME"));
+            releaseObjectiveRewardCash += IncomeObjectiveCashRewards[incomeTier];
+            labelObjectiveTiers[0]++;
+        }
+
+        var chartTier = labelObjectiveTiers[1];
+        if (chartTier < ChartObjectiveTargets.Length && undergroundChartRank > 0 &&
+            undergroundChartRank <= ChartObjectiveTargets[chartTier])
+        {
+            releaseCompletedObjectives.Add(ChartObjectiveTargets[chartTier] == 50
+                ? SettingsText("榜单目标完成：首次进入地下 TOP 50",
+                    "CHART GOAL: FIRST UNDERGROUND TOP 50 ENTRY")
+                : SettingsText($"榜单目标完成：升至 #{ChartObjectiveTargets[chartTier]}",
+                    $"CHART GOAL: REACHED #{ChartObjectiveTargets[chartTier]}"));
+            releaseObjectiveRewardFans += ChartObjectiveFanRewards[chartTier];
+            releaseObjectiveRewardRep += ChartObjectiveRepRewards[chartTier];
+            labelObjectiveTiers[1]++;
+        }
+
+        var qualityTier = labelObjectiveTiers[2];
+        if (qualityTier < QualityObjectiveTargets.Length &&
+            rating >= QualityObjectiveTargets[qualityTier])
+        {
+            releaseCompletedObjectives.Add(SettingsText(
+                $"作品目标完成：综合评分达到 {QualityObjectiveTargets[qualityTier]}",
+                $"QUALITY GOAL: RELEASE SCORE {QualityObjectiveTargets[qualityTier]}+"));
+            releaseObjectiveRewardCash += QualityObjectiveCashRewards[qualityTier];
+            releaseObjectiveRewardRep += QualityObjectiveRepRewards[qualityTier];
+            labelObjectiveTiers[2]++;
+        }
+
+        cash += releaseObjectiveRewardCash;
+        fans += releaseObjectiveRewardFans;
+        labelHealth = Mathf.Clamp(labelHealth + releaseObjectiveRewardRep, 0, 100);
+    }
+
+    private void StoreTaskArchiveSnapshot()
+    {
+        if (freeSessionMode || briefIndex < 0 ||
+            briefIndex >= completedTasks.Length || briefIndex >= briefs.Length)
+            return;
+        completedTasks[briefIndex] = true;
+        completedTaskScores[briefIndex] = rating;
+        completedTaskVocalScores[briefIndex] = ReleaseRecordingScore();
+        completedTaskBeatScores[briefIndex] = ReleaseBeatScore();
+        completedTaskGrades[briefIndex] = ReleaseGrade();
+        completedTaskBossComments[briefIndex] = releaseBossReview;
+        completedTaskAudienceComments[briefIndex] = "";
+        completedTaskAttempts[briefIndex]++;
+    }
+
+    // ──────────────────────────────────────────────
+    //  Meme spread evaluation  (lines 14743 – 14893)
+    // ──────────────────────────────────────────────
+
+    private void EvaluateMemeSpread(string evaluatedLyrics)
+    {
+        releaseMemeViral = false;
+        releaseMemeBonusPlays = 0;
+        releaseMemePotential = 0f;
+
+        // Meme virality is tied to words that were actually recognized from a
+        // take. A strange draft in the notebook cannot go viral by itself.
+        if (string.IsNullOrWhiteSpace(transcribedLyrics) ||
+            evaluatedLyrics == null || evaluatedLyrics.Length < 18)
+            return;
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        if (takeKind == VocalTakeKind.Missing ||
+            takeKind == VocalTakeKind.Silent ||
+            takeKind == VocalTakeKind.Fragmented ||
+            takeKind == VocalTakeKind.Simulated)
+            return;
+
+        releaseMemePotential = CalculateMemePotential(evaluatedLyrics);
+        if (releaseMemePotential < .38f) return;
+        var chance = Mathf.Lerp(.16f, .58f,
+            Mathf.InverseLerp(.38f, .82f, releaseMemePotential));
+        releaseMemeViral = UnityEngine.Random.value < chance;
+    }
+
+    private float CalculateMemePotential(string source)
+    {
+        var lines = source.ToLowerInvariant().Split(
+            new[] { '\r', '\n', '。', '！', '？', '!', '?' },
+            StringSplitOptions.RemoveEmptyEntries);
+        var normalizedLines = new HashSet<string>();
+        var shortLines = 0;
+        foreach (var rawLine in lines)
+        {
+            var normalized = NormalizeLyricFragment(rawLine);
+            if (normalized.Length == 0) continue;
+            normalizedLines.Add(normalized);
+            if (normalized.Length <= 5) shortLines++;
+        }
+        var duplicateLineRatio = lines.Length > 1
+            ? 1f - normalizedLines.Count / (float)lines.Length
+            : 0f;
+        var fragmentRatio = lines.Length > 0
+            ? shortLines / (float)lines.Length
+            : 0f;
+
+        var tokens = ExtractMemeTokens(source.ToLowerInvariant());
+        if (tokens.Count < 4) return 0f;
+        var counts = new Dictionary<string, int>();
+        var fillerCount = 0;
+        var strangeCount = 0;
+        var fillers = new HashSet<string>
+        {
+            "yeah", "ayy", "ay", "uh", "huh", "skrrt", "what", "okay",
+            "blah", "la", "na", "da", "yo", "啊", "哈", "啦", "呃", "哦", "哟", "嘿"
+        };
+        foreach (var token in tokens)
+        {
+            if (!counts.ContainsKey(token)) counts[token] = 0;
+            counts[token]++;
+            if (fillers.Contains(token)) fillerCount++;
+            if (IsStrangeEnglishToken(token)) strangeCount++;
+        }
+        var highestRepeat = 0;
+        foreach (var count in counts.Values)
+            highestRepeat = Mathf.Max(highestRepeat, count);
+        var repeatRatio = highestRepeat / (float)tokens.Count;
+        var fillerRatio = fillerCount / (float)tokens.Count;
+        var strangeRatio = strangeCount / (float)tokens.Count;
+        var disconnectedBonus =
+            !KeywordMatched(source, CurrentKeyword()) ? .08f : 0f;
+        if (vocalContentMode == 2 && disconnectedBonus > 0f)
+            disconnectedBonus += .10f;
+
+        return Mathf.Clamp01(
+            repeatRatio * .72f +
+            duplicateLineRatio * .42f +
+            fragmentRatio * .20f +
+            fillerRatio * .52f +
+            strangeRatio * .45f +
+            disconnectedBonus);
+    }
+
+    private static string NormalizeLyricFragment(string value)
+    {
+        var builder = new StringBuilder();
+        foreach (var character in value)
+            if (char.IsLetterOrDigit(character))
+                builder.Append(char.ToLowerInvariant(character));
+        return builder.ToString();
+    }
+
+    private static List<string> ExtractMemeTokens(string source)
+    {
+        var tokens = new List<string>();
+        var word = new StringBuilder();
+        var cjkRun = new StringBuilder();
+        Action flushWord = () =>
+        {
+            if (word.Length > 0)
+            {
+                tokens.Add(word.ToString());
+                word.Length = 0;
+            }
+        };
+        Action flushCjk = () =>
+        {
+            if (cjkRun.Length == 1)
+                tokens.Add(cjkRun.ToString());
+            else
+                for (var index = 0; index < cjkRun.Length - 1; index++)
+                    tokens.Add(cjkRun.ToString(index, 2));
+            cjkRun.Length = 0;
+        };
+        foreach (var character in source)
+        {
+            var cjk = character >= 0x4e00 && character <= 0x9fff;
+            if (cjk)
+            {
+                flushWord();
+                cjkRun.Append(character);
+            }
+            else if (character <= 127 && char.IsLetterOrDigit(character))
+            {
+                flushCjk();
+                word.Append(char.ToLowerInvariant(character));
+            }
+            else
+            {
+                flushWord();
+                flushCjk();
+            }
+        }
+        flushWord();
+        flushCjk();
+        return tokens;
+    }
+
+    private static bool IsStrangeEnglishToken(string token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length < 5) return false;
+        var hasAsciiLetter = false;
+        var hasVowel = false;
+        foreach (var character in token)
+        {
+            if (character < 'a' || character > 'z') continue;
+            hasAsciiLetter = true;
+            if ("aeiouy".IndexOf(character) >= 0) hasVowel = true;
+        }
+        return hasAsciiLetter && !hasVowel || token.Length >= 16;
+    }
+
+    private string RatingName()
+    {
+        if (rating >= 88) return "S · 封面上锁";
+        if (rating >= 75) return "A · 立刻发行";
+        if (rating >= 58) return "B · 有点东西";
+        if (rating >= 35) return "C · 黑红候选";
+        return "D · 烂得具体";
+    }
+
+    // ──────────────────────────────────────────────
+    //  Boss review  (lines 14904 – 15151)
+    // ──────────────────────────────────────────────
+
+    private string PickBossReview()
+    {
+        return UsesEnglishContent()
+            ? BuildProfessionalBossReviewEnglish()
+            : BuildProfessionalBossReview();
+    }
+
+    private string BuildProfessionalBossReview()
+    {
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        var recordingScore = ReleaseRecordingScore();
+        var beatScore = ReleaseBeatScore();
+        var lyricEvidenceAvailable = !string.IsNullOrWhiteSpace(transcribedLyrics) ||
+                                     takeKind == VocalTakeKind.Quiet ||
+                                     takeKind == VocalTakeKind.Performed && vocalContentMode == 1;
+        string songReview;
+        if (!lyricEvidenceAvailable)
+            songReview = beatScore >= 70
+                ? "Beat的骨架是立住了，但人声糊得像隔着一堵墙交稿"
+                : "人声没留下足够证据，鼓和低频也没替你把场面撑起来";
+        else if (recordingScore >= 75 && beatScore >= 75 && flowRhymeHits > 0)
+            songReview = "词有回收，Flow也咬住了鼓点，整首歌终于不是Beat一个人在上班";
+        else if (recordingScore < 50)
+            songReview = "词里有东西，但每一句都还在追拍子，Beat给你的空间也被你自己堵住了";
+        else if (beatScore < 58)
+            songReview = "Flow勉强站住了，歌词也有几个点，可鼓和低频挤得像在一间小屋里打架";
+        else if (flowRhymeHits == 0)
+            songReview = "人声和Beat算是走到了一起，可歌词每次刚要落地就又飘走了";
+        else if (recordingScore >= 72)
+            songReview = "几处押韵接得挺顺，Flow也没掉出鼓点，只是副歌还差一句能把人留下来";
+        else
+            songReview = "Beat把路铺好了，歌词也不是空的，但你的Flow一路走得像刚拿到地址";
+        return $"{songReview}。{BossComedyTag()}";
+    }
+
+    private string BuildProfessionalBossReviewEnglish()
+    {
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        var recordingScore = ReleaseRecordingScore();
+        var beatScore = ReleaseBeatScore();
+        var lyricEvidenceAvailable = !string.IsNullOrWhiteSpace(transcribedLyrics) ||
+                                     takeKind == VocalTakeKind.Quiet ||
+                                     takeKind == VocalTakeKind.Performed && vocalContentMode == 1;
+        string songReview;
+        if (!lyricEvidenceAvailable)
+            songReview = beatScore >= 70
+                ? "The beat has a backbone, but the vocal sounds like it was submitted through a wall"
+                : "The vocal left no evidence and the low end failed to provide an alibi";
+        else if (recordingScore >= 75 && beatScore >= 75 && flowRhymeHits > 0)
+            songReview = "The bars connect and the flow locks into the drums, so the beat finally isn't working alone";
+        else if (recordingScore < 50)
+            songReview = "There are ideas in the bars, but every line is chasing the pocket and blocking the beat's breathing room";
+        else if (beatScore < 58)
+            songReview = "The flow is standing and a few bars land, but the drums and low end are fighting in a tiny room";
+        else if (flowRhymeHits == 0)
+            songReview = "The vocal and beat found each other, but every bar floats away right before the payoff";
+        else if (recordingScore >= 72)
+            songReview = "The rhyme links move cleanly and the flow stays with the drums, but the hook still needs one line that sticks";
+        else
+            songReview = "The beat paved the road and the lyrics aren't empty, but your flow sounds like it just got the address";
+        return $"{songReview}. {BossComedyTagEnglish()}";
+    }
+
+    private string BossComedyTag()
+    {
+        string[] pool;
+        switch (ReleaseGrade())
+        {
+            case "S":
+                pool = new[]
+                {
+                    "所以你以前难听都是装的？",
+                    "先把门锁上，别让隔壁厂牌听见。",
+                    "这次先不卖麦克风了。"
+                };
+                break;
+            case "A":
+            case "B":
+                pool = new[]
+                {
+                    "早这么唱，麦克风就不用拿去抵债。",
+                    "财务听完决定再续一天电费。",
+                    "差点就像个正经厂牌了。"
+                };
+                break;
+            default:
+                pool = new[]
+                {
+                    "发行浪费带宽，不发行浪费硬盘。",
+                    "你的勇气比你的拍子稳定。",
+                    "混音师做完已经离开人间。",
+                    "黑粉循环也算播放量，发吧。"
+                };
+                break;
+        }
+        return pool[Mathf.Abs(releaseGeneration + briefIndex + rating) % pool.Length];
+    }
+
+    private string BossComedyTagEnglish()
+    {
+        string[] pool;
+        switch (ReleaseGrade())
+        {
+            case "S":
+                pool = new[]
+                {
+                    "So you were pretending to suck before?",
+                    "Lock the door before another label hears this.",
+                    "Fine, we keep the microphone."
+                };
+                break;
+            case "A":
+            case "B":
+                pool = new[]
+                {
+                    "The microphone survives another day.",
+                    "Finance just approved one more day of electricity.",
+                    "We almost look like a real label."
+                };
+                break;
+            default:
+                pool = new[]
+                {
+                    "Releasing wastes bandwidth; keeping it wastes storage.",
+                    "Your courage is tighter than your timing.",
+                    "The mix engineer has left the mortal plane.",
+                    "Hate-listens still count. Release it."
+                };
+                break;
+        }
+        return pool[Mathf.Abs(releaseGeneration + briefIndex + rating) % pool.Length];
+    }
+
+    private static bool IsProfessionalBossReview(string review)
+    {
+        if (string.IsNullOrWhiteSpace(review)) return false;
+        var lower = review.ToLowerInvariant();
+        var mentionsLyrics = lower.Contains("lyric") || lower.Contains("bar") ||
+                             review.Contains("歌词") || review.Contains("押韵") ||
+                             review.Contains("唱词") || review.Contains("词");
+        var mentionsFlow = lower.Contains("flow") || lower.Contains("pocket") ||
+                           review.Contains("踩拍") || review.Contains("节奏");
+        var mentionsBeat = lower.Contains("beat") || lower.Contains("kick") ||
+                           lower.Contains("808") || review.Contains("鼓") ||
+                           review.Contains("低频");
+        var usesReportLabel = lower.Contains("boss note") ||
+                              lower.Contains("summary") ||
+                              lower.Contains("extra note") ||
+                              lower.Contains("advice") ||
+                              review.Contains("老板补充") ||
+                              review.Contains("总结") ||
+                              review.Contains("额外评价") ||
+                              review.Contains("建议");
+        var firstSentenceBreak = review.IndexOfAny(
+            new[] { '.', '!', '?', '。', '！', '？' });
+        var hasNaturalComedyFollowup = firstSentenceBreak >= 0 &&
+                                       firstSentenceBreak < review.Length - 4;
+        var mentionedAreas = (mentionsLyrics ? 1 : 0) +
+                             (mentionsFlow ? 1 : 0) +
+                             (mentionsBeat ? 1 : 0);
+        var readsLikeScorecard = review.Contains("歌词：") ||
+                                 lower.Contains("lyrics:") ||
+                                 lower.Contains("/100") ||
+                                 review.Contains("分，") ||
+                                 review.Contains("分；") ||
+                                 CountCharacter(review, ';') +
+                                 CountCharacter(review, '；') >= 2;
+        return mentionedAreas >= 2 && hasNaturalComedyFollowup &&
+               !usesReportLabel && !readsLikeScorecard;
+    }
+
+    private static int CountCharacter(string value, char target)
+    {
+        var count = 0;
+        foreach (var character in value)
+            if (character == target)
+                count++;
+        return count;
+    }
+
+    private string[] BossReviewPoolForGrade()
+    {
+        if (!UsesEnglishContent())
+        {
+            switch (ReleaseGrade())
+            {
+                case "S":
+                    return new[]
+                    {
+                        "所以你以前难听都是装的？",
+                        "先把门锁上，别让别的厂牌听见。"
+                    };
+                case "A":
+                case "B":
+                    return new[]
+                    {
+                        "早这么唱，我们现在还能剩两支麦克风。",
+                        "看来酒和烟偶尔真的能帮助说唱。"
+                    };
+                case "C":
+                case "D":
+                    return new[]
+                    {
+                        "发行浪费带宽，不发行浪费硬盘。",
+                        "行吧，黑粉循环也算播放量。",
+                        "我需要一双从没听过这首歌的耳朵。",
+                        "你有勇气唱，我没勇气听。",
+                        "混音师做完这首以后离开了人间。",
+                        "我昨天就该把麦克风寄走。",
+                        "我花了几个小时求粉丝先别取关。",
+                        "等一下，你到底是谁？为什么用UNDERGO的名字发歌？"
+                    };
+                default:
+                    return new[] { "我昨天就该把麦克风寄走。" };
+            }
+        }
+        switch (ReleaseGrade())
+        {
+            case "S":
+                return new[]
+                {
+                    "Kendrick Llama, get out of this man's body.",
+                    "So you were just pretending to suck before?"
+                };
+            case "A":
+            case "B":
+                return new[]
+                {
+                    "If you'd rapped like this sooner, we'd still have two microphones.",
+                    "Looks like booze and cigarettes do help with rap after all."
+                };
+            case "C":
+            case "D":
+                return new[]
+                {
+                    "Releasing this wastes bandwidth. Keeping it wastes storage.",
+                    "Fine. Hate-listens still count as streams.",
+                    "I need a pair of ears that have never heard this song.",
+                    "You had the guts to rap this. I didn't have the guts to listen.",
+                    "The mix engineer finished this and left the mortal plane.",
+                    "I should've shipped the microphone yesterday.",
+                    "I spent hours begging our fans not to unfollow us.",
+                    "Wait, who even are you? Why are you releasing music under UNDERGO's name?"
+                };
+            default:
+                return new[] { "I should've shipped the microphone yesterday." };
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    //  Brief / task context helpers  (lines 15153 – 15236)
+    // ──────────────────────────────────────────────
+
+    private string SuggestedLyrics()
+    {
+        if (specialDissActive)
+            return UsesEnglishContent()
+                ? "Limited chain, wholesale tag on the back\nNorthside legend with a southside address on the map\nNever takes ads unless the insoles pay the stack\nDon't mute the mic, Xiao Hao, it's your turn to answer back"
+                : "链子说限量 包装写着批发\n北区的传说穿着南区校花\n广告从不接 除非鞋垫加价\n小豪别关麦 轮到你回答";
+        return UsesEnglishContent()
+            ? suggestedVersesEnglish[briefIndex]
+            : suggestedVerses[briefIndex];
+    }
+
+    private string CurrentKeyword()
+    {
+        if (specialDissActive)
+            return UsesEnglishContent() ? "wholesale chain" : DissKeyword;
+        return UsesEnglishContent()
+            ? keywordsEnglish[briefIndex]
+            : keywords[briefIndex];
+    }
+
+    private string CurrentBriefTitle()
+    {
+        return specialDissActive
+            ? $"DISS PROGRAM：VS. {DissOpponent}"
+            : BriefTitleAt(briefIndex);
+    }
+
+    private string CurrentBriefMood()
+    {
+        if (specialDissActive)
+            return SettingsText("节目效果 / 有律师在场",
+                "SHOW BUSINESS / LAWYER PRESENT");
+        return UsesEnglishContent()
+            ? briefMoodsEnglish[briefIndex]
+            : briefMoods[briefIndex];
+    }
+
+    private string CurrentBriefDescription()
+    {
+        if (specialDissActive)
+            return SettingsText(
+                $"使用节目组 Beat，根据档案回击 {DissOpponent}。",
+                $"USE THE PROGRAM BEAT AND THE DOSSIER TO ANSWER {DissOpponent}.");
+        return BriefDescriptionAt(briefIndex);
+    }
+
+    private string BriefTitleAt(int index)
+    {
+        index = Mathf.Clamp(index, 0, briefTitles.Length - 1);
+        return UsesEnglishContent()
+            ? briefTitlesEnglish[index]
+            : briefTitles[index];
+    }
+
+    private string BriefDescriptionAt(int index)
+    {
+        index = Mathf.Clamp(index, 0, briefs.Length - 1);
+        return UsesEnglishContent()
+            ? briefsEnglish[index]
+            : briefs[index];
+    }
+
+    // ──────────────────────────────────────────────
+    //  Reset  (lines 15343 – 15430)
+    // ──────────────────────────────────────────────
+
+    private void ResetRun()
+    {
+        var completedTutorial = tutorialRunActive;
+        lyricsGeneration++;
+        lyricsAiGenerating = false;
+        if (completedTutorial)
+        {
+            firstSongTutorialComplete = true;
+            PlayerPrefs.SetInt(TutorialCompletePreference, 1);
+            PlayerPrefs.Save();
+        }
+        tutorialRunActive = false;
+        tutorialBeatEdited = false;
+        tutorialMelodyTabOpened = false;
+        tutorialMelodyAdded = false;
+        tutorialBeatPreviewed = false;
+        tutorialLyricsGenerated = false;
+        tutorialTakePreviewed = false;
+        tutorialReleaseCommentsAcknowledged = false;
+        isRecording = false;
+        isArmingRecording = false;
+        StopMicrophoneInput();
+        CancelLiveTranscription(true);
+        releaseGeneration++;
+        aiGenerating = false;
+        liveComments.Clear();
+        liveCommentAuthors.Clear();
+        liveCommentPersonas.Clear();
+        releaseCommentFirstVisible = 0;
+        releaseAiCommentSlots = 0;
+        releaseMemeViral = false;
+        releaseMemeBonusPlays = 0;
+        releaseMemePotential = 0f;
+        releaseBossReview = "";
+        releaseBossReviewUsesAi = false;
+        producerCollabReleased = false;
+        producerCollabSucceeded = false;
+        releaseSequenceStartedAt = -100f;
+        releaseSequenceCueMask = 0;
+        releaseVisibleCommentCount = 0;
+        releaseNextCommentRevealAt = 0f;
+        releaseNextCountTickAt = 0f;
+        releaseCommentPopUntil = 0f;
+        aiCommentStatus = localAiEnabled ? "厂牌舆情组待机" : "厂牌舆情组已下班";
+        stage = Stage.Brief;
+        freeSessionMode = false;
+        taskUnread = true;
+        contactsUnread = true;
+        phoneOpen = false;
+        settingsOpen = false;
+        storeOpen = false;
+        briefIndex = (briefIndex + 1) % briefs.Length;
+        lyrics = SuggestedLyrics();
+        vocalClip = null;
+        vocalIsFallback = false;
+        quietModeTake = false;
+        vocalContentMode = 0;
+        transcriptionUsesLyricGuide = true;
+        isTranscribing = false;
+        transcribedLyrics = "";
+        liveTranscript = "";
+        liveConfirmedTranscript = "";
+        liveTentativeTranscript = "";
+        livePreviousHypothesis = "";
+        lyricEditorFirstLine = 0;
+        transcriptViewportStart = 0;
+        transcriptViewportTotalRows = 0;
+        transcriptViewportFollowsLatest = true;
+        transcriptionStatus = "尚未分析实际唱词";
+        autoToneClip = null;
+        vocalSource.Stop();
+        mixProgress = 0f;
+        isMixing = false;
+        vocalTimingOffset = -.08f;
+        SelectBeat(beatIndex, false);
+        QueueCareerEvent();
+        specialDissActive = false;
+        status = careerEventPending
+            ? completedTutorial
+                ? SettingsText("教程完成 · 一位制作人刚刚发来了合作邀请",
+                    "TUTORIAL COMPLETE // A PRODUCER JUST SENT A COLLAB OFFER")
+                : SettingsText("手机正在震动 · 收到新的生涯事件",
+                    "PHONE BUZZING // NEW CAREER EVENT")
+            : completedTutorial
+                ? SettingsText("新手任务完成 · 更多联系人和委托已经开放",
+                    "TUTORIAL COMPLETE // MORE CONTACTS AND JOBS UNLOCKED")
+                : "新委托已送达。职业生涯暂时没有结束。";
+    }
+}
