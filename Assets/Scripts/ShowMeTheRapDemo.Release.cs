@@ -228,19 +228,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = Color.white;
         }
 
-        var recordingProgress = Mathf.SmoothStep(0f, 1f,
-            Mathf.InverseLerp(.92f, 1.82f, elapsed));
         var beatProgress = Mathf.SmoothStep(0f, 1f,
             Mathf.InverseLerp(2.02f, 2.92f, elapsed));
         var totalProgress = Mathf.SmoothStep(0f, 1f,
             Mathf.InverseLerp(3.12f, 4.02f, elapsed));
-        DrawCinematicScoreRow(panel, panel.y + 180f,
-            SettingsText("录音评分", "VOCAL SCORE"), ReleaseRecordingScore(),
-            recordingProgress, beatIce, elapsed >= .92f);
-        DrawCinematicScoreRow(panel, panel.y + 270f,
+        if (elapsed >= .92f)
+            DrawReleaseRecordingDna(panel, panel.y + 166f);
+        DrawCinematicScoreRow(panel, panel.y + 330f,
             SettingsText("BEAT 评分", "BEAT SCORE"), ReleaseBeatScore(),
             beatProgress, acid, elapsed >= 2.02f);
-        DrawCinematicScoreRow(panel, panel.y + 360f,
+        DrawCinematicScoreRow(panel, panel.y + 400f,
             SettingsText("综合评分", "OVERALL SCORE"), rating,
             totalProgress, beatRose, elapsed >= 3.12f);
 
@@ -264,6 +261,64 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (elapsed >= 5.42f)
             DrawReleaseChartRankReveal(panel, elapsed);
+    }
+
+    private void DrawReleaseRecordingDna(Rect panel, float y)
+    {
+        var names = new[]
+        {
+            SettingsText("节奏", "RHYTHM"), SettingsText("FLOW", "FLOW"),
+            SettingsText("卡拍", "TIMING"), SettingsText("能量", "ENERGY"),
+            SettingsText("咬字", "PRONUNCIATION"), SettingsText("情绪", "EMOTION"),
+            SettingsText("歌词", "LYRICS"), SettingsText("表现", "PERFORMANCE")
+        };
+        var values = new[]
+        {
+            recordingRhythmScore, recordingFlowScore, recordingTimingScore,
+            recordingEnergyScore, recordingPronunciationScore,
+            recordingEmotionScore,
+            recordingLyricsAccuracyAvailable ? recordingLyricsAccuracyScore : -1,
+            recordingPerformanceScore
+        };
+        var title = new GUIStyle(releaseSmallStyle)
+        {
+            fontSize = 12,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        GUI.color = beatIce;
+        GUI.Label(new Rect(panel.x + 30f, y - 24f, panel.width - 60f, 22f),
+            SettingsText("演唱特征", "VOCAL FEATURES"), title);
+        GUI.color = Color.white;
+        var gap = 8f;
+        var width = (panel.width - 60f - gap * 3f) / 4f;
+        for (var index = 0; index < values.Length; index++)
+        {
+            var column = index % 4;
+            var row = index / 4;
+            var rect = new Rect(panel.x + 30f + column * (width + gap),
+                y + row * 58f, width, 49f);
+            GUI.color = new Color(.025f, .045f, .065f, .94f);
+            GUI.DrawTexture(rect, whiteTexture);
+            GUI.color = index == 6 ? beatRose : beatIce;
+            DrawOutline(rect, 1f);
+            var metricStyle = new GUIStyle(releaseSmallStyle)
+            {
+                fontSize = 10,
+                alignment = TextAnchor.UpperLeft,
+                padding = new RectOffset(7, 0, 4, 0)
+            };
+            var gradeStyle = new GUIStyle(releaseHeaderStyle)
+            {
+                fontSize = 18,
+                alignment = TextAnchor.MiddleRight,
+                padding = new RectOffset(0, 8, 13, 0)
+            };
+            GUI.Label(rect, names[index], metricStyle);
+            GUI.Label(rect, values[index] < 0 ? "--" : RecordingDnaGrade(values[index]),
+                gradeStyle);
+            GUI.color = Color.white;
+        }
     }
 
     private void DrawReleaseChartRankReveal(Rect panel, float elapsed)
@@ -410,8 +465,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var rowY = panel.y + 125f;
         var rowGap = (panel.height - 260f) / 3f;
-        DrawDockedScoreRow(panel, rowY, SettingsText("录音", "VOCAL"),
-            ReleaseRecordingScore(), beatIce, label);
+        DrawDockedRecordingDnaRow(panel, rowY, label);
         DrawDockedScoreRow(panel, rowY + rowGap, "BEAT",
             ReleaseBeatScore(), acid, label);
         DrawDockedScoreRow(panel, rowY + rowGap * 2f,
@@ -452,6 +506,28 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             $"{name}　{score:000}", label);
         DrawReleaseScoreMeter(new Rect(panel.x + 20f, y + 31f,
             panel.width - 40f, 12f), score, accentColor);
+    }
+
+    private void DrawDockedRecordingDnaRow(Rect panel, float y, GUIStyle label)
+    {
+        GUI.color = beatIce;
+        GUI.Label(new Rect(panel.x + 20f, y, panel.width - 40f, 26f),
+            SettingsText("录音表现", "VOCAL PERFORMANCE"), label);
+        GUI.color = Color.white;
+        var compact = new GUIStyle(releaseSmallStyle)
+        {
+            fontSize = Mathf.Max(9, label.fontSize - 4),
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip
+        };
+        var lyricGrade = recordingLyricsAccuracyAvailable
+            ? RecordingDnaGrade(recordingLyricsAccuracyScore)
+            : "--";
+        GUI.Label(new Rect(panel.x + 20f, y + 27f, panel.width - 40f, 28f),
+            $"TIM {RecordingDnaGrade(recordingTimingScore)}  ·  " +
+            $"FLOW {RecordingDnaGrade(recordingFlowScore)}  ·  " +
+            $"ENE {RecordingDnaGrade(recordingEnergyScore)}  ·  LYR {lyricGrade}",
+            compact);
     }
 
     private void DrawReleaseCommentLoading()
@@ -517,7 +593,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private static Rect ReleasePlateLocalRect()
     {
-        return new Rect(0f, 48f, 1180f, 663.4f);
+        return new Rect(0f, 44f, 1180f, 663.4f);
     }
 
     private static Rect ReleasePlateRect(float x, float y, float width, float height)
@@ -544,15 +620,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int ReleaseRecordingScore()
     {
         var kind = AnalyzeVocalTake(out _, out _);
+        var dnaScore = RecordingDnaOverall();
         if (kind == VocalTakeKind.Missing || kind == VocalTakeKind.Silent)
-            return Mathf.Clamp(flowScore, 0, 24);
+            return Mathf.Clamp(dnaScore, 0, 24);
         if (kind == VocalTakeKind.Fragmented)
-            return Mathf.Clamp(flowScore, 20, 58);
+            return Mathf.Clamp(dnaScore, 8, 45);
         if (kind == VocalTakeKind.Simulated)
             return 45;
         if (kind == VocalTakeKind.Quiet)
             return Mathf.Clamp(CurrentLyricDraftScore(), 42, 72);
-        return Mathf.Clamp(flowScore, 25, 100);
+        return Mathf.Clamp(dnaScore, 25, 100);
     }
 
     private int ReleaseBeatScore()
@@ -706,22 +783,55 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var samples = new float[sampleCount];
         if (!vocalClip.GetData(samples, 0)) return VocalTakeKind.Missing;
 
-        double energy = 0d;
-        var activeSamples = 0;
+        var channels = Mathf.Max(1, vocalClip.channels);
+        var windowFrames = Mathf.Max(128, vocalClip.frequency / 50);
+        var windowCount = Mathf.CeilToInt(vocalClip.samples /
+                                           (float)windowFrames);
+        var windowEnergy = new double[windowCount];
+        var windowValues = new int[windowCount];
+        var aboveGate = new bool[windowCount];
         var peak = 0f;
-        for (var i = 0; i < samples.Length; i++)
+        for (var frame = 0; frame < vocalClip.samples; frame++)
+        for (var channel = 0; channel < channels; channel++)
         {
-            var magnitude = Mathf.Abs(samples[i]);
-            energy += samples[i] * samples[i];
-            if (magnitude > .012f) activeSamples++;
+            var value = samples[frame * channels + channel];
+            var magnitude = Mathf.Abs(value);
+            var window = frame / windowFrames;
+            windowEnergy[window] += value * value;
+            windowValues[window]++;
             if (magnitude > peak) peak = magnitude;
         }
+        for (var window = 0; window < windowCount; window++)
+            aboveGate[window] = Mathf.Sqrt((float)(windowEnergy[window] /
+                Mathf.Max(1, windowValues[window]))) > .012f;
 
-        rms = Mathf.Sqrt((float)(energy / samples.Length));
-        activeRatio = activeSamples / (float)samples.Length;
+        double sustainedEnergy = 0d;
+        var sustainedValues = 0;
+        var runStart = -1;
+        for (var window = 0; window <= windowCount; window++)
+        {
+            var active = window < windowCount && aboveGate[window];
+            if (active && runStart < 0) runStart = window;
+            if (active || runStart < 0) continue;
+            if (window - runStart >= 10)
+                for (var accepted = runStart; accepted < window; accepted++)
+                {
+                    sustainedEnergy += windowEnergy[accepted];
+                    sustainedValues += windowValues[accepted];
+                }
+            runStart = -1;
+        }
+        rms = sustainedValues > 0
+            ? Mathf.Sqrt((float)(sustainedEnergy / sustainedValues))
+            : 0f;
+        activeRatio = sustainedValues / (float)Mathf.Max(1, samples.Length);
         if (peak < .018f || rms < .004f || activeRatio < .015f)
             return VocalTakeKind.Silent;
         if (vocalClip.length < 1.4f || activeRatio < .10f)
+            return VocalTakeKind.Fragmented;
+        var verifiedVoiceRatio = flowDetectedVoiceSeconds /
+                                 Mathf.Max(.1f, vocalClip.length);
+        if (verifiedVoiceRatio < .025f)
             return VocalTakeKind.Fragmented;
         if (string.IsNullOrWhiteSpace(lyrics) || lyrics.Trim().Length < 8)
             return VocalTakeKind.Unscripted;
@@ -737,6 +847,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             vocalActivityScore = 0;
             vocalClarityScore = 0;
             vocalCompletenessScore = 0;
+            ResetRecordingDna();
             RecalculateFlowScore();
             return;
         }
@@ -747,6 +858,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             vocalActivityScore = 45;
             vocalClarityScore = 45;
             vocalCompletenessScore = 45;
+            UpdateRecordingDnaLive();
             RecalculateFlowScore();
             return;
         }
@@ -758,6 +870,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             vocalActivityScore = 0;
             vocalClarityScore = 0;
             vocalCompletenessScore = Mathf.Clamp(lyricScore, 0, 72);
+            UpdateRecordingDnaLive();
             RecalculateFlowScore();
             return;
         }
@@ -765,8 +878,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (flowRhythmAttempts == 0)
             vocalRhythmStabilityScore = 30;
 
-        vocalActivityScore = Mathf.Clamp(Mathf.RoundToInt(
+        var amplitudeActivityScore = Mathf.Clamp(Mathf.RoundToInt(
             Mathf.InverseLerp(.05f, .38f, activeRatio) * 100f), 0, 100);
+        var verifiedVoiceRatio = Mathf.Clamp01(flowDetectedVoiceSeconds /
+                                                Mathf.Max(.1f, vocalClip.length));
+        var verifiedActivityScore = Mathf.RoundToInt(
+            Mathf.InverseLerp(.025f, .34f, verifiedVoiceRatio) * 100f);
+        vocalActivityScore = Mathf.Min(amplitudeActivityScore,
+            verifiedActivityScore);
 
         var loudnessQuality = Mathf.InverseLerp(.004f, .035f, rms);
         var signalMargin = rms / Mathf.Max(.0035f,
@@ -797,11 +916,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (kind == VocalTakeKind.Fragmented)
         {
-            vocalActivityScore = Mathf.Min(vocalActivityScore, 55);
-            vocalClarityScore = Mathf.Min(vocalClarityScore, 65);
-            vocalCompletenessScore = Mathf.Min(vocalCompletenessScore, 45);
+            vocalActivityScore = Mathf.Min(vocalActivityScore, 42);
+            vocalClarityScore = Mathf.Min(vocalClarityScore, 48);
+            vocalCompletenessScore = Mathf.Min(vocalCompletenessScore, 38);
         }
 
+        AnalyzeFinishedRecordingDna();
         RecalculateFlowScore();
     }
 
@@ -1577,9 +1697,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 (specialDissActive ? $"Diss opponent: {DissOpponent}. The opponent is hinting the player went silent after their old crew disbanded. Don't explain this backstory.\n" : "") +
                 $"Beat: {beatNames[beatIndex]}, {beatBpms[beatIndex]} BPM\n" +
                 $"Beat evidence: production score {ReleaseBeatScore()}/100; active rhythm hits {rhythmHits}.\n" +
-                $"Vocal evidence: score {flowScore}/100; rhythm stability {vocalRhythmStabilityScore}/100; " +
-                $"active voice {vocalActivityScore}/100; clarity {vocalClarityScore}/100; " +
-                $"completeness {vocalCompletenessScore}/100; keyword bonus {flowKeywordHits * 5}; " +
+                $"Recording DNA: rhythm {recordingRhythmScore}/100; flow {recordingFlowScore}/100; " +
+                $"timing {recordingTimingScore}/100; energy {recordingEnergyScore}/100; " +
+                $"pronunciation {recordingPronunciationScore}/100; emotion {recordingEmotionScore}/100; " +
+                $"lyrics accuracy {(recordingLyricsAccuracyAvailable ? recordingLyricsAccuracyScore.ToString() : "N/A")}; " +
+                $"performance {recordingPerformanceScore}/100; keyword bonus {flowKeywordHits * 5}; " +
                 $"rhyme bonus +{flowRhymeBonus} ({flowRhymeHits} accepted links ×5); scheme {flowRhymeScheme}; " +
                 $"rhyme accuracy {flowRhymeAccuracy}/100; density {flowRhymeDensity}/100; " +
                 $"chain {flowRhymeChainScore}/100; complexity {flowRhymeComplexity}/100.\n" +
@@ -1652,9 +1774,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 (specialDissActive ? $"Diss对手：{DissOpponent}；对手正在暗示玩家旧组合解散后曾长期停麦，但不要解释完整背景。\n" : "") +
                 $"Beat：{beatNames[beatIndex]}，{beatBpms[beatIndex]} BPM\n" +
                 $"Beat证据：制作分 {ReleaseBeatScore()}/100；有效节奏触发 {rhythmHits} 次。\n" +
-                $"人声证据：录音分 {flowScore}/100；节奏稳定 {vocalRhythmStabilityScore}/100；" +
-                $"有效演唱 {vocalActivityScore}/100；声音清晰 {vocalClarityScore}/100；" +
-                $"完整度 {vocalCompletenessScore}/100；关键词小额加分 {flowKeywordHits * 5}；" +
+                $"录音DNA：节奏 {recordingRhythmScore}/100；Flow {recordingFlowScore}/100；" +
+                $"卡拍 {recordingTimingScore}/100；能量 {recordingEnergyScore}/100；" +
+                $"咬字 {recordingPronunciationScore}/100；情绪 {recordingEmotionScore}/100；" +
+                $"歌词准确 {(recordingLyricsAccuracyAvailable ? recordingLyricsAccuracyScore.ToString() : "不适用")}；" +
+                $"表现力 {recordingPerformanceScore}/100；关键词小额加分 {flowKeywordHits * 5}；" +
                 $"押韵加分 +{flowRhymeBonus}（{flowRhymeHits} 组×5）；韵式 {flowRhymeScheme}；" +
                 $"押韵准确 {flowRhymeAccuracy}/100；密度 {flowRhymeDensity}/100；" +
                 $"连续性 {flowRhymeChainScore}/100；复杂度 {flowRhymeComplexity}/100。\n" +
@@ -1889,16 +2013,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // --- Vocal contribution ---
         // Delivery metrics update live. Keyword and the final phonetic rhyme
         // analysis are applied only after the full local transcript is ready.
-        var flowContribution = flowScore * 0.42f;  // 0 – 42
+        var recordingContribution = ReleaseRecordingScore() * .45f;
 
         var keywordBonus = KeywordMatched(evaluatedLyrics, CurrentKeyword()) ? 3f : 0f;
         // Longer lyrics still help, but the ceiling is lower and it takes
         // more text to reach it so mumbling isn't over-rewarded.
-        var lengthBonus = Mathf.Clamp(evaluatedLyrics.Length / 10f, 3f, 15f);
-        var beatBonus = beatIndex * 2f;               // 0 – 14
+        var lyricCraft = CurrentLyricDraftScore() * .13f;
+        var beatContribution = ReleaseBeatScore() * .30f;
         var gearBonus = gearEquipped[2] ? 3f : 0f;    // 匪帮头巾
 
-        var raw = 20f + flowContribution + keywordBonus + lengthBonus + beatBonus + gearBonus;
+        // Song result = recording identity + composition identity. The final
+        // number is a release outcome, never a replacement for the DNA panel.
+        var raw = 9f + recordingContribution + beatContribution + lyricCraft +
+                  keywordBonus + gearBonus;
         rating = Mathf.Clamp(Mathf.RoundToInt(raw * qualityMultiplier), 20, 100);
 
         plays = 620 + rating * rating + (briefIndex + 1) * 731;
@@ -2620,6 +2747,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         autoToneClip = null;
         vocalSource.Stop();
         mixProgress = 0f;
+        mixStartedAt = 0f;
+        mixElapsedSeconds = 0f;
         isMixing = false;
         vocalTimingOffset = -.08f;
         SelectBeat(beatIndex, false);
