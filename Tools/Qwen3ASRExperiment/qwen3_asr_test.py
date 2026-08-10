@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import platform
 import sys
 import tempfile
@@ -345,12 +346,20 @@ def transcribe_audio(
 
 
 def write_json_atomically(path: Path, payload: dict[str, Any]) -> None:
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
+    # Unity domain reloads can briefly leave more than one warm ASR worker
+    # watching the same request directory. Give every writer a unique staging
+    # file so one worker cannot move another worker's .tmp file away.
+    temporary = path.with_name(
+        f"{path.name}.tmp-{os.getpid()}-{time.time_ns()}"
     )
-    temporary.replace(path)
+    try:
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def run_server(args: argparse.Namespace) -> int:

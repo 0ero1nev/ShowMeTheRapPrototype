@@ -23,11 +23,13 @@
 
 ## 运行
 
-用 Tuanjie `2022.3.62t11` 打开项目，等待导入完成，然后打开：
+用 Unity `6000.5.7f1` 打开项目，等待导入完成，然后打开：
 
 `Assets/Scenes/ShowMeTheRapDemo.unity`
 
 点击编辑器顶部播放按钮。
+
+代码模块和修改入口见 [`Docs/ARCHITECTURE.md`](Docs/ARCHITECTURE.md)。
 
 首次使用麦克风时，macOS 可能要求授予团结编辑器麦克风权限。
 

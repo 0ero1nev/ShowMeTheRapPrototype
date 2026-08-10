@@ -2062,6 +2062,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseControversyScore = CalculateReleaseControversyScore();
         UpdateUndergroundChartAfterRelease();
         EvaluateLabelObjectivesAfterRelease();
+        streetReputation = Mathf.Clamp(
+            streetReputation + releaseLabelGain + releaseObjectiveRewardRep,
+            0, 999);
+        internetTraffic = Mathf.Max(0, internetTraffic + plays);
         // Pick once per release so the boss does not change their mind every
         // time Unity repaints the result screen.
         releaseBossReview = PickBossReview();
@@ -2683,8 +2687,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (completedTutorial)
         {
             firstSongTutorialComplete = true;
-            PlayerPrefs.SetInt(TutorialCompletePreference, 1);
-            PlayerPrefs.Save();
+            DemoPreferences.MarkTutorialComplete();
         }
         tutorialRunActive = false;
         tutorialBeatEdited = false;

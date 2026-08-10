@@ -1,0 +1,3100 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEngine;
+using UnityEngine.Networking;
+
+public sealed partial class ShowMeTheRapDemo
+{
+    private void DrawRecord()
+    {
+        var pageEnabled = GUI.enabled;
+        var elapsed = isRecording ? Time.time - recordStartedAt : 0f;
+        var plate = RecordPlateLocalRect();
+        if (recordHardwarePlateTexture != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(plate, recordHardwarePlateTexture, ScaleMode.StretchToFill);
+        }
+        else
+        {
+            DrawBeatChassisPanel(plate, true);
+        }
+
+        // Top rack displays.
+        var boothTitleStyle = new GUIStyle(beatHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        DrawPinnedLabel(RecordPlateRect(88f, 67f, 442f, 68f),
+            "UNDERGO // VOCAL BOOTH", boothTitleStyle,
+            new Color(.94f, .89f, .82f));
+        GUI.color = beatIce;
+        GUI.Label(RecordPlateRect(570f, 69f, 146f, 62f),
+            $"{beatBpms[beatIndex]} BPM", phoneButtonLabelStyle);
+        GUI.Label(RecordPlateRect(730f, 69f, 142f, 62f),
+            $"TAKE {(vocalClip == null ? 1 : 2):00}", phoneButtonLabelStyle);
+        DrawRecordMiniWaveform(RecordPlateRect(892f, 76f, 202f, 48f),
+            isRecording ? liveInputLevel : .08f);
+        GUI.Label(RecordPlateRect(1087f, 69f, 132f, 62f),
+            isArmingRecording && countInBeat > 0
+                ? "STANDBY"
+                : FormatRecordingTime(
+                    Mathf.Clamp(elapsed, 0f, MaximumRecordingSeconds)),
+            phoneNavStyle);
+        GUI.Label(RecordPlateRect(1232f, 69f, 190f, 62f),
+            $"{(transcriptionUsesLyricGuide ? WhisperLanguageCode().ToUpperInvariant() : "AUTO")} / OFFLINE",
+            phoneNavStyle);
+        GUI.color = Color.white;
+
+        GUI.color = beatLavender;
+        GUI.Label(RecordPlateRect(230f, 167f, 440f, 36f),
+            !isRecording && flowRhymeFinalized &&
+            !string.IsNullOrWhiteSpace(transcribedLyrics)
+                ? SettingsText("AI 识别 // 绿：关键词　紫：押韵",
+                    "AI RESULT // GREEN: KEY · PURPLE: RHYME")
+                : transcriptionUsesLyricGuide
+                ? "LYRICS // FOLLOW THE LINE"
+                : "FREESTYLE // LIVE TRANSCRIPT",
+            phoneNavStyle);
+        GUI.Label(RecordPlateRect(925f, 167f, 190f, 36f),
+            isArmingRecording
+                ? "INPUT // STANDBY"
+                : "INPUT // LIVE",
+            phoneNavStyle);
+        GUI.color = Color.white;
+
+        // Lyric CRT: keep the guide visible during recording; confirmed words and
+        // rhyme/keyword hits are layered through the existing rich-text markup.
+        HandleTranscriptViewportScroll(
+            RecordPlateRect(86f, 218f, 665f, 405f));
+        var recordLyricRows = BuildRecordLyricRows();
+        for (var line = 0; line < recordLyricRows.Length; line++)
+        {
+            var rowY = 248f + line * 82f;
+            var numberRect = RecordPlateRect(104f, rowY, 58f, 54f);
+            var lyricRow = RecordPlateRect(166f, rowY, 562f, 54f);
+            var displayLineNumber = transcriptViewportStart + line + 1;
+            GUI.Label(numberRect, $"{displayLineNumber:00}",
+                lyricLineNumberStyle);
+            GUI.Label(lyricRow, recordLyricRows[line], liveTranscriptStyle);
+        }
+        GUI.color = new Color(.44f, .53f, .62f);
+        var transcriptRangeSuffix =
+            transcriptViewportTotalRows > 4
+                ? $" // {TranscriptViewportRangeLabel()}"
+                : "";
+        var recordStatusText = isArmingRecording
+                ? "GET READY // 倒数结束后从第一拍开始"
+                : isRecording
+                    ? transcriptionUsesLyricGuide
+                        ? $"REC {elapsed:0.0}s / 60.0s // STOP 可随时保存"
+                        : $"REC {elapsed:0.0}s / 60.0s // STOP 可随时保存" +
+                          transcriptRangeSuffix
+                    : vocalClip != null
+                        ? !transcriptionUsesLyricGuide && isTranscribing
+                            ? $"TAKE SAVED {vocalClip.length:0.0}s // 正在识别完整唱词"
+                            : !string.IsNullOrWhiteSpace(transcribedLyrics)
+                                ? $"演唱分 {flowScore:000} // 关键词 +{flowKeywordHits * 5} // " +
+                                  $"押韵 {flowRhymeHits}×5 = +{flowRhymeBonus}" +
+                                  transcriptRangeSuffix
+                                : $"TAKE SAVED {vocalClip.length:0.0}s // 可试听、重录或送去混音"
+                        : transcriptionUsesLyricGuide
+                            ? "最多录 60 秒 // 可随时 STOP // 唱出来更好"
+                            : "最多录 60 秒 // 可随时 STOP // 戴耳机识别更准";
+        var recordStatusRect = RecordPlateRect(100f, 578f, 635f, 46f);
+        var recordStatusStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        var recordStatusContent = new GUIContent(recordStatusText);
+        while (recordStatusStyle.fontSize > 8 &&
+               recordStatusStyle.CalcSize(recordStatusContent).x >
+               recordStatusRect.width)
+            recordStatusStyle.fontSize--;
+        GUI.Label(recordStatusRect, recordStatusContent, recordStatusStyle);
+
+        // Live waveform, clock and input strips.
+        var recordWaveformRect = RecordPlateRect(850f, 233f, 335f, 270f);
+        DrawRecordWaveform(recordWaveformRect,
+            isRecording ? liveInputLevel : vocalClip != null ? .12f : .035f);
+        if (isArmingRecording && countInBeat > 0)
+            DrawRecordCountdownOverlay(recordWaveformRect);
+        GUI.color = new Color(.50f, .48f, .58f);
+        GUI.Label(RecordPlateRect(858f, 490f, 320f, 28f),
+            "00:00                 00:30                 01:00", phoneNavStyle);
+        GUI.color = Color.white;
+        DrawRecordLevelStrip(RecordPlateRect(930f, 550f, 245f, 28f),
+            beatSource.isPlaying ? .68f : .12f, beatIce);
+        DrawRecordLevelStrip(RecordPlateRect(930f, 606f, 245f, 28f),
+            Mathf.Clamp01(liveInputLevel * 24f), beatRose);
+        GUI.color = new Color(.74f, .68f, .76f);
+        GUI.Label(RecordPlateRect(852f, 548f, 80f, 30f), "BEAT", phoneNavStyle);
+        GUI.Label(RecordPlateRect(852f, 604f, 80f, 30f), "VOICE", phoneNavStyle);
+
+        // Performance feedback must compete with the lyric CRT for attention.
+        // Use a bright live instrument hierarchy instead of a passive text log.
+        DrawProminentFlowScorePanel();
+        var cassetteRect = RecordPlateRect(1430f, 38f, 190f, 118f);
+        if (autoToneUnlocked &&
+            DrawLyricHotspot(cassetteRect,
+                autoToneEnabled ? "关闭 AUTO TUNE" : "开启 AUTO TUNE"))
+            ToggleAutoTone();
+
+        // Bottom physical controls.
+        var backRect = RecordPlateRect(255f, 735f, 155f, 175f);
+        var playRect = RecordPlateRect(450f, 735f, 185f, 175f);
+        var recordRect = RecordPlateRect(675f, 710f, 290f, 205f);
+        var retakeRect = RecordPlateRect(1005f, 735f, 175f, 175f);
+        var quietRect = RecordPlateRect(1207f, 735f, 190f, 175f);
+        var mixRect = RecordPlateRect(1418f, 735f, 182f, 175f);
+
+        GUI.enabled = pageEnabled && !isArmingRecording;
+        if (DrawRecordPlateButton(backRect, "BACK", beatLavender, true))
+            NavigateBack();
+
+        var previewing = vocalSource.isPlaying || beatSource.isPlaying;
+        if (DrawRecordPlateButton(playRect,
+                previewing ? "STOP" : vocalClip != null ? "PLAY\nBEAT" : "PLAY\nBEAT",
+                beatIce, true))
+        {
+            if (previewing) StopTakePreview();
+            else if (vocalClip != null) PlayTakeTogether();
+            else
+            {
+                beatSource.time = 0f;
+                beatSource.Play();
+            }
+            if (tutorialRunActive && vocalClip != null)
+                tutorialTakePreviewed = true;
+        }
+        tutorialTakePreviewRect = TutorialContentRect(playRect);
+
+        var recordButtonLabel = isArmingRecording
+            ? "CANCEL"
+            : isRecording ? "STOP" : "RECORD";
+        if (DrawRecordPlateButton(recordRect,
+                recordButtonLabel, beatRose, true, true))
+        {
+            if (isRecording) StopRecording();
+            else StartRecording();
+        }
+        if (vocalClip == null)
+            tutorialRecordStartRect = TutorialContentRect(recordRect);
+
+        if (DrawRecordPlateButton(retakeRect, "RETAKE", beatLavender,
+                vocalClip != null && !isRecording))
+            StartRecording();
+        if (DrawRecordPlateButton(quietRect, "QUIET\nMODE", beatLavender,
+                !isRecording))
+            CreateQuietTake();
+        if (DrawRecordPlateButton(mixRect, "SEND TO\nMIX", beatRose,
+                vocalClip != null && !isRecording))
+            StartMix();
+        tutorialTakeUseRect = TutorialContentRect(mixRect);
+        GUI.enabled = pageEnabled;
+        DrawLowVoiceWarningOverlay();
+    }
+
+    private static Rect RecordPlateLocalRect()
+    {
+        return new Rect(0f, 44f, 1180f, 664f);
+    }
+
+    private static Rect RecordPlateRect(float sourceX, float sourceY,
+        float sourceWidth, float sourceHeight)
+    {
+        var plate = RecordPlateLocalRect();
+        const float sourceWidthPixels = 1672f;
+        const float sourceHeightPixels = 941f;
+        return new Rect(
+            plate.x + sourceX / sourceWidthPixels * plate.width,
+            plate.y + sourceY / sourceHeightPixels * plate.height,
+            sourceWidth / sourceWidthPixels * plate.width,
+            sourceHeight / sourceHeightPixels * plate.height);
+    }
+
+    private static string FormatRecordingTime(float elapsedSeconds)
+    {
+        var wholeSeconds = Mathf.Clamp(
+            Mathf.FloorToInt(elapsedSeconds), 0,
+            Mathf.RoundToInt(MaximumRecordingSeconds));
+        return $"{wholeSeconds / 60:00}:{wholeSeconds % 60:00}";
+    }
+
+    private string[] BuildRecordLyricRows()
+    {
+        // Guided recording keeps the written verse authoritative. The hardware
+        // can show four rows at once, so longer player-written verses scroll
+        // through the same viewport instead of being collapsed into row four.
+        if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics) &&
+            (isRecording || isArmingRecording || isTranscribing ||
+             string.IsNullOrWhiteSpace(transcribedLyrics)))
+        {
+            var guideLines = SplitLyricEditorLines(lyrics);
+            transcriptViewportTotalRows = guideLines.Length;
+            var maximumStart = Mathf.Max(0, guideLines.Length - 4);
+            if (isRecording && transcriptViewportFollowsLatest)
+            {
+                var totalCharacters = Mathf.Max(1, CompactLyricText(lyrics).Length);
+                var currentCharacter = Mathf.RoundToInt(
+                    guidedLyricProgress * totalCharacters);
+                var traversed = 0;
+                var currentLine = 0;
+                for (var index = 0; index < guideLines.Length; index++)
+                {
+                    traversed += CompactLyricText(guideLines[index]).Length;
+                    currentLine = index;
+                    if (traversed >= currentCharacter) break;
+                }
+                transcriptViewportStart = Mathf.Clamp(
+                    currentLine - 2, 0, maximumStart);
+            }
+            else
+            {
+                transcriptViewportStart = Mathf.Clamp(
+                    transcriptViewportStart, 0, maximumStart);
+            }
+            return BuildGuidedLyricRows();
+        }
+
+        // During freestyle recording the newest low-latency hypothesis must
+        // stay visible. Once recording stops, replace it with the final
+        // high-accuracy local transcript when that becomes available.
+        var transcript = isRecording && !string.IsNullOrWhiteSpace(liveTranscript)
+            ? liveTranscript
+            : !string.IsNullOrWhiteSpace(transcribedLyrics)
+                ? transcribedLyrics
+                : liveTranscript;
+        if (!string.IsNullOrWhiteSpace(transcript))
+        {
+            var allRows = SplitRecordTranscriptRows(transcript);
+            transcriptViewportTotalRows = allRows.Count;
+            var maximumStart = Mathf.Max(0, allRows.Count - 4);
+            if (transcriptViewportFollowsLatest)
+                transcriptViewportStart = maximumStart;
+            transcriptViewportStart = Mathf.Clamp(
+                transcriptViewportStart, 0, maximumStart);
+            var markedRows = new string[4];
+            var transcriptSearchCursor = 0;
+            for (var skipped = 0;
+                 skipped < transcriptViewportStart && skipped < allRows.Count;
+                 skipped++)
+            {
+                var skippedRow = allRows[skipped];
+                var skippedStart = transcript.IndexOf(skippedRow,
+                    transcriptSearchCursor, StringComparison.Ordinal);
+                transcriptSearchCursor = (skippedStart < 0
+                    ? transcriptSearchCursor
+                    : skippedStart) + skippedRow.Length;
+            }
+            for (var index = 0; index < markedRows.Length; index++)
+            {
+                var sourceIndex = transcriptViewportStart + index;
+                var row = sourceIndex < allRows.Count
+                    ? allRows[sourceIndex]
+                    : "";
+                var rowStart = string.IsNullOrWhiteSpace(row)
+                    ? transcriptSearchCursor
+                    : transcript.IndexOf(row, transcriptSearchCursor,
+                        StringComparison.Ordinal);
+                if (rowStart < 0) rowStart = transcriptSearchCursor;
+                var confirmedInRow = isRecording &&
+                                     !transcriptionUsesLyricGuide
+                    ? Mathf.Clamp(liveConfirmedTranscript.Length - rowStart,
+                        0, row != null ? row.Length : 0)
+                    : -1;
+                markedRows[index] = string.IsNullOrWhiteSpace(row)
+                    ? ""
+                    : BuildLiveTranscriptMarkup(row, confirmedInRow);
+                transcriptSearchCursor = rowStart + (row != null ? row.Length : 0);
+            }
+            if (isRecording)
+            {
+                for (var index = markedRows.Length - 1; index >= 0; index--)
+                {
+                    if (string.IsNullOrWhiteSpace(markedRows[index])) continue;
+                    if (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0)
+                        markedRows[index] += " <color=#66E0F0>▋</color>";
+                    break;
+                }
+            }
+            return markedRows;
+        }
+
+        var emptyRows = new string[4];
+        transcriptViewportStart = 0;
+        transcriptViewportTotalRows = 0;
+        emptyRows[0] = vocalClip != null && isTranscribing
+            ? "<color=#66E0F0>ANALYZING TAKE // 正在识别完整唱词……</color>"
+            : isRecording
+                ? liveTranscriptionBusy
+                    ? "<color=#66E0F0>LISTENING // 正在识别这一段……</color>"
+                    : "<color=#777180>LISTENING // 等待清晰人声……</color>"
+                : "<color=#777180>FREESTYLE MODE // 开麦后唱词会显示在这里</color>";
+        return emptyRows;
+    }
+
+    private void DrawRecordMiniWaveform(Rect rect, float level)
+    {
+        var strength = Mathf.Clamp01(level * 18f + .10f);
+        var centerY = rect.center.y;
+        for (var index = 0; index < 28; index++)
+        {
+            var phase = Time.unscaledTime * 5.2f + index * 1.13f;
+            var height = 2f + (4f + 14f * Mathf.Abs(Mathf.Sin(phase))) *
+                         strength * (.55f + Hash01(8100 + index) * .55f);
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .58f + strength * .34f);
+            GUI.DrawTexture(new Rect(rect.x + index * rect.width / 28f,
+                centerY - height * .5f, 2f, height), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawRecordWaveform(Rect rect, float level)
+    {
+        var strength = Mathf.Clamp01(level * 20f + (vocalClip != null ? .18f : .04f));
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .10f);
+        for (var column = 1; column < 6; column++)
+            GUI.DrawTexture(new Rect(rect.x + rect.width * column / 6f,
+                rect.y, 1f, rect.height), whiteTexture);
+        for (var row = 1; row < 5; row++)
+            GUI.DrawTexture(new Rect(rect.x, rect.y + rect.height * row / 5f,
+                rect.width, 1f), whiteTexture);
+
+        var centerY = rect.center.y;
+        for (var index = 0; index < 72; index++)
+        {
+            var phase = index * 1.77f + (isRecording ? Time.unscaledTime * 6f : 0f);
+            var envelope = .24f + .76f * Mathf.Abs(Mathf.Sin(index * .19f + 1.3f));
+            var noise = .32f + Hash01(9300 + index * 17) * .68f;
+            var height = 3f + rect.height * .40f * strength * envelope * noise *
+                         (.45f + .55f * Mathf.Abs(Mathf.Sin(phase)));
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .50f + noise * .38f);
+            GUI.DrawTexture(new Rect(rect.x + index * rect.width / 72f,
+                centerY - height, 2f, height * 2f), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawRecordCountdownOverlay(Rect rect)
+    {
+        var stepProgress = Mathf.Clamp01(
+            Time.unscaledTime - recordingCountdownStepStartedAt);
+        var pulse = Mathf.Sin(stepProgress * Mathf.PI);
+
+        // The countdown belongs to the input monitor, so it never covers the
+        // lyrics or looks like a modal debug message.
+        GUI.color = new Color(.008f, .012f, .025f, .48f + pulse * .12f);
+        GUI.DrawTexture(rect, whiteTexture);
+
+        if (recordCountdownStyle == null)
+        {
+            recordCountdownStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 58,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                clipping = TextClipping.Clip,
+                wordWrap = false,
+                normal = { textColor = Color.white }
+            };
+        }
+
+        GUI.color = new Color(beatLavender.r, beatLavender.g, beatLavender.b, .76f);
+        GUI.Label(new Rect(rect.x, rect.y + rect.height * .10f,
+            rect.width, rect.height * .18f), "GET READY", phoneNavStyle);
+
+        var digitScale = Mathf.Lerp(1.08f, .92f, stepProgress);
+        var digitRect = new Rect(
+            rect.center.x - rect.width * .24f * digitScale,
+            rect.center.y - rect.height * .30f * digitScale,
+            rect.width * .48f * digitScale,
+            rect.height * .60f * digitScale);
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b,
+            .82f + pulse * .18f);
+        GUI.Label(digitRect, Mathf.Clamp(countInBeat, 1, 3).ToString(),
+            recordCountdownStyle);
+
+        var lampWidth = Mathf.Max(8f, rect.width * .045f);
+        var lampGap = lampWidth * .62f;
+        var lampsWidth = lampWidth * 3f + lampGap * 2f;
+        var lampX = rect.center.x - lampsWidth * .5f;
+        var lampY = rect.yMax - rect.height * .14f;
+        for (var index = 0; index < 3; index++)
+        {
+            var active = index >= 3 - countInBeat;
+            GUI.color = active
+                ? new Color(beatRose.r, beatRose.g, beatRose.b, .88f)
+                : new Color(beatLavender.r, beatLavender.g, beatLavender.b, .18f);
+            GUI.DrawTexture(new Rect(
+                lampX + index * (lampWidth + lampGap), lampY,
+                lampWidth, Mathf.Max(4f, lampWidth * .28f)), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawRecordLevelStrip(Rect rect, float level, Color accent)
+    {
+        const int segments = 12;
+        var active = Mathf.RoundToInt(Mathf.Clamp01(level) * segments);
+        for (var index = 0; index < segments; index++)
+        {
+            GUI.color = index < active ? accent : new Color(.075f, .085f, .14f);
+            GUI.DrawTexture(new Rect(rect.x + index * rect.width / segments,
+                rect.y + 5f, rect.width / segments - 3f, rect.height - 10f), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawRecordVuMeter(Rect rect, float level)
+    {
+        const int rows = 14;
+        var active = Mathf.RoundToInt(Mathf.Clamp01(level) * rows);
+        for (var row = 0; row < rows; row++)
+        {
+            var color = row > 11 ? beatRose :
+                row > 8 ? new Color(.88f, .72f, .25f) :
+                new Color(.42f, .82f, .34f);
+            GUI.color = row < active ? color : new Color(.08f, .07f, .09f);
+            var y = rect.yMax - (row + 1) * rect.height / rows;
+            GUI.DrawTexture(new Rect(rect.x + 8f, y + 2f,
+                rect.width - 16f, rect.height / rows - 3f), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawProminentFlowScorePanel()
+    {
+        var flashing = Time.unscaledTime < flowScoreFlashUntil;
+        var accent = flashing ? beatRose : beatIce;
+
+        // Every dynamic element now sits inside a window baked into the new
+        // plate. Only glow, numbers and meter fills are painted at runtime.
+        var scoreWindow = RecordPlateRect(1268f, 209f, 330f, 80f);
+        var scoreStyle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 30,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        if (flashing)
+        {
+            GUI.color = new Color(accent.r, accent.g, accent.b, .12f);
+            GUI.DrawTexture(new Rect(scoreWindow.x + 3f,
+                scoreWindow.y + 3f, scoreWindow.width - 6f,
+                scoreWindow.height - 6f), whiteTexture);
+        }
+        DrawPinnedLabel(scoreWindow, $"{flowScore:000}",
+            scoreStyle, accent);
+
+        const int scoreSegments = 12;
+        var litSegments = Mathf.RoundToInt(
+            Mathf.Clamp01(flowScore / 100f) * scoreSegments);
+        var rail = RecordPlateRect(1269f, 296f, 331f, 19f);
+        var slotWidth = rail.width / scoreSegments;
+        for (var index = 0; index < scoreSegments; index++)
+        {
+            if (index >= litSegments) continue;
+            GUI.color = index >= 9 ? beatRose : beatIce;
+            GUI.DrawTexture(new Rect(rail.x + index * slotWidth + 2f,
+                rail.y + 3f, slotWidth - 4f, rail.height - 6f),
+                whiteTexture);
+        }
+
+        DrawRecordVuMeter(RecordPlateRect(1258f, 365f, 69f, 246f),
+            Mathf.Clamp01(liveInputLevel * 22f));
+
+        DrawRecordMetricLabel(RecordPlateRect(1382f, 344f, 220f, 27f),
+            SettingsText("卡拍", "TIMING"));
+        DrawRecordMetricLabel(RecordPlateRect(1382f, 417f, 220f, 27f),
+            SettingsText("FLOW", "FLOW"));
+        DrawRecordMetricLabel(RecordPlateRect(1382f, 490f, 220f, 27f),
+            SettingsText("能量", "ENERGY"));
+        DrawRecordMetricLabel(RecordPlateRect(1382f, 562f, 220f, 27f),
+            SettingsText("歌词准确", "LYRICS"));
+        DrawBakedFlowValue(RecordPlateRect(1392f, 373f, 202f, 39f),
+            recordingTimingScore, beatIce);
+        DrawBakedFlowValue(RecordPlateRect(1392f, 446f, 202f, 39f),
+            recordingFlowScore, acid);
+        DrawBakedFlowValue(RecordPlateRect(1392f, 519f, 202f, 39f),
+            recordingEnergyScore, new Color(.72f, 1f, .24f));
+        DrawBakedFlowValue(RecordPlateRect(1392f, 591f, 202f, 39f),
+            recordingLyricsAccuracyAvailable ? recordingLyricsAccuracyScore : -1,
+            beatRose);
+
+        var headphoneMessage = SettingsText(
+            "建议佩戴耳机，可获得更好的录音效果",
+            "WEAR HEADPHONES FOR A CLEANER RECORDING");
+        var headphoneStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 9,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(6, 3, 0, 0)
+        };
+        DrawPinnedLabel(RecordPlateRect(1301f, 642f, 302f, 33f),
+            headphoneMessage, headphoneStyle,
+            new Color(.60f, .84f, .88f));
+
+        if (flashing)
+            DrawFlowGainCue();
+        GUI.color = Color.white;
+    }
+
+    private void DrawBakedFlowValue(Rect rect, int value,
+        Color accent)
+    {
+        var active = value >= 0;
+        var voiceEnergy = isRecording
+            ? Mathf.Clamp01(liveInputLevel * 28f)
+            : 0f;
+        var powered = isRecording || isTranscribing || active;
+        var glowAlpha = isRecording
+            ? Mathf.Lerp(.24f, .38f, voiceEnergy)
+            : active ? .18f : .04f;
+
+        // The plate used to stay almost black while recording, making the
+        // changing scores easy to miss. Give every live channel a lit LCD
+        // state and let actual microphone energy gently increase the glow.
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            powered ? glowAlpha * .28f : .02f);
+        GUI.DrawTexture(new Rect(rect.x - 3f, rect.y - 3f,
+            rect.width + 6f, rect.height + 6f), whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b, glowAlpha);
+        GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 2f,
+            rect.width - 4f, rect.height - 4f), whiteTexture);
+        // GUI.color also multiplies text alpha. Reset it before drawing the
+        // number; leaving the LCD tint active was the reason values looked
+        // almost black even when their score was high.
+        GUI.color = Color.white;
+
+        var valueStyle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 17,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var litText = Color.Lerp(accent, Color.white,
+            isRecording ? .34f : .16f);
+        DrawPinnedLabel(rect, value < 0 ? "--" : RecordingDnaGrade(value), valueStyle,
+            powered ? litText : new Color(.40f, .43f, .50f));
+
+        var lamp = new Rect(rect.x - 28f, rect.center.y - 5f, 10f, 10f);
+        GUI.color = powered ? litText : new Color(.20f, .10f, .16f);
+        GUI.DrawTexture(lamp, whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawRecordMetricLabel(Rect rect, string label)
+    {
+        // Cover the legacy RHYTHM / CHAIN / KEYWORD / RHYME captions baked
+        // into the first version of the plate without replacing the hardware.
+        GUI.color = isRecording
+            ? new Color(.055f, .050f, .078f, .97f)
+            : new Color(.025f, .022f, .037f, .96f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = Color.white;
+        var style = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 9,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(7, 2, 0, 0),
+            normal = { textColor = isRecording
+                ? new Color(.92f, .88f, .96f)
+                : new Color(.72f, .67f, .78f) }
+        };
+        GUI.Label(rect, label, style);
+    }
+
+    private string VisibleFlowFeedback()
+    {
+        if (!UsesEnglishContent())
+            return flowScoreFeedback;
+        if (isArmingRecording)
+            return "SCORING STARTS AFTER THE COUNT-IN";
+        if (isTranscribing)
+            return "CHECKING KEYWORDS AND END RHYMES...";
+        if (flowScore <= 0)
+            return isRecording
+                ? "LAND A WORD ON THE BEAT TO START THE CHAIN"
+                : "MIC READY";
+        if (Time.unscaledTime < flowScoreFlashUntil)
+            return $"SCORE UPDATED // {flowScore:000}";
+        return flowRhythmChain > 1
+            ? $"KEEP THE CHAIN // ×{flowRhythmChain}"
+            : "KEEP RAPPING // NO PENALTY FOR MISSES";
+    }
+
+    private void DrawFlowGainCue()
+    {
+        // A short peripheral cue touches the lyric CRT, so players notice a
+        // score event without having to abandon the line they are reading.
+        var cue = RecordPlateRect(595f, 220f, 155f, 38f);
+        var pulse = .72f + Mathf.Sin(Time.unscaledTime * 18f) * .18f;
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
+        GUI.DrawTexture(cue, whiteTexture);
+        var cueStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(3, 3, 0, 0)
+        };
+        DrawPinnedLabel(cue, $"FLOW +  {flowScore:000}  →",
+            cueStyle, Color.white);
+    }
+
+    private void DrawLowVoiceWarningOverlay()
+    {
+        if (!isRecording ||
+            Time.unscaledTime >= lowVoiceWarningUntil)
+            return;
+
+        var panel = RecordPlateRect(505f, 374f, 662f, 122f);
+        var pulse = .82f + Mathf.Sin(Time.unscaledTime * 9f) * .10f;
+        GUI.color = new Color(.005f, .008f, .018f, .93f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(beatRose.r, beatRose.g,
+            beatRose.b, pulse);
+        GUI.DrawTexture(new Rect(panel.x, panel.y,
+            panel.width, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.yMax - 3f,
+            panel.width, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.y,
+            4f, panel.height), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.xMax - 4f, panel.y,
+            4f, panel.height), whiteTexture);
+
+        var titleStyle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 22,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var body = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        DrawPinnedLabel(new Rect(panel.x + 16f, panel.y + 18f,
+                panel.width - 32f, 42f),
+            SettingsText("声音太小了", "YOUR VOICE IS TOO QUIET"),
+            titleStyle, Color.white);
+        DrawPinnedLabel(new Rect(panel.x + 16f, panel.y + 65f,
+                panel.width - 32f, 28f),
+            SettingsText("靠近麦克风一点，或者提高输入音量",
+                "MOVE CLOSER TO THE MIC OR RAISE THE INPUT LEVEL"),
+            body, beatIce);
+        GUI.color = Color.white;
+    }
+
+    private string BuildRecordEventFeed()
+    {
+        var builder = new StringBuilder();
+        builder.Append(SettingsText("演唱指标", "VOCAL METRICS")).Append('\n');
+        AppendRecordingDnaFeedMetric(builder, SettingsText("节奏", "RHYTHM"),
+            recordingRhythmScore);
+        AppendRecordingDnaFeedMetric(builder, "FLOW", recordingFlowScore);
+        AppendRecordingDnaFeedMetric(builder, SettingsText("卡拍", "TIMING"),
+            recordingTimingScore);
+        AppendRecordingDnaFeedMetric(builder, SettingsText("能量", "ENERGY"),
+            recordingEnergyScore);
+        AppendRecordingDnaFeedMetric(builder, SettingsText("咬字", "PRONUNCIATION"),
+            recordingPronunciationScore);
+        AppendRecordingDnaFeedMetric(builder, SettingsText("情绪", "EMOTION"),
+            recordingEmotionScore);
+        builder.Append(SettingsText("歌词准确", "LYRICS ACCURACY")).Append("   ")
+            .Append(recordingLyricsAccuracyAvailable
+                ? RecordingDnaGrade(recordingLyricsAccuracyScore)
+                : "--").Append('\n');
+        AppendRecordingDnaFeedMetric(builder, SettingsText("表现", "PERFORMANCE"),
+            recordingPerformanceScore);
+        builder.Append('\n');
+        builder.Append(SettingsText("任务加成", "TASK BONUS")).Append(" +")
+            .Append(flowKeywordHits * 5).Append("  ")
+            .Append(SettingsText("押韵加成", "RHYME BONUS")).Append(" +")
+            .Append(flowRhymeBonus)
+            .Append('\n');
+        if (flowRhymeFinalized)
+            builder.Append(SettingsText("韵式", "SCHEME")).Append(' ')
+                .Append(flowRhymeScheme).Append("  ")
+                .Append(SettingsText("准确", "ACCURACY")).Append(' ')
+                .Append(flowRhymeAccuracy).Append("  ")
+                .Append(SettingsText("密度", "DENSITY")).Append(' ')
+                .Append(flowRhymeDensity).Append('\n');
+        else
+            builder.Append(SettingsText("押韵将在录音结束后分析",
+                "RHYME ANALYSIS RUNS AFTER RECORDING")).Append('\n');
+        builder.Append(flowScoreFeedback);
+        if (autoToneUnlocked)
+            builder.Append("\n\n").Append(autoToneEngineStatus);
+        return builder.ToString();
+    }
+
+    private static void AppendRecordingDnaFeedMetric(StringBuilder builder,
+        string label, int score)
+    {
+        builder.Append(label).Append("   ").Append(RecordingDnaGrade(score))
+            .Append('\n');
+    }
+
+    private bool DrawRecordPlateButton(Rect rect, string label, Color accent,
+        bool enabled, bool primary = false)
+    {
+        var wasEnabled = GUI.enabled;
+        GUI.enabled = wasEnabled && enabled;
+        var hovered = GUI.enabled && rect.Contains(Event.current.mousePosition);
+        var pressed = hovered && Event.current.type == EventType.MouseDown &&
+                      Event.current.button == 0;
+        if ((hovered || primary && isRecording) && studioLampGlowTexture != null)
+        {
+            GUI.color = new Color(accent.r, accent.g, accent.b,
+                pressed ? .26f : .15f);
+            GUI.DrawTexture(new Rect(rect.x + rect.width * .12f,
+                rect.y + rect.height * .10f + (pressed ? 2f : 0f),
+                rect.width * .76f, rect.height * .78f), studioLampGlowTexture);
+        }
+        GUI.color = GUI.enabled
+            ? new Color(accent.r, accent.g, accent.b, .98f)
+            : new Color(.30f, .28f, .34f);
+        // The generated button faces sit above the full hardware-module
+        // bounds. Centering against the outer module put every caption down
+        // near the lower bevel, especially the two-line buttons.
+        var labelLift = primary ? 8f : 17f;
+        GUI.Label(new Rect(rect.x + 8f,
+            rect.y + 8f - labelLift + (pressed ? 2f : 0f),
+            rect.width - 16f, rect.height - 16f), label,
+            primary ? beatButtonLabelStyle : beatSaveButtonStyle);
+        GUI.color = Color.white;
+        if (hovered) UseHandCursor(rect);
+        var clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        GUI.enabled = wasEnabled;
+        return clicked;
+    }
+
+    private void BeginMicrophoneWarmup()
+    {
+        if (microphoneInputReady || microphoneInputPreparing)
+            return;
+        microphoneAmbientLevel = 0f;
+        microphoneInputPreparing = true;
+        var generation = ++microphoneInputGeneration;
+        StartCoroutine(PrepareMicrophoneInputRoutine(generation));
+    }
+
+    private bool MicrophoneInputContextActive()
+    {
+        return stage == Stage.Record || dissBattleOpen;
+    }
+
+    private IEnumerator PrepareMicrophoneInputRoutine(int generation)
+    {
+        // Let the recording page render before macOS initializes CoreAudio.
+        yield return new WaitForEndOfFrame();
+        yield return null;
+
+        if (generation != microphoneInputGeneration)
+        {
+            microphoneInputPreparing = false;
+            yield break;
+        }
+
+        string[] devices;
+        try
+        {
+            devices = Microphone.devices;
+        }
+        catch (Exception exception)
+        {
+            microphoneInputPreparing = false;
+            microphoneInputReady = false;
+            status = $"麦克风初始化失败 · {exception.Message}";
+            yield break;
+        }
+
+        if (devices == null || devices.Length == 0)
+        {
+            microphoneInputPreparing = false;
+            microphoneInputReady = false;
+            microphoneDeviceName = "";
+            status = "没有检测到麦克风 · 仍可使用安静模式";
+            yield break;
+        }
+
+        microphoneDeviceName = devices[0];
+        status = $"正在准备麦克风：{microphoneDeviceName}";
+        try
+        {
+            microphoneInputClip = Microphone.Start(
+                microphoneDeviceName, true, MicrophoneBufferSeconds, MicrophoneSampleRate);
+        }
+        catch (Exception exception)
+        {
+            microphoneInputClip = null;
+            microphoneInputPreparing = false;
+            microphoneInputReady = false;
+            status = $"无法打开麦克风 · {exception.Message}";
+            yield break;
+        }
+
+        var waitStarted = Time.realtimeSinceStartup;
+        while (generation == microphoneInputGeneration &&
+               CurrentMicrophonePosition() <= 0 &&
+               Time.realtimeSinceStartup - waitStarted < 2.5f)
+            yield return null;
+
+        if (generation != microphoneInputGeneration)
+        {
+            StopMicrophoneInput();
+            yield break;
+        }
+
+        microphoneInputPreparing = false;
+        microphoneInputReady = microphoneInputClip != null && CurrentMicrophonePosition() > 0;
+        if (microphoneInputReady)
+        {
+            status = $"录音输入已就绪：{microphoneDeviceName} · {gameLanguageNames[gameLanguageIndex]}";
+            liveTranscriptionStatus = transcriptionUsesLyricGuide
+                ? "歌词本辅助已开启 · 可以开始录音"
+                : "现场发挥模式 · 可以开始录音";
+        }
+        else
+        {
+            StopMicrophoneInput();
+            status = "麦克风没有返回输入 · 仍可使用安静模式";
+        }
+    }
+
+    private int CurrentMicrophonePosition()
+    {
+        if (string.IsNullOrEmpty(microphoneDeviceName) || microphoneInputClip == null)
+            return 0;
+        try
+        {
+            return Mathf.Max(0, Microphone.GetPosition(microphoneDeviceName));
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private void UpdateMicrophoneAmbientBaseline()
+    {
+        if (!MicrophoneInputContextActive() || !microphoneInputReady ||
+            microphoneInputClip == null)
+            return;
+        if (isRecording || isArmingRecording)
+            return;
+
+        var position = CurrentMicrophonePosition();
+        if (position <= 0)
+            return;
+
+        var measured = MeasureRecentInputLevel(microphoneInputClip, position);
+        microphoneAmbientLevel = microphoneAmbientLevel <= 0f
+            ? measured
+            : Mathf.Lerp(microphoneAmbientLevel, measured, .075f);
+
+    }
+
+    private void StopMicrophoneInput()
+    {
+        microphoneInputGeneration++;
+        if (!string.IsNullOrEmpty(microphoneDeviceName))
+        {
+            try
+            {
+                if (Microphone.IsRecording(microphoneDeviceName))
+                    Microphone.End(microphoneDeviceName);
+            }
+            catch
+            {
+                // The device may have disappeared while the page was open.
+            }
+        }
+        microphoneInputClip = null;
+        microphoneDeviceName = "";
+        microphoneInputReady = false;
+        microphoneInputPreparing = false;
+        microphoneAmbientLevel = 0f;
+    }
+
+    private void StartRecording()
+    {
+        if (isRecording || isArmingRecording)
+            return;
+
+        // Change the visible state before doing any process or audio cleanup.
+        // On macOS both CoreAudio startup and terminating an ASR process can
+        // briefly occupy the main thread, so the button event itself must stay light.
+        isArmingRecording = true;
+        recordButtonPressedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        countInBeat = 0;
+        status = microphoneInputReady
+            ? "录音输入已就绪 · 准备倒数 3 秒"
+            : "正在连接录音输入……";
+        StartCoroutine(BeginRecordingRoutine());
+    }
+
+    private void CancelRecordingCountIn()
+    {
+        if (!isArmingRecording)
+            return;
+        isArmingRecording = false;
+        countInBeat = 0;
+        beatSource.Stop();
+        status = "录音倒数已取消 · 准备好后再次按 RECORD";
+    }
+
+    private IEnumerator BeginRecordingRoutine()
+    {
+        yield return null;
+        LogRecordingLatency("RECORD click → next rendered frame",
+            recordButtonPressedTimestamp, 45d);
+        var cleanupStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        CancelLiveTranscription(true);
+        CancelFinalTranscription();
+        vocalSource.Stop();
+        vocalIsFallback = false;
+        quietModeTake = false;
+        vocalContentMode = transcriptionUsesLyricGuide ? 1 : 2;
+        transcribedLyrics = "";
+        transcriptionStatus = "尚未分析实际唱词";
+        ResetFlowScore();
+        LogRecordingLatency("recording state cleanup",
+            cleanupStartedAt, 12d);
+
+        if (!microphoneInputReady)
+        {
+            BeginMicrophoneWarmup();
+            var waitStarted = Time.realtimeSinceStartup;
+            while (isArmingRecording &&
+                   microphoneInputPreparing &&
+                   Time.realtimeSinceStartup - waitStarted < 3f)
+                yield return null;
+        }
+
+        if (!isArmingRecording)
+            yield break;
+
+        if (!microphoneInputReady || microphoneInputClip == null)
+        {
+            isArmingRecording = false;
+            status = "没有检测到麦克风，已切换到安静模式";
+            CreateQuietTake();
+            yield break;
+        }
+
+        beatSource.Stop();
+        autoToneClip = null;
+        recordingLeakFloor = 0f;
+        recordingGateThreshold = Mathf.Max(.009f, microphoneAmbientLevel * 1.8f);
+        liveInputLevel = 0f;
+        isRecording = false;
+        countInBeat = 3;
+        status = "倒数 3 秒 · 准备开麦";
+        StartCoroutine(ArmRecordingRoutine());
+    }
+
+    private static void LogRecordingLatency(string phase, long startedAt, double warningThresholdMs)
+    {
+        if (startedAt <= 0)
+            return;
+        var elapsedMs =
+            (System.Diagnostics.Stopwatch.GetTimestamp() - startedAt) * 1000d /
+            System.Diagnostics.Stopwatch.Frequency;
+        if (elapsedMs >= warningThresholdMs)
+            Debug.LogWarning($"[REC PERF] {phase}: {elapsedMs:0.0} ms");
+    }
+
+    private IEnumerator ArmRecordingRoutine()
+    {
+        if (!isArmingRecording || !microphoneInputReady) yield break;
+
+        // A visible, frame-driven countdown keeps the page responsive. Unlike
+        // the old count-in, this does no CoreAudio work and no room calibration.
+        for (var remaining = 3; remaining >= 1; remaining--)
+        {
+            countInBeat = remaining;
+            recordingCountdownStepStartedAt = Time.unscaledTime;
+            status = $"倒数 {remaining} 秒 · 准备开麦";
+            var countdownEndsAt = Time.realtimeSinceStartup + 1f;
+            while (Time.realtimeSinceStartup < countdownEndsAt)
+            {
+                if (!isArmingRecording)
+                    yield break;
+                yield return null;
+            }
+        }
+
+        recordingLeakFloor = microphoneAmbientLevel;
+        recordingGateThreshold = Mathf.Max(.009f, recordingLeakFloor * 1.8f);
+        beatSource.Stop();
+        beatSource.time = 0f;
+        const double scheduleLead = .05d;
+        recordingStartSample = PositiveModulo(
+            CurrentMicrophonePosition() + Mathf.RoundToInt((float)scheduleLead * MicrophoneSampleRate),
+            microphoneInputClip.samples);
+        var dspStart = AudioSettings.dspTime + scheduleLead;
+        beatSource.PlayScheduled(dspStart);
+        countInBeat = 0;
+        isArmingRecording = false;
+        isRecording = true;
+        recordStartedAt = Time.time + (float)scheduleLead;
+        liveTranscriptionStatus = "正在检测输入音量";
+        var liveGeneration = liveTranscriptionGeneration;
+        StartCoroutine(LiveTranscriptionRoutine(liveGeneration));
+        status = "● REC　从第一拍开始 · 最多录60秒 · 可随时STOP";
+    }
+
+    private void StopRecording()
+    {
+        if (!isRecording) return;
+        var position = CurrentMicrophonePosition();
+        isRecording = false;
+        isArmingRecording = false;
+        beatSource.volume = .55f;
+        CancelLiveTranscription(false);
+        liveInputLevel = 0f;
+        var recordedSamples = CircularSampleDistance(
+            recordingStartSample, position, microphoneInputClip != null ? microphoneInputClip.samples : 0);
+        if (microphoneInputClip == null || recordedSamples <= 0)
+        {
+            CreateFallbackVocal();
+            status = "麦克风没有返回有效声音，已使用模拟Take";
+            return;
+        }
+        vocalClip = TrimCircularClipRange(microphoneInputClip, recordingStartSample, position);
+        if (vocalClip == null)
+        {
+            CreateFallbackVocal();
+            status = "录音缓冲区读取失败，已使用模拟Take";
+            return;
+        }
+        SuppressRecordedBeatLeak(vocalClip, recordingGateThreshold);
+        vocalIsFallback = false;
+        quietModeTake = false;
+        autoToneClip = null;
+        FinalizeVocalPerformanceScores();
+        status = "Take已保存 · 正在本地计算 FLOW SCORE";
+        transcriptionStatus = "正在分析关键词与押韵……";
+        flowScoreFeedback = "正在本地识别歌词并计算加分……";
+        var scoreGeneration = ++transcriptionGeneration;
+        if (dissBattleOpen && dissBattlePhase == 0)
+            StartCoroutine(TranscribeDissVocalRoutine(scoreGeneration));
+        else
+            StartCoroutine(TranscribeVocalRoutine(scoreGeneration));
+    }
+
+    private IEnumerator LiveTranscriptionRoutine(int generation)
+    {
+        var nextSnapshotAt = Time.realtimeSinceStartup + 2.2f;
+        var voiceSeenSinceSnapshot = false;
+        var previousMonitorAt = Time.realtimeSinceStartup;
+        while (isRecording && generation == liveTranscriptionGeneration)
+        {
+            var monitorAt = Time.realtimeSinceStartup;
+            var monitorDelta = Mathf.Clamp(monitorAt - previousMonitorAt, 0f, .2f);
+            previousMonitorAt = monitorAt;
+            var position = CurrentMicrophonePosition();
+            MeasureRecentInputFeatures(microphoneInputClip, position,
+                out var rawLevel, out var crestFactor,
+                out var zeroCrossingRate, out var periodicity);
+            var voiceOnlyLevel = Mathf.Max(0f, rawLevel - recordingGateThreshold);
+            liveInputLevel = Mathf.Lerp(liveInputLevel, voiceOnlyLevel, .42f);
+            // Percussive knocks have a sharp crest and little sustained vocal
+            // periodicity. Require either a voiced pitch trace or a much
+            // smoother speech-like waveform before it can earn rhythm points.
+            var pitchedVoice = periodicity >= .16f;
+            var smoothSpeech = crestFactor <= 3.8f &&
+                               zeroCrossingRate >= .012f &&
+                               zeroCrossingRate <= .16f;
+            liveInputLikelyVoice = crestFactor <= 5.2f &&
+                                   zeroCrossingRate >= .003f &&
+                                   zeroCrossingRate <= .24f &&
+                                   (pitchedVoice || smoothSpeech);
+            if (flowVoiceGateOpen && liveInputLevel > .014f &&
+                flowDetectedVoiceSeconds >= .45f)
+                voiceSeenSinceSnapshot = true;
+            UpdateGuidedPerformance(monitorDelta);
+            if (!liveTranscriptionBusy)
+                liveTranscriptionStatus = flowVoiceGateOpen && liveInputLevel > .018f
+                    ? "检测到人声 · 准备下一段识别"
+                    : liveInputLevel > .018f
+                        ? "检测到短促声音 · 未计入演唱"
+                        : "等待人声 · 已忽略 Beat 漏音";
+
+            if (!liveTranscriptionBusy &&
+                voiceSeenSinceSnapshot &&
+                Time.realtimeSinceStartup >= nextSnapshotAt &&
+                CircularSampleDistance(recordingStartSample, position,
+                    microphoneInputClip != null ? microphoneInputClip.samples : 0) >=
+                Mathf.RoundToInt(1.8f * MicrophoneSampleRate))
+            {
+                var recordedSamples = CircularSampleDistance(
+                    recordingStartSample, position, microphoneInputClip.samples);
+                var windowSamples = Mathf.Min(recordedSamples,
+                    Mathf.RoundToInt(5.5f * microphoneInputClip.frequency));
+                var windowStart = PositiveModulo(position - windowSamples,
+                    microphoneInputClip.samples);
+                var snapshot = TrimCircularClipRange(
+                    microphoneInputClip, windowStart, position);
+                if (snapshot != null)
+                {
+                    SuppressRecordedBeatLeak(snapshot, recordingGateThreshold);
+                    StartCoroutine(TranscribeAndDestroyLiveSnapshot(snapshot, generation));
+                }
+                nextSnapshotAt = Time.realtimeSinceStartup + 1.6f;
+                voiceSeenSinceSnapshot = false;
+            }
+            yield return new WaitForSecondsRealtime(.08f);
+        }
+    }
+
+    private IEnumerator TranscribeAndDestroyLiveSnapshot(AudioClip snapshot, int generation)
+    {
+        yield return StartCoroutine(TranscribeLiveSnapshot(snapshot, generation));
+        if (snapshot != null)
+            Destroy(snapshot);
+    }
+
+    private static float MeasureRecentInputLevel(AudioClip clip, int position)
+    {
+        MeasureRecentInputFeatures(clip, position, out var rms, out _, out _,
+            out _);
+        return rms;
+    }
+
+    private static void MeasureRecentInputFeatures(AudioClip clip, int position,
+        out float rms, out float crestFactor, out float zeroCrossingRate,
+        out float periodicity)
+    {
+        rms = 0f;
+        crestFactor = 99f;
+        zeroCrossingRate = 0f;
+        periodicity = 0f;
+        if (clip == null || position < 0) return;
+        const int window = 2048;
+        var length = Mathf.Min(window, clip.samples);
+        var samples = new float[length * clip.channels];
+        var offset = PositiveModulo(position - length, clip.samples);
+        if (offset + length <= clip.samples)
+        {
+            if (!clip.GetData(samples, offset)) return;
+        }
+        else
+        {
+            var tailFrames = clip.samples - offset;
+            var tail = new float[tailFrames * clip.channels];
+            var head = new float[(length - tailFrames) * clip.channels];
+            if (!clip.GetData(tail, offset) || !clip.GetData(head, 0)) return;
+            Array.Copy(tail, 0, samples, 0, tail.Length);
+            Array.Copy(head, 0, samples, tail.Length, head.Length);
+        }
+        var sum = 0f;
+        var peak = 0f;
+        var crossings = 0;
+        var previous = 0f;
+        for (var index = 0; index < samples.Length; index++)
+        {
+            sum += samples[index] * samples[index];
+            peak = Mathf.Max(peak, Mathf.Abs(samples[index]));
+            if (index > 0 && (previous <= 0f && samples[index] > 0f ||
+                              previous >= 0f && samples[index] < 0f))
+                crossings++;
+            previous = samples[index];
+        }
+        rms = Mathf.Sqrt(sum / Mathf.Max(1, samples.Length));
+        crestFactor = peak / Mathf.Max(.0001f, rms);
+        zeroCrossingRate = crossings / (float)Mathf.Max(1, samples.Length - 1);
+
+        // Normalized short-time autocorrelation. A human voice normally
+        // leaves repeated pitch structure between roughly 80 and 400 Hz;
+        // table taps and keyboard knocks mostly produce a single broadband
+        // impulse and therefore a much lower peak correlation.
+        if (rms > .001f)
+        {
+            var channels = Mathf.Max(1, clip.channels);
+            var frames = samples.Length / channels;
+            var minimumLag = Mathf.Max(2, clip.frequency / 400);
+            var maximumLag = Mathf.Min(frames / 2, clip.frequency / 80);
+            for (var lag = minimumLag; lag <= maximumLag; lag += 4)
+            {
+                double correlation = 0d;
+                double energyA = 0d;
+                double energyB = 0d;
+                for (var frame = 0; frame < frames - lag; frame += 2)
+                {
+                    var a = samples[frame * channels];
+                    var b = samples[(frame + lag) * channels];
+                    correlation += a * b;
+                    energyA += a * a;
+                    energyB += b * b;
+                }
+                if (energyA <= 1e-9d || energyB <= 1e-9d) continue;
+                periodicity = Mathf.Max(periodicity, (float)(correlation /
+                    Math.Sqrt(energyA * energyB)));
+            }
+            periodicity = Mathf.Clamp01(periodicity);
+        }
+    }
+
+    private static void SuppressRecordedBeatLeak(AudioClip clip, float threshold)
+    {
+        if (clip == null || threshold <= 0f) return;
+        var channels = Mathf.Max(1, clip.channels);
+        var samples = new float[clip.samples * channels];
+        if (!clip.GetData(samples, 0)) return;
+
+        var envelope = 0f;
+        var gain = .52f;
+        var holdFrames = 0;
+        // Calibration uses an RMS window while this pass follows sample peaks,
+        // so the opening threshold must be higher than the measured RMS leak.
+        var openThreshold = Mathf.Max(.009f, threshold * 1.35f);
+        var closeThreshold = openThreshold * .68f;
+        var holdDuration = Mathf.RoundToInt(clip.frequency * .090f);
+
+        for (var frame = 0; frame < clip.samples; frame++)
+        {
+            var peak = 0f;
+            var sampleOffset = frame * channels;
+            for (var channel = 0; channel < channels; channel++)
+                peak = Mathf.Max(peak, Mathf.Abs(samples[sampleOffset + channel]));
+
+            envelope = peak > envelope ? peak : envelope * .9985f;
+            if (envelope >= openThreshold)
+                holdFrames = holdDuration;
+            else if (holdFrames > 0)
+                holdFrames--;
+
+            var targetGain = holdFrames > 0 || envelope >= closeThreshold ? 1f : .52f;
+            var smoothing = targetGain > gain ? .10f : .0012f;
+            gain += (targetGain - gain) * smoothing;
+            for (var channel = 0; channel < channels; channel++)
+                samples[sampleOffset + channel] *= gain;
+        }
+        clip.SetData(samples, 0);
+    }
+
+    private static string BuildCompactInputMeterMarkup(float level)
+    {
+        var activeBars = Mathf.Clamp(Mathf.RoundToInt(level * 115f), 0, 14);
+        var builder = new StringBuilder("<size=20>");
+        for (var index = 0; index < 14; index++)
+            builder.Append(index < activeBars
+                ? (index > 10 ? "<color=#FF477E>▮</color>" : "<color=#BDFF14>▮</color>")
+                : "<color=#292431>▯</color>");
+        builder.Append("</size>　<color=#AAA6B5>");
+        builder.Append(activeBars == 0 ? "还没听到人声" :
+            activeBars < 4 ? "听到了，可以再靠近一点" : "人声输入正常");
+        builder.Append("</color>");
+        return builder.ToString();
+    }
+
+    private IEnumerator TranscribeWithPersistentQwenRoutine(
+        string wavPath,
+        int generation,
+        bool liveRequest,
+        Action<bool, string> completed)
+    {
+        StartQwenLiveServer();
+        if (qwenLiveServerProcess == null && !qwenLiveServerStarting)
+        {
+            completed(false, "");
+            yield break;
+        }
+        var readyPath = Path.Combine(QwenLiveServerDirectory(), "ready.json");
+        var readyStartedAt = Time.realtimeSinceStartup;
+        // The server is normally warmed while the microphone is open. If it
+        // still is not ready shortly after STOP, fall back instead of holding
+        // the battle UI behind a long startup timeout.
+        var readyTimeout = liveRequest ? 14f : 8f;
+        while (!QwenLiveServerIsReady() &&
+               Time.realtimeSinceStartup - readyStartedAt < readyTimeout)
+        {
+            if (liveRequest && generation != liveTranscriptionGeneration ||
+                !liveRequest && generation != transcriptionGeneration)
+            {
+                completed(false, "");
+                yield break;
+            }
+            if (qwenLiveServerProcess != null)
+            {
+                try
+                {
+                    if (qwenLiveServerProcess.HasExited)
+                        break;
+                }
+                catch { break; }
+            }
+            yield return null;
+        }
+        if (!File.Exists(readyPath) || !QwenLiveServerIsReady())
+        {
+            completed(false, "");
+            yield break;
+        }
+
+        var requestId = DateTime.UtcNow.Ticks + "-" +
+                        UnityEngine.Random.Range(1000, 9999);
+        var serverDirectory = QwenLiveServerDirectory();
+        var requestPath = Path.Combine(serverDirectory,
+            $"request-{requestId}.json");
+        var temporaryRequestPath = requestPath + ".tmp";
+        var responsePath = Path.Combine(serverDirectory,
+            $"response-{requestId}.json");
+        try
+        {
+            var requestPayload = new QwenServerRequest
+            {
+                audio = wavPath,
+                language = QwenLanguageName(),
+                prompt = transcriptionUsesLyricGuide
+                    ? BuildWhisperPrompt()
+                    : "",
+                max_new_tokens = liveRequest ? 256 : 1024
+            };
+            File.WriteAllText(temporaryRequestPath,
+                JsonUtility.ToJson(requestPayload));
+            File.Move(temporaryRequestPath, requestPath);
+        }
+        catch
+        {
+            completed(false, "");
+            yield break;
+        }
+
+        var startedAt = Time.realtimeSinceStartup;
+        var timeout = liveRequest ? 18f : 8f;
+        while (!File.Exists(responsePath) &&
+               Time.realtimeSinceStartup - startedAt < timeout)
+        {
+            if (liveRequest && generation != liveTranscriptionGeneration ||
+                !liveRequest && generation != transcriptionGeneration)
+            {
+                completed(false, "");
+                yield break;
+            }
+            // A crashed server cannot create a response. Switch to the
+            // one-shot recognizer immediately instead of waiting for timeout.
+            if (!QwenLiveServerIsReady())
+                break;
+            yield return null;
+        }
+
+        var succeeded = false;
+        var transcript = "";
+        if (File.Exists(responsePath))
+        {
+            try
+            {
+                var payload = JsonUtility.FromJson<QwenServerResponse>(
+                    File.ReadAllText(responsePath));
+                succeeded = payload != null && payload.ok &&
+                            IsUsefulTranscriptForCurrentTake(payload.text,
+                                liveRequest);
+                transcript = payload != null ? payload.text : "";
+                File.Delete(responsePath);
+            }
+            catch { }
+        }
+        completed(succeeded, transcript);
+    }
+
+    private IEnumerator TranscribeLiveSnapshot(AudioClip snapshot, int generation)
+    {
+        liveTranscriptionBusy = true;
+        if (!HasVerifiedVocalEvidence(false))
+        {
+            liveTranscriptionStatus = "短促噪声已忽略 · 等待连续人声";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+        liveTranscriptionStatus = qwenLiveServerStarting
+            ? "高精度识别正在启动"
+            : "正在确认最近一句";
+        var workDirectory = Path.Combine(Application.temporaryCachePath, "undergo-whisper-live");
+        Directory.CreateDirectory(workDirectory);
+        var token = DateTime.UtcNow.Ticks.ToString();
+        var wavPath = Path.Combine(workDirectory, $"live-{token}.wav");
+        var outputPrefix = Path.Combine(workDirectory, $"live-{token}-text");
+        try
+        {
+            WavAudioFile.Write(snapshot, wavPath);
+        }
+        catch (Exception exception)
+        {
+            liveTranscriptionStatus = $"音频切片失败：{exception.Message}";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        var qwenSucceeded = false;
+        var qwenTranscript = "";
+        yield return StartCoroutine(TranscribeWithPersistentQwenRoutine(
+            wavPath, generation, true,
+            (succeeded, transcript) =>
+            {
+                qwenSucceeded = succeeded;
+                qwenTranscript = transcript;
+            }));
+        if (generation != liveTranscriptionGeneration)
+        {
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+        if (qwenSucceeded && HasVerifiedVocalEvidence(false))
+        {
+            ApplyLiveHypothesis(qwenTranscript);
+            liveTranscriptionStatus =
+                $"高精度临时识别 · 已确认 {liveConfirmedTranscript.Length} 字";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        var whisperExecutable = ResolveWhisperCliPath();
+        var whisperModel = ResolveLiveWhisperModel();
+        if (string.IsNullOrWhiteSpace(whisperExecutable) || !File.Exists(whisperModel))
+        {
+            liveTranscriptionStatus = "实时识别暂时不可用";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        liveTranscriptionStatus = "高精度识别未就绪 · 使用兼容模式";
+        try
+        {
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = whisperExecutable,
+                Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
+                            $"-l {WhisperLanguageCode()} -t 8 -bo 1 -bs 1 -sns -nth 0.45 " +
+                            BuildWhisperPromptArgument(false) +
+                            $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            liveWhisperProcess = System.Diagnostics.Process.Start(startInfo);
+        }
+        catch (Exception exception)
+        {
+            liveTranscriptionStatus = $"识别启动失败：{exception.Message}";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        var process = liveWhisperProcess;
+        var startedAt = Time.realtimeSinceStartup;
+        while (ProcessIsRunning(process) &&
+               Time.realtimeSinceStartup - startedAt < 45f &&
+               generation == liveTranscriptionGeneration)
+            yield return null;
+
+        if (generation != liveTranscriptionGeneration)
+        {
+            TerminateProcessInBackground(process);
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        if (process == null || ProcessIsRunning(process))
+        {
+            TerminateProcessInBackground(process);
+            liveTranscriptionStatus = "实时识别暂时跟不上";
+            liveTranscriptionBusy = false;
+            yield break;
+        }
+
+        var transcriptPath = outputPrefix + ".txt";
+        if (process.ExitCode == 0 && File.Exists(transcriptPath))
+        {
+            var result = CleanTranscript(File.ReadAllText(transcriptPath));
+            if (IsUsefulTranscriptForCurrentTake(result, true))
+            {
+                ApplyLiveHypothesis(result);
+            }
+        }
+        liveTranscriptionStatus = string.IsNullOrWhiteSpace(liveTranscript)
+            ? "还没有听清"
+            : $"临时识别 {liveTranscript.Length} 字";
+        liveTranscriptionBusy = false;
+        if (ReferenceEquals(liveWhisperProcess, process))
+            liveWhisperProcess = null;
+        process.Dispose();
+    }
+
+    private void ApplyLiveHypothesis(string incoming)
+    {
+        incoming = CleanTranscript(incoming);
+        if (!IsUsefulTranscript(incoming))
+            return;
+
+        if (string.IsNullOrWhiteSpace(livePreviousHypothesis))
+        {
+            liveTentativeTranscript = incoming;
+        }
+        else if (TryFindStableTranscriptSpan(
+                     livePreviousHypothesis, incoming,
+                     out var previousEnd, out var incomingEnd))
+        {
+            var stableChunk = livePreviousHypothesis.Substring(0, previousEnd);
+            liveConfirmedTranscript = AppendTranscriptChunk(
+                liveConfirmedTranscript, stableChunk);
+            liveTentativeTranscript = incoming.Substring(incomingEnd).Trim();
+            UpdateGuidedAlignmentFromTranscript(liveConfirmedTranscript);
+            UpdateFlowScore(liveConfirmedTranscript);
+        }
+        else
+        {
+            // Do not let one unstable window rewrite text that has already been
+            // confirmed by two recognitions.
+            liveTentativeTranscript = incoming;
+        }
+
+        livePreviousHypothesis = incoming;
+        liveTranscript = JoinTranscriptParts(
+            liveConfirmedTranscript, liveTentativeTranscript);
+    }
+
+    private static bool TryFindStableTranscriptSpan(
+        string previous,
+        string incoming,
+        out int previousEnd,
+        out int incomingEnd)
+    {
+        previousEnd = 0;
+        incomingEnd = 0;
+        if (string.IsNullOrWhiteSpace(previous) ||
+            string.IsNullOrWhiteSpace(incoming))
+            return false;
+
+        var bestLength = 0;
+        var bestPreviousStart = 0;
+        var bestIncomingStart = 0;
+        for (var previousStart = 0; previousStart < previous.Length; previousStart++)
+        {
+            for (var incomingStart = 0; incomingStart < incoming.Length; incomingStart++)
+            {
+                var length = 0;
+                while (previousStart + length < previous.Length &&
+                       incomingStart + length < incoming.Length &&
+                       char.ToLowerInvariant(previous[previousStart + length]) ==
+                       char.ToLowerInvariant(incoming[incomingStart + length]))
+                    length++;
+                if (length <= bestLength)
+                    continue;
+                bestLength = length;
+                bestPreviousStart = previousStart;
+                bestIncomingStart = incomingStart;
+            }
+        }
+
+        var containsCjk = false;
+        for (var index = 0; index < bestLength; index++)
+        {
+            var character = previous[bestPreviousStart + index];
+            if (character >= 0x4e00 && character <= 0x9fff)
+            {
+                containsCjk = true;
+                break;
+            }
+        }
+        var requiredLength = containsCjk ? 2 : 5;
+        if (bestLength < requiredLength)
+            return false;
+
+        previousEnd = bestPreviousStart + bestLength;
+        incomingEnd = bestIncomingStart + bestLength;
+        return true;
+    }
+
+    private static string AppendTranscriptChunk(string existing, string chunk)
+    {
+        existing = CleanTranscript(existing);
+        chunk = CleanTranscript(chunk);
+        if (string.IsNullOrWhiteSpace(existing)) return chunk;
+        if (string.IsNullOrWhiteSpace(chunk)) return existing;
+        if (existing.IndexOf(chunk, StringComparison.OrdinalIgnoreCase) >= 0)
+            return existing;
+
+        var maximumOverlap = Mathf.Min(existing.Length, chunk.Length);
+        for (var overlap = maximumOverlap; overlap >= 2; overlap--)
+        {
+            if (string.Compare(existing, existing.Length - overlap,
+                    chunk, 0, overlap, StringComparison.OrdinalIgnoreCase) != 0)
+                continue;
+            return existing + chunk.Substring(overlap);
+        }
+        return JoinTranscriptParts(existing, chunk);
+    }
+
+    private static string JoinTranscriptParts(string first, string second)
+    {
+        first = (first ?? "").Trim();
+        second = (second ?? "").Trim();
+        if (first.Length == 0) return second;
+        if (second.Length == 0) return first;
+        var needsSpace = char.IsLetterOrDigit(first[first.Length - 1]) &&
+                         char.IsLetterOrDigit(second[0]) &&
+                         first[first.Length - 1] < 0x4e00 &&
+                         second[0] < 0x4e00;
+        return first + (needsSpace ? " " : "") + second;
+    }
+
+    private static string MergeLiveTranscript(string existing, string incoming)
+    {
+        existing = CleanTranscript(existing);
+        incoming = CleanTranscript(incoming);
+        if (string.IsNullOrWhiteSpace(existing)) return incoming;
+        if (string.IsNullOrWhiteSpace(incoming)) return existing;
+        if (incoming.IndexOf(existing, StringComparison.OrdinalIgnoreCase) >= 0)
+            return incoming;
+        if (existing.IndexOf(incoming, StringComparison.OrdinalIgnoreCase) >= 0)
+            return existing;
+
+        // Live snapshots contain the recording from its beginning up to the
+        // current moment. Prefer the more complete hypothesis, but join a clear
+        // suffix/prefix overlap when the recognizer changes punctuation.
+        var maximumOverlap = Mathf.Min(existing.Length, incoming.Length);
+        for (var overlap = maximumOverlap; overlap >= 2; overlap--)
+        {
+            if (string.Compare(existing, existing.Length - overlap,
+                    incoming, 0, overlap, StringComparison.OrdinalIgnoreCase) == 0)
+                return existing + incoming.Substring(overlap);
+        }
+        return incoming.Length >= existing.Length ? incoming : existing;
+    }
+
+    private void CancelLiveTranscription(bool clearText)
+    {
+        liveTranscriptionGeneration++;
+        var process = liveWhisperProcess;
+        liveWhisperProcess = null;
+        TerminateProcessInBackground(process);
+        liveTranscriptionBusy = false;
+        liveInputLevel = 0f;
+        if (clearText)
+        {
+            liveTranscript = "";
+            liveConfirmedTranscript = "";
+            liveTentativeTranscript = "";
+            livePreviousHypothesis = "";
+            transcriptViewportStart = 0;
+            transcriptViewportTotalRows = 0;
+            transcriptViewportFollowsLatest = true;
+            liveTranscriptionStatus = "等待录音";
+        }
+    }
+
+    private string BuildLiveTranscriptMarkup(
+        string transcript, int confirmedCharacterCount = -1)
+    {
+        var keyword = CurrentKeyword();
+        var highlightedKeyword = MatchedKeywordToken(transcript, keyword);
+        var keywordMask = new bool[transcript.Length];
+        var rhymeMask = new bool[transcript.Length];
+        if (!string.IsNullOrWhiteSpace(highlightedKeyword))
+            MarkAllTokenMatches(transcript, highlightedKeyword, keywordMask);
+        if (flowRhymeFinalized && !isRecording)
+            foreach (var token in flowRhymeTokens)
+                MarkLastTokenMatch(transcript, token, rhymeMask);
+
+        var builder = new StringBuilder("<color=#AAA6B5>");
+        for (var index = 0; index < transcript.Length; index++)
+        {
+            var tentative = confirmedCharacterCount >= 0 &&
+                            index >= confirmedCharacterCount;
+            var character = EscapeRichText(transcript[index].ToString());
+            if (tentative)
+                builder.Append("<color=#596572>").Append(character).Append("</color>");
+            else if (keywordMask[index] && rhymeMask[index])
+                builder.Append("<color=#FFD166><b>").Append(character)
+                    .Append("</b></color>");
+            else if (keywordMask[index])
+                builder.Append("<color=#BDFF14><b>").Append(character)
+                    .Append("</b></color>");
+            else if (rhymeMask[index])
+                builder.Append("<color=#C58CFF><b>").Append(character).Append("</b></color>");
+            else
+                builder.Append(character);
+        }
+        builder.Append("</color>");
+        return builder.ToString();
+    }
+
+    private static void MarkAllTokenMatches(string text, string token,
+        bool[] mask)
+    {
+        if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(token))
+            return;
+        var cursor = 0;
+        while (cursor < text.Length)
+        {
+            var match = text.IndexOf(token, cursor,
+                StringComparison.OrdinalIgnoreCase);
+            if (match < 0) break;
+            for (var index = match;
+                 index < Mathf.Min(mask.Length, match + token.Length); index++)
+                mask[index] = true;
+            cursor = match + Mathf.Max(1, token.Length);
+        }
+    }
+
+    private static void MarkLastTokenMatch(string text, string token,
+        bool[] mask)
+    {
+        if (string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(token))
+            return;
+        var match = text.LastIndexOf(token,
+            StringComparison.OrdinalIgnoreCase);
+        if (match < 0) return;
+        for (var index = match;
+             index < Mathf.Min(mask.Length, match + token.Length); index++)
+            mask[index] = true;
+    }
+
+    private void UpdateGuidedPerformance(float deltaTime)
+    {
+        if (!isRecording)
+            return;
+
+        UpdateLowVoiceWarning(deltaTime);
+        var now = Time.time;
+        var rawSoundPresent = liveInputLevel > .012f;
+        var risingTransient = rawSoundPresent &&
+                              (flowPreviousVoiceLevel <= .011f ||
+                               liveInputLevel > flowPreviousVoiceLevel * 1.42f);
+        flowPreviousVoiceLevel = liveInputLevel;
+        if (rawSoundPresent && liveInputLikelyVoice)
+        {
+            if (!flowVoiceGateOpen && flowPendingVoiceOnsetAt < 0f &&
+                (risingTransient || flowVoiceCandidateSeconds <= .001f))
+                flowPendingVoiceOnsetAt = now;
+            flowVoiceCandidateSeconds += Mathf.Max(0f, deltaTime);
+            if (flowVoiceCandidateSeconds >= .24f)
+                flowVoiceGateOpen = true;
+        }
+        else
+        {
+            flowVoiceCandidateSeconds = Mathf.Max(0f,
+                flowVoiceCandidateSeconds - Mathf.Max(0f, deltaTime) * 3f);
+            if (flowVoiceCandidateSeconds <= .001f)
+            {
+                flowVoiceGateOpen = false;
+                flowPendingVoiceOnsetAt = -1f;
+            }
+        }
+        var voicePresent = rawSoundPresent && flowVoiceGateOpen;
+        if (voicePresent)
+        {
+            flowDetectedVoiceSeconds += Mathf.Max(0f, deltaTime);
+            flowClarityTotal += Mathf.InverseLerp(.0025f, .035f,
+                liveInputLevel);
+            flowClaritySamples++;
+        }
+        if (voicePresent && transcriptionUsesLyricGuide &&
+            !string.IsNullOrWhiteSpace(lyrics))
+        {
+            guidedVoiceSeconds += Mathf.Max(0f, deltaTime);
+            var lyricCharacters = Mathf.Max(1, CompactLyricText(lyrics).Length);
+            var expectedVocalSeconds = Mathf.Clamp(
+                lyricCharacters * .12f, 4.5f,
+                MaximumRecordingSeconds - 2f);
+            var voiceProgress = guidedVoiceSeconds / expectedVocalSeconds;
+            var elapsedProgress = Mathf.Clamp01(
+                (Time.time - recordStartedAt) /
+                (MaximumRecordingSeconds - .5f));
+            guidedLyricProgress = Mathf.Max(guidedLyricProgress,
+                Mathf.Clamp01(Mathf.Min(voiceProgress, elapsedProgress + .16f)));
+        }
+
+        UpdateLiveVocalComponents();
+        UpdateRecordingDnaLive();
+        RecalculateFlowScore();
+
+        // A candidate onset is scored only after at least 240 ms of
+        // voice-like continuation. Preserve its original timestamp so the
+        // validation delay does not make an on-beat syllable appear late.
+        var scoredOnsetAt = -1f;
+        if (voicePresent && flowPendingVoiceOnsetAt >= 0f)
+        {
+            scoredOnsetAt = flowPendingVoiceOnsetAt;
+            flowPendingVoiceOnsetAt = -1f;
+        }
+        else if (voicePresent && risingTransient)
+        {
+            scoredOnsetAt = now;
+        }
+        if (scoredOnsetAt < 0f || scoredOnsetAt - flowLastOnsetAt < .16f ||
+            flowRhythmAttempts >= 40)
+            return;
+
+        flowLastOnsetAt = scoredOnsetAt;
+        flowRhythmAttempts++;
+        var secondsPerBeat = 60f / Mathf.Max(1f, beatBpms[beatIndex]);
+        var subdivision = secondsPerBeat * .5f;
+        var elapsed = Mathf.Max(0f, scoredOnsetAt - recordStartedAt);
+        var nearestGrid = Mathf.Round(elapsed / subdivision) * subdivision;
+        var timingError = Mathf.Abs(elapsed - nearestGrid);
+        var tolerance = Mathf.Clamp(subdivision * .44f, .085f, .145f);
+        var maximumError = Mathf.Max(.001f, subdivision * .5f);
+        flowTimingQualityTotal += Mathf.Clamp01(1f - timingError / maximumError);
+        if (timingError <= tolerance)
+        {
+            flowRhythmHits++;
+            flowRhythmChain++;
+            guidedLastRhythmAwardAt = guidedVoiceSeconds;
+            UpdateLiveVocalComponents();
+            var gained = RecalculateFlowScore();
+            if (gained > 0)
+            {
+                flowScoreFlashUntil = Time.unscaledTime + .90f;
+                flowScoreFeedback =
+                    $"+{gained}　踩中节拍 · FLOW CHAIN ×{flowRhythmChain}";
+            }
+        }
+        else
+        {
+            flowRhythmChain = 0;
+            UpdateLiveVocalComponents();
+            RecalculateFlowScore();
+            flowScoreFeedback = "擦过拍点 · 不扣分，下一句继续";
+        }
+    }
+
+    private void UpdateLiveVocalComponents()
+    {
+        if (flowRhythmAttempts > 0)
+        {
+            var hitRate = flowRhythmHits / (float)flowRhythmAttempts;
+            var timingQuality = flowTimingQualityTotal / flowRhythmAttempts;
+            var measured = (hitRate * .65f + timingQuality * .35f) * 100f;
+            var confidence = Mathf.InverseLerp(2f, 8f, flowRhythmAttempts);
+            vocalRhythmStabilityScore = Mathf.Clamp(Mathf.RoundToInt(
+                Mathf.Lerp(35f, measured, confidence)), 0, 100);
+        }
+
+        var elapsed = Mathf.Max(.1f, Time.time - recordStartedAt);
+        var liveActivityRatio = flowDetectedVoiceSeconds / elapsed;
+        vocalActivityScore = Mathf.Clamp(Mathf.RoundToInt(
+            Mathf.InverseLerp(.08f, .58f, liveActivityRatio) * 100f), 0, 100);
+
+        if (flowClaritySamples > 0)
+            vocalClarityScore = Mathf.Clamp(Mathf.RoundToInt(
+                flowClarityTotal / flowClaritySamples * 100f), 0, 100);
+
+        if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics))
+        {
+            var guidedProgress = Mathf.Max(guidedLyricProgress,
+                guidedConfirmedProgress);
+            vocalCompletenessScore = Mathf.Clamp(
+                Mathf.RoundToInt(guidedProgress * 100f), 0, 100);
+        }
+        else
+        {
+            vocalCompletenessScore = Mathf.Clamp(Mathf.RoundToInt(
+                Mathf.InverseLerp(1.5f, 10f,
+                    flowDetectedVoiceSeconds) * 100f), 0, 100);
+        }
+    }
+
+    private void UpdateLowVoiceWarning(float deltaTime)
+    {
+        if (Time.time - recordStartedAt < 1.25f)
+        {
+            lowVoiceSeconds = 0f;
+            return;
+        }
+
+        var warningThreshold = Mathf.Max(.0045f,
+            recordingGateThreshold * .72f);
+        if (liveInputLevel < warningThreshold)
+            lowVoiceSeconds += Mathf.Max(0f, deltaTime);
+        else
+            lowVoiceSeconds = Mathf.Max(0f,
+                lowVoiceSeconds - Mathf.Max(0f, deltaTime) * 2.4f);
+
+        if (lowVoiceSeconds >= 1.15f)
+            lowVoiceWarningUntil = Time.unscaledTime + .22f;
+    }
+
+    private void UpdateGuidedAlignmentFromTranscript(string transcript)
+    {
+        if (!transcriptionUsesLyricGuide || string.IsNullOrWhiteSpace(lyrics))
+            return;
+        var guide = CompactLyricText(lyrics);
+        var heard = CompactLyricText(transcript);
+        if (guide.Length == 0 || heard.Length == 0) return;
+
+        var cursor = 0;
+        var matched = 0;
+        var lastMatched = -1;
+        for (var index = 0; index < heard.Length; index++)
+        {
+            var found = guide.IndexOf(heard[index], cursor);
+            if (found < 0) continue;
+            matched++;
+            lastMatched = found;
+            cursor = found + 1;
+        }
+
+        var requiredMatches = Mathf.Clamp(Mathf.CeilToInt(heard.Length * .25f), 2, 5);
+        if (matched < requiredMatches || lastMatched < 0) return;
+        guidedConfirmedProgress = Mathf.Max(guidedConfirmedProgress,
+            (lastMatched + 1f) / guide.Length);
+        guidedLyricProgress = Mathf.Max(guidedLyricProgress, guidedConfirmedProgress);
+    }
+
+    private string[] BuildGuidedLyricRows()
+    {
+        var lines = SplitLyricEditorLines(lyrics);
+        var totalCharacters = Mathf.Max(1, CompactLyricText(lyrics).Length);
+        var estimatedCutoff = Mathf.Clamp(
+            Mathf.RoundToInt(guidedLyricProgress * totalCharacters), 0, totalCharacters);
+        var confirmedCutoff = Mathf.Clamp(
+            Mathf.RoundToInt(guidedConfirmedProgress * totalCharacters), 0, estimatedCutoff);
+        var meaningfulIndex = 0;
+        var rows = new string[4];
+        var rhymeEndings = CurrentTaskRhymeEndings();
+        for (var skippedLine = 0;
+             skippedLine < transcriptViewportStart &&
+             skippedLine < lines.Length;
+             skippedLine++)
+            meaningfulIndex += CompactLyricText(lines[skippedLine]).Length;
+        for (var visibleLine = 0; visibleLine < rows.Length; visibleLine++)
+        {
+            var lineIndex = transcriptViewportStart + visibleLine;
+            if (lineIndex >= lines.Length)
+            {
+                rows[visibleLine] = "";
+                continue;
+            }
+            var line = lines[lineIndex] ?? "";
+            var keywordToken = MatchedKeywordToken(line, CurrentKeyword());
+            var keywordStart = string.IsNullOrWhiteSpace(keywordToken)
+                ? -1
+                : line.IndexOf(keywordToken, StringComparison.OrdinalIgnoreCase);
+            var rhymeToken = rhymeEndings.Length > 0
+                ? rhymeEndings[lineIndex % rhymeEndings.Length]
+                : "";
+            var cleanLine = line.Trim()
+                .TrimEnd('，', '。', '！', '？', '!', '?', ',', '.');
+            var rhymeStart = !string.IsNullOrWhiteSpace(rhymeToken) &&
+                             cleanLine.EndsWith(rhymeToken, StringComparison.Ordinal)
+                ? line.LastIndexOf(rhymeToken, StringComparison.Ordinal)
+                : -1;
+
+            var builder = new StringBuilder();
+            for (var characterIndex = 0;
+                 characterIndex < line.Length;
+                 characterIndex++)
+            {
+                var character = line[characterIndex];
+                var meaningful = char.IsLetterOrDigit(character);
+                var keywordCharacter = keywordStart >= 0 &&
+                                       characterIndex >= keywordStart &&
+                                       characterIndex < keywordStart + keywordToken.Length;
+                var rhymeCharacter = rhymeStart >= 0 &&
+                                     characterIndex >= rhymeStart &&
+                                     characterIndex < rhymeStart + rhymeToken.Length;
+                var color = rhymeCharacter
+                    ? "#EF4A86"
+                    : keywordCharacter
+                        ? "#78DCEC"
+                        : !isRecording && vocalClip == null
+                            ? "#E8E1D8"
+                            : meaningfulIndex < confirmedCutoff
+                                ? "#78DCEC"
+                                : meaningfulIndex < estimatedCutoff
+                                    ? "#F4F0FA"
+                                    : "#5E5869";
+                builder.Append("<color=").Append(color).Append(">")
+                    .Append(EscapeRichText(character.ToString())).Append("</color>");
+                if (meaningful) meaningfulIndex++;
+            }
+            rows[visibleLine] = builder.ToString();
+        }
+        return rows;
+    }
+
+
+    private void HandleTranscriptViewportScroll(Rect rect)
+    {
+        if (transcriptViewportTotalRows <= 4 ||
+            !rect.Contains(Event.current.mousePosition) ||
+            Event.current.type != EventType.ScrollWheel)
+            return;
+
+        var direction = Event.current.delta.y > 0f ? 1 : -1;
+        var maximumStart = Mathf.Max(0, transcriptViewportTotalRows - 4);
+        transcriptViewportStart = Mathf.Clamp(
+            transcriptViewportStart + direction, 0, maximumStart);
+        transcriptViewportFollowsLatest =
+            transcriptViewportStart >= maximumStart;
+        Event.current.Use();
+    }
+
+    private string TranscriptViewportRangeLabel()
+    {
+        if (transcriptViewportTotalRows <= 0)
+            return "0 / 0";
+        var first = Mathf.Clamp(transcriptViewportStart + 1,
+            1, transcriptViewportTotalRows);
+        var last = Mathf.Min(
+            transcriptViewportStart + 4, transcriptViewportTotalRows);
+        return transcriptViewportTotalRows > 4
+            ? $"LINES {first}-{last} / {transcriptViewportTotalRows} · SCROLL"
+            : $"LINES {first}-{last} / {transcriptViewportTotalRows}";
+    }
+
+    private static string CompactLyricText(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var builder = new StringBuilder(value.Length);
+        foreach (var character in value)
+            if (char.IsLetterOrDigit(character))
+                builder.Append(char.ToLowerInvariant(character));
+        return builder.ToString();
+    }
+
+    private void DrawFlowScorePanel()
+    {
+        var flashing = Time.unscaledTime < flowScoreFlashUntil;
+        GUILayout.BeginHorizontal();
+        GUI.color = flashing ? acid : Color.white;
+        GUILayout.Label($"FLOW SCORE　{flowScore:000}", subtitleStyle);
+        GUI.color = Color.white;
+        GUILayout.FlexibleSpace();
+        GUILayout.Label($"节奏 {flowRhythmHits}　词 {flowKeywordHits}　押韵 {(flowRhymeFinalized ? flowRhymeBonus.ToString() : "录后")}",
+            smallStyle);
+        GUILayout.EndHorizontal();
+        GUILayout.Label(isArmingRecording
+                ? "倒数结束后开始听关键词"
+                : isRecording && string.IsNullOrWhiteSpace(liveTranscript)
+                    ? "节奏即时计分 · 任务词与押韵等待模型确认"
+                    : flowScoreFeedback,
+            smallStyle, GUILayout.Height(22));
+        GUILayout.Space(6);
+    }
+
+    private void ResetFlowScore()
+    {
+        flowScore = 0;
+        flowKeywordHits = 0;
+        flowRhymeHits = 0;
+        flowRhymeBonus = 0;
+        flowRhymeAccuracy = 0;
+        flowRhymeDensity = 0;
+        flowRhymeChainScore = 0;
+        flowRhymeComplexity = 0;
+        flowRhymeScheme = "—";
+        flowRhymeFinalized = false;
+        flowRhymeTokens.Clear();
+        flowRhythmHits = 0;
+        flowRhythmAttempts = 0;
+        flowTimingQualityTotal = 0f;
+        flowRhythmChain = 0;
+        vocalRhythmStabilityScore = 0;
+        vocalActivityScore = 0;
+        vocalClarityScore = 0;
+        vocalCompletenessScore = 0;
+        ResetRecordingDna();
+        flowDetectedVoiceSeconds = 0f;
+        flowClarityTotal = 0f;
+        flowClaritySamples = 0;
+        flowScoreFeedback = "等待开麦";
+        lastFlowScoredTranscript = "";
+        flowScoreFlashUntil = 0f;
+        flowPreviousVoiceLevel = 0f;
+        flowLastOnsetAt = -10f;
+        liveInputLikelyVoice = false;
+        flowVoiceGateOpen = false;
+        flowVoiceCandidateSeconds = 0f;
+        flowPendingVoiceOnsetAt = -1f;
+        lowVoiceSeconds = 0f;
+        lowVoiceWarningUntil = 0f;
+        guidedLyricProgress = 0f;
+        guidedConfirmedProgress = 0f;
+        guidedVoiceSeconds = 0f;
+        guidedLastRhythmAwardAt = 0f;
+    }
+
+    private void UpdateFlowScore(string transcript, bool finalizeRhyme = false)
+    {
+        transcript = (transcript ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(transcript) ||
+            !finalizeRhyme && string.Equals(transcript, lastFlowScoredTranscript,
+                StringComparison.Ordinal))
+            return;
+
+        var keyword = CurrentKeyword();
+        var detectedKeywordHits = KeywordMatched(transcript, keyword) ? 1 : 0;
+        flowKeywordHits = Mathf.Max(flowKeywordHits, detectedKeywordHits);
+        if (finalizeRhyme)
+        {
+            var rhyme = AnalyzeRecordedRhymes(transcript);
+            flowRhymeHits = rhyme.pairCount;
+            flowRhymeBonus = rhyme.bonus;
+            flowRhymeAccuracy = rhyme.accuracy;
+            flowRhymeDensity = rhyme.density;
+            flowRhymeChainScore = rhyme.chain;
+            flowRhymeComplexity = rhyme.complexity;
+            flowRhymeScheme = rhyme.scheme;
+            flowRhymeFinalized = true;
+            flowRhymeTokens.Clear();
+            foreach (var token in rhyme.matchedTokens)
+                flowRhymeTokens.Add(token);
+        }
+        lastFlowScoredTranscript = transcript;
+
+        var gained = RecalculateFlowScore();
+        if (gained > 0)
+            flowScoreFlashUntil = Time.unscaledTime + 1.1f;
+        flowScoreFeedback = gained == 0
+            ? finalizeRhyme
+                ? flowRhymeBonus > 0
+                    ? $"押韵分析完成 · {flowRhymeScheme} 韵式 · +{flowRhymeBonus}"
+                    : "押韵分析完成 · 没有形成稳定韵脚，不扣分"
+                : "识别文字已更新 · 关键词只提供小额任务加成"
+            : flowKeywordHits > 0 && flowRhymeBonus > 0
+                ? $"+{gained}　任务词 +5，录完押韵 +{flowRhymeBonus}"
+                : flowKeywordHits > 0
+                    ? $"+{gained}　听到任务词「{keyword}」· 小额加成"
+                    : flowRhymeBonus > 0
+                        ? $"+{gained}　{flowRhymeScheme} 韵式 · 押韵 +{flowRhymeBonus}"
+                        : "没有命中也不扣分，乱唱同样可以发行";
+    }
+
+    private int RecalculateFlowScore()
+    {
+        var previousScore = flowScore;
+        UpdateRecordingDnaTextMetrics();
+        var keywordBonus = flowKeywordHits > 0 ? 5f : 0f;
+        flowScore = Mathf.Clamp(Mathf.RoundToInt(
+            RecordingDnaOverall() +
+            keywordBonus + flowRhymeBonus), 0, 100);
+        return Mathf.Max(0, flowScore - previousScore);
+    }
+
+    private bool KeywordMatched(string transcript, string keyword)
+    {
+        if (string.IsNullOrWhiteSpace(transcript) || string.IsNullOrWhiteSpace(keyword))
+            return false;
+        if (transcript.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+            return true;
+        if (UsesEnglishContent())
+            return false;
+
+        // 中文语音识别偶尔会漏掉短虚词。长任务词允许命中开头或结尾
+        // 的两个核心字，让玩家确实提到主题时不会因为一个字识别错而丢分。
+        if (keyword.Length >= 3)
+        {
+            var prefix = keyword.Substring(0, 2);
+            var suffix = keyword.Substring(keyword.Length - 2, 2);
+            return transcript.IndexOf(prefix, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   transcript.IndexOf(suffix, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        return false;
+    }
+
+    private string MatchedKeywordToken(string transcript, string keyword)
+    {
+        if (string.IsNullOrWhiteSpace(transcript) || string.IsNullOrWhiteSpace(keyword))
+            return "";
+        if (transcript.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0)
+            return keyword;
+        if (UsesEnglishContent())
+            return "";
+        if (keyword.Length < 3) return "";
+        var prefix = keyword.Substring(0, 2);
+        if (transcript.IndexOf(prefix, StringComparison.OrdinalIgnoreCase) >= 0)
+            return prefix;
+        var suffix = keyword.Substring(keyword.Length - 2, 2);
+        return transcript.IndexOf(suffix, StringComparison.OrdinalIgnoreCase) >= 0 ? suffix : "";
+    }
+
+    private static HashSet<int> FindLikelyRhymeEndings(string text)
+    {
+        var endings = new List<KeyValuePair<int, string>>();
+        for (var index = 0; index <= text.Length; index++)
+        {
+            var boundary = index == text.Length ||
+                           "，。！？!?；;,.、\n\r".IndexOf(text[index]) >= 0;
+            if (!boundary) continue;
+            var ending = index - 1;
+            while (ending >= 0 && char.IsWhiteSpace(text[ending])) ending--;
+            if (ending < 0) continue;
+            endings.Add(new KeyValuePair<int, string>(ending, RhymeFamily(text[ending])));
+        }
+
+        var familyCounts = new Dictionary<string, int>();
+        foreach (var ending in endings)
+            familyCounts[ending.Value] = familyCounts.TryGetValue(ending.Value, out var count) ? count + 1 : 1;
+
+        var result = new HashSet<int>();
+        foreach (var ending in endings)
+            if (familyCounts[ending.Value] >= 2)
+                result.Add(ending.Key);
+        return result;
+    }
+
+    private static string RhymeFamily(char character)
+    {
+        const string ao = "到好早老高笑掉要靠抱跑道帽少票调聊销";
+        const string ang = "上想忙光场强浪样方伤当唱响张烫";
+        const string ai = "来开爱在败外带海白坏台牌待徊";
+        const string ou = "头口走后手楼够酒愁收";
+        const string an = "难看完钱前天边脸烟年见";
+        const string eng = "成生声等冷梦风疼能";
+        const string ing = "命听醒情赢名星心静明";
+        const string i = "你里起自己地意记离";
+        const string u = "路住输苦酷书不目";
+        if (ao.IndexOf(character) >= 0) return "ao";
+        if (ang.IndexOf(character) >= 0) return "ang";
+        if (ai.IndexOf(character) >= 0) return "ai";
+        if (ou.IndexOf(character) >= 0) return "ou";
+        if (an.IndexOf(character) >= 0) return "an";
+        if (eng.IndexOf(character) >= 0) return "eng";
+        if (ing.IndexOf(character) >= 0) return "ing";
+        if (i.IndexOf(character) >= 0) return "i";
+        if (u.IndexOf(character) >= 0) return "u";
+        return char.ToLowerInvariant(character).ToString();
+    }
+
+    private RhymeAnalysis AnalyzeRecordedRhymes(string transcript)
+    {
+        var analysis = new RhymeAnalysis();
+        var segments = SplitRhymeLines(transcript);
+        var lines = new List<RhymeLine>();
+        foreach (var segment in segments)
+        {
+            var line = BuildRhymeLine(segment);
+            if (line.exactUnits.Count > 0)
+                lines.Add(line);
+        }
+        if (lines.Count < 2)
+            return analysis;
+
+        var schemeFamilies = new Dictionary<string, char>();
+        var scheme = new StringBuilder();
+        var nextScheme = 'A';
+        foreach (var line in lines)
+        {
+            var family = line.familyUnits[0];
+            var familySeparator = family.IndexOf(':');
+            if (familySeparator > 0)
+                family = family.Substring(0, familySeparator);
+            if (!schemeFamilies.TryGetValue(family, out var marker))
+            {
+                marker = nextScheme;
+                schemeFamilies[family] = marker;
+                if (nextScheme < 'Z') nextScheme++;
+            }
+            scheme.Append(marker);
+        }
+        analysis.scheme = scheme.ToString();
+
+        var similarityTotal = 0f;
+        var matchedLines = 0;
+        var longestUnits = 0;
+        var currentChain = 0;
+        var longestChain = 0;
+        for (var index = 1; index < lines.Count; index++)
+        {
+            var bestSimilarity = 0f;
+            var bestUnits = 0;
+            var bestPrevious = -1;
+            var earliest = Mathf.Max(0, index - 3);
+            for (var previous = index - 1; previous >= earliest; previous--)
+            {
+                var similarity = CompareRhymeLines(lines[index],
+                    lines[previous], out var matchingUnits);
+                if (similarity <= bestSimilarity) continue;
+                bestSimilarity = similarity;
+                bestUnits = matchingUnits;
+                bestPrevious = previous;
+            }
+
+            if (bestSimilarity >= .45f)
+            {
+                matchedLines++;
+                analysis.pairCount++;
+                similarityTotal += bestSimilarity;
+                longestUnits = Mathf.Max(longestUnits, bestUnits);
+                if (!string.IsNullOrWhiteSpace(lines[index].highlightToken))
+                    analysis.matchedTokens.Add(lines[index].highlightToken);
+                if (bestPrevious >= 0 &&
+                    !string.IsNullOrWhiteSpace(lines[bestPrevious].highlightToken))
+                    analysis.matchedTokens.Add(lines[bestPrevious].highlightToken);
+            }
+
+            var adjacentSimilarity = CompareRhymeLines(lines[index],
+                lines[index - 1], out _);
+            currentChain = adjacentSimilarity >= .55f ? currentChain + 1 : 0;
+            longestChain = Mathf.Max(longestChain, currentChain);
+        }
+
+        if (analysis.pairCount == 0)
+            return analysis;
+
+        analysis.accuracy = Mathf.RoundToInt(
+            similarityTotal / analysis.pairCount * 100f);
+        analysis.density = Mathf.RoundToInt(
+            matchedLines / (float)(lines.Count - 1) * 100f);
+        analysis.chain = Mathf.RoundToInt(
+            longestChain / (float)Mathf.Max(1, lines.Count - 1) * 100f);
+        analysis.complexity = longestUnits >= 3 ? 100 :
+            longestUnits == 2 ? 75 : 35;
+        // Each accepted rhyme link is worth a clear +5. Similarity, density,
+        // multi-syllable matching and repeat-word penalties decide whether a
+        // link is accepted; no fractional reward is hidden from the player.
+        analysis.bonus = analysis.pairCount * 5;
+        return analysis;
+    }
+
+    private List<string> SplitRhymeLines(string transcript)
+    {
+        var lines = new List<string>();
+        if (string.IsNullOrWhiteSpace(transcript)) return lines;
+        var pieces = transcript.Split(
+            new[] { '，', '。', '！', '？', '!', '?', '；', ';', ',', '\n', '\r' },
+            StringSplitOptions.RemoveEmptyEntries);
+        foreach (var piece in pieces)
+        {
+            var clean = piece.Trim();
+            if (clean.Length >= 2) lines.Add(clean);
+        }
+        if (lines.Count >= 2) return lines;
+
+        // Some ASR results contain no punctuation. Estimate bar-sized lyric
+        // lines from recording length instead of treating the whole take as
+        // one sentence and losing every rhyme.
+        lines.Clear();
+        var secondsPerBar = 60f / Mathf.Max(1f, beatBpms[beatIndex]) * 4f;
+        var estimatedLines = vocalClip == null ? 4 : Mathf.Clamp(
+            Mathf.RoundToInt(vocalClip.length / secondsPerBar), 2, 12);
+        var hasCjk = ContainsCjk(transcript);
+        if (hasCjk)
+        {
+            var compact = Regex.Replace(transcript, @"\s+", "");
+            var size = Mathf.Clamp(Mathf.CeilToInt(
+                compact.Length / (float)estimatedLines), 5, 16);
+            for (var offset = 0; offset < compact.Length; offset += size)
+                lines.Add(compact.Substring(offset,
+                    Mathf.Min(size, compact.Length - offset)));
+        }
+        else
+        {
+            var words = Regex.Matches(transcript.ToLowerInvariant(),
+                @"[a-z][a-z']*");
+            var size = Mathf.Clamp(Mathf.CeilToInt(
+                words.Count / (float)estimatedLines), 3, 10);
+            for (var offset = 0; offset < words.Count; offset += size)
+            {
+                var builder = new StringBuilder();
+                for (var index = offset;
+                     index < Mathf.Min(words.Count, offset + size); index++)
+                {
+                    if (builder.Length > 0) builder.Append(' ');
+                    builder.Append(words[index].Value);
+                }
+                if (builder.Length > 0) lines.Add(builder.ToString());
+            }
+        }
+        return lines;
+    }
+
+    private RhymeLine BuildRhymeLine(string segment)
+    {
+        var line = new RhymeLine();
+        if (string.IsNullOrWhiteSpace(segment)) return line;
+        EnsureRhymeDataLoaded(ContainsCjk(segment));
+
+        var endingIndex = segment.Length - 1;
+        while (endingIndex >= 0 && !char.IsLetterOrDigit(segment[endingIndex]))
+            endingIndex--;
+        const string particles = "的了啊呀吧吗呢嘛呐哦噢哟啦着过么哈诶欸喽";
+        while (endingIndex >= 0 && particles.IndexOf(segment[endingIndex]) >= 0)
+            endingIndex--;
+        if (endingIndex < 0) return line;
+
+        if (segment[endingIndex] >= 0x3400 && segment[endingIndex] <= 0x9fff)
+        {
+            line.lastToken = segment[endingIndex].ToString();
+            var display = new StringBuilder();
+            for (var index = endingIndex;
+                 index >= 0 && line.exactUnits.Count < 3; index--)
+            {
+                var character = segment[index];
+                if (character < 0x3400 || character > 0x9fff) continue;
+                display.Insert(0, character);
+                var exact = mandarinRhymeReadings != null &&
+                            mandarinRhymeReadings.TryGetValue(character, out var reading)
+                    ? reading : "char:" + character;
+                line.exactUnits.Add(exact);
+                line.familyUnits.Add(ChineseRhymeFamily(exact));
+            }
+            line.ending = display.ToString();
+            line.highlightToken = line.ending.Length > 2
+                ? line.ending.Substring(line.ending.Length - 2)
+                : line.ending;
+            return line;
+        }
+
+        var matches = Regex.Matches(segment.ToLowerInvariant(), @"[a-z][a-z']*");
+        var endingWords = new List<string>();
+        if (matches.Count > 0)
+            line.lastToken = matches[matches.Count - 1].Value;
+        for (var index = matches.Count - 1;
+             index >= 0 && line.exactUnits.Count < 3; index--)
+        {
+            var word = matches[index].Value;
+            if (!englishRhymeReadings.TryGetValue(word, out var pronunciation))
+                pronunciation = EnglishSpellingRhyme(word);
+            if (string.IsNullOrWhiteSpace(pronunciation)) continue;
+            endingWords.Insert(0, word);
+            line.exactUnits.Add(pronunciation);
+            line.familyUnits.Add(EnglishRhymeFamily(pronunciation));
+        }
+        line.ending = string.Join(" ", endingWords);
+        line.highlightToken = line.lastToken;
+        return line;
+    }
+
+    private static float CompareRhymeLines(RhymeLine left, RhymeLine right,
+        out int matchingUnits)
+    {
+        matchingUnits = 0;
+        var count = Mathf.Min(left.exactUnits.Count, right.exactUnits.Count);
+        if (count == 0) return 0f;
+        var first = UnitRhymeSimilarity(left.exactUnits[0], left.familyUnits[0],
+            right.exactUnits[0], right.familyUnits[0]);
+        if (first < .40f) return first;
+        matchingUnits = Mathf.Max(1, RhymeSyllableCount(left.exactUnits[0]));
+        var total = first;
+        var comparedUnits = 1;
+        for (var index = 1; index < count; index++)
+        {
+            var similarity = UnitRhymeSimilarity(left.exactUnits[index],
+                left.familyUnits[index], right.exactUnits[index],
+                right.familyUnits[index]);
+            if (similarity < .55f) break;
+            matchingUnits += Mathf.Max(1,
+                RhymeSyllableCount(left.exactUnits[index]));
+            comparedUnits++;
+            total += similarity;
+        }
+        var score = total / comparedUnits + Mathf.Min(.16f,
+            (matchingUnits - 1) * .08f);
+        if (string.Equals(left.lastToken, right.lastToken,
+                StringComparison.OrdinalIgnoreCase))
+            score *= .30f;
+        return Mathf.Clamp01(score);
+    }
+
+    private static int RhymeSyllableCount(string exact)
+    {
+        if (string.IsNullOrWhiteSpace(exact) || exact.StartsWith("SPELL:"))
+            return 1;
+        if (exact.IndexOf(' ') < 0) return 1;
+        var count = 0;
+        foreach (var phone in exact.Split(' '))
+            if (EnglishVowelFamily(phone) != phone)
+                count++;
+        return Mathf.Max(1, count);
+    }
+
+    private static float UnitRhymeSimilarity(string leftExact,
+        string leftFamily, string rightExact, string rightFamily)
+    {
+        if (leftExact == rightExact) return 1f;
+        if (leftFamily.StartsWith("char:") || rightFamily.StartsWith("char:"))
+            return 0f;
+        if (leftFamily == rightFamily) return .68f;
+        var leftVowel = leftFamily.Split(':')[0];
+        var rightVowel = rightFamily.Split(':')[0];
+        return leftVowel == rightVowel ? .48f : 0f;
+    }
+
+    private static string ChineseRhymeFamily(string final)
+    {
+        if (final.StartsWith("char:")) return final;
+        switch (final)
+        {
+            case "a": case "ia": case "ua": return "A";
+            case "o": case "e": case "uo": return "O";
+            case "ie": case "ve": return "IE";
+            case "i": case "v": case "er": return "I";
+            case "u": return "U";
+            case "ai": case "uai": return "AI";
+            case "ei": case "uei": return "EI";
+            case "ao": case "iao": return "AO";
+            case "ou": case "iou": return "OU";
+            case "an": case "ian": case "uan": case "van": return "AN";
+            case "en": case "in": case "uen": case "vn": return "EN";
+            case "ang": case "iang": case "uang": return "ANG";
+            case "eng": case "ing": case "ueng": case "ong": case "iong":
+                return "ENG";
+            default: return final.ToUpperInvariant();
+        }
+    }
+
+    private static string EnglishRhymeFamily(string pronunciation)
+    {
+        var phones = pronunciation.Split(new[] { ' ' },
+            StringSplitOptions.RemoveEmptyEntries);
+        if (phones.Length == 0) return pronunciation;
+        var vowel = EnglishVowelFamily(phones[0]);
+        var last = phones[phones.Length - 1];
+        var coda = EnglishVowelFamily(last) != last ? "_" :
+            EnglishCodaFamily(last);
+        return vowel + ":" + coda;
+    }
+
+    private static string EnglishVowelFamily(string phone)
+    {
+        switch (phone)
+        {
+            case "IY": case "IH": return "I";
+            case "EH": case "AE": return "E";
+            case "AH": case "AA": return "A";
+            case "AO": case "OW": return "O";
+            case "UH": case "UW": return "U";
+            case "ER": return "ER";
+            case "AY": return "AI";
+            case "EY": return "EI";
+            case "AW": return "AU";
+            case "OY": return "OI";
+            default: return phone;
+        }
+    }
+
+    private static string EnglishCodaFamily(string phone)
+    {
+        switch (phone)
+        {
+            case "P": case "B": return "P";
+            case "T": case "D": return "T";
+            case "K": case "G": return "K";
+            case "F": case "V": return "F";
+            case "S": case "Z": return "S";
+            case "SH": case "ZH": case "CH": case "JH": return "SH";
+            default: return phone;
+        }
+    }
+
+    private static string EnglishSpellingRhyme(string word)
+    {
+        if (string.IsNullOrWhiteSpace(word)) return "";
+        var match = Regex.Match(word, @"[aeiouy][a-z]*$");
+        return match.Success ? "SPELL:" + match.Value : "";
+    }
+
+    private void EnsureRhymeDataLoaded(bool mandarin)
+    {
+        if (mandarin && mandarinRhymeReadings == null)
+        {
+            mandarinRhymeReadings = new Dictionary<char, string>();
+            var asset = Resources.Load<TextAsset>("RhymeData/MandarinRhymeMap");
+            if (asset != null)
+            {
+                foreach (var line in asset.text.Split('\n'))
+                {
+                    if (line.Length < 3 || line[1] != '\t') continue;
+                    mandarinRhymeReadings[line[0]] = line.Substring(2).Trim();
+                }
+            }
+        }
+        if (!mandarin && englishRhymeReadings == null)
+        {
+            englishRhymeReadings = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
+            var asset = Resources.Load<TextAsset>("RhymeData/EnglishRhymeMap");
+            if (asset != null)
+            {
+                foreach (var line in asset.text.Split('\n'))
+                {
+                    var separator = line.IndexOf('\t');
+                    if (separator <= 0) continue;
+                    englishRhymeReadings[line.Substring(0, separator)] =
+                        line.Substring(separator + 1).Trim();
+                }
+            }
+        }
+    }
+
+    private static bool ContainsCjk(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return false;
+        foreach (var character in value)
+            if (character >= 0x3400 && character <= 0x9fff)
+                return true;
+        return false;
+    }
+
+    private static string EscapeRichText(string value)
+    {
+        return (value ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+    }
+
+    private IEnumerator TranscribeVocalRoutine(int generation)
+    {
+        isTranscribing = true;
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        if (!quietModeTake && !vocalIsFallback &&
+            !HasVerifiedVocalEvidence(false))
+        {
+            transcribedLyrics = "";
+            transcriptionStatus = "没有检测到连续人声 · 已忽略敲击与环境噪声";
+            flowScoreFeedback = "本次只有短促噪声，不进行歌词识别和歌词加分";
+            isTranscribing = false;
+            yield break;
+        }
+        if (takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent ||
+            takeKind == VocalTakeKind.Simulated || takeKind == VocalTakeKind.Quiet)
+        {
+            transcriptionStatus = takeKind == VocalTakeKind.Quiet
+                ? "安静模式 · 已使用歌词本内容"
+                : takeKind == VocalTakeKind.Silent
+                    ? "本地识别：没有检测到足够清晰的人声"
+                    : "本地识别：本次没有真实可转写的人声";
+            flowScoreFeedback = takeKind == VocalTakeKind.Quiet
+                ? "关键词与押韵按歌词本计算 · 人声表现不计分"
+                : takeKind == VocalTakeKind.Silent
+                    ? "没有听到清晰人声，靠近麦克风重录会更容易得分"
+                    : "本次 Take 不计分，但仍然可以发行";
+            isTranscribing = false;
+            yield break;
+        }
+
+        var workDirectory = Path.Combine(Application.temporaryCachePath, "undergo-transcription");
+        Directory.CreateDirectory(workDirectory);
+        var token = DateTime.UtcNow.Ticks.ToString();
+        var wavPath = Path.Combine(workDirectory, $"take-{token}.wav");
+        var outputPrefix = Path.Combine(workDirectory, $"take-{token}-transcript");
+        try
+        {
+            WavAudioFile.Write(vocalClip, wavPath);
+        }
+        catch (Exception exception)
+        {
+            transcriptionStatus = $"人声导出失败：{exception.Message}";
+            flowScoreFeedback = RecognitionFallbackFeedback("人声分析失败");
+            isTranscribing = false;
+            yield break;
+        }
+
+        var highAccuracySucceeded = false;
+        var highAccuracyTranscript = "";
+        yield return StartCoroutine(TranscribeWithPersistentQwenRoutine(
+            wavPath,
+            generation,
+            false,
+            (succeeded, transcript) =>
+            {
+                highAccuracySucceeded = succeeded;
+                highAccuracyTranscript = transcript;
+            }));
+        if (!highAccuracySucceeded && generation == transcriptionGeneration)
+        {
+            yield return StartCoroutine(TranscribeWithQwenRoutine(
+                wavPath,
+                outputPrefix + "-qwen.json",
+                generation,
+                (succeeded, transcript) =>
+                {
+                    highAccuracySucceeded = succeeded;
+                    highAccuracyTranscript = transcript;
+                }));
+        }
+        if (generation != transcriptionGeneration)
+        {
+            isTranscribing = false;
+            yield break;
+        }
+        if (highAccuracySucceeded &&
+            IsUsefulTranscriptForCurrentTake(highAccuracyTranscript, false))
+            transcribedLyrics = CleanTranscript(highAccuracyTranscript);
+
+        var whisperExecutable = ResolveWhisperCliPath();
+        var whisperModel = ResolveFinalWhisperModel();
+        var canUseCompatibilityRecognition =
+            !string.IsNullOrWhiteSpace(whisperExecutable) && File.Exists(whisperModel);
+        if (string.IsNullOrWhiteSpace(transcribedLyrics) && !canUseCompatibilityRecognition)
+        {
+            if (!string.IsNullOrWhiteSpace(liveTranscript))
+                transcribedLyrics = liveTranscript;
+            transcriptionStatus = string.IsNullOrWhiteSpace(transcribedLyrics)
+                ? "本地识别未能启动 · 本次不扣分"
+                : $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
+            if (!string.IsNullOrWhiteSpace(transcribedLyrics))
+            {
+                UpdateGuidedAlignmentFromTranscript(transcribedLyrics);
+                UpdateFlowScore(transcribedLyrics, true);
+            }
+            else
+                flowScoreFeedback = RecognitionFallbackFeedback("未找到可用的本地识别组件");
+            isTranscribing = false;
+            yield break;
+        }
+
+        if (!string.IsNullOrWhiteSpace(transcribedLyrics))
+        {
+            transcriptionStatus = $"高精度本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
+            UpdateGuidedAlignmentFromTranscript(transcribedLyrics);
+            UpdateFlowScore(transcribedLyrics, true);
+            isTranscribing = false;
+            yield break;
+        }
+
+        var usingTurbo = whisperModel.IndexOf("large-v3-turbo", StringComparison.OrdinalIgnoreCase) >= 0;
+        transcriptionStatus = usingTurbo
+            ? "正在使用兼容模式分析完整 Take……"
+            : "正在使用轻量兼容模式分析完整 Take……";
+        System.Diagnostics.Process process = null;
+        try
+        {
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = whisperExecutable,
+                Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
+                            $"-l {WhisperLanguageCode()} -t 8 -bo 5 -bs 5 -sns -nth 0.45 " +
+                            BuildWhisperPromptArgument(true) +
+                            $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            process = System.Diagnostics.Process.Start(startInfo);
+            finalWhisperProcess = process;
+        }
+        catch (Exception exception)
+        {
+            transcriptionStatus = $"本地识别启动失败：{exception.Message}";
+            flowScoreFeedback = RecognitionFallbackFeedback("识别没有启动");
+            isTranscribing = false;
+            yield break;
+        }
+
+        var startedAt = Time.realtimeSinceStartup;
+        while (ProcessIsRunning(process) &&
+               Time.realtimeSinceStartup - startedAt < 150f &&
+               generation == transcriptionGeneration)
+            yield return null;
+
+        if (generation != transcriptionGeneration)
+        {
+            TerminateProcessInBackground(process);
+            if (finalWhisperProcess == process) finalWhisperProcess = null;
+            yield break;
+        }
+
+        if (process == null || ProcessIsRunning(process))
+        {
+            TerminateProcessInBackground(process);
+            transcriptionStatus = "本地识别超时，评论不会擅自引用歌词";
+            flowScoreFeedback = RecognitionFallbackFeedback("识别超时");
+            isTranscribing = false;
+            finalWhisperProcess = null;
+            yield break;
+        }
+
+        var transcriptPath = outputPrefix + ".txt";
+        if (process.ExitCode == 0 && File.Exists(transcriptPath))
+        {
+            var finalResult = CleanTranscript(File.ReadAllText(transcriptPath));
+            if (IsUsefulTranscriptForCurrentTake(finalResult, false))
+                transcribedLyrics = finalResult;
+        }
+        if (string.IsNullOrWhiteSpace(transcribedLyrics) && !string.IsNullOrWhiteSpace(liveTranscript))
+            transcribedLyrics = liveTranscript;
+
+        transcriptionStatus = string.IsNullOrWhiteSpace(transcribedLyrics)
+            ? "本地识别没有听清实际唱词，评论不会套用任务歌词"
+            : $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
+        if (!string.IsNullOrWhiteSpace(transcribedLyrics))
+        {
+            UpdateGuidedAlignmentFromTranscript(transcribedLyrics);
+            UpdateFlowScore(transcribedLyrics, true);
+        }
+        else
+            flowScoreFeedback = RecognitionFallbackFeedback("没有听清实际唱词");
+        isTranscribing = false;
+        process.Dispose();
+        if (finalWhisperProcess == process) finalWhisperProcess = null;
+    }
+
+    private IEnumerator TranscribeWithQwenRoutine(
+        string wavPath,
+        string outputPath,
+        int generation,
+        Action<bool, string> completed)
+    {
+        var pythonExecutable = ResolveQwenPythonExecutable();
+        var scriptPath = ResolveQwenExperimentScript();
+        if (string.IsNullOrWhiteSpace(pythonExecutable) || !File.Exists(scriptPath))
+        {
+            completed(false, "");
+            yield break;
+        }
+
+        try
+        {
+            if (File.Exists(outputPath))
+                File.Delete(outputPath);
+        }
+        catch { }
+
+        transcriptionStatus = "高精度本地识别正在分析完整 Take……";
+        System.Diagnostics.Process process = null;
+        try
+        {
+            var model = ResolveBundledQwenModel();
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = pythonExecutable,
+                Arguments = $"-u {QuoteProcessArgument(scriptPath)} " +
+                            $"{QuoteProcessArgument(wavPath)} --language {QwenLanguageName()} " +
+                            $"--output {QuoteProcessArgument(outputPath)} --max-new-tokens 1024" +
+                            (string.IsNullOrWhiteSpace(model)
+                                ? "" : $" --model {QuoteProcessArgument(model)}"),
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            ConfigureQwenProcessEnvironment(startInfo);
+            process = System.Diagnostics.Process.Start(startInfo);
+            finalWhisperProcess = process;
+        }
+        catch
+        {
+            completed(false, "");
+            yield break;
+        }
+
+        var startedAt = Time.realtimeSinceStartup;
+        while (ProcessIsRunning(process) &&
+               Time.realtimeSinceStartup - startedAt < 90f &&
+               generation == transcriptionGeneration)
+            yield return null;
+
+        if (generation != transcriptionGeneration)
+        {
+            TerminateProcessInBackground(process);
+            if (finalWhisperProcess == process) finalWhisperProcess = null;
+            completed(false, "");
+            yield break;
+        }
+
+        if (process == null || ProcessIsRunning(process))
+        {
+            TerminateProcessInBackground(process);
+            if (finalWhisperProcess == process) finalWhisperProcess = null;
+            completed(false, "");
+            yield break;
+        }
+
+        var transcript = "";
+        if (process.ExitCode == 0 && File.Exists(outputPath))
+        {
+            try
+            {
+                var payload = JsonUtility.FromJson<LocalTranscriptPayload>(
+                    File.ReadAllText(outputPath));
+                transcript = payload?.text ?? "";
+            }
+            catch { }
+        }
+        process.Dispose();
+        if (finalWhisperProcess == process) finalWhisperProcess = null;
+        completed(IsUsefulTranscriptForCurrentTake(transcript, false),
+            transcript);
+    }
+
+    private string RecognitionFallbackFeedback(string reason)
+    {
+        return flowScore > 0
+            ? $"{reason} · 已保留即时节奏分 {flowScore}"
+            : $"{reason} · 本次不扣分，仍然可以发行";
+    }
+
+    private void CancelFinalTranscription()
+    {
+        transcriptionGeneration++;
+        var process = finalWhisperProcess;
+        finalWhisperProcess = null;
+        TerminateProcessInBackground(process);
+        isTranscribing = false;
+    }
+
+    private static void TerminateProcessInBackground(System.Diagnostics.Process process)
+    {
+        if (process == null)
+            return;
+
+        // Killing a Python/Whisper process can synchronously wait on macOS.
+        // Never perform it from an IMGUI click or a rendered game frame.
+        System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill();
+            }
+            catch
+            {
+                // The process may already have ended or been disposed by another
+                // cancellation request.
+            }
+            finally
+            {
+                try { process.Dispose(); }
+                catch { }
+            }
+        });
+    }
+
+    private static bool ProcessIsRunning(System.Diagnostics.Process process)
+    {
+        if (process == null)
+            return false;
+        try { return !process.HasExited; }
+        catch { return false; }
+    }
+
+    private static List<string> SplitRecordTranscriptRows(string transcript)
+    {
+        var rows = new List<string>();
+        if (string.IsNullOrWhiteSpace(transcript))
+            return rows;
+
+        var normalized = transcript.Replace("\r\n", "\n").Replace('\r', '\n');
+        var builder = new StringBuilder();
+        for (var index = 0; index < normalized.Length; index++)
+        {
+            var character = normalized[index];
+            if (character != '\n')
+                builder.Append(character);
+
+            var punctuationBoundary =
+                "，。！？!?；;\n".IndexOf(character) >= 0;
+            var longBoundary = builder.Length >= 28 &&
+                               (char.IsWhiteSpace(character) ||
+                                "、,.".IndexOf(character) >= 0 ||
+                                character >= 0x4e00 && character <= 0x9fff);
+            if (!punctuationBoundary && !longBoundary)
+                continue;
+
+            var completedRow = builder.ToString().Trim();
+            if (!string.IsNullOrWhiteSpace(completedRow))
+                rows.Add(completedRow);
+            builder.Length = 0;
+        }
+
+        if (builder.Length > 0)
+        {
+            var finalRow = builder.ToString().Trim();
+            if (!string.IsNullOrWhiteSpace(finalRow))
+                rows.Add(finalRow);
+        }
+        return rows;
+    }
+
+    private static string QuoteProcessArgument(string value)
+    {
+        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+
+    private static string CleanTranscript(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var cleaned = raw.Replace("\r", " ").Replace("\n", " ").Trim();
+        while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
+        return cleaned;
+    }
+
+    private static bool IsUsefulTranscript(string transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript)) return false;
+        var lower = transcript.ToLowerInvariant();
+        if (lower.Contains("(cough") || lower.Contains("[cough") ||
+            lower.Contains("(music") || lower.Contains("[music") ||
+            lower.Contains("字幕") || lower.Contains("subtitles"))
+            return false;
+
+        var meaningful = 0;
+        var cjk = 0;
+        foreach (var character in transcript)
+        {
+            if (!char.IsLetterOrDigit(character)) continue;
+            meaningful++;
+            if (character >= 0x4e00 && character <= 0x9fff) cjk++;
+        }
+        if (cjk >= 1) return true;
+        if (meaningful < 4) return false;
+
+        // 过滤短音名序列，例如自动语言检测错误产生的 “E, E, D, D”。
+        var tokens = transcript.Split(new[] { ' ', ',', '，', '.', '。', '、' },
+            StringSplitOptions.RemoveEmptyEntries);
+        var singleLetterTokens = 0;
+        foreach (var token in tokens)
+            if (token.Trim().Length == 1 && char.IsLetter(token.Trim()[0]))
+                singleLetterTokens++;
+        return singleLetterTokens < Mathf.Max(2, tokens.Length - 1);
+    }
+
+    private bool HasVerifiedVocalEvidence(bool liveRequest)
+    {
+        var duration = isRecording
+            ? Mathf.Max(.1f, Time.time - recordStartedAt)
+            : vocalClip != null ? Mathf.Max(.1f, vocalClip.length) : .1f;
+        var minimumSeconds = liveRequest ? .55f : .45f;
+        var minimumRatio = liveRequest ? .045f : .018f;
+        return flowDetectedVoiceSeconds >= minimumSeconds &&
+               flowDetectedVoiceSeconds / duration >= minimumRatio;
+    }
+
+    private bool IsUsefulTranscriptForCurrentTake(string transcript,
+        bool liveRequest)
+    {
+        if (!HasVerifiedVocalEvidence(liveRequest) ||
+            !IsUsefulTranscript(transcript))
+            return false;
+        if (transcriptionUsesLyricGuide)
+            return true;
+
+        // Freestyle has no reference text to constrain hallucinations. Demand
+        // a short phrase instead of accepting the single CJK character that
+        // the generic compatibility filter permits.
+        var meaningful = 0;
+        var cjk = 0;
+        foreach (var character in transcript)
+        {
+            if (!char.IsLetterOrDigit(character)) continue;
+            meaningful++;
+            if (character >= 0x4e00 && character <= 0x9fff) cjk++;
+        }
+        return cjk >= 3 || cjk == 0 && meaningful >= 5;
+    }
+
+}

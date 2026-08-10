@@ -1,0 +1,404 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEngine;
+using UnityEngine.Networking;
+
+public sealed partial class ShowMeTheRapDemo
+{
+    private static int DetectInitialGameLanguage()
+    {
+        switch (Application.systemLanguage)
+        {
+            case SystemLanguage.Chinese:
+            case SystemLanguage.ChineseSimplified:
+            case SystemLanguage.ChineseTraditional:
+                return 0;
+            case SystemLanguage.English:
+                return 1;
+            case SystemLanguage.Japanese:
+                return 2;
+            case SystemLanguage.Korean:
+                return 3;
+            default:
+                return 4;
+        }
+    }
+
+    private string WhisperLanguageCode()
+    {
+        return whisperLanguageCodes[Mathf.Clamp(gameLanguageIndex, 0, whisperLanguageCodes.Length - 1)];
+    }
+
+    private string BuildWhisperPrompt(bool includeLyricGuide = true)
+    {
+        string prompt;
+        switch (WhisperLanguageCode())
+        {
+            case "zh": prompt = "这是一段中文说唱录音，可能夹杂英文。"; break;
+            case "en": prompt = "This is an English rap vocal recording and may contain other languages."; break;
+            case "ja": prompt = "これは日本語のラップ録音で、ほかの言語が混ざる場合があります。"; break;
+            case "ko": prompt = "이것은 한국어 랩 보컬 녹음이며 다른 언어가 섞일 수 있습니다."; break;
+            default: prompt = "This is a multilingual rap vocal recording."; break;
+        }
+
+        if (dissBattleOpen)
+        {
+            return prompt + (UsesEnglishContent()
+                ? " This is a diss battle against Lil Haov. Possible topics include a wholesale chain, Northside versus Southside, ads, livestreams, and insoles."
+                : " 这是对 Lil Haov 的说唱对战，可能提到假链、批发、北区、南区、广告、直播和鞋垫。");
+        }
+
+        if (!includeLyricGuide || !transcriptionUsesLyricGuide ||
+            string.IsNullOrWhiteSpace(lyrics))
+            return prompt;
+
+        var guide = lyrics.Replace("\r", " ").Replace("\n", " ").Trim();
+        if (guide.Length > 180) guide = guide.Substring(0, 180);
+        return prompt + " Possible lyrics for recognition context only: " + guide;
+    }
+
+    private string BuildWhisperPromptArgument(bool includeLyricGuide)
+    {
+        // An unconstrained freestyle take must not be labelled as "rap vocal"
+        // before speech is proven; that context makes ASR models invent words
+        // from knocks and backing-track leakage.
+        if (!transcriptionUsesLyricGuide && !dissBattleOpen)
+            return "";
+        return "--prompt " + QuoteProcessArgument(
+            BuildWhisperPrompt(includeLyricGuide)) + " ";
+    }
+
+    private static string ResolveWhisperModelDirectory()
+    {
+        var env = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_WHISPER_MODELS");
+        if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env))
+            return env;
+        var bundled = Path.Combine(BundledAiRoot(), "Whisper", "models");
+        if (Directory.Exists(bundled))
+            return bundled;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var candidates = new[]
+        {
+            Path.Combine(home, "whisper-models"),
+            "/opt/homebrew/share/whisper-models",
+            "/usr/local/share/whisper-models"
+        };
+        foreach (var candidate in candidates)
+            if (Directory.Exists(candidate))
+                return candidate;
+        // Return the home default even if it doesn't exist yet;
+        // callers already handle missing files gracefully.
+        return Path.Combine(home, "whisper-models");
+    }
+
+    private static string ResolveFinalWhisperModel()
+    {
+        var modelDirectory = ResolveWhisperModelDirectory();
+        var preferredModels = new[]
+        {
+            "ggml-large-v3-turbo.bin",
+            "ggml-large-v3-turbo-q5_0.bin",
+            "ggml-large-v3-turbo-q8_0.bin",
+            "ggml-base.bin"
+        };
+        foreach (var fileName in preferredModels)
+        {
+            var path = Path.Combine(modelDirectory, fileName);
+            if (File.Exists(path)) return path;
+        }
+        return Path.Combine(modelDirectory, "ggml-large-v3-turbo.bin");
+    }
+
+    private static string ResolveLiveWhisperModel()
+    {
+        var modelDirectory = ResolveWhisperModelDirectory();
+        var fastModels = new[]
+        {
+            "ggml-base.bin",
+            "ggml-small-q5_1.bin",
+            "ggml-small.bin"
+        };
+        foreach (var fileName in fastModels)
+        {
+            var path = Path.Combine(modelDirectory, fileName);
+            if (File.Exists(path)) return path;
+        }
+        return ResolveFinalWhisperModel();
+    }
+
+    private static string ResolveWhisperCliPath()
+    {
+        var env = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_WHISPER_CLI");
+        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env))
+            return env;
+        var bundledDirectory = Path.Combine(BundledAiRoot(), "Whisper");
+        var bundledCandidates = new[]
+        {
+            Path.Combine(bundledDirectory, "whisper-cli.exe"),
+            Path.Combine(bundledDirectory, "whisper-cli")
+        };
+        foreach (var candidate in bundledCandidates)
+            if (File.Exists(candidate))
+                return candidate;
+        var candidates = new[]
+        {
+            "/opt/homebrew/bin/whisper-cli",   // Apple Silicon Homebrew
+            "/usr/local/bin/whisper-cli",       // Intel Homebrew
+            "/opt/homebrew/bin/whisper",        // alternative name
+            "/usr/local/bin/whisper"
+        };
+        foreach (var candidate in candidates)
+            if (File.Exists(candidate))
+                return candidate;
+        return "";
+    }
+
+    private static string ResolveQwenCondaExecutable()
+    {
+        var overridePath = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_CONDA");
+        if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
+            return overridePath;
+        var candidates = new[]
+        {
+            "/opt/homebrew/bin/conda",
+            "/usr/local/bin/conda",
+            "/opt/homebrew/Caskroom/miniconda/base/bin/conda"
+        };
+        foreach (var candidate in candidates)
+            if (File.Exists(candidate))
+                return candidate;
+        return "";
+    }
+
+    private static string BundledAiRoot()
+    {
+        var dataParent = Directory.GetParent(Application.dataPath)?.FullName ?? "";
+        return Path.Combine(dataParent, "AI");
+    }
+
+    private static string ResolveBundledQwenModel()
+    {
+        var path = Path.Combine(BundledAiRoot(), "Qwen", "Qwen3-ASR-0.6B-hf");
+        return Directory.Exists(path) ? path : "";
+    }
+
+    private static string ResolveQwenExperimentScript()
+    {
+        var env = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_QWEN_SCRIPT");
+        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env))
+            return env;
+        var appBundledPath = Path.Combine(BundledAiRoot(), "Qwen", "qwen3_asr_test.py");
+        if (File.Exists(appBundledPath)) return appBundledPath;
+        // Editor / in-project fallback
+        var projectDirectory = Directory.GetParent(Application.dataPath)?.FullName ?? "";
+        var editorPath = Path.Combine(projectDirectory, "Tools", "Qwen3ASRExperiment", "qwen3_asr_test.py");
+        if (File.Exists(editorPath)) return editorPath;
+        // Built .app fallback: look alongside the .app bundle
+        // e.g. if app is at .../Show Me The Rap.app,
+        // look at .../Tools/Qwen3ASRExperiment/qwen3_asr_test.py
+        var parentDir = Directory.GetParent(Application.dataPath)?.FullName;
+        if (parentDir != null)
+        {
+            var bundledPath = Path.Combine(parentDir, "..", "Tools", "Qwen3ASRExperiment", "qwen3_asr_test.py");
+            bundledPath = Path.GetFullPath(bundledPath);
+            if (File.Exists(bundledPath)) return bundledPath;
+        }
+        return "";
+    }
+
+    private static string ResolveQwenPythonExecutable()
+    {
+        var overridePath = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_QWEN_PYTHON");
+        if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
+            return overridePath;
+        var bundledPython = Path.Combine(BundledAiRoot(), "QwenRuntime", "bin", "python");
+        if (File.Exists(bundledPython)) return bundledPython;
+        var candidates = new[]
+        {
+            "/opt/homebrew/Caskroom/miniconda/base/envs/qwen3-asr/bin/python",
+            "/usr/local/Caskroom/miniconda/base/envs/qwen3-asr/bin/python",
+            "/opt/homebrew/anaconda3/envs/qwen3-asr/bin/python",
+            "/usr/local/anaconda3/envs/qwen3-asr/bin/python"
+        };
+        foreach (var candidate in candidates)
+            if (File.Exists(candidate))
+                return candidate;
+        return "";
+    }
+
+    private static void ConfigureQwenProcessEnvironment(
+        System.Diagnostics.ProcessStartInfo startInfo)
+    {
+        startInfo.EnvironmentVariables["PYTHONNOUSERSITE"] = "1";
+        startInfo.EnvironmentVariables["TOKENIZERS_PARALLELISM"] = "false";
+        var model = ResolveBundledQwenModel();
+        if (string.IsNullOrWhiteSpace(model)) return;
+        startInfo.EnvironmentVariables["HF_HUB_OFFLINE"] = "1";
+        startInfo.EnvironmentVariables["TRANSFORMERS_OFFLINE"] = "1";
+    }
+
+    private void StartBundledOllamaServer()
+    {
+        var executable = ResolveBundledOllamaExecutable();
+        var models = Path.Combine(BundledAiRoot(), "Ollama", "models");
+        if (!File.Exists(executable) || !Directory.Exists(models)) return;
+        try
+        {
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = executable,
+                Arguments = "serve",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetDirectoryName(executable)
+            };
+            startInfo.EnvironmentVariables["OLLAMA_HOST"] = "127.0.0.1:11435";
+            startInfo.EnvironmentVariables["OLLAMA_MODELS"] = models;
+            startInfo.EnvironmentVariables["OLLAMA_ORIGINS"] = "*";
+            ollamaServerProcess = System.Diagnostics.Process.Start(startInfo);
+        }
+        catch
+        {
+            ollamaServerProcess = null;
+        }
+    }
+
+    private void StopBundledOllamaServer()
+    {
+        var process = ollamaServerProcess;
+        ollamaServerProcess = null;
+        TerminateProcessInBackground(process);
+    }
+
+    private static string QwenLiveServerDirectory()
+    {
+        return Path.Combine(Application.temporaryCachePath, "undergo-qwen-live-server");
+    }
+
+    private void StartQwenLiveServer()
+    {
+        if (qwenLiveServerProcess != null)
+        {
+            try
+            {
+                if (!qwenLiveServerProcess.HasExited)
+                    return;
+            }
+            catch { }
+            try { qwenLiveServerProcess.Dispose(); }
+            catch { }
+            qwenLiveServerProcess = null;
+        }
+
+        var python = ResolveQwenPythonExecutable();
+        var script = ResolveQwenExperimentScript();
+        if (string.IsNullOrWhiteSpace(python) || !File.Exists(script))
+        {
+            qwenLiveServerStarting = false;
+            return;
+        }
+
+        var serverDirectory = QwenLiveServerDirectory();
+        Directory.CreateDirectory(serverDirectory);
+        try
+        {
+            var readyPath = Path.Combine(serverDirectory, "ready.json");
+            if (File.Exists(readyPath))
+                File.Delete(readyPath);
+            foreach (var stalePath in Directory.GetFiles(serverDirectory, "request-*.json"))
+                File.Delete(stalePath);
+            foreach (var stalePath in Directory.GetFiles(serverDirectory, "response-*.json"))
+                File.Delete(stalePath);
+        }
+        catch { }
+
+        try
+        {
+            var model = ResolveBundledQwenModel();
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = python,
+                Arguments = $"-u {QuoteProcessArgument(script)} --server-dir " +
+                            $"{QuoteProcessArgument(serverDirectory)} --language auto" +
+                            (string.IsNullOrWhiteSpace(model)
+                                ? "" : $" --model {QuoteProcessArgument(model)}"),
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            ConfigureQwenProcessEnvironment(startInfo);
+            qwenLiveServerProcess = System.Diagnostics.Process.Start(startInfo);
+            qwenLiveServerStarting = qwenLiveServerProcess != null;
+            if (qwenLiveServerStarting)
+                StartCoroutine(WatchQwenLiveServerStartup(qwenLiveServerProcess));
+        }
+        catch
+        {
+            qwenLiveServerProcess = null;
+            qwenLiveServerStarting = false;
+        }
+    }
+
+    private IEnumerator WatchQwenLiveServerStartup(System.Diagnostics.Process process)
+    {
+        var readyPath = Path.Combine(QwenLiveServerDirectory(), "ready.json");
+        var startedAt = Time.realtimeSinceStartup;
+        while (process != null && Time.realtimeSinceStartup - startedAt < 30f)
+        {
+            if (File.Exists(readyPath))
+            {
+                qwenLiveServerStarting = false;
+                if (stage == Stage.Record && !isRecording)
+                    liveTranscriptionStatus = transcriptionUsesLyricGuide
+                        ? "歌词本辅助已开启 · 高精度识别就绪"
+                        : "Freestyle 高精度识别已就绪";
+                yield break;
+            }
+            try
+            {
+                if (process.HasExited)
+                    break;
+            }
+            catch { break; }
+            yield return null;
+        }
+        if (ReferenceEquals(qwenLiveServerProcess, process))
+            qwenLiveServerStarting = false;
+    }
+
+    private void StopQwenLiveServer()
+    {
+        var process = qwenLiveServerProcess;
+        qwenLiveServerProcess = null;
+        qwenLiveServerStarting = false;
+        TerminateProcessInBackground(process);
+    }
+
+    private bool QwenLiveServerIsReady()
+    {
+        if (qwenLiveServerProcess == null ||
+            !File.Exists(Path.Combine(QwenLiveServerDirectory(), "ready.json")))
+            return false;
+        try { return !qwenLiveServerProcess.HasExited; }
+        catch { return false; }
+    }
+
+    private string QwenLanguageName()
+    {
+        if (!transcriptionUsesLyricGuide)
+            return "auto";
+        switch (WhisperLanguageCode())
+        {
+            case "zh": return "Chinese";
+            case "en": return "English";
+            case "ja": return "Japanese";
+            case "ko": return "Korean";
+            default: return "auto";
+        }
+    }
+
+}
