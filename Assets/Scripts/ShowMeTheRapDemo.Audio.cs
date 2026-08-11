@@ -10,6 +10,8 @@ using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private bool editorAudioFallbackReported;
+
     private void SelectBeat(int index, bool playPreview = true)
     {
         beatIndex = index;
@@ -20,7 +22,8 @@ public sealed partial class ShowMeTheRapDemo
         if (playPreview)
         {
             beatSource.Play();
-            status = $"正在试听：{beatNames[index]} · {beatBpms[index]} BPM";
+            status = SettingsText($"正在试听：{beatNames[index]} · {beatBpms[index]} BPM",
+                $"PREVIEWING: {beatNames[index]} · {beatBpms[index]} BPM");
         }
         else
         {
@@ -75,7 +78,7 @@ public sealed partial class ShowMeTheRapDemo
         realKitLoaded = kitKick != null && kitSnare != null && kitHat != null && kit808 != null;
     }
 
-    private static float[][] LoadStyleSamples(string[] names)
+    private float[][] LoadStyleSamples(string[] names)
     {
         var samples = new float[names.Length][];
         for (var i = 0; i < names.Length; i++)
@@ -83,7 +86,7 @@ public sealed partial class ShowMeTheRapDemo
         return samples;
     }
 
-    private static float[][] LoadSampleBank(string resourceDirectory, string[] noteNames)
+    private float[][] LoadSampleBank(string resourceDirectory, string[] noteNames)
     {
         var samples = new float[noteNames.Length][];
         for (var i = 0; i < noteNames.Length; i++)
@@ -98,10 +101,37 @@ public sealed partial class ShowMeTheRapDemo
             : fallback;
     }
 
-    private static float[] LoadMonoSample(string resourcePath)
+    private AudioClip LoadBundledAudioClip(string resourcePath)
     {
         var clip = Resources.Load<AudioClip>(resourcePath);
-        if (clip == null || !clip.LoadAudioData()) return null;
+#if UNITY_EDITOR
+        if (clip == null)
+        {
+            clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(
+                "Assets/Resources/" + resourcePath + ".wav");
+            if (clip != null && !editorAudioFallbackReported)
+            {
+                editorAudioFallbackReported = true;
+                Debug.LogWarning(
+                    "Resources index did not return audio '" + resourcePath +
+                    "'. Using its AssetDatabase path for this Editor session.");
+            }
+        }
+#endif
+        return clip;
+    }
+
+    private float[] LoadMonoSample(string resourcePath)
+    {
+        var clip = LoadBundledAudioClip(resourcePath);
+        if (clip == null) return null;
+        if (clip.loadState == AudioDataLoadState.Unloaded &&
+            !clip.LoadAudioData())
+            return null;
+        // LoadAudioData can report that loading started while GetData is not
+        // legal yet. Return null for this pass and let the pad retry instead
+        // of permanently caching a silent preview.
+        if (clip.loadState != AudioDataLoadState.Loaded) return null;
         var interleaved = new float[clip.samples * clip.channels];
         if (!clip.GetData(interleaved, 0)) return null;
         var mono = new float[clip.samples];
@@ -142,7 +172,9 @@ public sealed partial class ShowMeTheRapDemo
             beatIndex = ProducerCollabBeatIndex;
             ApplyStylePattern(beatIndex);
             RebuildBeat();
-            status = $"制作人合作条款：本次只能使用 {beatNames[beatIndex]}";
+            status = SettingsText(
+                $"制作人合作条款：本次只能使用 {beatNames[beatIndex]}",
+                $"PRODUCER COLLAB TERM: USE {beatNames[beatIndex]} FOR THIS TRACK");
             return;
         }
         beatIndex = ThemeBeatIndex();
@@ -224,7 +256,9 @@ public sealed partial class ShowMeTheRapDemo
 
         RebuildBeat();
         var moodNames = new[] { "原始", "留白", "压迫", "梦幻", "商业" };
-        status = $"制作方向已切换为“{moodNames[mood]}” · 现在随手改两三个格子";
+        status = SettingsText(
+            $"制作方向已切换为“{moodNames[mood]}” · 现在随手改两三个格子",
+            $"DIRECTION CHANGED TO {moodNames[mood]} · TRY EDITING TWO OR THREE STEPS");
     }
 
     private void ApplyStylePattern(int style)
@@ -421,7 +455,8 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
-    private void RebuildBeat(int auditionStep = -1)
+    private void RebuildBeat(int auditionStep = -1,
+        bool playImmediately = true)
     {
         if (beatSource == null) return;
         SyncMelodyRollFromPattern();
@@ -440,8 +475,17 @@ public sealed partial class ShowMeTheRapDemo
         {
             beatSource.time = Mathf.Min(previousTime, beatSource.clip.length - .01f);
         }
-        beatSource.Play();
-        status = "Beat已更新 · 所有格子都会自动卡在节拍上";
+        if (playImmediately)
+        {
+            beatSource.Play();
+            status = SettingsText("Beat已更新 · 所有格子都会自动卡在节拍上",
+                "BEAT UPDATED · EVERY STEP STAYS QUANTIZED");
+        }
+        else
+        {
+            beatSource.Stop();
+            beatSource.time = 0f;
+        }
     }
 
     private void SyncMelodyRollFromPattern()
@@ -520,7 +564,8 @@ public sealed partial class ShowMeTheRapDemo
         ResetFlowScore();
         flowScoreFeedback = "模拟 Take 不计分，但可以继续测试流程";
         autoToneClip = null;
-        status = "模拟Take已生成，可继续验证完整流程";
+        status = SettingsText("模拟Take已生成，可继续验证完整流程",
+            "SIMULATED TAKE CREATED · FULL FLOW CAN CONTINUE");
     }
 
     private void CreateQuietTake()
@@ -535,7 +580,8 @@ public sealed partial class ShowMeTheRapDemo
         if (!string.IsNullOrWhiteSpace(transcribedLyrics))
             UpdateFlowScore(transcribedLyrics, true);
         flowScoreFeedback = "安静模式已启用 · 关键词与押韵按歌词本计算";
-        status = "安静模式 Take 已保存 · 可以继续混音和发行";
+        status = SettingsText("安静模式 Take 已保存 · 可以继续混音和发行",
+            "QUIET-MODE TAKE SAVED · CONTINUE TO MIX AND RELEASE");
     }
 
     private static AudioClip TrimClipRange(AudioClip source, int startSample, int endSample)
@@ -777,9 +823,9 @@ public sealed partial class ShowMeTheRapDemo
         var duration = secondsPerBeat * 4f * bars;
         var samples = new float[Mathf.CeilToInt(duration * rate)];
         var random = new System.Random(1708 + style * 97);
-        var activeKick = StyleSample(styleKicks, style, kitKick);
-        var activeSnare = StyleSample(styleSnares, style, kitSnare);
-        var activeHat = StyleSample(styleHats, style, kitHat);
+        var activeKick = ActiveKickSample(style);
+        var activeSnare = ActiveSnareSample(style);
+        var activeHat = ActiveHatSample(style);
         var activeAccent = StyleSample(styleAccents, style, null);
         for (var i = 0; i < samples.Length; i++)
         {
@@ -809,7 +855,8 @@ public sealed partial class ShowMeTheRapDemo
                              env * (style == 1 ? .56f : .68f);
                 }
             }
-            value = trackStart + (value - trackStart) * trackVolumes[0];
+            value = trackStart + (value - trackStart) * trackVolumes[0] *
+                    KickOutputGain;
             trackStart = value;
             if (sequence[1, step])
             {

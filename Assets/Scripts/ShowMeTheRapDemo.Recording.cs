@@ -93,23 +93,24 @@ public sealed partial class ShowMeTheRapDemo
                 ? $" // {TranscriptViewportRangeLabel()}"
                 : "";
         var recordStatusText = isArmingRecording
-                ? "GET READY // 倒数结束后从第一拍开始"
+                ? Loc("record.status.get_ready")
                 : isRecording
                     ? transcriptionUsesLyricGuide
-                        ? $"REC {elapsed:0.0}s / 60.0s // STOP 可随时保存"
-                        : $"REC {elapsed:0.0}s / 60.0s // STOP 可随时保存" +
+                        ? LocFormat("record.status.recording", elapsed)
+                        : LocFormat("record.status.recording", elapsed) +
                           transcriptRangeSuffix
                     : vocalClip != null
                         ? !transcriptionUsesLyricGuide && isTranscribing
-                            ? $"TAKE SAVED {vocalClip.length:0.0}s // 正在识别完整唱词"
+                            ? LocFormat("record.status.take_analyzing", vocalClip.length)
                             : !string.IsNullOrWhiteSpace(transcribedLyrics)
-                                ? $"演唱分 {flowScore:000} // 关键词 +{flowKeywordHits * 5} // " +
-                                  $"押韵 {flowRhymeHits}×5 = +{flowRhymeBonus}" +
+                                ? LocFormat("record.status.score", flowScore,
+                                      flowKeywordHits * 5, flowRhymeHits,
+                                      flowRhymeBonus) +
                                   transcriptRangeSuffix
-                                : $"TAKE SAVED {vocalClip.length:0.0}s // 可试听、重录或送去混音"
+                                : LocFormat("record.status.take_ready", vocalClip.length)
                         : transcriptionUsesLyricGuide
-                            ? "最多录 60 秒 // 可随时 STOP // 唱出来更好"
-                            : "最多录 60 秒 // 可随时 STOP // 戴耳机识别更准";
+                            ? Loc("record.status.guide_idle")
+                            : Loc("record.status.freestyle_idle");
         var recordStatusRect = RecordPlateRect(100f, 578f, 635f, 46f);
         var recordStatusStyle = new GUIStyle(phoneNavStyle)
         {
@@ -339,12 +340,12 @@ public sealed partial class ShowMeTheRapDemo
         transcriptViewportStart = 0;
         transcriptViewportTotalRows = 0;
         emptyRows[0] = vocalClip != null && isTranscribing
-            ? "<color=#66E0F0>ANALYZING TAKE // 正在识别完整唱词……</color>"
+            ? $"<color=#66E0F0>{Loc("record.transcript.analyzing")}</color>"
             : isRecording
                 ? liveTranscriptionBusy
-                    ? "<color=#66E0F0>LISTENING // 正在识别这一段……</color>"
-                    : "<color=#777180>LISTENING // 等待清晰人声……</color>"
-                : "<color=#777180>FREESTYLE MODE // 开麦后唱词会显示在这里</color>";
+                    ? $"<color=#66E0F0>{Loc("record.transcript.listening")}</color>"
+                    : $"<color=#777180>{Loc("record.transcript.waiting")}</color>"
+                : $"<color=#777180>{Loc("record.transcript.freestyle")}</color>";
         return emptyRows;
     }
 
@@ -537,9 +538,7 @@ public sealed partial class ShowMeTheRapDemo
             recordingLyricsAccuracyAvailable ? recordingLyricsAccuracyScore : -1,
             beatRose);
 
-        var headphoneMessage = SettingsText(
-            "建议佩戴耳机，可获得更好的录音效果",
-            "WEAR HEADPHONES FOR A CLEANER RECORDING");
+        var headphoneMessage = Loc("record.headphones");
         var headphoneStyle = new GUIStyle(phoneNavStyle)
         {
             fontSize = 9,
@@ -828,7 +827,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             microphoneInputPreparing = false;
             microphoneInputReady = false;
-            status = $"麦克风初始化失败 · {exception.Message}";
+            status = SettingsText($"麦克风初始化失败 · {exception.Message}",
+                $"MICROPHONE INITIALIZATION FAILED · {exception.Message}");
             yield break;
         }
 
@@ -837,12 +837,14 @@ public sealed partial class ShowMeTheRapDemo
             microphoneInputPreparing = false;
             microphoneInputReady = false;
             microphoneDeviceName = "";
-            status = "没有检测到麦克风 · 仍可使用安静模式";
+            status = SettingsText("没有检测到麦克风 · 仍可使用安静模式",
+                "NO MICROPHONE DETECTED · QUIET MODE IS STILL AVAILABLE");
             yield break;
         }
 
         microphoneDeviceName = devices[0];
-        status = $"正在准备麦克风：{microphoneDeviceName}";
+        status = SettingsText($"正在准备麦克风：{microphoneDeviceName}",
+            $"PREPARING MICROPHONE: {microphoneDeviceName}");
         try
         {
             microphoneInputClip = Microphone.Start(
@@ -853,7 +855,8 @@ public sealed partial class ShowMeTheRapDemo
             microphoneInputClip = null;
             microphoneInputPreparing = false;
             microphoneInputReady = false;
-            status = $"无法打开麦克风 · {exception.Message}";
+            status = SettingsText($"无法打开麦克风 · {exception.Message}",
+                $"COULD NOT OPEN MICROPHONE · {exception.Message}");
             yield break;
         }
 
@@ -873,15 +876,20 @@ public sealed partial class ShowMeTheRapDemo
         microphoneInputReady = microphoneInputClip != null && CurrentMicrophonePosition() > 0;
         if (microphoneInputReady)
         {
-            status = $"录音输入已就绪：{microphoneDeviceName} · {gameLanguageNames[gameLanguageIndex]}";
+            status = SettingsText(
+                $"录音输入已就绪：{microphoneDeviceName} · {gameLanguageNames[gameLanguageIndex]}",
+                $"RECORDING INPUT READY: {microphoneDeviceName} · {gameLanguageNames[gameLanguageIndex]}");
             liveTranscriptionStatus = transcriptionUsesLyricGuide
-                ? "歌词本辅助已开启 · 可以开始录音"
-                : "现场发挥模式 · 可以开始录音";
+                ? SettingsText("歌词本辅助已开启 · 可以开始录音",
+                    "LYRIC GUIDE ENABLED · READY TO RECORD")
+                : SettingsText("现场发挥模式 · 可以开始录音",
+                    "FREESTYLE MODE · READY TO RECORD");
         }
         else
         {
             StopMicrophoneInput();
-            status = "麦克风没有返回输入 · 仍可使用安静模式";
+            status = SettingsText("麦克风没有返回输入 · 仍可使用安静模式",
+                "MICROPHONE RETURNED NO INPUT · QUIET MODE IS STILL AVAILABLE");
         }
     }
 
@@ -952,8 +960,10 @@ public sealed partial class ShowMeTheRapDemo
         recordButtonPressedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
         countInBeat = 0;
         status = microphoneInputReady
-            ? "录音输入已就绪 · 准备倒数 3 秒"
-            : "正在连接录音输入……";
+            ? SettingsText("录音输入已就绪 · 准备倒数 3 秒",
+                "RECORDING INPUT READY · PREPARING 3-SECOND COUNT-IN")
+            : SettingsText("正在连接录音输入……",
+                "CONNECTING RECORDING INPUT...");
         StartCoroutine(BeginRecordingRoutine());
     }
 
@@ -964,7 +974,10 @@ public sealed partial class ShowMeTheRapDemo
         isArmingRecording = false;
         countInBeat = 0;
         beatSource.Stop();
-        status = "录音倒数已取消 · 准备好后再次按 RECORD";
+        if (dissBattleOpen)
+            StartDissBattleMusic();
+        status = SettingsText("录音倒数已取消 · 准备好后再次按 RECORD",
+            "COUNT-IN CANCELED · PRESS RECORD WHEN READY");
     }
 
     private IEnumerator BeginRecordingRoutine()
@@ -980,7 +993,8 @@ public sealed partial class ShowMeTheRapDemo
         quietModeTake = false;
         vocalContentMode = transcriptionUsesLyricGuide ? 1 : 2;
         transcribedLyrics = "";
-        transcriptionStatus = "尚未分析实际唱词";
+        transcriptionStatus = SettingsText("尚未分析实际唱词",
+            "VOCAL TRANSCRIPT NOT ANALYZED YET");
         ResetFlowScore();
         LogRecordingLatency("recording state cleanup",
             cleanupStartedAt, 12d);
@@ -1001,7 +1015,8 @@ public sealed partial class ShowMeTheRapDemo
         if (!microphoneInputReady || microphoneInputClip == null)
         {
             isArmingRecording = false;
-            status = "没有检测到麦克风，已切换到安静模式";
+            status = SettingsText("没有检测到麦克风，已切换到安静模式",
+                "NO MICROPHONE DETECTED · SWITCHED TO QUIET MODE");
             CreateQuietTake();
             yield break;
         }
@@ -1013,7 +1028,8 @@ public sealed partial class ShowMeTheRapDemo
         liveInputLevel = 0f;
         isRecording = false;
         countInBeat = 3;
-        status = "倒数 3 秒 · 准备开麦";
+        status = SettingsText("倒数 3 秒 · 准备开麦",
+            "COUNT-IN 3 SECONDS · GET READY");
         StartCoroutine(ArmRecordingRoutine());
     }
 
@@ -1038,7 +1054,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             countInBeat = remaining;
             recordingCountdownStepStartedAt = Time.unscaledTime;
-            status = $"倒数 {remaining} 秒 · 准备开麦";
+            status = SettingsText($"倒数 {remaining} 秒 · 准备开麦",
+                $"COUNT-IN {remaining} SECONDS · GET READY");
             var countdownEndsAt = Time.realtimeSinceStartup + 1f;
             while (Time.realtimeSinceStartup < countdownEndsAt)
             {
@@ -1062,10 +1079,12 @@ public sealed partial class ShowMeTheRapDemo
         isArmingRecording = false;
         isRecording = true;
         recordStartedAt = Time.time + (float)scheduleLead;
-        liveTranscriptionStatus = "正在检测输入音量";
+        liveTranscriptionStatus = SettingsText("正在检测输入音量",
+            "CHECKING INPUT LEVEL");
         var liveGeneration = liveTranscriptionGeneration;
         StartCoroutine(LiveTranscriptionRoutine(liveGeneration));
-        status = "● REC　从第一拍开始 · 最多录60秒 · 可随时STOP";
+        status = SettingsText("● REC　从第一拍开始 · 最多录60秒 · 可随时STOP",
+            "● REC  START ON BEAT ONE · UP TO 60 SECONDS · STOP ANY TIME");
     }
 
     private void StopRecording()
@@ -1082,14 +1101,16 @@ public sealed partial class ShowMeTheRapDemo
         if (microphoneInputClip == null || recordedSamples <= 0)
         {
             CreateFallbackVocal();
-            status = "麦克风没有返回有效声音，已使用模拟Take";
+            status = SettingsText("麦克风没有返回有效声音，已使用模拟Take",
+                "MICROPHONE RETURNED NO VALID AUDIO · USING SIMULATED TAKE");
             return;
         }
         vocalClip = TrimCircularClipRange(microphoneInputClip, recordingStartSample, position);
         if (vocalClip == null)
         {
             CreateFallbackVocal();
-            status = "录音缓冲区读取失败，已使用模拟Take";
+            status = SettingsText("录音缓冲区读取失败，已使用模拟Take",
+                "RECORDING BUFFER READ FAILED · USING SIMULATED TAKE");
             return;
         }
         SuppressRecordedBeatLeak(vocalClip, recordingGateThreshold);
@@ -1097,9 +1118,12 @@ public sealed partial class ShowMeTheRapDemo
         quietModeTake = false;
         autoToneClip = null;
         FinalizeVocalPerformanceScores();
-        status = "Take已保存 · 正在本地计算 FLOW SCORE";
-        transcriptionStatus = "正在分析关键词与押韵……";
-        flowScoreFeedback = "正在本地识别歌词并计算加分……";
+        status = SettingsText("Take已保存 · 正在本地计算 FLOW SCORE",
+            "TAKE SAVED · CALCULATING FLOW SCORE LOCALLY");
+        transcriptionStatus = SettingsText("正在分析关键词与押韵……",
+            "ANALYZING KEYWORDS AND RHYMES...");
+        flowScoreFeedback = SettingsText("正在本地识别歌词并计算加分……",
+            "TRANSCRIBING LOCALLY AND CALCULATING BONUSES...");
         var scoreGeneration = ++transcriptionGeneration;
         if (dissBattleOpen && dissBattlePhase == 0)
             StartCoroutine(TranscribeDissVocalRoutine(scoreGeneration));
@@ -1428,7 +1452,8 @@ public sealed partial class ShowMeTheRapDemo
         liveTranscriptionBusy = true;
         if (!HasVerifiedVocalEvidence(false))
         {
-            liveTranscriptionStatus = "短促噪声已忽略 · 等待连续人声";
+            liveTranscriptionStatus = SettingsText("短促噪声已忽略 · 等待连续人声",
+                "SHORT NOISE IGNORED · WAITING FOR CONTINUOUS VOICE");
             liveTranscriptionBusy = false;
             yield break;
         }
@@ -1446,7 +1471,8 @@ public sealed partial class ShowMeTheRapDemo
         }
         catch (Exception exception)
         {
-            liveTranscriptionStatus = $"音频切片失败：{exception.Message}";
+            liveTranscriptionStatus = SettingsText($"音频切片失败：{exception.Message}",
+                $"AUDIO SLICE FAILED: {exception.Message}");
             liveTranscriptionBusy = false;
             yield break;
         }
@@ -1478,12 +1504,14 @@ public sealed partial class ShowMeTheRapDemo
         var whisperModel = ResolveLiveWhisperModel();
         if (string.IsNullOrWhiteSpace(whisperExecutable) || !File.Exists(whisperModel))
         {
-            liveTranscriptionStatus = "实时识别暂时不可用";
+            liveTranscriptionStatus = SettingsText("实时识别暂时不可用",
+                "LIVE TRANSCRIPTION TEMPORARILY UNAVAILABLE");
             liveTranscriptionBusy = false;
             yield break;
         }
 
-        liveTranscriptionStatus = "高精度识别未就绪 · 使用兼容模式";
+        liveTranscriptionStatus = SettingsText("高精度识别未就绪 · 使用兼容模式",
+            "HIGH-ACCURACY TRANSCRIPTION NOT READY · USING COMPATIBILITY MODE");
         try
         {
             var startInfo = new System.Diagnostics.ProcessStartInfo
@@ -1500,7 +1528,8 @@ public sealed partial class ShowMeTheRapDemo
         }
         catch (Exception exception)
         {
-            liveTranscriptionStatus = $"识别启动失败：{exception.Message}";
+            liveTranscriptionStatus = SettingsText($"识别启动失败：{exception.Message}",
+                $"TRANSCRIPTION START FAILED: {exception.Message}");
             liveTranscriptionBusy = false;
             yield break;
         }
@@ -1522,7 +1551,8 @@ public sealed partial class ShowMeTheRapDemo
         if (process == null || ProcessIsRunning(process))
         {
             TerminateProcessInBackground(process);
-            liveTranscriptionStatus = "实时识别暂时跟不上";
+            liveTranscriptionStatus = SettingsText("实时识别暂时跟不上",
+                "LIVE TRANSCRIPTION IS FALLING BEHIND");
             liveTranscriptionBusy = false;
             yield break;
         }
@@ -1704,7 +1734,7 @@ public sealed partial class ShowMeTheRapDemo
             transcriptViewportStart = 0;
             transcriptViewportTotalRows = 0;
             transcriptViewportFollowsLatest = true;
-            liveTranscriptionStatus = "等待录音";
+            liveTranscriptionStatus = SettingsText("等待录音", "WAITING TO RECORD");
         }
     }
 
@@ -1853,7 +1883,7 @@ public sealed partial class ShowMeTheRapDemo
 
         flowLastOnsetAt = scoredOnsetAt;
         flowRhythmAttempts++;
-        var secondsPerBeat = 60f / Mathf.Max(1f, beatBpms[beatIndex]);
+        var secondsPerBeat = 60f / Mathf.Max(1f, CurrentPerformanceBpm());
         var subdivision = secondsPerBeat * .5f;
         var elapsed = Mathf.Max(0f, scoredOnsetAt - recordStartedAt);
         var nearestGrid = Mathf.Round(elapsed / subdivision) * subdivision;
@@ -1880,7 +1910,8 @@ public sealed partial class ShowMeTheRapDemo
             flowRhythmChain = 0;
             UpdateLiveVocalComponents();
             RecalculateFlowScore();
-            flowScoreFeedback = "擦过拍点 · 不扣分，下一句继续";
+            flowScoreFeedback = SettingsText("擦过拍点 · 不扣分，下一句继续",
+                "GRAZED THE BEAT · NO PENALTY, KEEP GOING");
         }
     }
 
@@ -2124,7 +2155,7 @@ public sealed partial class ShowMeTheRapDemo
         flowDetectedVoiceSeconds = 0f;
         flowClarityTotal = 0f;
         flowClaritySamples = 0;
-        flowScoreFeedback = "等待开麦";
+        flowScoreFeedback = SettingsText("等待开麦", "WAITING FOR THE MIC");
         lastFlowScoredTranscript = "";
         flowScoreFlashUntil = 0f;
         flowPreviousVoiceLevel = 0f;
@@ -2392,7 +2423,7 @@ public sealed partial class ShowMeTheRapDemo
         // lines from recording length instead of treating the whole take as
         // one sentence and losing every rhyme.
         lines.Clear();
-        var secondsPerBar = 60f / Mathf.Max(1f, beatBpms[beatIndex]) * 4f;
+        var secondsPerBar = 60f / Mathf.Max(1f, CurrentPerformanceBpm()) * 4f;
         var estimatedLines = vocalClip == null ? 4 : Mathf.Clamp(
             Mathf.RoundToInt(vocalClip.length / secondsPerBar), 2, 12);
         var hasCjk = ContainsCjk(transcript);
@@ -2667,8 +2698,12 @@ public sealed partial class ShowMeTheRapDemo
             !HasVerifiedVocalEvidence(false))
         {
             transcribedLyrics = "";
-            transcriptionStatus = "没有检测到连续人声 · 已忽略敲击与环境噪声";
-            flowScoreFeedback = "本次只有短促噪声，不进行歌词识别和歌词加分";
+            transcriptionStatus = SettingsText(
+                "没有检测到连续人声 · 已忽略敲击与环境噪声",
+                "NO CONTINUOUS VOICE DETECTED · TAPS AND AMBIENT NOISE IGNORED");
+            flowScoreFeedback = SettingsText(
+                "本次只有短促噪声，不进行歌词识别和歌词加分",
+                "ONLY SHORT NOISE DETECTED · NO LYRIC TRANSCRIPTION OR BONUS");
             isTranscribing = false;
             yield break;
         }
@@ -2676,15 +2711,21 @@ public sealed partial class ShowMeTheRapDemo
             takeKind == VocalTakeKind.Simulated || takeKind == VocalTakeKind.Quiet)
         {
             transcriptionStatus = takeKind == VocalTakeKind.Quiet
-                ? "安静模式 · 已使用歌词本内容"
+                ? SettingsText("安静模式 · 已使用歌词本内容",
+                    "QUIET MODE · LYRIC GUIDE CONTENT USED")
                 : takeKind == VocalTakeKind.Silent
-                    ? "本地识别：没有检测到足够清晰的人声"
-                    : "本地识别：本次没有真实可转写的人声";
+                    ? SettingsText("本地识别：没有检测到足够清晰的人声",
+                        "LOCAL TRANSCRIPTION: NO CLEAR VOICE DETECTED")
+                    : SettingsText("本地识别：本次没有真实可转写的人声",
+                        "LOCAL TRANSCRIPTION: NO REAL VOICE AVAILABLE");
             flowScoreFeedback = takeKind == VocalTakeKind.Quiet
-                ? "关键词与押韵按歌词本计算 · 人声表现不计分"
+                ? SettingsText("关键词与押韵按歌词本计算 · 人声表现不计分",
+                    "KEYWORDS AND RHYMES SCORED FROM THE LYRIC GUIDE · VOCAL PERFORMANCE NOT SCORED")
                 : takeKind == VocalTakeKind.Silent
-                    ? "没有听到清晰人声，靠近麦克风重录会更容易得分"
-                    : "本次 Take 不计分，但仍然可以发行";
+                    ? SettingsText("没有听到清晰人声，靠近麦克风重录会更容易得分",
+                        "NO CLEAR VOICE HEARD · MOVE CLOSER TO THE MIC AND RETAKE")
+                    : SettingsText("本次 Take 不计分，但仍然可以发行",
+                        "THIS TAKE IS UNSCORED BUT CAN STILL BE RELEASED");
             isTranscribing = false;
             yield break;
         }
@@ -2700,8 +2741,10 @@ public sealed partial class ShowMeTheRapDemo
         }
         catch (Exception exception)
         {
-            transcriptionStatus = $"人声导出失败：{exception.Message}";
-            flowScoreFeedback = RecognitionFallbackFeedback("人声分析失败");
+            transcriptionStatus = SettingsText($"人声导出失败：{exception.Message}",
+                $"VOCAL EXPORT FAILED: {exception.Message}");
+            flowScoreFeedback = RecognitionFallbackFeedback("人声分析失败",
+                "VOCAL ANALYSIS FAILED");
             isTranscribing = false;
             yield break;
         }
@@ -2747,22 +2790,29 @@ public sealed partial class ShowMeTheRapDemo
             if (!string.IsNullOrWhiteSpace(liveTranscript))
                 transcribedLyrics = liveTranscript;
             transcriptionStatus = string.IsNullOrWhiteSpace(transcribedLyrics)
-                ? "本地识别未能启动 · 本次不扣分"
-                : $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
+                ? SettingsText("本地识别未能启动 · 本次不扣分",
+                    "LOCAL TRANSCRIPTION COULD NOT START · NO PENALTY")
+                : SettingsText(
+                    $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传",
+                    $"LOCAL TRANSCRIPT COMPLETE · {transcribedLyrics.Length} CHARACTERS · AUDIO NOT UPLOADED");
             if (!string.IsNullOrWhiteSpace(transcribedLyrics))
             {
                 UpdateGuidedAlignmentFromTranscript(transcribedLyrics);
                 UpdateFlowScore(transcribedLyrics, true);
             }
             else
-                flowScoreFeedback = RecognitionFallbackFeedback("未找到可用的本地识别组件");
+                flowScoreFeedback = RecognitionFallbackFeedback(
+                    "未找到可用的本地识别组件",
+                    "NO LOCAL TRANSCRIPTION COMPONENT AVAILABLE");
             isTranscribing = false;
             yield break;
         }
 
         if (!string.IsNullOrWhiteSpace(transcribedLyrics))
         {
-            transcriptionStatus = $"高精度本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
+            transcriptionStatus = SettingsText(
+                $"高精度本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传",
+                $"HIGH-ACCURACY LOCAL TRANSCRIPT COMPLETE · {transcribedLyrics.Length} CHARACTERS · AUDIO NOT UPLOADED");
             UpdateGuidedAlignmentFromTranscript(transcribedLyrics);
             UpdateFlowScore(transcribedLyrics, true);
             isTranscribing = false;
@@ -2771,8 +2821,10 @@ public sealed partial class ShowMeTheRapDemo
 
         var usingTurbo = whisperModel.IndexOf("large-v3-turbo", StringComparison.OrdinalIgnoreCase) >= 0;
         transcriptionStatus = usingTurbo
-            ? "正在使用兼容模式分析完整 Take……"
-            : "正在使用轻量兼容模式分析完整 Take……";
+            ? SettingsText("正在使用兼容模式分析完整 Take……",
+                "ANALYZING FULL TAKE IN COMPATIBILITY MODE...")
+            : SettingsText("正在使用轻量兼容模式分析完整 Take……",
+                "ANALYZING FULL TAKE IN LIGHT COMPATIBILITY MODE...");
         System.Diagnostics.Process process = null;
         try
         {
@@ -2791,8 +2843,10 @@ public sealed partial class ShowMeTheRapDemo
         }
         catch (Exception exception)
         {
-            transcriptionStatus = $"本地识别启动失败：{exception.Message}";
-            flowScoreFeedback = RecognitionFallbackFeedback("识别没有启动");
+            transcriptionStatus = SettingsText($"本地识别启动失败：{exception.Message}",
+                $"LOCAL TRANSCRIPTION START FAILED: {exception.Message}");
+            flowScoreFeedback = RecognitionFallbackFeedback("识别没有启动",
+                "TRANSCRIPTION DID NOT START");
             isTranscribing = false;
             yield break;
         }
@@ -2813,8 +2867,10 @@ public sealed partial class ShowMeTheRapDemo
         if (process == null || ProcessIsRunning(process))
         {
             TerminateProcessInBackground(process);
-            transcriptionStatus = "本地识别超时，评论不会擅自引用歌词";
-            flowScoreFeedback = RecognitionFallbackFeedback("识别超时");
+            transcriptionStatus = SettingsText("本地识别超时，评论不会擅自引用歌词",
+                "LOCAL TRANSCRIPTION TIMED OUT · COMMENTS WILL NOT INVENT LYRICS");
+            flowScoreFeedback = RecognitionFallbackFeedback("识别超时",
+                "TRANSCRIPTION TIMED OUT");
             isTranscribing = false;
             finalWhisperProcess = null;
             yield break;
@@ -2831,15 +2887,19 @@ public sealed partial class ShowMeTheRapDemo
             transcribedLyrics = liveTranscript;
 
         transcriptionStatus = string.IsNullOrWhiteSpace(transcribedLyrics)
-            ? "本地识别没有听清实际唱词，评论不会套用任务歌词"
-            : $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传";
+            ? SettingsText("本地识别没有听清实际唱词，评论不会套用任务歌词",
+                "LOCAL TRANSCRIPTION COULD NOT HEAR THE PERFORMANCE · COMMENTS WILL NOT USE THE JOB LYRICS")
+            : SettingsText(
+                $"本地转写完成 · {transcribedLyrics.Length} 字 · 录音未上传",
+                $"LOCAL TRANSCRIPT COMPLETE · {transcribedLyrics.Length} CHARACTERS · AUDIO NOT UPLOADED");
         if (!string.IsNullOrWhiteSpace(transcribedLyrics))
         {
             UpdateGuidedAlignmentFromTranscript(transcribedLyrics);
             UpdateFlowScore(transcribedLyrics, true);
         }
         else
-            flowScoreFeedback = RecognitionFallbackFeedback("没有听清实际唱词");
+            flowScoreFeedback = RecognitionFallbackFeedback("没有听清实际唱词",
+                "COULD NOT HEAR THE ACTUAL PERFORMANCE");
         isTranscribing = false;
         process.Dispose();
         if (finalWhisperProcess == process) finalWhisperProcess = null;
@@ -2866,7 +2926,8 @@ public sealed partial class ShowMeTheRapDemo
         }
         catch { }
 
-        transcriptionStatus = "高精度本地识别正在分析完整 Take……";
+        transcriptionStatus = SettingsText("高精度本地识别正在分析完整 Take……",
+            "HIGH-ACCURACY LOCAL TRANSCRIPTION IS ANALYZING THE FULL TAKE...");
         System.Diagnostics.Process process = null;
         try
         {
@@ -2931,11 +2992,14 @@ public sealed partial class ShowMeTheRapDemo
             transcript);
     }
 
-    private string RecognitionFallbackFeedback(string reason)
+    private string RecognitionFallbackFeedback(string chineseReason,
+        string englishReason)
     {
         return flowScore > 0
-            ? $"{reason} · 已保留即时节奏分 {flowScore}"
-            : $"{reason} · 本次不扣分，仍然可以发行";
+            ? SettingsText($"{chineseReason} · 已保留即时节奏分 {flowScore}",
+                $"{englishReason} · LIVE RHYTHM SCORE {flowScore} KEPT")
+            : SettingsText($"{chineseReason} · 本次不扣分，仍然可以发行",
+                $"{englishReason} · NO PENALTY, RELEASE STILL AVAILABLE");
     }
 
     private void CancelFinalTranscription()

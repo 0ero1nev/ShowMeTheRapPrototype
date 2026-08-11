@@ -239,15 +239,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawStudioHudModule(funds, beatIce);
         }
 
-        DrawStudioParallelReadout(label, "LABEL", CurrentLabelTitle(),
+        DrawStudioParallelReadout(label, SettingsText("厂牌", "LABEL"),
+            CurrentLabelTitle(),
             beatRose, true);
-        DrawStudioParallelReadout(street, "STREET REP",
+        DrawStudioParallelReadout(street,
+            SettingsText("街头声望", "STREET REP"),
             streetReputation.ToString("000"), beatRose, false);
-        DrawStudioParallelReadout(traffic, "NET TRAFFIC",
+        DrawStudioParallelReadout(traffic,
+            SettingsText("互联网流量", "NET TRAFFIC"),
             FormatStudioHudCount(internetTraffic), beatIce, false);
-        DrawStudioParallelReadout(audience, "FANS",
+        DrawStudioParallelReadout(audience, SettingsText("粉丝", "FANS"),
             FormatStudioHudCount(fans), acid, false);
-        DrawStudioParallelReadout(funds, "FUNDS", $"¥ {cash:N0}",
+        DrawStudioParallelReadout(funds, SettingsText("资金", "FUNDS"),
+            $"¥ {cash:N0}",
             beatIce, false);
 
         GUI.Label(label, new GUIContent("", SettingsText(
@@ -290,12 +294,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void DrawStudioParallelReadout(Rect rect, string heading,
         string value, Color valueColor, bool wideValue)
     {
-        var headingStyle = new GUIStyle(phoneNavStyle)
+        var headingStyle = new GUIStyle(GUI.skin.label)
         {
-            alignment = TextAnchor.MiddleLeft,
+            font = phoneNavStyle.font,
+            alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip,
+            wordWrap = false,
             fontSize = 12,
-            fontStyle = FontStyle.Bold
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
         };
         var valueStyle = new GUIStyle(phoneContactNameStyle)
         {
@@ -305,14 +314,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             fontSize = wideValue ? 15 : 20
         };
         var headingColor = new Color(.68f, .73f, .80f);
-        DrawPinnedLabel(new Rect(rect.x + 8f, rect.y + 4f,
-            rect.width - 16f, 16f), heading, headingStyle, headingColor);
+        DrawPinnedLabel(new Rect(rect.x + 6f, rect.y + 3f,
+            rect.width - 12f, 18f), heading, headingStyle, headingColor);
         GUI.color = new Color(valueColor.r, valueColor.g, valueColor.b, .42f);
-        GUI.DrawTexture(new Rect(rect.x + 8f, rect.y + 20f,
+        GUI.DrawTexture(new Rect(rect.x + 8f, rect.y + 22f,
             rect.width - 16f, 1f), whiteTexture);
         GUI.color = Color.white;
-        DrawPinnedLabel(new Rect(rect.x + 5f, rect.y + 23f,
-            rect.width - 10f, 29f), value, valueStyle, valueColor);
+        DrawPinnedLabel(new Rect(rect.x + 5f, rect.y + 25f,
+            rect.width - 10f, 28f), value, valueStyle, valueColor);
     }
 
     private void DrawCareerCityMapLauncher()
@@ -848,7 +857,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (beatDeskLaunching) yield break;
         beatDeskLaunching = true;
-        status = "磁带机启动中……";
+        status = SettingsText("磁带机启动中……", "STARTING TAPE MACHINE...");
         yield return new WaitForSecondsRealtime(.18f);
         beatDeskLaunching = false;
         EnterBeatWorkspace(false);
@@ -1032,7 +1041,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         padFlashUntil[track] = Time.unscaledTime + .22f;
         if (studioPadIndex >= 0 && studioPadIndex < studioPadActiveUntil.Length)
             studioPadActiveUntil[studioPadIndex] = Time.unscaledTime + .22f;
-        status = $"调音台试玩 // {trackNames[track]} · 不接任务也可以先乱按";
+        status = SettingsText(
+            $"调音台试玩 // {trackNames[track]} · 不接任务也可以先乱按",
+            $"MIXER FREE PLAY // {trackNames[track]} · TRY SOUNDS WITHOUT A JOB");
     }
 
     private void EnterBeatWorkspace(bool officialTask)
@@ -1056,6 +1067,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         stage = Stage.Beat;
         ResetRhythmSession();
+
+        // A new song starts from an empty, silent machine. The selected task
+        // may choose the kit/BPM, but it must not compose the player's pattern
+        // or start playback for them. Returning from Beat to the studio keeps
+        // the existing draft because this flag is reset only after release.
+        if (beatWorkspaceNeedsFreshStart && !producerCollabActive)
+        {
+            beatWorkspaceNeedsFreshStart = false;
+            if (officialTask)
+                beatIndex = ThemeBeatIndex();
+            creativeMoodIndex = 0;
+            ClearPatternAndMelody();
+            RebuildBeat(playImmediately: false);
+            beatPreviewHitCount = 0;
+            beatEvents.Clear();
+            beatBossPocket = 0f;
+            beatBossFeedback = BuildOpeningBeatGuidance();
+            beatBossFeedbackChangedAt = Time.unscaledTime;
+            status = SettingsText(
+                "鼓机已清空 · 用 J / K / L 试听，准备好后录制",
+                "EMPTY DRUM MACHINE · TRY J / K / L, THEN RECORD DRUMS");
+            return;
+        }
+
         if (officialTask)
         {
             if (producerCollabActive)
@@ -1063,18 +1098,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 beatIndex = ProducerCollabBeatIndex;
                 ApplyStylePattern(beatIndex);
                 RebuildBeat();
-                status = $"@808ARCHIVE 合作进行中 · Beat 已锁定为 {beatNames[beatIndex]}";
+                status = SettingsText(
+                    $"@808ARCHIVE 合作进行中 · Beat 已锁定为 {beatNames[beatIndex]}",
+                    $"@808ARCHIVE COLLAB ACTIVE · BEAT LOCKED TO {beatNames[beatIndex]}");
             }
             else
-            {
-                ApplyThemeBeat();
-                status = $"已匹配 {beatNames[beatIndex]} · 你仍然可以手动换风格";
-            }
+                status = SettingsText("Beat 草稿已恢复 · 继续调整，或重新录制鼓点",
+                    "BEAT DRAFT RESTORED · KEEP EDITING OR RECORD NEW DRUMS");
         }
         else
         {
             RebuildBeat();
-            status = "FREE SESSION // 没有甲方，没有必须词，先做点声音";
+            status = SettingsText("FREE SESSION // 没有甲方，没有必须词，先做点声音",
+                "FREE SESSION // NO CLIENT, NO REQUIRED WORDS · MAKE SOME NOISE");
         }
     }
 
@@ -1322,29 +1358,27 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void DrawBrief()
     {
         GUILayout.BeginHorizontal();
-        GUILayout.Label("破产倒计时 · 7 DAYS", subtitleStyle);
+        GUILayout.Label(Loc("studio.brief.countdown"), subtitleStyle);
         GUILayout.FlexibleSpace();
         var old = GUI.color;
         GUI.color = labelHealth < 30 ? warning : acid;
-        GUILayout.Label($"厂牌生命 {labelHealth}%　欠租 ¥2,000", subtitleStyle);
+        GUILayout.Label(LocFormat("studio.brief.health", labelHealth), subtitleStyle);
         GUI.color = old;
         GUILayout.EndHorizontal();
         GUILayout.Space(18);
         GUILayout.BeginVertical(sceneCardStyle, GUILayout.Height(310));
-        GUILayout.Label($"{DisplayPlayerId()}，欢迎来到今天的 UNDERGO。", titleStyle);
-        GUILayout.Label(!firstSongTutorialComplete
-                ? "以前这里有很多人来录音，但现在已经没人记得这个地方。\n\n" +
-                  "设备旧了，钱也快没了。老板把第一份教学任务发到你的手机：做一首歌，告诉所有人这个厂牌还没有消失。"
-                : "空调依然坏着。财务在计算卖掉饮水机能撑几天，老板正在假装没有看见房东的信息。\n\n" +
-                  "你的旧手机突然开始震动。看来又有人愿意把工作交给这家还活着的厂牌。",
+        GUILayout.Label(LocFormat("studio.brief.welcome", DisplayPlayerId()), titleStyle);
+        GUILayout.Label(!completedTasks[0]
+                ? Loc("studio.brief.first")
+                : Loc("studio.brief.later"),
             bodyStyle);
         GUILayout.Space(14);
-        GUILayout.Label("查看右上角手机，读取新的创作委托。", subtitleStyle);
+        GUILayout.Label(Loc("studio.brief.phone"), subtitleStyle);
         GUILayout.FlexibleSpace();
-        GUILayout.Label($"OFFICE_CAM_02　　第 {8 - daysLeft} 天　　网络状态：蹭到楼上的 Wi-Fi", smallStyle);
+        GUILayout.Label(LocFormat("studio.brief.camera", 8 - daysLeft), smallStyle);
         GUILayout.EndVertical();
         GUILayout.Space(22);
-        GUILayout.Label("TIP // 手机震动时代表剧情或新的行业事故正在发生。", smallStyle);
+        GUILayout.Label(Loc("studio.brief.tip"), smallStyle);
     }
 
     private void DrawPhone()
@@ -1355,15 +1389,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             98 + StudioBackgroundShiftY, 84, 92);
         if (!phoneOpen && DrawHubLauncher(launcher, 0,
                 taskUnread
-                    ? "手机｜有一条新的委托消息。"
-                    : "手机｜打开通讯录、委托和 SOUNDREIN。"))
+                    ? Loc("phone.launcher.unread")
+                    : Loc("phone.launcher.open")))
         {
             phoneOpen = true;
             taskUnread = false;
             phoneNotificationSoundActive = false;
             if (phoneNotificationSource != null)
                 phoneNotificationSource.Stop();
-            status = "手机已打开 · UNDERGO 内部通讯";
+            status = Loc("phone.status.open");
         }
 
         if (taskUnread && !phoneOpen)
@@ -1391,7 +1425,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             !phone.Contains(currentEvent.mousePosition))
         {
             phoneOpen = false;
-            status = "手机已收起 · 未读消息仍然留在通讯录";
+            status = Loc("phone.status.closed");
             currentEvent.Use();
             return;
         }
@@ -1470,7 +1504,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         switch (phoneAppPage)
         {
             case 1: DrawPhoneContacts(phone); break;
-            case 2: DrawPhoneJobs(phone); break;
+            // Task offers now live in one-to-one chats. Page 2 only remains
+            // as a hot-reload compatibility route to the contacts screen.
+            case 2: DrawPhoneContacts(phone); break;
             case 3: DrawSoundrein(phone); break;
             case 4: DrawPhoneContactChat(phone); break;
             case 5: DrawPhoneArchive(phone); break;
@@ -1546,37 +1582,44 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawDesktopAppHover(archive);
         DrawDesktopAppLabel(contacts, SettingsText("通讯录", "CONTACTS"));
         DrawDesktopAppLabel(soundrein, "SOUNDREIN");
-        DrawDesktopAppLabel(jobs, SettingsText("接单", "JOBS"));
+        DrawDesktopAppLabel(jobs, SettingsText("任务消息", "BRIEFS"));
         DrawDesktopAppLabel(archive, SettingsText("作品档案", "ARCHIVE"));
 
-        if (GUI.Button(contacts, new GUIContent("", "通讯录｜查看委托发布人。"), GUIStyle.none))
+        if (GUI.Button(contacts,
+                new GUIContent("", Loc("phone.desktop.contacts.tooltip")), GUIStyle.none))
         {
             contactsUnread = false;
             phoneAppPage = 1;
             selectedPublisher = -1;
             phoneScroll = Vector2.zero;
-            status = "通讯录已打开 · 有些号码只在你红了以后才认识你";
+            status = Loc("phone.desktop.contacts.status");
         }
-        if (GUI.Button(soundrein, new GUIContent("", "SOUNDREIN｜查看歌曲与网友评论。"), GUIStyle.none))
+        if (GUI.Button(soundrein,
+                new GUIContent("", Loc("phone.desktop.soundrein.tooltip")), GUIStyle.none))
         {
             phoneAppPage = 3;
             phoneScroll = Vector2.zero;
-            status = "SOUNDREIN 已打开 · 评论区通常比歌曲更早完成";
+            status = Loc("phone.desktop.soundrein.status");
         }
-        if (GUI.Button(jobs, new GUIContent("", "接单｜只显示尚未完成的创作委托。"),
+        if (GUI.Button(jobs,
+                new GUIContent("", Loc("phone.desktop.jobs.tooltip")),
                 GUIStyle.none))
         {
             selectedPublisher = -1;
-            phoneAppPage = 2;
+            contactsUnread = false;
+            phoneAppPage = 1;
             phoneScroll = Vector2.zero;
-            status = "接单已打开 · 已完成任务不会再混在这里";
+            status = SettingsText(
+                "每个任务会由对应联系人单独发来。",
+                "EACH JOB ARRIVES AS ITS OWN CONTACT CONVERSATION.");
         }
-        if (GUI.Button(archive, new GUIContent("", "作品档案｜查看已完成任务并重新录制。"),
+        if (GUI.Button(archive,
+                new GUIContent("", Loc("phone.desktop.archive.tooltip")),
                 GUIStyle.none))
         {
             phoneAppPage = 5;
             phoneScroll = Vector2.zero;
-            status = "作品档案已打开 · 重录会覆盖旧成绩";
+            status = Loc("phone.desktop.archive.status");
         }
     }
 
@@ -1632,21 +1675,31 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         switch (phoneAppPage)
         {
-            case 1: return "CONTACTS";
-            case 2: return selectedPublisher >= 0 && selectedPublisher < publisherNames.Length
-                ? "JOBS // " + publisherNames[selectedPublisher]
-                : "JOBS // ALL";
+            case 1: return Loc("phone.app.contacts");
+            case 2: return Loc("phone.app.contacts");
             case 3: return "SOUNDREIN // BBS";
-            case 4: return selectedPublisher == DissContactIndex
-                ? "UNDERGROUND DISS"
-                : selectedPublisher >= 0 && selectedPublisher < publisherNames.Length
-                    ? publisherNames[selectedPublisher]
-                    : "MESSAGES";
+            case 4: return SettingsText("消息 // 对话", "MESSAGES // CHAT");
             case 5: return SettingsText("作品档案 // 已完成", "ARCHIVE // COMPLETED");
             case 6: return "SOUNDREIN // TOP 50";
             case 7: return "RAPPER PROFILE";
             default: return "UNDERGO // PHONE";
         }
+    }
+
+    private string PublisherName(int publisher)
+    {
+        return Loc(publisherNames[Mathf.Clamp(publisher, 0, publisherNames.Length - 1)]);
+    }
+
+    private string PublisherRole(int publisher)
+    {
+        return Loc(publisherRoles[Mathf.Clamp(publisher, 0, publisherRoles.Length - 1)]);
+    }
+
+    private string PublisherDescription(int publisher)
+    {
+        return Loc(publisherDescriptions[Mathf.Clamp(publisher, 0,
+            publisherDescriptions.Length - 1)]);
     }
 
     private void DrawPhoneHeaderGlyph(Rect rect)
@@ -1709,23 +1762,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var contentX = phone.x + 30;
         var contentWidth = phone.width - 60;
         GUI.Label(new Rect(contentX, phone.y + 100, contentWidth, 24),
-            $"03:17　蹭网成功　粉丝 {fans}", smallStyle);
+            LocFormat("phone.home.signal", fans), smallStyle);
         GUI.Label(new Rect(contentX, phone.y + 130, contentWidth, 34),
-            $"晚上好，{DisplayPlayerId()}", subtitleStyle);
+            LocFormat("phone.home.greeting", DisplayPlayerId()), subtitleStyle);
 
         var appGap = 14f;
         var appWidth = (contentWidth - appGap * 2f) / 3f;
         DrawPhoneAppIcon(new Rect(contentX, phone.y + 184, appWidth, 112),
-            "☎", "通讯录", () =>
+            "☎", Loc("phone.app.contacts"), () =>
             {
                 contactsUnread = false;
                 phoneAppPage = 1;
             });
         DrawPhoneAppIcon(new Rect(contentX + appWidth + appGap, phone.y + 184, appWidth, 112),
-            "▤", "任务", () =>
+            "▤", SettingsText("任务消息", "BRIEFS"), () =>
             {
                 selectedPublisher = -1;
-                phoneAppPage = 2;
+                contactsUnread = false;
+                phoneAppPage = 1;
             });
         DrawPhoneAppIcon(new Rect(contentX + (appWidth + appGap) * 2f, phone.y + 184, appWidth, 112),
             "♪", "SOUNDREIN", () => phoneAppPage = 3);
@@ -1735,10 +1789,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = acid;
         GUI.DrawTexture(new Rect(contentX, phone.y + 326, 5, 126), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(contentX + 20, phone.y + 340, contentWidth - 40, 25), "通知 // CAREER FEED", subtitleStyle);
+        GUI.Label(new Rect(contentX + 20, phone.y + 340, contentWidth - 40, 25),
+            Loc("phone.feed.title"), subtitleStyle);
         var unlockedJobs = AvailableJobCount();
         GUI.Label(new Rect(contentX + 20, phone.y + 376, contentWidth - 40, 58),
-            $"当前可选委托：{unlockedJobs}\n下一批联系人会在你稍微像个人物以后出现。", smallStyle);
+            LocFormat("phone.feed.summary", unlockedJobs), smallStyle);
     }
 
     private void DrawPhoneAppIcon(Rect rect, string glyph, string label, Action action)
@@ -1768,14 +1823,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var contentX = phone.x + 30;
         var contentWidth = phone.width - 60;
         GUI.Label(new Rect(contentX, phone.y + 98, contentWidth, 26),
-            "消息 // 最近联系", smallStyle);
+            Loc("phone.contacts.recent"), smallStyle);
 
         var scrollArea = new Rect(contentX, phone.y + 128, contentWidth, 438);
         var viewWidth = contentWidth - 18f;
         const float contactRowStep = 92f;
         const float contactRowHeight = 84f;
+        var visiblePublisherCount = 0;
+        for (var i = 0; i < publisherNames.Length; i++)
+        {
+            if (IsPhoneContactUnlocked(i))
+                visiblePublisherCount++;
+        }
+        var dissUnlocked = IsPhoneContactUnlocked(DissContactIndex);
+        var visibleContactCount = visiblePublisherCount + (dissUnlocked ? 1 : 0);
         var viewHeight = Mathf.Max(scrollArea.height,
-            (publisherNames.Length + 1) * contactRowStep);
+            visibleContactCount * contactRowStep);
         var contactNameStyle = new GUIStyle(phoneContactNameStyle)
         {
             fontSize = 15,
@@ -1801,92 +1864,107 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         };
         phoneScroll = GUI.BeginScrollView(scrollArea, phoneScroll,
             new Rect(0, 0, viewWidth, viewHeight));
+        var visibleRowIndex = 0;
         for (var i = 0; i < publisherNames.Length; i++)
         {
-            var unlocked = fans >= publisherFanRequirements[i];
-            var row = new Rect(0, i * contactRowStep,
+            var unlocked = IsPhoneContactUnlocked(i);
+            if (!unlocked)
+                continue;
+
+            var row = new Rect(0, visibleRowIndex * contactRowStep,
                 viewWidth - 4f, contactRowHeight);
-            var hovered = unlocked && row.Contains(Event.current.mousePosition);
+            visibleRowIndex++;
+            var hovered = row.Contains(Event.current.mousePosition);
             var pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
             var drawnRow = DrawPhoneInsetPanel(row,
-                unlocked ? new Color(.058f, .042f, .078f) : new Color(.030f, .028f, .037f),
+                new Color(.058f, .042f, .078f),
                 hovered, pressed);
-            GUI.color = unlocked ? new Color(.47f, .26f, .58f) : new Color(.13f, .12f, .15f);
+            GUI.color = new Color(.47f, .26f, .58f);
             GUI.DrawTexture(new Rect(drawnRow.x + 3f, drawnRow.y + 3f, 2f,
                 drawnRow.height - 6f), whiteTexture);
 
             var avatar = new Rect(drawnRow.x + 11f, drawnRow.y + 12f, 56f, 56f);
-            GUI.color = unlocked ? new Color(.26f, .14f, .31f) : new Color(.09f, .08f, .10f);
+            GUI.color = new Color(.26f, .14f, .31f);
             GUI.DrawTexture(new Rect(avatar.x - 2f, avatar.y - 2f,
                 avatar.width + 4f, avatar.height + 4f), whiteTexture);
             DrawContactAvatar(avatar, i, unlocked);
 
-            GUI.color = unlocked ? Color.white : new Color(.46f, .44f, .50f);
+            GUI.color = Color.white;
             var timeRect = new Rect(drawnRow.xMax - 69f,
                 drawnRow.y + 9f, 56f, 22f);
             var nameRect = new Rect(drawnRow.x + 78f,
                 drawnRow.y + 8f, timeRect.x - drawnRow.x - 88f, 24f);
-            GUI.Label(nameRect, unlocked ? publisherNames[i] : "未知联系人",
-                contactNameStyle);
-            GUI.Label(timeRect, unlocked ? publisherMessageTimes[i] : "",
-                contactTimeStyle);
-            GUI.Label(new Rect(drawnRow.x + 78f, drawnRow.y + 38f,
-                    drawnRow.width - 98f, 36f),
-                unlocked
-                    ? publisherLastMessages[i]
-                    : $"名气不足 · 需要 {publisherFanRequirements[i]} 粉丝解锁",
-                contactPreviewStyle);
-            if (unlocked)
+            GUI.Label(nameRect, PublisherName(i), contactNameStyle);
+            if (i == 1 && djMikeContactNew)
             {
                 GUI.color = acid;
-                GUI.DrawTexture(new Rect(drawnRow.xMax - 12f, drawnRow.y + 36f, 4f, 4f), whiteTexture);
+                GUI.Label(new Rect(timeRect.x - 40f, timeRect.y,
+                        timeRect.width + 40f, timeRect.height),
+                    Loc("phone.contact.new"), contactTimeStyle);
                 GUI.color = Color.white;
             }
-
-            GUI.enabled = unlocked;
-            if (unlocked)
-                UseHandCursor(row);
-            if (GUI.Button(row, new GUIContent("", unlocked ? "打开完整聊天" : ""), GUIStyle.none))
+            else
             {
+                GUI.Label(timeRect, Loc(publisherMessageTimes[i]), contactTimeStyle);
+            }
+            var pendingTask = NextAvailableTaskForPublisher(i);
+            var preview = pendingTask >= 0
+                ? SettingsText($"新任务：《{BriefTitleAt(pendingTask)}》",
+                    $"NEW JOB: {BriefTitleAt(pendingTask)}")
+                : Loc(publisherLastMessages[i]);
+            GUI.Label(new Rect(drawnRow.x + 78f, drawnRow.y + 38f,
+                    drawnRow.width - 98f, 36f),
+                preview, contactPreviewStyle);
+            GUI.color = acid;
+            GUI.DrawTexture(new Rect(drawnRow.xMax - 12f, drawnRow.y + 36f, 4f, 4f), whiteTexture);
+            GUI.color = Color.white;
+
+            UseHandCursor(row);
+            if (GUI.Button(row, new GUIContent("", Loc("phone.contact.open")), GUIStyle.none))
+            {
+                if (i == 1)
+                    djMikeContactNew = false;
                 selectedPublisher = i;
                 phoneAppPage = 4;
                 phoneScroll = Vector2.zero;
             }
-            GUI.enabled = true;
         }
 
-        var dissRow = new Rect(0, publisherNames.Length * contactRowStep,
+        var dissRow = new Rect(0, visibleRowIndex * contactRowStep,
             viewWidth - 4f, contactRowHeight);
-        var dissHovered = dissRow.Contains(Event.current.mousePosition);
-        var dissPressed = dissHovered && Event.current.type == EventType.MouseDown &&
-                          Event.current.button == 0;
-        var drawnDissRow = DrawPhoneInsetPanel(dissRow,
-            new Color(.072f, .030f, .050f), dissHovered, dissPressed);
-        GUI.color = warning;
-        GUI.DrawTexture(new Rect(drawnDissRow.x + 3f, drawnDissRow.y + 3f, 2f,
-            drawnDissRow.height - 6f), whiteTexture);
-        var dissAvatar = new Rect(drawnDissRow.x + 11f, drawnDissRow.y + 12f, 56f, 56f);
-        DrawDissAvatar(dissAvatar, false);
-        GUI.color = Color.white;
-        var dissTimeRect = new Rect(drawnDissRow.xMax - 69f,
-            drawnDissRow.y + 9f, 56f, 22f);
-        GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 8f,
-                dissTimeRect.x - drawnDissRow.x - 88f, 24f),
-            "地下 DISS 战", contactNameStyle);
-        GUI.Label(dissTimeRect, "现在", contactTimeStyle);
-        GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 38f,
-                drawnDissRow.width - 98f, 36f),
-            "匿名匹配已开启。输赢都算节目效果。", contactPreviewStyle);
-        GUI.color = warning;
-        GUI.DrawTexture(new Rect(drawnDissRow.xMax - 12f, drawnDissRow.y + 36f, 4f, 4f),
-            whiteTexture);
-        GUI.color = Color.white;
-        if (dissHovered) UseHandCursor(dissRow);
-        if (GUI.Button(dissRow, new GUIContent("", "打开地下 DISS 战"), GUIStyle.none))
+        if (dissUnlocked)
         {
-            selectedPublisher = DissContactIndex;
-            phoneAppPage = 4;
-            phoneScroll = Vector2.zero;
+            var dissHovered = dissRow.Contains(Event.current.mousePosition);
+            var dissPressed = dissHovered && Event.current.type == EventType.MouseDown &&
+                              Event.current.button == 0;
+            var drawnDissRow = DrawPhoneInsetPanel(dissRow,
+                new Color(.072f, .030f, .050f), dissHovered, dissPressed);
+            GUI.color = warning;
+            GUI.DrawTexture(new Rect(drawnDissRow.x + 3f, drawnDissRow.y + 3f, 2f,
+                drawnDissRow.height - 6f), whiteTexture);
+            var dissAvatar = new Rect(drawnDissRow.x + 11f, drawnDissRow.y + 12f, 56f, 56f);
+            DrawDissAvatar(dissAvatar, false);
+            GUI.color = Color.white;
+            var dissTimeRect = new Rect(drawnDissRow.xMax - 69f,
+                drawnDissRow.y + 9f, 56f, 22f);
+            GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 8f,
+                    dissTimeRect.x - drawnDissRow.x - 88f, 24f),
+                Loc("contact.diss.name"), contactNameStyle);
+            GUI.Label(dissTimeRect, Loc("contact.diss.time"), contactTimeStyle);
+            GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 38f,
+                    drawnDissRow.width - 98f, 36f),
+                Loc("contact.diss.last"), contactPreviewStyle);
+            GUI.color = warning;
+            GUI.DrawTexture(new Rect(drawnDissRow.xMax - 12f,
+                drawnDissRow.y + 36f, 4f, 4f), whiteTexture);
+            GUI.color = Color.white;
+            if (dissHovered) UseHandCursor(dissRow);
+            if (GUI.Button(dissRow, new GUIContent("", Loc("contact.diss.open")), GUIStyle.none))
+            {
+                selectedPublisher = DissContactIndex;
+                phoneAppPage = 4;
+                phoneScroll = Vector2.zero;
+            }
         }
         GUI.EndScrollView();
 
@@ -1896,6 +1974,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawPhoneContactChat(Rect phone)
     {
+        if (!IsPhoneContactUnlocked(selectedPublisher))
+        {
+            selectedPublisher = -1;
+            phoneAppPage = 1;
+            phoneScroll = Vector2.zero;
+            return;
+        }
+
         if (selectedPublisher == DissContactIndex)
         {
             DrawDissContactChat(phone);
@@ -1909,37 +1995,82 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var contentX = phone.x + 30f;
         var contentWidth = phone.width - 60f;
-        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 96f, 70f, 30f), "< BACK"))
+        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 106f, 92f, 34f),
+                Loc("phone.contact.back")))
         {
             phoneAppPage = 1;
             phoneScroll = Vector2.zero;
             return;
         }
 
-        DrawContactAvatar(new Rect(contentX + 80f, phone.y + 94f, 46f, 46f),
+        DrawContactAvatar(new Rect(contentX + 102f, phone.y + 104f, 54f, 54f),
             selectedPublisher, true);
-        GUI.Label(new Rect(contentX + 136f, phone.y + 92f, contentWidth - 136f, 26f),
-            publisherNames[selectedPublisher], phoneContactNameStyle);
-        GUI.Label(new Rect(contentX + 136f, phone.y + 116f, contentWidth - 136f, 34f),
-            $"{publisherRoles[selectedPublisher]} · {publisherDescriptions[selectedPublisher]}", smallStyle);
+        GUI.Label(new Rect(contentX + 166f, phone.y + 103f, contentWidth - 166f, 30f),
+            PublisherName(selectedPublisher), phoneContactNameStyle);
+        var contactMetaStyle = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var contactMeta =
+            $"{PublisherRole(selectedPublisher)} · {PublisherDescription(selectedPublisher)}";
+        var contactMetaWidth = contentWidth - 166f;
+        var contactMetaHeight = Mathf.Clamp(
+            contactMetaStyle.CalcHeight(new GUIContent(contactMeta), contactMetaWidth),
+            44f, 78f);
+        GUI.Label(new Rect(contentX + 166f, phone.y + 134f,
+                contactMetaWidth, contactMetaHeight),
+            contactMeta, contactMetaStyle);
 
+        var dividerY = Mathf.Max(phone.y + 184f,
+            phone.y + 134f + contactMetaHeight + 8f);
+        GUI.color = new Color(.25f, .12f, .34f);
+        GUI.DrawTexture(new Rect(contentX, dividerY, contentWidth, 2f), whiteTexture);
+        GUI.color = Color.white;
+
+        var job = NextAvailableTaskForPublisher(selectedPublisher);
         var messages = publisherChatMessages[selectedPublisher];
-        var scrollArea = new Rect(contentX, phone.y + 154f, contentWidth, 386f);
+        var buttonY = phone.y + 552f;
+        var scrollTop = dividerY + 10f;
+        var scrollArea = new Rect(contentX, scrollTop, contentWidth,
+            Mathf.Max(180f, buttonY - scrollTop - 12f));
         var viewWidth = contentWidth - 18f;
-        var viewHeight = Mathf.Max(scrollArea.height, messages.Length * 68f + 18f);
+        var bubbleWidth = viewWidth - 58f;
+        var chatMessageStyle = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var messageTexts = new string[messages.Length];
+        var messageHeights = new float[messages.Length];
+        var messageContentHeight = 4f;
+        for (var i = 0; i < messages.Length; i++)
+        {
+            messageTexts[i] = Loc(messages[i].Substring(
+                messages[i].IndexOf('|') + 1));
+            var textHeight = chatMessageStyle.CalcHeight(
+                new GUIContent(messageTexts[i]), bubbleWidth - 24f);
+            messageHeights[i] = Mathf.Max(56f, textHeight + 18f);
+            messageContentHeight += messageHeights[i] + 12f;
+        }
+        var viewHeight = Mathf.Max(scrollArea.height, messageContentHeight + 4f);
         phoneScroll = GUI.BeginScrollView(scrollArea, phoneScroll,
             new Rect(0, 0, viewWidth, viewHeight));
+        var messageY = 4f;
         for (var i = 0; i < messages.Length; i++)
         {
             var mine = messages[i].StartsWith("ME|", StringComparison.Ordinal);
-            var text = messages[i].Substring(messages[i].IndexOf('|') + 1);
-            var y = i * 68f + 4f;
-            var bubbleWidth = viewWidth - 58f;
             var bubbleX = mine ? viewWidth - bubbleWidth - 6f : 44f;
-            var bubble = new Rect(bubbleX, y, bubbleWidth, 56f);
+            var bubble = new Rect(bubbleX, messageY, bubbleWidth,
+                messageHeights[i]);
 
             if (!mine)
-                DrawContactAvatar(new Rect(4f, y + 7f, 34f, 34f), selectedPublisher, true);
+                DrawContactAvatar(new Rect(4f, messageY + 7f, 34f, 34f),
+                    selectedPublisher, true);
             GUI.color = mine ? new Color(.28f, .10f, .39f) : new Color(.09f, .07f, .13f);
             GUI.DrawTexture(bubble, whiteTexture);
             GUI.color = mine ? acid : new Color(.53f, .28f, .70f);
@@ -1947,22 +2078,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 bubble.y, 3f, bubble.height), whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(bubble.x + 12f, bubble.y + 7f, bubble.width - 24f, bubble.height - 14f),
-                text, smallStyle);
+                messageTexts[i], chatMessageStyle);
+            messageY += bubble.height + 12f;
         }
         GUI.EndScrollView();
 
-        var job = LatestAvailableTaskForPublisher(selectedPublisher);
         GUI.enabled = job >= 0;
         var jobLabel = job >= 0
-            ? SettingsText($"查看委托 // {BriefTitleAt(job)}  →",
-                $"VIEW JOB // {BriefTitleAt(job)}  →")
-            : SettingsText("暂时没有新的委托", "NO NEW JOBS YET");
+            ? SettingsText($"接受《{BriefTitleAt(job)}》 >",
+                $"ACCEPT // {BriefTitleAt(job)} >")
+            : Loc("phone.contact.no_jobs");
         if (DrawPhoneActionButton(new Rect(contentX, phone.y + 552f, contentWidth, 42f),
                 jobLabel, true))
         {
-            briefIndex = job;
-            phoneAppPage = 2;
-            phoneScroll = Vector2.zero;
+            SelectPhoneJob(job);
+            EnterBeatWorkspace(true);
         }
         GUI.enabled = true;
     }
@@ -1971,33 +2101,40 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var contentX = phone.x + 30f;
         var contentWidth = phone.width - 60f;
-        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 96f, 70f, 30f), "< BACK"))
+        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 106f, 92f, 34f),
+                Loc("phone.contact.back")))
         {
             phoneAppPage = 1;
             phoneScroll = Vector2.zero;
             return;
         }
 
-        DrawDissAvatar(new Rect(contentX + 80f, phone.y + 94f, 46f, 46f), false);
-        GUI.Label(new Rect(contentX + 136f, phone.y + 92f, contentWidth - 136f, 26f),
-            "地下 DISS 战", phoneContactNameStyle);
-        GUI.Label(new Rect(contentX + 136f, phone.y + 116f, contentWidth - 136f, 34f),
-            "匿名节目组 · 律师暂时在线", smallStyle);
+        DrawDissAvatar(new Rect(contentX + 102f, phone.y + 104f, 54f, 54f), false);
+        GUI.Label(new Rect(contentX + 166f, phone.y + 103f, contentWidth - 166f, 30f),
+            Loc("contact.diss.name"), phoneContactNameStyle);
+        var contactMetaStyle = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(contentX + 166f, phone.y + 134f, contentWidth - 166f, 46f),
+            Loc("contact.diss.role"), contactMetaStyle);
 
-        var messagePanel = new Rect(contentX, phone.y + 158f, contentWidth, 120f);
+        var messagePanel = new Rect(contentX, phone.y + 188f, contentWidth, 103f);
         DrawPhoneInsetPanel(messagePanel, new Color(.055f, .026f, .045f), false, false);
         GUI.color = warning;
         GUI.DrawTexture(new Rect(messagePanel.x + 3f, messagePanel.y + 3f, 3f,
             messagePanel.height - 6f), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(messagePanel.x + 18f, messagePanel.y + 12f,
-                messagePanel.width - 36f, 96f),
-            "系统：今晚有个自称“北区传说”的人缺对手。\n" +
-            "双方轮流出招，直到一方支持度归零。每轮写 2–4 句；提到他的背景会造成弱点伤害，押韵会形成连击。",
+        GUI.Label(new Rect(messagePanel.x + 18f, messagePanel.y + 10f,
+                messagePanel.width - 36f, messagePanel.height - 20f),
+            Loc("contact.diss.brief"),
             smallStyle);
 
         GUI.Label(new Rect(contentX, phone.y + 294f, contentWidth, 24f),
-            "对手档案 // 可攻击情报", subtitleStyle);
+            Loc("contact.diss.dossier"), subtitleStyle);
         for (var i = 0; i < dissWeakPointLabels.Length; i++)
         {
             var dossier = new Rect(contentX, phone.y + 326f + i * 57f, contentWidth, 48f);
@@ -2007,14 +2144,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = Color.white;
             GUI.Label(new Rect(dossier.x + 28f, dossier.y + 7f,
                 dossier.width - 40f, dossier.height - 12f),
-                $"0{i + 1}　{dissWeakPointLabels[i]}", smallStyle);
+                $"0{i + 1}　{Loc("contact.diss.weak." + i)}", smallStyle);
         }
 
         if (DrawPhoneActionButton(new Rect(contentX, phone.y + 514f, contentWidth, 48f),
-                "接受匹配 // 进入地下擂台 →", true))
+                Loc("contact.diss.accept"), true))
             StartDissBattle();
         GUI.Label(new Rect(contentX, phone.y + 570f, contentWidth, 36f),
-            "首版支持文字上麦。之后会接入录音 Take 与本地转写。", smallStyle);
+            Loc("contact.diss.prototype_note"), smallStyle);
     }
 
     private void DrawDissAvatar(Rect rect, bool player)
@@ -2040,6 +2177,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void StartDissBattle()
     {
+        if (!completedTasks[0])
+        {
+            status = SettingsText(
+                "先完成《Still Alive》，地下擂台之后开放。",
+                "FINISH STILL ALIVE BEFORE ENTERING THE DISS ARENA.");
+            return;
+        }
+
         StopOpponentDissVoice();
         ResetDissMicMeter();
         dissBattleGeneration++;
@@ -2050,7 +2195,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPlayerCrowd = 100;
         dissOpponentCrowd = 100;
         dissBattleBars = "";
-        dissBattleLog = "主持人：不设回合上限。谁先把对方支持度打到零，谁赢。";
+        dissBattleLog = SettingsText(
+            "主持人：不设回合上限。谁先把对方支持度打到零，谁赢。",
+            "HOST: NO ROUND LIMIT. FIRST TO LOSE ALL CROWD SUPPORT LOSES.");
         dissOpponentLastBar = "";
         dissLastDamage = 0;
         dissLastWeakHits = 0;
@@ -2064,9 +2211,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviousLyricGuide = transcriptionUsesLyricGuide;
         transcriptionUsesLyricGuide = false;
         dissRewardClaimed = false;
-        beatSource.Stop();
+        StartDissBattleMusic();
         BeginMicrophoneWarmup();
-        status = "地下 DISS 战已开始 · 本场输赢不影响主线任务";
+        status = SettingsText("地下 DISS 战已开始 · 本场输赢不影响主线任务",
+            "UNDERGROUND DISS STARTED · THIS MATCH DOES NOT BLOCK THE MAIN STORY");
     }
 
     private void CloseDissBattle()
@@ -2074,6 +2222,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissBattleGeneration++;
         StopOpponentDissVoice();
         CancelDissRecording();
+        RestoreStudioBeatAfterDiss();
         transcriptionUsesLyricGuide = dissPreviousLyricGuide;
         dissBattleOpen = false;
         dissBattlePhase = 0;
@@ -2081,7 +2230,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         phoneAppPage = 1;
         selectedPublisher = DissContactIndex;
         phoneScroll = Vector2.zero;
-        status = "已离开地下擂台 · 节目组正在剪掉最危险的部分";
+        status = SettingsText("已离开地下擂台 · 节目组正在剪掉最危险的部分",
+            "LEFT THE ARENA · THE CREW IS CUTTING THE MOST DANGEROUS PARTS");
     }
 
     private void DrawDissStageBattle()
@@ -3633,7 +3783,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         isRecording = false;
         isArmingRecording = false;
         countInBeat = 0;
-        beatSource.Stop();
         CancelLiveTranscription(false);
         CancelFinalTranscription();
         StopMicrophoneInput();
@@ -3684,7 +3833,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewWeakHits = CountDissWeakPointHits(dissBattleBars);
         dissPreviewRhymeHits = Mathf.Clamp(
             FindLikelyRhymeEndings(dissBattleBars).Count / 2, 0, 6);
-        var secondsPerSubdivision = 30f / Mathf.Max(1f, beatBpms[beatIndex]);
+        var secondsPerSubdivision = 30f / Mathf.Max(1f, CurrentPerformanceBpm());
         var expectedHits = Mathf.Max(1f,
             (vocalClip != null ? vocalClip.length : 8f) / secondsPerSubdivision);
         dissPreviewOnBeat = Mathf.Clamp(
@@ -3760,7 +3909,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissLastDamage = opponentDamage;
         dissLastWeakHits = 1;
         dissLastRhymeHits = 1;
-        dissBattleLog = $"DISS BACK！他翻出了你的厂牌旧账。BACKGROUND HIT ×1，RHYME CHAIN ×1。";
+        dissBattleLog = SettingsText(
+            "DISS BACK！他翻出了你的厂牌旧账。BACKGROUND HIT ×1，RHYME CHAIN ×1。",
+            "DISS BACK! HE DUG UP YOUR LABEL'S OLD BUSINESS. BACKGROUND HIT ×1, RHYME CHAIN ×1.");
         yield return StartCoroutine(PlayOpponentDissVoiceRoutine(
             dissOpponentLastBar, generation));
         if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
@@ -3789,7 +3940,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewRhymeHits = 0;
         dissPreviewOnBeat = 0;
         dissBattlePhase = 0;
-        dissBattleLog = $"ROUND {dissBattleRound + 1}：上一轮已经被剪成短视频。继续把场子抢回来。";
+        dissBattleLog = SettingsText(
+            $"ROUND {dissBattleRound + 1}：上一轮已经被剪成短视频。继续把场子抢回来。",
+            $"ROUND {dissBattleRound + 1}: THE LAST ROUND IS ALREADY A CLIP. TAKE THE ROOM BACK.");
         BeginMicrophoneWarmup();
     }
 
@@ -3868,10 +4021,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             outputPath = Path.Combine(Application.temporaryCachePath,
                 $"undergo-opponent-{generation}-{dissBattleRound}.aiff");
 #if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
-            var voice = gameLanguageIndex == 0
+            var voice = !UsesEnglishContent()
                 ? "Rocko (Chinese (China mainland))"
                 : "Rocko (English (US))";
-            var speechRate = gameLanguageIndex == 0 ? 184 : 178;
+            var speechRate = !UsesEnglishContent() ? 184 : 178;
             startInfo = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "/usr/bin/say",
@@ -4018,7 +4171,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private AudioClip LoadPreGeneratedOpponentDissTake(string voiceKey)
     {
-        var language = gameLanguageIndex == 0 ? "zh" : "en";
+        var language = UsesEnglishContent() ? "en" : "zh";
         var safeKey = string.IsNullOrWhiteSpace(voiceKey) ? "default" : voiceKey;
         var resourcePath = $"Audio/Diss/Opponent/{language}/{safeKey}";
         var takes = Resources.LoadAll<AudioClip>(resourcePath);
@@ -4042,7 +4195,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (beatSource == null || beatSource.clip == null ||
             !beatSource.isPlaying) return 0f;
-        var bpm = Mathf.Max(1f, beatBpms[beatIndex]);
+        var bpm = Mathf.Max(1f, CurrentPerformanceBpm());
         var barDuration = 240f / bpm;
         var positionInBar = Mathf.Repeat(beatSource.time, barDuration);
         if (positionInBar <= .08f) return 0f;
@@ -4104,8 +4257,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissBattlePhase = 2;
         var won = DissPlayerWon();
         dissBattleLog = won
-            ? "主持人：胜者 UNDERGO。输家要求删除未经授权的物流截图。"
-            : "主持人：对手获胜。你单膝跪地，把金链交给了北区传说。";
+            ? SettingsText("主持人：胜者 UNDERGO。输家要求删除未经授权的物流截图。",
+                "HOST: UNDERGO WINS. THE LOSER REQUESTS REMOVAL OF UNAUTHORIZED SHIPPING SCREENSHOTS.")
+            : SettingsText("主持人：对手获胜。你单膝跪地，把金链交给了北区传说。",
+                "HOST: YOUR OPPONENT WINS. YOU DROP TO ONE KNEE AND HAND OVER THE GOLD CHAIN.");
         if (dissRewardClaimed) return;
         dissRewardClaimed = true;
         var fanReward = won ? 18 : 6;
@@ -4117,7 +4272,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         streetReputation = Mathf.Clamp(
             streetReputation + streetReward, 0, 999);
         internetTraffic = Mathf.Max(0, internetTraffic + trafficReward);
-        status = $"DISS 战结束 · 街头声望 +{streetReward} · 流量 +{trafficReward:N0}";
+        status = SettingsText(
+            $"DISS 战结束 · 街头声望 +{streetReward} · 流量 +{trafficReward:N0}",
+            $"DISS COMPLETE · STREET REP +{streetReward} · TRAFFIC +{trafficReward:N0}");
     }
 
     private bool DissPlayerWon()
@@ -4149,9 +4306,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (contactAvatars != null)
         {
+            // The contact sheet predates the DJ Mike story. Its third portrait
+            // is the underground DJ, while the second works better as the
+            // later radio contact, so map those two story roles explicitly.
+            var avatarIndex = publisher == 1 ? 2 : publisher == 2 ? 1 : publisher;
             GUI.color = unlocked ? Color.white : new Color(.20f, .20f, .24f);
             GUI.DrawTextureWithTexCoords(rect, contactAvatars,
-                new Rect(publisher * .25f, 0f, .25f, 1f));
+                new Rect(avatarIndex * .25f, 0f, .25f, 1f));
             GUI.color = Color.white;
         }
         else
@@ -4162,9 +4323,35 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
-    private int LatestAvailableTaskForPublisher(int publisher)
+    private bool IsPhoneContactUnlocked(int contact)
     {
-        for (var task = AvailableJobCount() - 1; task >= 0; task--)
+        // The first contract is deliberately linear. Until Still Alive is
+        // released, only its publisher (the label boss) can be contacted.
+        if (!completedTasks[0])
+            return contact == briefPublishers[0];
+
+        if (contact == 0)
+            return true;
+        if (contact == 1)
+            // Task 02 belongs to DJ Mike. The old flow only unlocked this
+            // contact after the optional kit-reward sequence had fully closed,
+            // so the job could exist while its conversation stayed hidden.
+            // A pending assignment must always make its sender reachable.
+            return djMikeContactUnlocked ||
+                   NextAvailableTaskForPublisher(contact) >= 0;
+        if (contact == DissContactIndex)
+            return true;
+        if (!completedTasks[1])
+            return false;
+        return contact >= 0 && contact < publisherFanRequirements.Length &&
+               fans >= publisherFanRequirements[contact];
+    }
+
+    private int NextAvailableTaskForPublisher(int publisher)
+    {
+        // One conversation exposes one assignment. Always finish the earliest
+        // pending brief from this contact before they send a later one.
+        for (var task = 0; task < AvailableJobCount(); task++)
         {
             if (!completedTasks[task] && briefPublishers[task] == publisher)
                 return task;
@@ -4192,13 +4379,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var contentWidth = phone.width - 60;
         var scrollArea = new Rect(contentX, phone.y + 100, contentWidth, 452);
         var viewWidth = contentWidth - 18;
-        var viewHeight = Mathf.Max(scrollArea.height, taskIds.Count * 142f + 8f);
+        var viewHeight = Mathf.Max(scrollArea.height, taskIds.Count * 158f + 8f);
         phoneScroll = GUI.BeginScrollView(scrollArea, phoneScroll,
             new Rect(0, 0, viewWidth, viewHeight));
         for (var shown = 0; shown < taskIds.Count; shown++)
         {
             var task = taskIds[shown];
-            var card = new Rect(0, shown * 142f, viewWidth - 4, 128);
+            var card = new Rect(0, shown * 158f, viewWidth - 4, 146f);
             DrawPhoneInsetPanel(card,
                 task == briefIndex
                     ? new Color(.11f, .067f, .15f)
@@ -4208,16 +4395,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.DrawTexture(new Rect(card.x + 3f, card.y + 3f, 3f, card.height - 6f), whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(card.x + 20, card.y + 12, card.width - 150, 28),
-                !firstSongTutorialComplete && task == 0
+                !completedTasks[0] && task == 0
                     ? SettingsText("新手委托 // ", "FIRST JOB // ") +
                       BriefTitleAt(task)
-                    : BriefTitleAt(task), subtitleStyle);
-            GUI.Label(new Rect(card.x + 20, card.y + 45, card.width - 40, 48),
+                    : task == 1
+                        ? Loc("phone.job.new_song") + " // " + BriefTitleAt(task)
+                        : BriefTitleAt(task), subtitleStyle);
+            GUI.Label(new Rect(card.x + 20, card.y + 44, card.width - 40, 36),
                 BriefDescriptionAt(task), smallStyle);
-            GUI.Label(new Rect(card.x + 20, card.y + 98, card.width - 150, 22),
-                $"{publisherNames[briefPublishers[task]]}　¥{200 + task * 15}", smallStyle);
-            if (DrawPhoneActionButton(new Rect(card.xMax - 108, card.y + 94, 92, 28),
-                    task == briefIndex ? "SELECTED" : "SELECT", task == briefIndex))
+            GUI.color = beatIce;
+            GUI.Label(new Rect(card.x + 20, card.y + 81, card.width - 40, 22),
+                LocFormat("phone.job.direction",
+                    UsesEnglishContent() ? briefMoodsEnglish[task] : briefMoods[task]),
+                smallStyle);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(card.x + 20, card.y + 112, card.width - 150, 22),
+                $"{PublisherName(briefPublishers[task])}　¥{200 + task * 15}", smallStyle);
+            if (DrawPhoneActionButton(new Rect(card.xMax - 108, card.y + 108, 92, 30),
+                    task == briefIndex
+                        ? SettingsText("已选择", "SELECTED")
+                        : SettingsText("选择", "SELECT"), task == briefIndex))
                 SelectPhoneJob(task);
         }
         GUI.EndScrollView();
@@ -4245,6 +4442,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void SelectPhoneJob(int task)
     {
+        if (!completedTasks[0] && task != 0)
+        {
+            briefIndex = 0;
+            status = SettingsText(
+                "第一首歌只能选择《Still Alive》。",
+                "YOUR FIRST SONG MUST BE STILL ALIVE.");
+            return;
+        }
+
         briefIndex = task;
         lyrics = SuggestedLyrics();
         taskUnread = false;
@@ -4377,7 +4583,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         vocalContentMode = 0;
         isTranscribing = false;
         transcribedLyrics = "";
-        transcriptionStatus = "尚未分析实际唱词";
+        transcriptionStatus = SettingsText("尚未分析实际唱词",
+            "VOCAL TRANSCRIPT NOT ANALYZED YET");
         autoToneClip = null;
         lyrics = SuggestedLyrics();
         lyricEditorFirstLine = 0;
@@ -4390,7 +4597,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int AvailableJobCount()
     {
-        if (!firstSongTutorialComplete) return 1;
+        if (!completedTasks[0]) return 1;
         return Mathf.Clamp(2 + fans / 6, 2, briefs.Length);
     }
 
@@ -4988,7 +5195,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 phoneOpen = false;
                 taskUnread = true;
                 contactsUnread = true;
-                status = "活动结束 · 新的创作委托已进入收件箱";
+                status = SettingsText("活动结束 · 新的创作委托已进入收件箱",
+                    "EVENT COMPLETE · A NEW CREATIVE JOB IS IN YOUR INBOX");
             }
             return;
         }
@@ -5025,7 +5233,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     ? "你拒绝了制作人的 Beat。\n\n@808ARCHIVE 回复了一个“收到”，然后把文件名改成了“给别人”。\n\n没有损失。"
                     : "你拒绝了邀请。\n\n财务把“档期冲突”翻译成了“他当时在睡觉”。\n\n没有损失，也没有人记住这一天。";
             if (careerEventIndex == 1) fans = Mathf.Max(0, fans - 2);
-            status = "活动已婉拒 · 经纪人正在编造档期冲突";
+            status = SettingsText("活动已婉拒 · 经纪人正在编造档期冲突",
+                "EVENT DECLINED · MANAGEMENT IS INVENTING A SCHEDULING CONFLICT");
             return;
         }
 
@@ -5038,7 +5247,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "@808ARCHIVE 已发送工程文件：BASEMENT_CHROME_FINAL_v17_REALFINAL.wav\n\n" +
                 "下一首正式委托将锁定 Basement Chrome。你仍然可以编辑鼓点和旋律，但不能更换 Beat 风格。\n\n" +
                 "目标：综合等级 B 或以上。";
-            status = "制作人合作已接受 · 下一首锁定 Basement Chrome";
+            status = SettingsText("制作人合作已接受 · 下一首锁定 Basement Chrome",
+                "PRODUCER COLLAB ACCEPTED · NEXT TRACK LOCKED TO BASEMENT CHROME");
             return;
         }
 
@@ -5069,7 +5279,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "节目播出后，你的忘词片段比完整表演多了三倍播放。\n\n" +
                 "厂牌决定把它称为病毒营销。\n\n现金 +¥260　粉丝 +24　厂牌生命 +8";
         }
-        status = "活动完成 · 职业生涯新增一段无法删除的互联网记录";
+        status = SettingsText("活动完成 · 职业生涯新增一段无法删除的互联网记录",
+            "EVENT COMPLETE · YOUR CAREER NOW HAS AN UNDELETABLE INTERNET RECORD");
     }
 
     private void StartDissProgram()
@@ -5088,11 +5299,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             "北区的故事配南区校徽吗\n" +
             "广告不接却把鞋垫穿到大\n" +
             "小豪别急 这一拍还没落下";
-        status = $"节目组已匹配 {DissOpponent} · 指定 Beat 正在播放";
+        status = SettingsText($"节目组已匹配 {DissOpponent} · 指定 Beat 正在播放",
+            $"SHOW MATCHED YOU WITH {DissOpponent} · ASSIGNED BEAT PLAYING");
     }
 
     private void QueueCareerEvent()
     {
+        // The opening chapter is linear: Still Alive must lead into DJ Mike's
+        // Street Story invitation. Optional industry events begin only after
+        // that second song, so they cannot cover the new-contact reveal.
+        if (!completedTasks[1]) return;
+
         careerEventIndex = -1;
         if (!careerEventSeen[ProducerInviteEventIndex] && fans >= 4)
             careerEventIndex = ProducerInviteEventIndex;
@@ -5120,7 +5337,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             storeOpen = true;
             phoneOpen = false;
-            status = "UNDERGO 地下商城 · 售后由卖家心情决定";
+            status = SettingsText("UNDERGO 地下商城 · 售后由卖家心情决定",
+                "UNDERGO UNDERGROUND SHOP · SUPPORT DEPENDS ON THE SELLER'S MOOD");
         }
         if (notebookOpen || microphoneInspectOpen) return;
         if (!storeOpen) return;
@@ -5139,11 +5357,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         GUI.Label(new Rect(panel.x + 28, panel.y + 17, 570, 38),
             "UNDERGO BLACK MARKET // 声音与行头", subtitleStyle);
-        GUI.Label(new Rect(panel.x + 700, panel.y + 17, 150, 38), $"余额 ¥{cash}", subtitleStyle);
+        GUI.Label(new Rect(panel.x + 700, panel.y + 17, 150, 38),
+            SettingsText($"余额 ¥{cash}", $"BALANCE ¥{cash}"), subtitleStyle);
         if (GUI.Button(new Rect(panel.x + 878, panel.y + 13, 48, 42), "×", buttonStyle))
         {
             storeOpen = false;
-            status = "商店已关闭 · 贫穷仍在后台运行";
+            status = SettingsText("商店已关闭 · 贫穷仍在后台运行",
+                "SHOP CLOSED · POVERTY IS STILL RUNNING IN THE BACKGROUND");
         }
 
         const int itemsPerPage = 4;
@@ -5190,12 +5410,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.enabled = true;
 
             if (owned && i == 2 &&
-                GUI.Button(new Rect(card.x + 276, card.y + 123, 122, 44), "加载 Beat", buttonStyle))
+                GUI.Button(new Rect(card.x + 276, card.y + 123, 122, 44),
+                    SettingsText("加载 Beat", "LOAD BEAT"), buttonStyle))
             {
                 ApplyProducerPattern();
                 RebuildBeat();
                 storeOpen = false;
-                status = "UNKNOWN_02 的 Pattern 已载入 · 工程备注只有“别删”";
+                status = SettingsText("UNKNOWN_02 的 Pattern 已载入 · 工程备注只有“别删”",
+                    "UNKNOWN_02 PATTERN LOADED · THE ONLY PROJECT NOTE SAYS 'DO NOT DELETE'");
             }
         }
         GUI.Label(new Rect(panel.x + 28, panel.y + 502, 620, 28),
@@ -5220,7 +5442,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (index >= StoreGearStartIndex && index <= StoreGearEndIndex)
         {
             gearEquipped[index - StoreGearStartIndex] = true;
-            status = $"{storeNames[index]} 已装备 · {GearEffectText(index - StoreGearStartIndex)}";
+            status = SettingsText(
+                $"{storeNames[index]} 已装备 · {GearEffectText(index - StoreGearStartIndex)}",
+                $"{storeNames[index]} EQUIPPED · {GearEffectText(index - StoreGearStartIndex)}");
             return;
         }
         if (index == 0) soundUnlocked[3] = true;
@@ -5232,7 +5456,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             autoToneUnlocked = true;
             autoToneEnabled = true;
             autoToneClip = null;
-            status = "AUTO TUNE 已解锁并启用 · 录音页可随时 A/B 对比";
+            status = SettingsText("AUTO TUNE 已解锁并启用 · 录音页可随时 A/B 对比",
+                "AUTO TUNE UNLOCKED AND ENABLED · A/B IT ANY TIME ON THE RECORD PAGE");
             return;
         }
         if (index == StoreHulusiIndex || index == StoreNeonDustIndex)
@@ -5256,8 +5481,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             PreviewStoreSound(index);
         }
-        status = $"{storeNames[index]} 已免费解锁" +
-                 (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听");
+        status = SettingsText(
+            $"{storeNames[index]} 已免费解锁" +
+            (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听"),
+            $"{storeNames[index]} UNLOCKED FOR FREE" +
+            (stage == Stage.Beat ? " · PREVIEWING NOW" : " · AVAILABLE IN BEAT LAB"));
     }
 
     private static int StoreMelodyInstrumentIndex(int storeIndex)
@@ -5312,11 +5540,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             RebuildBeat();
             RestartBeatFromDownbeat();
             PreviewSelectedMelodyInstrument();
-            status = $"旋律乐器已切换：{melodyInstrumentNames[melodyInstrument]} · 已从第 1 拍试听";
+            status = SettingsText(
+                $"旋律乐器已切换：{melodyInstrumentNames[melodyInstrument]} · 已从第 1 拍试听",
+                $"MELODY INSTRUMENT: {melodyInstrumentNames[melodyInstrument]} · PREVIEWING FROM BEAT 1");
         }
         else
         {
-            status = $"旋律乐器已选择：{melodyInstrumentNames[melodyInstrument]}";
+            status = SettingsText(
+                $"旋律乐器已选择：{melodyInstrumentNames[melodyInstrument]}",
+                $"MELODY INSTRUMENT SELECTED: {melodyInstrumentNames[melodyInstrument]}");
         }
     }
 
@@ -5329,7 +5561,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             SelectMelodyInstrument(candidate);
             return;
         }
-        status = "没有其他已解锁旋律乐器 · 去 SHOP 看看";
+        status = SettingsText("没有其他已解锁旋律乐器 · 去 SHOP 看看",
+            "NO OTHER MELODY INSTRUMENTS UNLOCKED · CHECK THE SHOP");
     }
 
     private void RestartBeatFromDownbeat()
@@ -5358,14 +5591,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         storeOpen = false;
         ResetRhythmSession();
         RebuildBeat();
-        status = "NEW TRACK UNLOCKED // 808 BASS · 第 5 行已加入并载入示范 Pattern";
+        status = SettingsText("NEW TRACK UNLOCKED // 808 BASS · 第 5 行已加入并载入示范 Pattern",
+            "NEW TRACK UNLOCKED // 808 BASS · ROW 5 ADDED WITH A DEMO PATTERN");
     }
 
     private void PreviewStoreSound(int storeIndex)
     {
         if (producerCollabActive)
         {
-            status = "制作人合作已锁定 Beat · 这一首不能临时换伴奏";
+            status = SettingsText("制作人合作已锁定 Beat · 这一首不能临时换伴奏",
+                "PRODUCER COLLAB LOCKED THE BEAT · THIS TRACK CANNOT SWITCH INSTRUMENTALS");
             return;
         }
         var soundIndex = storeIndex == 0 ? 3 :
@@ -5378,11 +5613,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (stage == Stage.Beat)
         {
             RebuildBeat();
-            status = $"已切换为 {beatNames[beatIndex]} · 正在试听";
+            status = SettingsText($"已切换为 {beatNames[beatIndex]} · 正在试听",
+                $"SWITCHED TO {beatNames[beatIndex]} · PREVIEWING");
         }
         else
         {
-            status = $"已选择 {beatNames[beatIndex]} · 进入编曲页后播放";
+            status = SettingsText($"已选择 {beatNames[beatIndex]} · 进入编曲页后播放",
+                $"SELECTED {beatNames[beatIndex]} · PLAYS IN BEAT LAB");
         }
     }
 
@@ -5398,7 +5635,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (producerCollabActive)
         {
-            status = $"@808ARCHIVE 锁定了 {beatNames[ProducerCollabBeatIndex]} · 先完成这次合作";
+            status = SettingsText(
+                $"@808ARCHIVE 锁定了 {beatNames[ProducerCollabBeatIndex]} · 先完成这次合作",
+                $"@808ARCHIVE LOCKED {beatNames[ProducerCollabBeatIndex]} · FINISH THIS COLLAB FIRST");
             return;
         }
         for (var offset = 1; offset <= soundUnlocked.Length; offset++)
@@ -5409,9 +5648,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             ApplyStylePattern(beatIndex);
             RebuildBeat();
             RestartBeatFromDownbeat();
-            status = $"已切换为 {beatNames[beatIndex]} · Pattern 已更换并从第 1 拍播放";
+            status = SettingsText(
+                $"已切换为 {beatNames[beatIndex]} · Pattern 已更换并从第 1 拍播放",
+                $"SWITCHED TO {beatNames[beatIndex]} · PATTERN CHANGED AND PLAYING FROM BEAT 1");
             return;
         }
-        status = "没有其他已解锁音色 · 去右上角 SHOP 看看";
+        status = SettingsText("没有其他已解锁音色 · 去右上角 SHOP 看看",
+            "NO OTHER SOUNDS UNLOCKED · CHECK THE SHOP IN THE TOP-RIGHT");
     }
 }

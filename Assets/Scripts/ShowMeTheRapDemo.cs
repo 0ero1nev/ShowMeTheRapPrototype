@@ -116,7 +116,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         new Color(0.48f, 0.70f, 0.92f),
         new Color(1f, 0.30f, 0.76f)
     };
-    private readonly int[] recommendedBeats = { 2, 2, 0, 0, 1, 2, 1, 1, 0, 0 };
+    private readonly int[] recommendedBeats = { 1, 2, 0, 0, 1, 2, 1, 1, 0, 0 };
 
     private readonly string[] trackNames = { "KICK", "SNARE", "HI-HAT", "MELODY", "808 BASS" };
     private readonly string[] trackRoles = { "重拍 / 冲击", "第 2·4 拍", "速度 / 律动", "旋律起点", "低音 / 震感" };
@@ -154,7 +154,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefTitles =
     {
         "Still Alive / 还活着",
-        "恋爱脑最后通牒",
+        "Street Story / 地下往事",
         "街区不会忘记",
         "我一定会成功",
         "塑料兄弟也是真兄弟",
@@ -168,7 +168,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefMoods =
     {
         "生存 / 厂牌宣言",
-        "恋爱 / 上头",
+        "过去 / 街区 / 经历",
         "街头 / 团体",
         "野心 / 宣言",
         "友情 / 回忆",
@@ -182,7 +182,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefs =
     {
         "告诉所有人，这个厂牌还没有消失。",
-        "你刚认识一个人四天，已经在考虑退休后住哪里。写一首危险程度明显超过关系进度的情歌。",
+        "讲一个地下室的故事。让新人知道这里以前发生过什么。",
         "你的街头团体只剩三个人，其中一个还要早点回家。写一首让所有人听完都以为你们控制整条街的 Gang Anthem。",
         "厂牌账户还剩 ¥120，但你决定提前感谢格莱美。写一首发誓自己一定会成功的宣言，语气不能留下任何退路。",
         "那个陪你在地下室录第一首歌的人准备离开城市。写一首关于友情的歌，但谁先煽情谁就输了。",
@@ -196,7 +196,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] keywords =
     {
         "还活着",
-        "以后",
+        "地下室的故事",
         "我的兄弟",
         "一定会",
         "那年",
@@ -210,7 +210,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] suggestedVerses =
     {
         "灯还亮着 证明我们还活着\n没人记得 就让名字再传播\n设备旧了 也能录出新的歌\n门还没关 这里不会被淹没",
-        "认识四天 已经想到以后\n你的名字 写在下个路口\n朋友叫我冷静 我不肯松手\n这不是上头 是命运要带走",
+        "那年地下室 灯光彻夜不灭\n街区的人 都往楼下集结\n旧墙听过 每一段真实经历\n现在轮到我们 把往事说给新人",
         "我的兄弟 三个人站街上\n一个管音乐 一个负责声响\n没有豪车 也得保持嚣张\n房东一来 全员体面退场",
         "我一定会 站上最高舞台\n停更多年 名字仍是招牌\n现在没人听 以后都是未来\n先感谢世界 再等掌声归来",
         "那年地下室 你就在我身边\n没钱的晚上 也敢说明天\n走远了记得 别忘那个少年\n这句不是想你 只是说声再见",
@@ -223,7 +223,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefTitlesEnglish =
     {
         "STILL ALIVE",
-        "FOUR DAYS, FOREVER",
+        "STREET STORY",
         "THREE DEEP",
         "PRE-GRAMMY SPEECH",
         "NO ONE GETS SENTIMENTAL",
@@ -236,7 +236,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefMoodsEnglish =
     {
         "SURVIVAL / LABEL STATEMENT",
-        "ROMANCE / TOO SOON",
+        "PAST / BLOCK / EXPERIENCE",
         "STREET / CREW",
         "AMBITION / MANIFESTO",
         "FRIENDSHIP / MEMORY",
@@ -249,7 +249,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefsEnglish =
     {
         "Tell everyone this label has not disappeared.",
-        "You met someone four days ago and already know where you'll retire together. Write a love song moving much faster than the relationship.",
+        "Tell a story about the basement. Let new people know what happened here before they arrived.",
         "Your street crew is down to three people, and one has to be home early. Make everyone believe you still own the whole block.",
         "The label has ¥120 left, but you're thanking the Grammys in advance. Write a victory speech with absolutely no exit strategy.",
         "The friend who recorded your first basement track is leaving town. Write about it, but whoever gets sentimental first loses.",
@@ -262,7 +262,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] keywordsEnglish =
     {
         "still alive",
-        "forever",
+        "basement story",
         "my brothers",
         "I will",
         "back then",
@@ -275,7 +275,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] suggestedVersesEnglish =
     {
         "Lights still burning, UNDERGO is still alive\nDust on every cable, but the sound will survive\nNobody remembers, so we make them recognize\nThis is not the ending, it's the night we arrive",
-        "Four days in, I'm already saying forever\nMapped out a future where we wake up together\nMy friends say slow down, I call that pressure\nThis isn't obsession, it's destiny by measure",
+        "Back in the basement, the lights stayed on\nThe whole block came down when the night ran long\nThese old walls remember every voice and scar\nNow we tell the new kids who we really are",
         "My brothers, all three of us, run the block\nOne makes the beat and one handles the talk\nNo car, but we still make the whole street walk\nLandlord pulls up, everybody checks the clock",
         "I will put this broke little dream on a stage\nThank the whole world before they know my page\nNo streams yet, still pacing inside this cage\nSave the applause, I'm collecting it with age",
         "Back then in the basement, you were my friend\nNo money in our pockets, still betting on the end\nLeave town if you need to, the tape will still send\nThis isn't me missing you, just goodbye again",
@@ -288,7 +288,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[][] taskRhymeEndings =
     {
         new[] { "活着", "传播", "新歌", "淹没" },
-        new[] { "以后", "路口", "松手", "带走" },
+        new[] { "不灭", "集结", "经历", "新人" },
         new[] { "街上", "声响", "嚣张", "退场" },
         new[] { "舞台", "招牌", "未来", "归来" },
         new[] { "身边", "明天", "少年", "再见" },
@@ -301,7 +301,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[][] taskRhymeEndingsEnglish =
     {
         new[] { "alive", "survive", "recognize", "arrive" },
-        new[] { "forever", "together", "pressure", "measure" },
+        new[] { "on", "long", "scar", "are" },
         new[] { "block", "talk", "walk", "clock" },
         new[] { "stage", "page", "cage", "age" },
         new[] { "friend", "end", "send", "again" },
@@ -314,66 +314,71 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private readonly string[] publisherNames =
     {
-        "BOSS // UNDERGO",
-        "MOON // 独立企划",
-        "BLOCK FM // 街区电台",
-        "VANTA // 网络制作人"
+        "contact.boss.name",
+        "contact.moon.name",
+        "contact.blockfm.name",
+        "contact.vanta.name"
     };
     private readonly string[] publisherDescriptions =
     {
-        "厂牌老板。预算不稳定，语气一直很稳定。",
-        "喜欢情绪歌，也喜欢凌晨三点临时改需求。",
-        "只收街头题材。节目播出后可能剪掉你最好的一句。",
-        "只通过网络联系。头像三年没换，报价每周都换。"
+        "contact.boss.description",
+        "contact.moon.description",
+        "contact.blockfm.description",
+        "contact.vanta.description"
     };
     private readonly string[] publisherRoles =
     {
-        "厂牌老板",
-        "独立企划",
-        "街区电台",
-        "网络制作人"
+        "contact.boss.role",
+        "contact.moon.role",
+        "contact.blockfm.role",
+        "contact.vanta.role"
     };
     private readonly string[] publisherLastMessages =
     {
-        "如果我们还想留下来，就需要一首歌证明自己。",
-        "凌晨两点那个情绪还在吗？我临时改了需求。",
-        "节目组要一段真东西。能播的那种真。",
-        "我发了个 Beat。报价在文件名里，密码另算。"
+        "contact.boss.last",
+        "contact.moon.last",
+        "contact.blockfm.last",
+        "contact.vanta.last"
     };
-    private readonly string[] publisherMessageTimes = { "03:12", "02:46", "昨天", "周一" };
+    private readonly string[] publisherMessageTimes =
+    {
+        "contact.boss.time",
+        "contact.moon.time",
+        "contact.blockfm.time",
+        "contact.vanta.time"
+    };
     private readonly string[][] publisherChatMessages =
     {
         new[]
         {
-            "THEM|以前这里有很多人来录音。",
-            "THEM|但是现在没人记得这个地方了。",
-            "THEM|设备旧了，钱也快没了。",
-            "THEM|如果我们还想留下来，就需要一首歌证明自己。"
+            "THEM|contact.boss.chat.0",
+            "THEM|contact.boss.chat.1",
+            "THEM|contact.boss.chat.2"
         },
         new[]
         {
-            "THEM|凌晨两点那个情绪还在吗？",
-            "ME|现在三点十七。",
-            "THEM|那更好。写一首分手三个月还在嘴硬的歌。",
-            "THEM|鼓别太满。我会在交稿前十分钟要求改满。"
+            "THEM|contact.moon.chat.0",
+            "ME|contact.moon.chat.1",
+            "THEM|contact.moon.chat.2",
+            "THEM|contact.moon.chat.3"
         },
         new[]
         {
-            "THEM|节目组要一段真东西。",
-            "ME|多真？",
-            "THEM|能播出的那种真。脏字我们会消音，没气势救不了。",
-            "THEM|Beat 到现场才给。别提前把最好的一句发朋友圈。"
+            "THEM|contact.blockfm.chat.0",
+            "ME|contact.blockfm.chat.1",
+            "THEM|contact.blockfm.chat.2",
+            "THEM|contact.blockfm.chat.3"
         },
         new[]
         {
-            "THEM|我发了个 Beat。",
-            "ME|文件名为什么叫 FINAL_真的最终版_47？",
-            "THEM|报价在文件名里，密码另算。",
-            "THEM|别问我在哪。延迟低就算见过面。"
+            "THEM|contact.vanta.chat.0",
+            "ME|contact.vanta.chat.1",
+            "THEM|contact.vanta.chat.2",
+            "THEM|contact.vanta.chat.3"
         }
     };
     private readonly int[] publisherFanRequirements = { 0, 0, 15, 50 };
-    private readonly int[] briefPublishers = { 0, 0, 2, 0, 1, 0, 2, 2, 3, 3 };
+    private readonly int[] briefPublishers = { 0, 1, 2, 0, 1, 0, 2, 2, 3, 3 };
     private const int DissContactIndex = 4;
     private readonly string[] dissWeakPointLabels =
     {
@@ -573,8 +578,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     private int briefIndex;
     private int beatIndex;
+    private int uiLanguageIndex = -1;
     private int gameLanguageIndex = -1;
     private bool transcriptionUsesLyricGuide = true;
+    private readonly string[] uiLanguageNames = { "中文", "ENGLISH" };
     private readonly string[] gameLanguageNames = { "中文", "ENGLISH", "日本語", "한국어", "AUTO" };
     private readonly string[] whisperLanguageCodes = { "zh", "en", "ja", "ko", "auto" };
     private string lyrics = "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在";
@@ -692,12 +699,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource dialogueSource;
     private AudioSource phoneNotificationSource;
     private AudioSource releaseSfxSource;
+    private AudioSource lyricPhraseSfxSource;
     private AudioClip dialogueBlipClip;
     private AudioClip phoneNotificationClip;
     private AudioClip releaseTickClip;
     private AudioClip releaseRevealClip;
     private AudioClip releaseRewardClip;
     private AudioClip releaseCommentClip;
+    private AudioClip lyricPhraseSelectClip;
     private AudioClip[] beatClips;
     private AudioClip[] padPreviewClips;
     private int padPreviewStyle = -1;
@@ -785,6 +794,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly List<string> liveComments = new List<string>();
     private readonly List<string> liveCommentAuthors = new List<string>();
     private readonly List<CommentPersona> liveCommentPersonas = new List<CommentPersona>();
+    private readonly Dictionary<string, int> lyricMotifHistory =
+        new Dictionary<string, int>();
+    private string currentReleaseMotif = "";
+    private string currentReleaseMotifChinese = "";
+    private string currentReleaseMotifEnglish = "";
+    private int currentReleaseMotifCount;
+    private int playerStyleWeirdness;
     private static readonly string[] FanCommentIds =
         { "@dayone_dre", "@basementangel", "@nightbus.mp3" };
     private bool releaseMemeViral;
@@ -886,13 +902,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D contactsAppIcon;
     private Texture2D beatHardwarePlateTexture;
     private Texture2D beatTrackIconsTexture;
+    private Texture2D beatDrumCutInTexture;
     private Texture2D lyricHardwarePlateTexture;
     private Texture2D lyricPhraseRushPlateTexture;
+    private Texture2D lyricPhraseRushFullPageV2Texture;
     private Texture2D lyricPhraseRushCardTexture;
     private Texture2D recordHardwarePlateTexture;
     private Texture2D mixHardwarePlateTexture;
     private Texture2D mixEngineerFramesTexture;
     private Texture2D releaseForumPlateTexture;
+    private Texture2D releaseCommentAvatarsTexture;
     private Texture2D settingsButtonIconTexture;
     private Texture2D studioCareerHudPlateTexture;
     private Texture2D dissBattleRuntimePlateTexture;
@@ -936,6 +955,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // play-mode object state when domain/scene reload settings are imported.
         showingPrologue = true;
         prologuePage = 0;
+        beatWorkspaceNeedsFreshStart = true;
         playerId = "";
         prologuePanelRevealAt = Time.unscaledTime;
         masterVolume = Mathf.Clamp01(
@@ -945,12 +965,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Follow the operating-system language until the player explicitly
         // chooses a language in Settings. Merely saving volume/fullscreen must
         // not turn an automatically detected language into a permanent choice.
-        if (DemoPreferences.HasLanguageChoice())
+        if (DemoPreferences.HasUiLanguageChoice())
+            uiLanguageIndex = Mathf.Clamp(
+                DemoPreferences.LoadUiLanguage(0), 0, uiLanguageNames.Length - 1);
+        else
+            uiLanguageIndex = DetectInitialUiLanguage();
+        if (DemoPreferences.HasRecognitionLanguageChoice())
             gameLanguageIndex = Mathf.Clamp(
-                DemoPreferences.LoadLanguage(0),
+                DemoPreferences.LoadRecognitionLanguage(0),
                 0, gameLanguageNames.Length - 1);
         else
             gameLanguageIndex = DetectInitialGameLanguage();
+        status = SettingsText("所有声音只在本机处理",
+            "ALL AUDIO IS PROCESSED LOCALLY");
         firstSongTutorialComplete = DemoPreferences.LoadTutorialComplete();
         if (FindObjectOfType<AudioListener>() == null)
             gameObject.AddComponent<AudioListener>();
@@ -974,6 +1001,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissVoiceEcho.wetMix = .055f;
         phoneNotificationSource = gameObject.AddComponent<AudioSource>();
         releaseSfxSource = gameObject.AddComponent<AudioSource>();
+        lyricPhraseSfxSource = gameObject.AddComponent<AudioSource>();
         beatSource.loop = true;
         beatSource.volume = 0.55f;
         vocalSource.volume = 1f;
@@ -991,94 +1019,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         phoneNotificationClip = BuildPhoneNotificationClip();
         releaseSfxSource.playOnAwake = false;
         releaseSfxSource.volume = .72f;
+        ConfigureLyricPhraseSfxSource();
         releaseTickClip = BuildReleaseSfxClip(0);
         releaseRevealClip = BuildReleaseSfxClip(1);
         releaseRewardClip = BuildReleaseSfxClip(2);
         releaseCommentClip = BuildReleaseSfxClip(3);
+        lyricPhraseSelectClip = BuildLyricPhraseSelectClip();
         lobbyBgmSource.clip = Resources.Load<AudioClip>("Audio/Ambience/StudioLobbyMuffled");
         lobbyBgmSource.loop = true;
         lobbyBgmSource.playOnAwake = false;
         lobbyBgmSource.volume = 0f;
         beatClips = new AudioClip[beatNames.Length];
-        recordingDeskTexture = Resources.Load<Texture2D>("PixelRecordingDesk");
-        openingComicPanels[0] = Resources.Load<Texture2D>("Intro/OpeningRoomPanel");
-        openingComicPanels[1] = Resources.Load<Texture2D>("Intro/OpeningPhonePanel");
-        openingComicPanels[2] = Resources.Load<Texture2D>("Intro/OpeningBossPanel");
-        openingComicPanels[3] = Resources.Load<Texture2D>("Intro/OpeningDoorFrames");
+        LoadBundledVisualResources();
         prologuePanelRevealAt = Time.unscaledTime;
-        studioInteractableOutlineTexture = Resources.Load<Texture2D>("StudioInteractableOutline");
-        phoneHomeScreenTexture = Resources.Load<Texture2D>("UI/PhoneHomeScreen");
-        hubLauncherIcons = Resources.Load<Texture2D>("UI/HubLauncherIcons");
-        contactAvatars = Resources.Load<Texture2D>("UI/ContactAvatars");
-        contactsAppIcon = Resources.Load<Texture2D>("UI/ContactsAppIcon");
-        beatHardwarePlateTexture = Resources.Load<Texture2D>("UI/BeatHardwarePlateBaked");
-        beatTrackIconsTexture = Resources.Load<Texture2D>("UI/BeatTrackIcons");
-        lyricHardwarePlateTexture = Resources.Load<Texture2D>("UI/LyricHardwarePlate");
-        lyricPhraseRushPlateTexture =
-            Resources.Load<Texture2D>("UI/LyricPhraseRushPlate");
-        lyricPhraseRushCardTexture =
-            Resources.Load<Texture2D>("UI/LyricPhraseRushCard");
-        recordHardwarePlateTexture = Resources.Load<Texture2D>("UI/RecordHardwarePlate");
-        mixHardwarePlateTexture = Resources.Load<Texture2D>("UI/MixHardwarePlate");
-        mixEngineerFramesTexture = Resources.Load<Texture2D>("UI/MixEngineerFrames");
-        releaseForumPlateTexture = Resources.Load<Texture2D>("UI/ReleaseForumPlate");
-        settingsButtonIconTexture =
-            Resources.Load<Texture2D>("UI/SettingsButtonIcon");
-        studioCareerHudPlateTexture =
-            Resources.Load<Texture2D>("UI/StudioCareerHudPlateV2");
-        if (studioCareerHudPlateTexture == null)
-            studioCareerHudPlateTexture =
-                Resources.Load<Texture2D>("UI/StudioCareerHudPlate");
-        dissBattleRuntimePlateTexture =
-            Resources.Load<Texture2D>("UI/DissBattleRuntimePlateCleanMeter");
-        if (dissBattleRuntimePlateTexture == null)
-            dissBattleRuntimePlateTexture =
-                Resources.Load<Texture2D>("UI/DissBattleRuntimePlate");
-        dissBattleStagePlateTexture =
-            Resources.Load<Texture2D>("UI/DissBattleStagePlateCleanMeter");
-        if (dissBattleStagePlateTexture == null)
-            dissBattleStagePlateTexture =
-                Resources.Load<Texture2D>("UI/DissBattleStagePlate");
-        dissBattleDefeatPlateTexture =
-            Resources.Load<Texture2D>("UI/DissBattleDefeatPlate");
-        dissCrowdFramesTexture = Resources.Load<Texture2D>("UI/DissCrowdFrames");
-        dissForegroundCrowdFramesTexture =
-            Resources.Load<Texture2D>("UI/DissForegroundCrowdFrames");
-        dissPlayerFramesTexture = Resources.Load<Texture2D>("UI/DissPlayerFrames");
-        dissOpponentFramesTexture =
-            Resources.Load<Texture2D>("UI/DissOpponentFrames");
-        dissNoteArrowTexture = Resources.Load<Texture2D>("UI/DissNoteArrow");
-        dissNoteImpactFramesTexture =
-            Resources.Load<Texture2D>("UI/DissNoteImpactFrames");
-        ConfigureDissAnimationTexture(dissCrowdFramesTexture);
-        ConfigureDissAnimationTexture(dissForegroundCrowdFramesTexture);
-        ConfigureDissAnimationTexture(dissPlayerFramesTexture);
-        ConfigureDissAnimationTexture(dissOpponentFramesTexture);
-        ConfigureDissAnimationTexture(dissNoteArrowTexture);
-        ConfigureDissAnimationTexture(dissNoteImpactFramesTexture);
-        customMelodySamplerPlateTexture =
-            Resources.Load<Texture2D>("UI/CustomMelodySamplerPlate");
-        careerCityMapTexture = Resources.Load<Texture2D>("UI/CareerCityMap");
-        careerMapLauncherIconTexture =
-            Resources.Load<Texture2D>("UI/CareerMapLauncherIcon");
-        if (careerCityMapTexture != null)
-        {
-            careerCityMapTexture.filterMode = FilterMode.Point;
-            careerCityMapTexture.wrapMode = TextureWrapMode.Clamp;
-        }
-        if (careerMapLauncherIconTexture != null)
-        {
-            careerMapLauncherIconTexture.filterMode = FilterMode.Point;
-            careerMapLauncherIconTexture.wrapMode = TextureWrapMode.Clamp;
-        }
-        if (settingsButtonIconTexture != null)
-        {
-            settingsButtonIconTexture.filterMode = FilterMode.Point;
-            settingsButtonIconTexture.wrapMode = TextureWrapMode.Clamp;
-        }
         handCursorTexture = BuildPixelHandCursor();
         studioLampGlowTexture = BuildStudioLampGlowTexture();
         LoadRealDrumKit();
+        LoadOldSchoolDrumKitSounds();
         LoadCustomMelodySamples();
         BuildPadPreviewClips();
         ApplyStarterPattern();
@@ -1110,6 +1067,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (releaseRevealClip != null) Destroy(releaseRevealClip);
         if (releaseRewardClip != null) Destroy(releaseRewardClip);
         if (releaseCommentClip != null) Destroy(releaseCommentClip);
+        if (lyricPhraseSelectClip != null) Destroy(lyricPhraseSelectClip);
         if (studioLampGlowTexture != null)
             Destroy(studioLampGlowTexture);
         if (careerCityLockMaskTexture != null)
@@ -1119,7 +1077,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void Update()
     {
-        if (stage == Stage.Release && !ReleaseSequenceComplete() &&
+        if (stage == Stage.Release && !firstReleaseKitEventActive &&
+            !ReleaseSequenceComplete() &&
             (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))
             SkipReleaseSequence();
         if (stage == Stage.Release && Input.GetKeyDown(KeyCode.F5) &&
@@ -1127,7 +1086,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             (!tutorialRunActive ||
              tutorialReleaseCommentsAcknowledged && !aiGenerating))
         {
-            ResetRun();
+            ContinueAfterReleaseResult(false);
             return;
         }
         if (Input.GetKeyDown(KeyCode.Escape))
@@ -1144,7 +1103,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 CloseDissBattle();
             else if (stage == Stage.Release)
             {
-                if (ReleaseSequenceComplete()) ReturnToStudioAfterRelease();
+                if (firstReleaseKitEventActive)
+                    AdvanceFirstReleaseKitEvent();
+                else if (ReleaseSequenceComplete())
+                    ContinueAfterReleaseResult(true);
                 else SkipReleaseSequence();
             }
             else
@@ -1161,7 +1123,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             trackMixDirty = false;
             RebuildBeat();
-            status = "轨道音量已更新 · 当前混音已重新生成";
+            status = SettingsText("轨道音量已更新 · 当前混音已重新生成",
+                "TRACK VOLUME UPDATED · MIX REBUILT");
         }
         UpdatePhoneNotificationSound();
         UpdateReleaseSequence();
@@ -1294,6 +1257,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnGUI()
     {
+        EnsureBundledVisualResources();
         InitStyles();
         var studioHub = !showingPrologue && stage == Stage.Brief;
         var productionFlowPage = !showingPrologue &&
@@ -1410,7 +1374,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                                    stage == Stage.Record || stage == Stage.Mix;
             var statusY = fullHardwarePage ? 730f : 710f;
             GUI.Label(new Rect(65, statusY, 700, 24), status, smallStyle);
-            GUI.Label(new Rect(920, statusY, 196, 24), $"¥ {cash}    粉丝 {fans}", smallStyle);
+            GUI.Label(new Rect(920, statusY, 196, 24),
+                SettingsText($"¥ {cash}    粉丝 {fans}",
+                    $"¥ {cash}    FANS {fans}"), smallStyle);
             if (!showingPrologue && !fullHardwarePage)
             {
                 GUI.enabled = !tutorialRunActive;

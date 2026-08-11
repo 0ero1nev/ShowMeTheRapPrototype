@@ -10,6 +10,19 @@ using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private static int DetectInitialUiLanguage()
+    {
+        switch (Application.systemLanguage)
+        {
+            case SystemLanguage.Chinese:
+            case SystemLanguage.ChineseSimplified:
+            case SystemLanguage.ChineseTraditional:
+                return 0;
+            default:
+                return 1;
+        }
+    }
+
     private static int DetectInitialGameLanguage()
     {
         switch (Application.systemLanguage)

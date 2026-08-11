@@ -115,6 +115,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawRelease()
     {
+        if (firstReleaseKitEventActive)
+        {
+            DrawFirstReleaseKitEvent();
+            return;
+        }
         var elapsed = ReleaseSequenceElapsed();
         var plate = ReleasePlateLocalRect();
         GUI.color = Color.white;
@@ -139,9 +144,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var releaseOnlineCount = Mathf.Clamp(18 + releaseCommentTarget * 4 +
             (undergroundChartRank > 0 ? 12 : 0), 18, 199);
         GUI.Label(ReleasePlateRect(970f, 105f, 112f, 42f),
-            $"在线 {releaseOnlineCount}", releaseSmallStyle);
+            LocFormat("release.online", releaseOnlineCount), releaseSmallStyle);
         GUI.Label(ReleasePlateRect(1110f, 105f, 100f, 42f),
-            $"回复 {releaseVisibleCommentCount}/{releaseCommentTarget}", releaseSmallStyle);
+            LocFormat("release.replies", releaseVisibleCommentCount,
+                releaseCommentTarget), releaseSmallStyle);
         GUI.Label(ReleasePlateRect(1265f, 105f, 155f, 42f),
             $"THREAD #{briefIndex + 1:0000}", releaseSmallStyle);
 
@@ -167,15 +173,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         GUI.Label(ReleasePlateRect(555f, 178f, 430f, 34f),
-            "置顶  厂牌老板 // UNDERGO", releaseHeaderStyle);
-        DrawReleaseAvatar(ReleasePlateRect(559f, 232f, 73f, 82f), 7, acid);
+            Loc("release.pinned_boss"), releaseHeaderStyle);
+        DrawReleaseBossAvatar(ReleasePlateRect(559f, 232f, 73f, 82f));
         GUI.Label(ReleasePlateRect(652f, 220f, 720f, 88f),
             ReleaseBossReview(), releaseCommentStyle);
         GUI.Label(ReleasePlateRect(652f, 301f, 360f, 28f),
-            $"刚刚  ·  综合 {rating}/100", releaseSmallStyle);
+            LocFormat("release.just_now", rating), releaseSmallStyle);
 
         GUI.Label(ReleasePlateRect(548f, 355f, 300f, 34f),
-            "听众评价", releaseHeaderStyle);
+            Loc("release.audience"), releaseHeaderStyle);
         DrawReleaseCommentRows();
         DrawReleaseCommentLoading();
 
@@ -184,15 +190,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (ReleaseSequenceComplete())
         {
             if (GUI.Button(nextButton, GUIContent.none, GUIStyle.none))
-                ResetRun();
+                ContinueAfterReleaseResult(false);
             if (GUI.Button(studioButton, GUIContent.none, GUIStyle.none))
-                ReturnToStudioAfterRelease();
+                ContinueAfterReleaseResult(true);
             GUI.Label(nextButton, tutorialRunActive
                 ? !tutorialReleaseCommentsAcknowledged
-                    ? aiGenerating ? "评论加载中……" : "先看看评论区"
-                    : "完成教程  [F5]"
-                : "再做一首  [F5]", releaseButtonStyle);
-            GUI.Label(studioButton, "返回工作室  [ESC]", releaseButtonStyle);
+                    ? aiGenerating
+                        ? Loc("release.comments_loading")
+                        : Loc("release.read_comments")
+                    : Loc("release.finish_tutorial")
+                : Loc("release.make_another"), releaseButtonStyle);
+            GUI.Label(studioButton, Loc("release.return_studio"), releaseButtonStyle);
             if (tutorialRunActive)
                 tutorialReleaseFinishRect = TutorialContentRect(nextButton);
             if (nextButton.Contains(Event.current.mousePosition))
@@ -588,7 +596,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void ReturnToStudioAfterRelease()
     {
         ResetRun();
-        status = "已返回工作室 · 发行数据已经结算";
+        status = Loc("release.status.returned");
     }
 
     private static Rect ReleasePlateLocalRect()
@@ -709,8 +717,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 GUI.color = new Color(accent.r, accent.g, accent.b, .10f * flash);
                 GUI.DrawTexture(ReleasePlateRect(543f, y - 3f, 854f, 78f), whiteTexture);
             }
-            DrawReleaseAvatar(ReleasePlateRect(552f, y + 5f, 54f, 54f),
-                StableCommentSeed(author), accent);
+            DrawReleaseCommentAvatar(
+                ReleasePlateRect(552f, y + 5f, 54f, 54f), author, accent);
             GUI.color = accent;
             GUI.Label(ReleasePlateRect(625f, y - 2f, 230f, 28f),
                 author, releaseLabelStyle);
@@ -743,6 +751,71 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 hash = hash * 31 + character;
             return hash;
         }
+    }
+
+    private void DrawReleaseBossAvatar(Rect rect)
+    {
+        DrawReleasePortraitFrame(rect, acid);
+        var size = Mathf.Min(rect.width, rect.height) - 8f;
+        var portrait = new Rect(rect.center.x - size * .5f,
+            rect.center.y - size * .5f, size, size);
+        // Publisher zero is the UNDERGO boss. Reusing the contact portrait
+        // keeps his identity identical on the phone, Beat, Lyrics and Release.
+        DrawContactAvatar(portrait, 0, true);
+    }
+
+    private void DrawReleaseCommentAvatar(Rect rect, string author,
+        Color accentColor)
+    {
+        if (releaseCommentAvatarsTexture == null)
+        {
+            DrawReleaseAvatar(rect, StableCommentSeed(author), accentColor);
+            return;
+        }
+
+        DrawReleasePortraitFrame(rect, accentColor);
+        var avatarIndex = ReleaseCommentAvatarIndex(author);
+        const int columns = 3;
+        const int rows = 3;
+        var column = avatarIndex % columns;
+        var row = avatarIndex / columns;
+        var uv = new Rect(column / (float)columns,
+            1f - (row + 1f) / rows, 1f / columns, 1f / rows);
+        var inset = new Rect(rect.x + 4f, rect.y + 4f,
+            rect.width - 8f, rect.height - 8f);
+        GUI.color = Color.white;
+        GUI.DrawTextureWithTexCoords(inset, releaseCommentAvatarsTexture,
+            uv, true);
+        GUI.color = Color.white;
+    }
+
+    private void DrawReleasePortraitFrame(Rect rect, Color accentColor)
+    {
+        GUI.color = new Color(.010f, .018f, .034f, .98f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, .86f);
+        GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 1f,
+            rect.width - 2f, 2f), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x + 1f, rect.yMax - 3f,
+            rect.width - 2f, 2f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private static int ReleaseCommentAvatarIndex(string author)
+    {
+        var index = Array.IndexOf(FanCommentIds, author);
+        if (index >= 0) return index;
+        index = Array.IndexOf(HaterCommentIds, author);
+        if (index >= 0) return FanCommentIds.Length + index;
+        index = Array.IndexOf(RapHeadCommentIds, author);
+        if (index >= 0)
+            return FanCommentIds.Length + HaterCommentIds.Length + index;
+
+        // Generated comments are normally constrained to the nine known IDs.
+        // A stable fallback still guarantees that an unexpected ID keeps one
+        // face across redraws and releases instead of changing every frame.
+        return (StableCommentSeed(author) & int.MaxValue) % 9;
     }
 
     private void DrawReleaseAvatar(Rect rect, int seed, Color accentColor)
@@ -946,6 +1019,103 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     //  Release comment orchestration  (lines 13404 – 13801)
     // ──────────────────────────────────────────────
 
+    private void RememberReleaseLyricMotif(string source)
+    {
+        currentReleaseMotif = "";
+        currentReleaseMotifChinese = "";
+        currentReleaseMotifEnglish = "";
+        currentReleaseMotifCount = 0;
+        if (string.IsNullOrWhiteSpace(source)) return;
+
+        var keys = new[]
+        {
+            "fridge", "cockroach", "microwave", "toaster", "sandwich",
+            "purple_chicken", "ramen", "vending_machine", "moon", "socks",
+            "elevator", "lamp", "chair", "dog"
+        };
+        var chinese = new[]
+        {
+            "冰箱", "蟑螂", "微波炉", "烤面包机", "三明治",
+            "紫色鸡", "泡面", "自动售货机", "月亮", "袜子",
+            "电梯", "台灯", "椅子", "狗"
+        };
+        var english = new[]
+        {
+            "the fridge", "the cockroach", "the microwave", "the toaster",
+            "the sandwich", "the purple chicken", "the ramen",
+            "the vending machine", "the moon", "the socks", "the elevator",
+            "the lamp", "the chair", "the dog"
+        };
+        var terms = new[]
+        {
+            new[] { "冰箱", "fridge", "refrigerator" },
+            new[] { "蟑螂", "cockroach", "roach" },
+            new[] { "微波炉", "microwave" },
+            new[] { "烤面包机", "toaster" },
+            new[] { "三明治", "sandwich" },
+            new[] { "紫色鸡", "purple chicken" },
+            new[] { "泡面", "ramen" },
+            new[] { "自动售货机", "售货机", "vending machine" },
+            new[] { "月亮", "moon" },
+            new[] { "袜子", "socks" },
+            new[] { "电梯", "elevator" },
+            new[] { "台灯", "lamp" },
+            new[] { "椅子", "chair" },
+            new[] { "我的狗", "the dog", "my dog" }
+        };
+
+        var lower = source.ToLowerInvariant();
+        var bestIndex = -1;
+        var bestHistory = -1;
+        var bestPosition = int.MaxValue;
+        for (var index = 0; index < keys.Length; index++)
+        {
+            var position = int.MaxValue;
+            foreach (var term in terms[index])
+            {
+                var found = lower.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+                if (found >= 0) position = Mathf.Min(position, found);
+            }
+            if (position == int.MaxValue) continue;
+            lyricMotifHistory.TryGetValue(keys[index], out var history);
+            // Prefer an established running gag. For equally new motifs, use
+            // the first concrete object that appears in the player's lyrics.
+            if (history < bestHistory || history == bestHistory && position >= bestPosition)
+                continue;
+            bestIndex = index;
+            bestHistory = history;
+            bestPosition = position;
+        }
+        if (bestIndex < 0) return;
+
+        currentReleaseMotif = keys[bestIndex];
+        currentReleaseMotifChinese = chinese[bestIndex];
+        currentReleaseMotifEnglish = english[bestIndex];
+        currentReleaseMotifCount = bestHistory + 1;
+        lyricMotifHistory[currentReleaseMotif] = currentReleaseMotifCount;
+        playerStyleWeirdness = Mathf.Clamp(playerStyleWeirdness + 20, 0, 100);
+    }
+
+    private string CurrentReleaseMotifLabel()
+    {
+        return UsesEnglishContent()
+            ? currentReleaseMotifEnglish : currentReleaseMotifChinese;
+    }
+
+    private string ReleaseMotifPromptEvidence()
+    {
+        if (string.IsNullOrWhiteSpace(currentReleaseMotif))
+            return UsesEnglishContent()
+                ? "No recurring concrete-object motif detected."
+                : "本次没有检测到可复用的具体物件梗。";
+        var motif = CurrentReleaseMotifLabel();
+        return UsesEnglishContent()
+            ? $"Recurring lyric motif: {motif}; career appearance #{currentReleaseMotifCount}; " +
+              $"hidden player-style weirdness {playerStyleWeirdness}/100."
+            : $"歌词内部梗：{motif}；生涯第{currentReleaseMotifCount}次出现；" +
+              $"隐藏玩家风格抽象度 {playerStyleWeirdness}/100。";
+    }
+
     private void BeginReleaseComments()
     {
         releaseGeneration++;
@@ -1071,6 +1241,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var flowEvidenceAvailable = takeKind != VocalTakeKind.Missing &&
                                     takeKind != VocalTakeKind.Silent &&
                                     takeKind != VocalTakeKind.Simulated;
+        if (lyricEvidenceAvailable && !string.IsNullOrWhiteSpace(currentReleaseMotif) &&
+            liveComments.Count < releaseCommentTarget)
+            AddReleaseComment("@basementangel", CommentPersona.Fan,
+                BuildRecurringMotifReaction());
+
         if (lyricEvidenceAvailable && liveComments.Count < releaseCommentTarget)
             AddReleaseComment("@barcounter_16", CommentPersona.RapHead,
                 BuildLyricContentReaction(flowRhymeHits > 0));
@@ -1084,6 +1259,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             AddReleaseComment("@pocketwatcher", CommentPersona.RapHead,
                 BuildPersonaComment("@pocketwatcher", CommentPersona.RapHead,
                     ReleaseRecordingScore() >= 65, takeKind));
+
+        if (lyricEvidenceAvailable && releaseCount >= 3 &&
+            !string.IsNullOrWhiteSpace(currentReleaseMotif) &&
+            liveComments.Count < releaseCommentTarget)
+            AddReleaseComment("@dayone_dre", CommentPersona.Fan,
+                BuildCareerMemoryReaction());
+
+        if (liveComments.Count < releaseCommentTarget)
+            AddSongDataReaction();
     }
 
     private string BuildLyricContentReaction(bool praise)
@@ -1100,25 +1284,175 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var anchor = lines[Mathf.Abs(briefIndex + flowRhymeHits) % lines.Length].Trim();
         var maxLength = UsesEnglishContent() ? 34 : 18;
         if (anchor.Length > maxLength) anchor = anchor.Substring(0, maxLength).Trim() + "…";
+        var motif = CurrentReleaseMotifLabel();
+        if (!string.IsNullOrWhiteSpace(motif))
+        {
+            if (UsesEnglishContent())
+                return flowRhymeHits <= 0
+                    ? $"The feeling showed up, but the rhyme got lost before {motif} did."
+                    : $"The rhyme works, but why did {motif} steal the whole video?";
+            return flowRhymeHits <= 0
+                ? $"情绪到了，但韵脚没跟上，跑得还没有{motif}快。"
+                : $"押韵能过，但你为什么让{motif}抢走整首歌的镜头？";
+        }
         if (UsesEnglishContent())
             return praise
-                ? $"\"{anchor}\" walked in and the rest of the verse stood up straight."
-                : $"\"{anchor}\" entered the bar and forgot why it came.";
+                ? $"\"{anchor}\" is the line people will pretend they understood first listen."
+                : $"First line: fire. Then \"{anchor}\" arrived with no explanation.";
         return praise
-            ? $"“{anchor}”一出来，后面几句突然都坐直了。"
-            : $"“{anchor}”推门进来，然后忘了自己要说什么。";
+            ? $"“{anchor}”就是大家会假装第一遍就听懂的那句。"
+            : $"第一句还在认真说话，“{anchor}”突然没打招呼就进来了。";
+    }
+
+    private string BuildRecurringMotifReaction()
+    {
+        var motif = CurrentReleaseMotifLabel();
+        if (UsesEnglishContent())
+        {
+            if (currentReleaseMotifCount >= 10)
+                return $"BREAKING: {motif} has officially joined UNDERGO. Royalty talks failed.";
+            if (currentReleaseMotifCount >= 5)
+                return $"{motif} again. I'm starting to think it actually owns the label.";
+            if (currentReleaseMotifCount >= 2)
+                return $"{motif} came back. At this point it needs a feature credit.";
+            if (currentReleaseMotif == "cockroach")
+                return "Somebody finally wrote the cockroach struggle anthem. The basement has a new landlord.";
+            if (currentReleaseMotif == "fridge")
+                return "Why is the fridge in the lyrics, and why did it somehow win best verse?";
+            if (currentReleaseMotif == "microwave")
+                return "The microwave has a verse now. I still don't.";
+            if (currentReleaseMotif == "toaster")
+                return "The toaster got character development before half this label.";
+            if (currentReleaseMotif == "sandwich")
+                return "The sandwich entered as a prop and left as the emotional center.";
+            return $"Why is {motif} in the lyrics? Worse: why is it the memorable part?";
+        }
+
+        if (currentReleaseMotifCount >= 10)
+            return $"紧急通知：{motif}正式加入UNDERGO，版税谈判已经失败。";
+        if (currentReleaseMotifCount >= 5)
+            return $"又是{motif}。我开始怀疑这个厂牌真正的老板是它。";
+        if (currentReleaseMotifCount >= 2)
+            return $"{motif}又回来了。再出现一次就该给它标feat.了。";
+        if (currentReleaseMotif == "cockroach")
+            return "终于有人写出了蟑螂的奋斗史，地下室产权要重新谈了。";
+        if (currentReleaseMotif == "fridge")
+            return "为什么歌词里有冰箱？更离谱的是，本场最佳Verse是它的。";
+        if (currentReleaseMotif == "microwave")
+            return "微波炉都有Verse了，我还没有。";
+        if (currentReleaseMotif == "toaster")
+            return "烤面包机比厂牌一半的人先拥有了人物弧光。";
+        if (currentReleaseMotif == "sandwich")
+            return "三明治本来只是道具，唱到最后成了情感核心。";
+        return $"为什么歌词里有{motif}？更奇怪的是，我只记住了它。";
+    }
+
+    private string BuildCareerMemoryReaction()
+    {
+        var motif = CurrentReleaseMotifLabel();
+        if (UsesEnglishContent())
+            return releaseCount >= 6
+                ? $"The first song wanted a dream. Now we're negotiating screen time with {motif}. Growth."
+                : $"A few releases ago this was a serious label. Now {motif} has lore.";
+        return releaseCount >= 6
+            ? $"第一首还在认真写梦想，现在已经开始和{motif}谈戏份了。成长太快。"
+            : $"几首歌以前这还是个严肃厂牌，现在{motif}已经有背景故事了。";
+    }
+
+    private void AddSongDataReaction()
+    {
+        var bpm = beatBpms[Mathf.Clamp(beatIndex, 0, beatBpms.Length - 1)];
+        if (flowRhymeHits <= 0)
+        {
+            AddReleaseComment("@pocketwatcher", CommentPersona.RapHead,
+                UsesEnglishContent()
+                    ? "The emotion arrived. The rhyme missed the bus and stopped replying."
+                    : "兄弟的情绪到了，韵脚没跟上，它半路迷路了。");
+            return;
+        }
+        if (bpm <= 96)
+        {
+            AddReleaseComment("@nightbus.mp3", CommentPersona.Fan,
+                UsesEnglishContent()
+                    ? "Perfect for 2 a.m., rain, bad decisions, and repairing a laptop."
+                    : "适合凌晨两点、下雨、怀疑人生，以及修电脑。");
+            return;
+        }
+        if (bpm >= 128)
+        {
+            AddReleaseComment("@dayone_dre", CommentPersona.Fan,
+                UsesEnglishContent()
+                    ? "I don't know what happened, but my chair started moving on its own."
+                    : "我不知道发生了什么，但我的椅子已经开始自己动了。");
+        }
     }
 
     private string BuildBeatContentReaction(bool praise)
     {
-        var beatName = beatNames[Mathf.Clamp(beatIndex, 0, beatNames.Length - 1)];
+        var kickHits = CountReleasePatternHits(0);
+        var snareHits = CountReleasePatternHits(1);
+        var hatHits = CountReleasePatternHits(2);
+        var bassHits = bassTrackUnlocked ? CountReleasePatternHits(4) : 0;
+
         if (UsesEnglishContent())
+        {
+            if (kickHits == 0) return "This loop forgot the kick, so the floor never arrived.";
+            if (snareHits == 0) return "The kick asked a question for sixteen steps and the snare never answered.";
+            if (hatHits == 0) return "Kick and snare built the room, but the hats forgot to turn on the lights.";
+            if (bassTrackUnlocked && bassHits == 0)
+                return "The bass track is unlocked, but nobody invited it into this loop.";
+            if (hatHits >= 12) return "The hi-hat typed the whole comment before the snare could blink.";
+            if (kickHits >= 7) return "That many kicks in sixteen steps is less a groove and more an eviction notice.";
+            if (praise && kickHits >= 2 && snareHits >= 2)
+                return "The kick and snare finally sound like they planned to meet here.";
             return praise
-                ? $"{beatName}'s low end walked in and paid everybody's rent."
-                : $"{beatName}'s kick and 808 are still waiting to be introduced.";
+                ? "The drum loop leaves just enough space for the vocal to move."
+                : "The hits are all present, but they still look like strangers in an elevator.";
+        }
+
+        if (kickHits == 0) return "这段循环忘了放Kick，地板一直没来。";
+        if (snareHits == 0) return "Kick问了十六格，Snare一句都没回。";
+        if (hatHits == 0) return "Kick和Snare把房间搭好了，Hi-Hat忘了开灯。";
+        if (bassTrackUnlocked && bassHits == 0)
+            return "低音轨已经解锁了，但这段循环没请它进来。";
+        if (hatHits >= 12) return "Hi-Hat在Snare眨眼前就把整条评论打完了。";
+        if (kickHits >= 7) return "十六格里塞这么多Kick，这不像律动，像催迁通知。";
+        if (praise && kickHits >= 2 && snareHits >= 2)
+            return "这次Kick和Snare终于像约好在这里见面。";
         return praise
-            ? $"{beatName}的低频一进门就把全场房租交了。"
-            : $"{beatName}的Kick和808到现在还在等人介绍。";
+            ? "这段鼓给人声留了刚好能走动的空间。"
+            : "鼓点都到齐了，但站在一起还像电梯里的陌生人。";
+    }
+
+    private int CountReleasePatternHits(int track)
+    {
+        if (track < 0 || track >= pattern.GetLength(0)) return 0;
+        var hits = 0;
+        for (var step = 0; step < pattern.GetLength(1); step++)
+            if (pattern[track, step]) hits++;
+        return hits;
+    }
+
+    private string ReleaseBeatEvidenceSummary()
+    {
+        var kickHits = CountReleasePatternHits(0);
+        var snareHits = CountReleasePatternHits(1);
+        var hatHits = CountReleasePatternHits(2);
+        var melodyHits = CountReleasePatternHits(3);
+        if (UsesEnglishContent())
+        {
+            var bassEvidence = bassTrackUnlocked
+                ? $", 808/bass {CountReleasePatternHits(4)}"
+                : ", 808/bass track locked";
+            return $"player-authored 16-step loop: kick {kickHits}, snare {snareHits}, " +
+                   $"hi-hat {hatHits}, melody {melodyHits}{bassEvidence}";
+        }
+
+        var chineseBassEvidence = bassTrackUnlocked
+            ? $"，808/低音 {CountReleasePatternHits(4)} 格"
+            : "，808/低音轨未解锁";
+        return $"玩家自制16格循环：Kick {kickHits} 格，Snare {snareHits} 格，" +
+               $"Hi-Hat {hatHits} 格，旋律 {melodyHits} 格{chineseBassEvidence}";
     }
 
     private string PickCommentAuthor(CommentPersona persona, int sequence)
@@ -1184,34 +1518,42 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (persona == CommentPersona.Hater)
         {
+            var motif = CurrentReleaseMotifLabel();
             if (praise)
             {
-                if (author == "@skipbutton") return "I came here to hate. This is inconvenient.";
-                if (author == "@refundmyears") return "Delete this before I accidentally become a fan.";
-                return "This account was clearly hacked by someone talented.";
+                if (author == "@skipbutton") return "I came here to hate, but the hook filed an appeal.";
+                if (author == "@refundmyears") return "I was ready to roast this. The chorus is annoyingly employed.";
+                return string.IsNullOrWhiteSpace(motif)
+                    ? "This account was clearly hacked by someone talented."
+                    : $"I refuse to admit {motif} made the song better.";
             }
-            if (author == "@skipbutton") return "This made the skip button feel useful.";
-            if (author == "@refundmyears") return "I listened for free and still want a refund.";
-            return "Who let this guy use UNDERGO's account again?";
+            if (author == "@skipbutton") return "Two questions: why, and why did I play it twice?";
+            if (author == "@refundmyears") return "The emotion arrived. Quality said it was working from home.";
+            return string.IsNullOrWhiteSpace(motif)
+                ? "The confidence is loud enough to hide several crimes."
+                : $"The plot lost me, but apparently {motif} has top billing now.";
         }
 
         if (author == "@barcounter_16")
+        {
+            var motif = CurrentReleaseMotifLabel();
+            if (!string.IsNullOrWhiteSpace(motif))
+                return praise
+                    ? $"Rhyme: solid. Story: moving. {motif}: somehow the lead actor."
+                    : $"The rhyme needs work, but {motif} already has a press tour.";
             return praise
                 ? PickCommentLine("The third bar pulled the whole verse out of the river.",
                     "Those rhymes finally met without a mutual friend.")
                 : PickCommentLine("Four bars entered. One bar made it out.",
                     "These rhymes keep saying the next bar will do the dishes.");
+        }
         if (author == "@pocketwatcher")
             return praise
                 ? PickCommentLine("You found the pocket. Don't tell your old songs.",
                     "The vocal and beat finally accepted each other's follow request.")
                 : PickCommentLine("The beat and vocal are in different time zones.",
                     "The vocal chased the beat for two blocks and still missed it.");
-        return praise
-            ? PickCommentLine("The low end walked in and paid the rent.",
-                "The 808 just put the whole song on its family plan.")
-            : PickCommentLine("The 808 is downstairs while the kick is looking for the keys.",
-                "The beat is carrying, but at least you packed light.");
+        return BuildBeatContentReaction(praise);
     }
 
     private string BuildChinesePersonaComment(string author, CommentPersona persona,
@@ -1240,34 +1582,42 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (persona == CommentPersona.Hater)
         {
+            var motif = CurrentReleaseMotifLabel();
             if (praise)
             {
-                if (author == "@skipbutton") return "我是来骂的，现在场面有点尴尬。";
-                if (author == "@refundmyears") return "快删掉，别逼我不小心变成粉丝。";
-                return "这个账号明显被一个会唱的人盗了。";
+                if (author == "@skipbutton") return "我是来骂的，但副歌提交了申诉。";
+                if (author == "@refundmyears") return "本来想喷，结果副歌有点洗脑，先举报了。";
+                return string.IsNullOrWhiteSpace(motif)
+                    ? "这个账号明显被一个会唱的人盗了。"
+                    : $"我拒绝承认{motif}真的让这首歌变好听了。";
             }
-            if (author == "@skipbutton") return "这首歌终于证明跳过键不是摆设。";
-            if (author == "@refundmyears") return "免费听的，我还是觉得亏。";
-            return "谁又让他登录UNDERGO的账号了？";
+            if (author == "@skipbutton") return "听完有两个问题：为什么，以及为什么我又放了一遍？";
+            if (author == "@refundmyears") return "情绪到了，质量说今天居家办公。";
+            return string.IsNullOrWhiteSpace(motif)
+                ? "自信大到足够遮住好几个事故现场。"
+                : $"剧情我没看懂，但{motif}好像已经是一番了。";
         }
 
         if (author == "@barcounter_16")
+        {
+            var motif = CurrentReleaseMotifLabel();
+            if (!string.IsNullOrWhiteSpace(motif))
+                return praise
+                    ? $"押韵能过，故事能走，{motif}莫名其妙成了主演。"
+                    : $"韵脚还在迷路，{motif}已经开始跑宣传了。";
             return praise
                 ? PickCommentLine("第三句把整段verse从水里捞出来了。",
                     "这次押韵不是亲戚介绍的，自己认识了。")
                 : PickCommentLine("四句进去，只有一句活着出来。",
                     "这些押韵像室友轮流洗碗，谁都说下一句来。");
+        }
         if (author == "@pocketwatcher")
             return praise
                 ? PickCommentLine("这次找到pocket了，先别告诉以前的你。",
                     "人声终于和Beat互加好友了。")
                 : PickCommentLine("Beat和人声活在两个时区。",
                     "人声追了Beat两条街，最后还是没赶上。");
-        return praise
-            ? PickCommentLine("低频一进门就把房租交了。",
-                "808把整首歌的户口办下来了。")
-            : PickCommentLine("808在地下室，Kick还在楼上找钥匙。",
-                "Beat背着整首歌走，幸好它体力不错。");
+        return BuildBeatContentReaction(praise);
     }
 
     private void AddReleaseComment(string author, CommentPersona persona, string comment)
@@ -1464,11 +1814,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private IEnumerator GenerateNewLyrics(int generation)
     {
+        var englishMode = UsesEnglishContent();
         var previous = lyrics ?? "";
         if (previous.Length > 240) previous = previous.Substring(0, 240);
         var rhymeEndings = CurrentTaskRhymeEndings();
-        var prompt = UsesEnglishContent()
+        var prompt = englishMode
             ? "/no_think\n" +
+              "LANGUAGE RULE: Write only in English. Do not output Chinese, Japanese, or Korean characters.\n" +
               "Write four lines of original English rap lyrics for an underground rap career game.\n" +
               "Output exactly four lyric lines with no title, numbering, explanation or brackets. " +
               "Use conversational English, concrete objects or actions, and a continuous performable flow. " +
@@ -1483,6 +1835,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
               $"Previous draft:\n{previous}\n" +
               "Make the new version clearly different. Output exactly four lines."
             : "/no_think\n" +
+              "语言规则：只使用简体中文，厂牌名和必要的说唱术语除外。不要输出完整英文句子。\n" +
               "你在为一款地下说唱生涯游戏写四句中文说唱歌词。\n" +
               "要求：只输出四行歌词，不要标题、编号、解释或括号；每行8到18个汉字；口语化；" +
               "有具体物件或动作；可以好笑但不要像段子说明；四行要能连续唱；不要模仿或引用已有歌曲。\n" +
@@ -1526,9 +1879,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                         .Split('\n')[generatedLines.Count % 4]);
                 if (!string.Join("", generatedLines).Contains(CurrentKeyword()))
                     generatedLines[0] = CurrentKeyword() +
-                        (UsesEnglishContent() ? " " : "，") + generatedLines[0];
+                        (englishMode ? " " : "，") + generatedLines[0];
                 var candidate = generatedLines.GetRange(0, 4);
-                if (LyricsFollowRhymeScheme(candidate, rhymeEndings))
+                if (GeneratedLinesMatchLanguage(candidate, englishMode) &&
+                    LyricsFollowRhymeScheme(candidate, rhymeEndings))
                 {
                     lyrics = string.Join("\n", candidate);
                     status = SettingsText(
@@ -1579,6 +1933,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 return false;
         }
         return true;
+    }
+
+    private static bool GeneratedLinesMatchLanguage(IList<string> lines,
+        bool englishMode)
+    {
+        if (lines == null || lines.Count == 0) return false;
+        return GeneratedTextMatchesLanguage(string.Join("\n", lines),
+            englishMode);
     }
 
     private string BuildOfflineLyricVariation(int generation)
@@ -1651,13 +2013,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@dayone_dre, @basementangel, @nightbus.mp3 are long-time fans; " +
                   "@skipbutton, @refundmyears, @wronglabel are haters; " +
                   "@barcounter_16 only judges lyrics/wordplay, @pocketwatcher only judges flow and delivery, " +
-                  "@808archive only judges the beat and low-end.\n" +
+                  "@808archive only judges the player's current drum loop and low-end. " +
+                  "Never use a preset beat/style name. Never mention an 808 when the bass track is locked or has zero steps.\n" +
                   "Keep those specialist identities visible: when @barcounter_16 appears, react to or briefly " +
                   "quote an actual lyric only if lyric evidence is allowed; when @808archive appears, react to " +
                   "the current beat, drums, kick, or 808; when @pocketwatcher appears, react to delivery or pocket.\n" +
                   "Every line is a person's reaction, never a review form or test report. Do not force one " +
                   "comment per scoring category. A comment may notice at most one musical detail. " +
                   "Never print raw scores, BPM, hit counts, detected results, or analysis language.\n" +
+                  "When lyric evidence is allowed, most comments should grab one concrete object, image, or action " +
+                  "from the player's actual lyrics and turn it into the punchline. If recurring-motif evidence is present, " +
+                  "continue that established forum joke at its stated appearance count instead of reacting as if it were new. " +
+                  "Sound like replies under a post: punchline first, no balanced critique, no assistant-like explanation.\n" +
                   $"Target praise ratio for this round: around {Mathf.RoundToInt(ReleasePraiseChance() * 100f)}%. " +
                   "Fans can defend a bad song with their life; haters must begrudgingly admit when a song is good; " +
                   "rap-heads judge based on evidence.\n" +
@@ -1667,7 +2034,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@refundmyears|I listened for free and still want a refund. / " +
                   "@barcounter_16|Four bars entered. One bar made it out. / " +
                   "@pocketwatcher|The vocal chased the beat for two blocks and still missed it. / " +
-                  "@808archive|The 808 is downstairs while the kick is looking for the keys.\n" +
+                  "@808archive|The kick left the snare just enough room to answer.\n" +
                   "Prefer absurd metaphors, self-owns, and specific internet reactions. Vary the accounts " +
                   "and do not repeat a handle in this batch. Match this short, real-human tone without copying it.\n" +
                   "One sentence max per comment, 80 characters max. No explaining the joke. No made-up handles.\n"
@@ -1695,8 +2062,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"Keyword: {CurrentKeyword()}\n" +
                 $"Keyword in lyrics: {safeLyrics.Contains(CurrentKeyword())}\n" +
                 (specialDissActive ? $"Diss opponent: {DissOpponent}. The opponent is hinting the player went silent after their old crew disbanded. Don't explain this backstory.\n" : "") +
-                $"Beat: {beatNames[beatIndex]}, {beatBpms[beatIndex]} BPM\n" +
-                $"Beat evidence: production score {ReleaseBeatScore()}/100; active rhythm hits {rhythmHits}.\n" +
+                $"Beat: player-authored loop, {beatBpms[beatIndex]} BPM\n" +
+                $"Beat evidence: {ReleaseBeatEvidenceSummary()}; production score {ReleaseBeatScore()}/100; " +
+                $"active rhythm hits {rhythmHits}. Do not call it {beatNames[beatIndex]} or any preset style name.\n" +
                 $"Recording DNA: rhythm {recordingRhythmScore}/100; flow {recordingFlowScore}/100; " +
                 $"timing {recordingTimingScore}/100; energy {recordingEnergyScore}/100; " +
                 $"pronunciation {recordingPronunciationScore}/100; emotion {recordingEmotionScore}/100; " +
@@ -1708,6 +2076,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"Artist gear: {EquippedGearSummary()}\n" +
                 $"Rating: {rating}/100 | Plays: {plays} | Auto-tune correction: {Mathf.Clamp(105 - rating, 5, 85)}%\n" +
                 $"Meme viral: {releaseMemeViral} | Meme potential: {releaseMemePotential:0.00}\n" +
+                $"Running-gag evidence: {(lyricEvidenceAllowed ? ReleaseMotifPromptEvidence() : "none — lyric evidence is not allowed")}\n" +
                 (releaseMemeViral
                     ? "This track went viral for a nonsensical but catchy phrase. Comments may be confused, meme along, or admit it's stuck in their head. Don't pretend the song became professional because it went viral.\n"
                     : "") +
@@ -1735,11 +2104,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@dayone_dre、@basementangel、@nightbus.mp3 是长期粉丝；" +
                   "@skipbutton、@refundmyears、@wronglabel 是黑粉；" +
                   "@barcounter_16 只看歌词结构，@pocketwatcher 只看flow与节奏，" +
-                  "@808archive 只看Beat和低频。\n" +
+                  "@808archive 只看玩家当前做出的鼓循环和低频；禁止引用任何预设Beat或曲风名称；" +
+                  "低音轨未解锁或没有格子时，禁止凭空提到808。\n" +
                   "专业人格必须明显：@barcounter_16 出现时，只在允许引用歌词证据时针对或简短引用玩家真正唱的一句；" +
                   "@808archive 必须针对当前Beat、鼓、Kick或808；@pocketwatcher 必须针对唱法、节奏或pocket。\n" +
                   "每条都必须是一个人的即时反应，不是评测表或检测报告；不要强制按Beat、Flow、歌词逐项覆盖。" +
                   "每条最多提一个乐理点；禁止输出原始分数、BPM、命中次数、检测结果或分析报告用语。\n" +
+                  "允许引用歌词时，大部分评论都要抓住玩家实际歌词里的一个具体物件、画面或动作，把它直接变成笑点；" +
+                  "若下方提供了内部梗证据，必须根据它是第几次出现来续梗，不能每次都装作第一次看到。" +
+                  "语气必须像帖子下面的回复：先抛梗，不做正反平衡，不写AI式解释。\n" +
                   $"本轮正面评论目标约 {Mathf.RoundToInt(ReleasePraiseChance() * 100f)}%；" +
                   "粉丝可以替差歌嘴硬，黑粉面对好歌也只能勉强承认，Rap爱好者按证据评价。\n" +
                   "风格参考：@dayone_dre|麦克风还在二手转卖的时候我就在了。 / " +
@@ -1748,7 +2121,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@refundmyears|免费听的我也觉得亏。 / " +
                   "@barcounter_16|四句进去，只有一句活着出来。 / " +
                   "@pocketwatcher|人声追了Beat两条街，最后还是没赶上。 / " +
-                  "@808archive|808在地下室，Kick还在楼上找钥匙。\n" +
+                  "@808archive|这次Kick给Snare留了刚好能回答的位置。\n" +
                   "优先使用荒诞比喻、自嘲和具体的互联网反应；同一批不重复ID。" +
                   "学习这种简短、抽象、像真人留言的语气，但禁止照抄参考句。\n" +
                   "每条最多一句、最多80个中文字符；像真人短评，不解释梗，不使用陌生账号。\n"
@@ -1772,8 +2145,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"必须词：{CurrentKeyword()}\n" +
                 $"是否完成必须词：{safeLyrics.Contains(CurrentKeyword())}\n" +
                 (specialDissActive ? $"Diss对手：{DissOpponent}；对手正在暗示玩家旧组合解散后曾长期停麦，但不要解释完整背景。\n" : "") +
-                $"Beat：{beatNames[beatIndex]}，{beatBpms[beatIndex]} BPM\n" +
-                $"Beat证据：制作分 {ReleaseBeatScore()}/100；有效节奏触发 {rhythmHits} 次。\n" +
+                $"Beat：玩家自制16格循环，{beatBpms[beatIndex]} BPM\n" +
+                $"Beat证据：{ReleaseBeatEvidenceSummary()}；制作分 {ReleaseBeatScore()}/100；" +
+                $"有效节奏触发 {rhythmHits} 次。禁止称它为{beatNames[beatIndex]}或任何预设曲风名。\n" +
                 $"录音DNA：节奏 {recordingRhythmScore}/100；Flow {recordingFlowScore}/100；" +
                 $"卡拍 {recordingTimingScore}/100；能量 {recordingEnergyScore}/100；" +
                 $"咬字 {recordingPronunciationScore}/100；情绪 {recordingEmotionScore}/100；" +
@@ -1785,6 +2159,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"玩家行头：{EquippedGearSummary()}\n" +
                 $"评分：{rating}/100；播放：{plays}；后期修正：{Mathf.Clamp(105 - rating, 5, 85)}%\n" +
                 $"是否触发互联网Meme传播：{releaseMemeViral}；Meme潜力：{releaseMemePotential:0.00}\n" +
+                $"内部梗证据：{(lyricEvidenceAllowed ? ReleaseMotifPromptEvidence() : "无——本轮不允许引用歌词证据")}\n" +
                 (releaseMemeViral
                     ? "这首歌因为意义不明但容易记住的唱词意外传播；评论可以困惑、玩梗或承认上头，不能假装歌曲本身因此变专业。\n"
                     : "") +
@@ -1813,8 +2188,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 FillOfflineCommentsToTarget(takeKind);
                 aiGenerating = false;
                 aiCommentStatus = request.error != null && request.error.Contains("timed out")
-                    ? "网友还在路上 · 已使用离线评论包"
-                    : "未连接 Ollama · 已使用离线评论包";
+                    ? SettingsText("网友还在路上 · 已使用离线评论包",
+                        "AUDIENCE TIMED OUT · USING OFFLINE COMMENTS")
+                    : SettingsText("未连接 Ollama · 已使用离线评论包",
+                        "OLLAMA OFFLINE · USING OFFLINE COMMENTS");
                 yield break;
             }
 
@@ -1833,7 +2210,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             {
                 FillOfflineCommentsToTarget(takeKind);
                 aiGenerating = false;
-                aiCommentStatus = "网友本轮保持沉默 · 评论区认为这也是态度";
+                aiCommentStatus = SettingsText(
+                    "网友本轮保持沉默 · 评论区认为这也是态度",
+                    "THE AUDIENCE STAYED SILENT · APPARENTLY THAT IS A TAKE");
                 yield break;
             }
 
@@ -1853,8 +2232,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                         : "";
                     if (generatedBossReview.Length >= 8 &&
                         IsProfessionalBossReview(generatedBossReview) &&
-                        (UsesEnglishContent() ||
-                         !LooksLikeEnglishComment(generatedBossReview)))
+                        GeneratedTextMatchesLanguage(generatedBossReview,
+                            englishMode))
                         releaseBossReview = generatedBossReview.Length > 180
                             ? generatedBossReview.Substring(0, 180)
                             : generatedBossReview;
@@ -1875,7 +2254,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 lines.RemoveRange(releaseAiCommentSlots,
                     lines.Count - releaseAiCommentSlots);
 
-            aiCommentStatus = "评论正在涌入……";
+            aiCommentStatus = SettingsText("评论正在涌入……",
+                "COMMENTS ARE COMING IN...");
             foreach (var rawLine in lines)
             {
                 if (generation != releaseGeneration) yield break;
@@ -1885,7 +2265,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 {
                     var praise = UnityEngine.Random.value < ReleasePraiseChance();
                     author = ResolveCommentAuthor(author, persona, liveComments.Count);
-                    if ((!UsesEnglishContent() && LooksLikeEnglishComment(comment)) ||
+                    if (!GeneratedTextMatchesLanguage(comment, englishMode) ||
                         !IsNaturalAudienceComment(comment))
                         comment = BuildPersonaComment(author, persona,
                             praise, takeKind);
@@ -1906,7 +2286,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
             FillOfflineCommentsToTarget(takeKind);
             aiGenerating = false;
-            aiCommentStatus = $"评论区已加载 {liveComments.Count} 条 · 录音未发送";
+            aiCommentStatus = SettingsText(
+                $"评论区已加载 {liveComments.Count} 条 · 录音未发送",
+                $"{liveComments.Count} COMMENTS LOADED · AUDIO STAYED LOCAL");
         }
     }
 
@@ -1968,7 +2350,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return result;
     }
 
-    private static bool LooksLikeEnglishComment(string value)
+    private static bool GeneratedTextMatchesLanguage(string value,
+        bool englishMode)
     {
         if (string.IsNullOrWhiteSpace(value)) return false;
         var latinLetters = 0;
@@ -1981,9 +2364,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             else if (character >= 0x3400 && character <= 0x9fff)
                 cjkCharacters++;
         }
-        // Allow handles and common rap terms inside Chinese sentences, but
-        // reject a full English response from a model that ignored language.
-        return cjkCharacters == 0 && latinLetters >= 8;
+
+        if (englishMode)
+            return cjkCharacters == 0 && latinLetters >= 8;
+        // Allow English artist names and rap terms inside Chinese sentences,
+        // but require real CJK content before accepting a generated result.
+        return cjkCharacters >= 4;
     }
 
     // ──────────────────────────────────────────────
@@ -2031,6 +2417,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         plays = 620 + rating * rating + (briefIndex + 1) * 731;
         if (gearEquipped[0]) plays = Mathf.RoundToInt(plays * 1.08f);
         EvaluateMemeSpread(evaluatedLyrics);
+        RememberReleaseLyricMotif(evaluatedLyrics);
         if (releaseMemeViral)
         {
             releaseMemeBonusPlays = Mathf.RoundToInt(
@@ -2070,6 +2457,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // time Unity repaints the result screen.
         releaseBossReview = PickBossReview();
         releaseBossReviewUsesAi = localAiEnabled && UnityEngine.Random.value < .5f;
+        firstReleaseKitEventPending = !freeSessionMode && briefIndex == 0 &&
+                                      !completedTasks[0] &&
+                                      !firstReleaseKitStorySeen;
         StoreTaskArchiveSnapshot();
         BeginReleaseSequence();
     }
@@ -2349,11 +2739,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private string RatingName()
     {
-        if (rating >= 88) return "S · 封面上锁";
-        if (rating >= 75) return "A · 立刻发行";
-        if (rating >= 58) return "B · 有点东西";
-        if (rating >= 35) return "C · 黑红候选";
-        return "D · 烂得具体";
+        if (rating >= 88) return Loc("release.grade.s");
+        if (rating >= 75) return Loc("release.grade.a");
+        if (rating >= 58) return Loc("release.grade.b");
+        if (rating >= 35) return Loc("release.grade.c");
+        return Loc("release.grade.d");
     }
 
     // ──────────────────────────────────────────────
@@ -2697,6 +3087,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         tutorialLyricsGenerated = false;
         tutorialTakePreviewed = false;
         tutorialReleaseCommentsAcknowledged = false;
+        beatWorkspaceNeedsFreshStart = true;
         isRecording = false;
         isArmingRecording = false;
         StopMicrophoneInput();
@@ -2746,7 +3137,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         transcriptViewportStart = 0;
         transcriptViewportTotalRows = 0;
         transcriptViewportFollowsLatest = true;
-        transcriptionStatus = "尚未分析实际唱词";
+        transcriptionStatus = SettingsText("尚未分析实际唱词",
+            "VOCAL TRANSCRIPT NOT ANALYZED YET");
         autoToneClip = null;
         vocalSource.Stop();
         mixProgress = 0f;

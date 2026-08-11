@@ -17,7 +17,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Rect SettingsPanelRect()
     {
-        return new Rect(340f, 118f, 500f, 524f);
+        return new Rect(340f, 50f, 500f, 660f);
     }
 
     private static Rect SettingsCloseRect(Rect panel)
@@ -36,6 +36,14 @@ public sealed partial class ShowMeTheRapDemo
         return new Rect(panel.x + 42f, panel.y + 202f, 132f, 40f);
     }
 
+    private static Rect SettingsUiLanguageRect(Rect panel, int index)
+    {
+        const float gap = 10f;
+        const float width = 150f;
+        return new Rect(panel.x + 42f + index * (width + gap),
+            panel.y + 350f, width, 40f);
+    }
+
     private static Rect SettingsLanguageRect(Rect panel, int index)
     {
         const float gap = 10f;
@@ -43,7 +51,7 @@ public sealed partial class ShowMeTheRapDemo
         var row = index / 3;
         var column = index % 3;
         return new Rect(panel.x + 42f + column * (width + gap),
-            panel.y + 340f + row * 50f, width, 40f);
+            panel.y + 438f + row * 48f, width, 40f);
     }
 
     private static Rect SettingsDisplayRect(Rect panel)
@@ -58,12 +66,34 @@ public sealed partial class ShowMeTheRapDemo
 
     private string SettingsText(string chinese, string english)
     {
-        return gameLanguageIndex == 0 ? chinese : english;
+        return uiLanguageIndex == 0 ? chinese : english;
+    }
+
+    private int EffectiveContentLanguageIndex()
+    {
+        return Mathf.Clamp(uiLanguageIndex, 0, uiLanguageNames.Length - 1);
+    }
+
+    private GameUiLanguage CurrentUiLanguage()
+    {
+        return EffectiveContentLanguageIndex() == 0
+            ? GameUiLanguage.Chinese
+            : GameUiLanguage.English;
+    }
+
+    private string Loc(string key)
+    {
+        return GameLocalization.Get(CurrentUiLanguage(), key);
+    }
+
+    private string LocFormat(string key, params object[] args)
+    {
+        return GameLocalization.Format(CurrentUiLanguage(), key, args);
     }
 
     private bool UsesEnglishContent()
     {
-        return gameLanguageIndex != 0;
+        return EffectiveContentLanguageIndex() != 0;
     }
 
     private void HandleSettingsPointerInput()
@@ -159,7 +189,17 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
 
-        if (!isRecording && !isTranscribing)
+        for (var index = 0; index < uiLanguageNames.Length; index++)
+        {
+            if (!SettingsUiLanguageRect(panel, index).Contains(pointer))
+                continue;
+            SetUiLanguage(index);
+            currentEvent.Use();
+            return;
+        }
+
+        if (!isRecording && !isTranscribing &&
+            !lyricsAiGenerating && !aiGenerating)
         {
             for (var index = 0; index < gameLanguageNames.Length; index++)
             {
@@ -187,14 +227,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private void SetGameLanguage(int index)
     {
-        var previousSuggestedLyrics = SuggestedLyrics();
         gameLanguageIndex = Mathf.Clamp(
             index, 0, gameLanguageNames.Length - 1);
-        DemoPreferences.SelectLanguage(gameLanguageIndex);
-        if (string.IsNullOrWhiteSpace(lyrics) ||
-            string.Equals(lyrics, previousSuggestedLyrics,
-                StringComparison.Ordinal))
-            lyrics = SuggestedLyrics();
+        DemoPreferences.SelectRecognitionLanguage(gameLanguageIndex);
         liveTranscriptionStatus = gameLanguageIndex == 4
             ? SettingsText("自动识别语言已启用",
                 "AUTOMATIC LANGUAGE DETECTION ENABLED")
@@ -202,13 +237,29 @@ public sealed partial class ShowMeTheRapDemo
                 $"识别语言：{gameLanguageNames[gameLanguageIndex]}",
                 $"RECOGNITION LANGUAGE: {gameLanguageNames[gameLanguageIndex]}");
         status = SettingsText(
-            $"语言已切换：{gameLanguageNames[gameLanguageIndex]}",
-            $"LANGUAGE: {gameLanguageNames[gameLanguageIndex]}");
+            $"录音识别语言：{gameLanguageNames[gameLanguageIndex]}",
+            $"TRANSCRIPT LANGUAGE: {gameLanguageNames[gameLanguageIndex]}");
+    }
+
+    private void SetUiLanguage(int index)
+    {
+        var previousSuggestedLyrics = SuggestedLyrics();
+        uiLanguageIndex = Mathf.Clamp(index, 0, uiLanguageNames.Length - 1);
+        DemoPreferences.SelectUiLanguage(uiLanguageIndex);
+        if (string.IsNullOrWhiteSpace(lyrics) ||
+            string.Equals(lyrics, previousSuggestedLyrics,
+                StringComparison.Ordinal))
+            lyrics = SuggestedLyrics();
+        RefreshLyricBuilderLanguage();
+        status = SettingsText(
+            $"界面语言：{uiLanguageNames[uiLanguageIndex]}",
+            $"UI LANGUAGE: {uiLanguageNames[uiLanguageIndex]}");
     }
 
     private void SaveSettings()
     {
-        DemoPreferences.SaveSettings(masterVolume, gameLanguageIndex);
+        DemoPreferences.SaveSettings(masterVolume, uiLanguageIndex,
+            gameLanguageIndex);
     }
 
     private void ToggleFullscreen()
@@ -367,16 +418,24 @@ public sealed partial class ShowMeTheRapDemo
             quitHovered ? Color.white : beatRose);
         if (quitHovered) UseHandCursor(quitRect);
 
-        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 282f, 300f, 30f),
-            SettingsText("语言 / 本地歌词识别", "LANGUAGE / LOCAL TRANSCRIPT"),
+        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 318f, 300f, 30f),
+            SettingsText("界面语言", "UI LANGUAGE"),
             phoneContactNameStyle, beatLavender);
-        var languageLocked = isRecording || isTranscribing;
+        for (var index = 0; index < uiLanguageNames.Length; index++)
+            DrawSettingsChoice(SettingsUiLanguageRect(panel, index),
+                uiLanguageNames[index], uiLanguageIndex == index, false);
+
+        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 404f, 360f, 30f),
+            SettingsText("录音识别语言", "LOCAL TRANSCRIPT LANGUAGE"),
+            phoneContactNameStyle, beatLavender);
+        var languageLocked = isRecording || isTranscribing ||
+                             lyricsAiGenerating || aiGenerating;
         for (var index = 0; index < gameLanguageNames.Length; index++)
             DrawSettingsChoice(SettingsLanguageRect(panel, index),
                 gameLanguageNames[index], gameLanguageIndex == index,
                 languageLocked);
 
-        DrawPinnedLabel(new Rect(panel.x + 42f, panel.yMax - 62f,
+        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 552f,
                 panel.width - 84f, 32f),
             languageLocked
                 ? SettingsText("录音识别结束后才能切换语言",
@@ -397,6 +456,10 @@ public sealed partial class ShowMeTheRapDemo
         var displayHovered = SettingsDisplayRect(panel)
             .Contains(Event.current.mousePosition);
         if (displayHovered) UseHandCursor(SettingsDisplayRect(panel));
+        for (var index = 0; index < uiLanguageNames.Length; index++)
+            if (SettingsUiLanguageRect(panel, index)
+                .Contains(Event.current.mousePosition))
+                UseHandCursor(SettingsUiLanguageRect(panel, index));
         if (!languageLocked)
             for (var index = 0; index < gameLanguageNames.Length; index++)
                 if (SettingsLanguageRect(panel, index)
@@ -636,7 +699,8 @@ public sealed partial class ShowMeTheRapDemo
         if (GUI.Button(new Rect(16, 34, 42, 42), "‹", buttonStyle))
             NavigateBack();
         GUI.backgroundColor = oldBackground;
-        GUI.Label(new Rect(16, 78, 84, 20), "ESC 返回", smallStyle);
+        GUI.Label(new Rect(16, 78, 84, 20),
+            SettingsText("ESC 返回", "ESC BACK"), smallStyle);
     }
 
     private void NavigateBack()
@@ -647,7 +711,7 @@ public sealed partial class ShowMeTheRapDemo
             storeOpen = false;
             notebookOpen = false;
             microphoneInspectOpen = false;
-            status = "已关闭当前窗口";
+            status = SettingsText("已关闭当前窗口", "CURRENT WINDOW CLOSED");
             return;
         }
 
@@ -666,7 +730,8 @@ public sealed partial class ShowMeTheRapDemo
                 {
                     phoneNotificationSource.Stop();
                 }
-                status = "已返回上一格开场分镜";
+                status = SettingsText("已返回上一格开场分镜",
+                    "RETURNED TO THE PREVIOUS OPENING PANEL");
             }
             return;
         }
@@ -680,30 +745,35 @@ public sealed partial class ShowMeTheRapDemo
                 padSource.Stop();
                 StopBeatboxRecording();
                 stage = Stage.Brief;
-                status = "已回到录音室 · 当前 Beat 草稿仍然保留";
+                status = SettingsText("已回到录音室 · 当前 Beat 草稿仍然保留",
+                    "BACK IN THE STUDIO · CURRENT BEAT DRAFT KEPT");
                 break;
             case Stage.Lyrics:
                 beatSource.Stop();
                 stage = Stage.Beat;
-                status = "已返回编曲 · 歌词草稿仍然保留";
+                status = SettingsText("已返回编曲 · 歌词草稿仍然保留",
+                    "BACK TO BEAT · LYRIC DRAFT KEPT");
                 break;
             case Stage.Record:
                 CancelRecordingForNavigation();
                 stage = Stage.Lyrics;
-                status = "已返回歌词本 · 已保存的 Take 不会被删除";
+                status = SettingsText("已返回歌词本 · 已保存的 Take 不会被删除",
+                    "BACK TO LYRICS · SAVED TAKE KEPT");
                 break;
             case Stage.Mix:
                 isMixing = false;
                 CancelFinalTranscription();
                 stage = Stage.Record;
                 BeginMicrophoneWarmup();
-                status = "已返回录音检查 · Beat、歌词和 Take 均已保留";
+                status = SettingsText("已返回录音检查 · Beat、歌词和 Take 均已保留",
+                    "BACK TO TAKE REVIEW · BEAT, LYRICS, AND TAKE KEPT");
                 break;
             case Stage.Release:
                 releaseGeneration++;
                 aiGenerating = false;
                 stage = Stage.Mix;
-                status = "已返回后期页面 · 发行结果暂时保留";
+                status = SettingsText("已返回后期页面 · 发行结果暂时保留",
+                    "BACK TO MIX · RELEASE RESULT KEPT FOR NOW");
                 break;
         }
     }
@@ -1108,7 +1178,9 @@ public sealed partial class ShowMeTheRapDemo
         actionStyle.normal.textColor = hasName
             ? new Color(.94f, .90f, .96f, reveal)
             : new Color(.44f, .41f, .49f, reveal);
-        GUI.Label(actionRect, "开启地下说唱生涯  →", actionStyle);
+        GUI.Label(actionRect,
+            SettingsText("开启地下说唱生涯  →", "START UNDERGROUND RAP CAREER  →"),
+            actionStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(actionRect);
 
@@ -1120,7 +1192,9 @@ public sealed partial class ShowMeTheRapDemo
 
         playerId = playerId.Trim().ToUpperInvariant();
         showingPrologue = false;
-        status = $"{playerId} 已进入录音室 · 《Still Alive / 还活着》教学任务已送达";
+        status = SettingsText(
+            $"{playerId} 已进入录音室 · 《Still Alive / 还活着》教学任务已送达",
+            $"{playerId} ENTERED THE STUDIO · STILL ALIVE JOB RECEIVED");
     }
 
     private static Rect OpeningPanelRect(int index)
@@ -1233,22 +1307,26 @@ public sealed partial class ShowMeTheRapDemo
         {
             nextPhoneNotificationPulseAt = Time.unscaledTime;
             phoneNotificationPulseIndex = 0;
-            status = "地板上的手机正在响";
+            status = SettingsText("地板上的手机正在响",
+                "THE PHONE ON THE FLOOR IS RINGING");
         }
         else if (prologuePage == 2)
         {
             if (phoneNotificationSource != null)
                 phoneNotificationSource.Stop();
             phoneNotificationSoundActive = false;
-            status = "老板正在电话里催你开工";
+            status = SettingsText("老板正在电话里催你开工",
+                "THE BOSS IS TELLING YOU TO GET TO WORK");
         }
         else if (prologuePage == 3)
         {
-            status = "录音室的门已经打开";
+            status = SettingsText("录音室的门已经打开",
+                "THE STUDIO DOOR IS OPEN");
         }
         else
         {
-            status = "输入名字 · 开启地下说唱生涯";
+            status = SettingsText("输入名字 · 开启地下说唱生涯",
+                "ENTER A NAME · START YOUR UNDERGROUND RAP CAREER");
         }
     }
 
@@ -1409,7 +1487,8 @@ public sealed partial class ShowMeTheRapDemo
                         tutorialBeatEdited = true;
                         padFlashUntil[0] = Time.unscaledTime + .28f;
                         RebuildBeat(1);
-                        status = "教程：已经加入一颗 KICK";
+                        status = SettingsText("教程：已经加入一颗 KICK",
+                            "TUTORIAL: KICK ADDED");
                     };
                 }
                 else if (!tutorialMelodyTabOpened)
@@ -1421,7 +1500,8 @@ public sealed partial class ShowMeTheRapDemo
                     action = () =>
                     {
                         tutorialMelodyTabOpened = true;
-                        status = "教程：MELODY 屏幕已就绪";
+                        status = SettingsText("教程：MELODY 屏幕已就绪",
+                            "TUTORIAL: MELODY GRID READY");
                     };
                 }
                 else if (!tutorialMelodyAdded)
@@ -1444,7 +1524,9 @@ public sealed partial class ShowMeTheRapDemo
                         melodyLengths[melodyStep] = Mathf.Min(2, 16 - melodyStep);
                         tutorialMelodyAdded = true;
                         RebuildBeat(melodyStep);
-                        status = $"教程：旋律音符已加入第 {melodyStep + 1} 格 · 音高 {melodyPitch + 1}";
+                        status = SettingsText(
+                            $"教程：旋律音符已加入第 {melodyStep + 1} 格 · 音高 {melodyPitch + 1}",
+                            $"TUTORIAL: MELODY NOTE ADDED AT STEP {melodyStep + 1} · PITCH {melodyPitch + 1}");
                     };
                 }
                 else if (!tutorialBeatPreviewed)
@@ -1462,7 +1544,8 @@ public sealed partial class ShowMeTheRapDemo
                             beatSource.time = 0f;
                             beatSource.Play();
                         }
-                        status = "教程：正在试听 Beat";
+                        status = SettingsText("教程：正在试听 Beat",
+                            "TUTORIAL: PLAYING THE BEAT");
                     };
                 }
                 else
@@ -1474,7 +1557,8 @@ public sealed partial class ShowMeTheRapDemo
                     action = () =>
                     {
                         stage = Stage.Lyrics;
-                        status = "教程：Beat 已保存，下一步写几句歌词";
+                        status = SettingsText("教程：Beat 已保存，下一步写几句歌词",
+                            "TUTORIAL: BEAT SAVED · WRITE SOME LYRICS NEXT");
                     };
                 }
                 break;
@@ -1590,7 +1674,7 @@ public sealed partial class ShowMeTheRapDemo
                 break;
 
             case Stage.Mix:
-                if (isMixing || isTranscribing)
+                if (isMixing)
                 {
                     target = new Rect(82f, 150f, 1016f, 360f);
                     heading = SettingsText("MIX ROOM // 混音师处理中", "MIX ROOM // PROCESSING");
@@ -1607,13 +1691,20 @@ public sealed partial class ShowMeTheRapDemo
                     {
                         GenerateRelease();
                         stage = Stage.Release;
-                        status = "虚拟发行完成：没有任何录音离开你的电脑";
+                        status = Loc("mix.status.released");
                         BeginReleaseComments();
                     };
                 }
                 break;
 
             case Stage.Release:
+                if (firstReleaseKitEventActive)
+                {
+                    // The story event owns its own dialogue and continue
+                    // button. Do not cover it with the tutorial spotlight.
+                    target = Rect.zero;
+                    break;
+                }
                 if (!ReleaseSequenceComplete())
                 {
                     target = TutorialContentRect(ReleasePlateLocalRect());
@@ -1645,7 +1736,7 @@ public sealed partial class ShowMeTheRapDemo
                     heading = SettingsText("教程完成 // 继续生涯", "TUTORIAL COMPLETE // START YOUR CAREER");
                     instruction = SettingsText("评论已经看过了。点击后开放完整游戏功能。",
                         "YOU HAVE SEEN THE REACTION. CONTINUE TO UNLOCK THE FULL CAREER.");
-                    action = ResetRun;
+                    action = () => ContinueAfterReleaseResult(false);
                 }
                 break;
         }

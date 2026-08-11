@@ -21,9 +21,11 @@ public sealed partial class ShowMeTheRapDemo
         transcriptViewportStart = 0;
         transcriptViewportTotalRows = 0;
         transcriptViewportFollowsLatest = true;
-        liveTranscriptionStatus = transcriptionUsesLyricGuide ? "歌词本辅助已开启" : "现场发挥，不参考歌词本";
+        liveTranscriptionStatus = transcriptionUsesLyricGuide
+            ? Loc("lyrics.record.guide_on")
+            : Loc("lyrics.record.freestyle_on");
         stage = Stage.Record;
-        status = "录音棚已就绪 · 正在后台准备麦克风";
+        status = Loc("lyrics.record.preparing");
         StartQwenLiveServer();
         BeginMicrophoneWarmup();
     }
@@ -53,7 +55,7 @@ public sealed partial class ShowMeTheRapDemo
         DrawLyricDisplay(languageDisplay,
             $"{WhisperLanguageCode().ToUpperInvariant()} / OFFLINE", beatIce);
         if (!tutorialRunActive &&
-            DrawLyricHotspot(languageDisplay, "切换本地语音识别语言"))
+            DrawLyricHotspot(languageDisplay, Loc("lyrics.tooltip.language")))
         {
             SetGameLanguage(
                 (gameLanguageIndex + 1) % gameLanguageNames.Length);
@@ -133,7 +135,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(addLineRect, "+ ADD LINE", phoneNavStyle);
         GUI.color = Color.white;
         if (GUI.Button(addLineRect,
-                new GUIContent("", "新增一行歌词；AI 生成仍固定为四行"),
+                new GUIContent("", Loc("lyrics.tooltip.add_line")),
                 GUIStyle.none))
         {
             lyricLines.Add("");
@@ -161,9 +163,9 @@ public sealed partial class ShowMeTheRapDemo
         var keywordLabels = new[]
         {
             CurrentKeyword(),
-            endings.Length > 0 ? endings[0] : "韵脚",
-            endings.Length > 1 ? endings[1] : "韵脚",
-            endings.Length > 2 ? endings[2] : "韵脚"
+            endings.Length > 0 ? endings[0] : Loc("lyrics.rhyme"),
+            endings.Length > 1 ? endings[1] : Loc("lyrics.rhyme"),
+            endings.Length > 2 ? endings[2] : Loc("lyrics.rhyme")
         };
         for (var index = 0; index < keywordLabels.Length; index++)
         {
@@ -179,7 +181,9 @@ public sealed partial class ShowMeTheRapDemo
         {
             var cassette = LyricPlateRect(1288f, 630f, 292f, 190f);
             if (DrawLyricHotspot(cassette,
-                    beatSource.isPlaying ? "暂停节目指定 Beat" : "播放节目指定 Beat"))
+                    beatSource.isPlaying
+                        ? Loc("lyrics.tooltip.pause_beat")
+                        : Loc("lyrics.tooltip.play_beat")))
             {
                 if (beatSource.isPlaying) beatSource.Pause();
                 else beatSource.UnPause();
@@ -189,7 +193,7 @@ public sealed partial class ShowMeTheRapDemo
 
         // 底部按键直接落在生成稿的实体按钮上，点击区域与视觉完全一致。
         var backRect = LyricPlateRect(38f, 710f, 176f, 178f);
-        if (DrawLyricPlateButton(backRect, beatRose, "返回编曲台"))
+        if (DrawLyricPlateButton(backRect, beatRose, Loc("lyrics.button.back")))
         {
             NavigateBack();
             return;
@@ -198,20 +202,23 @@ public sealed partial class ShowMeTheRapDemo
         var newDraftRect = LyricPlateRect(238f, 710f, 224f, 178f);
         tutorialLyricsGenerateRect = TutorialContentRect(newDraftRect);
         if (DrawLyricPlateButton(newDraftRect, beatIce,
-                lyricsAiGenerating ? "厂牌写手正在写新歌词" : "按当前任务生成另一版歌词") &&
+                lyricsAiGenerating
+                    ? Loc("lyrics.button.writer_busy")
+                    : Loc("lyrics.button.new_draft")) &&
             !lyricsAiGenerating)
             RequestNewLyrics();
 
         GUI.enabled = pageEnabled && !string.IsNullOrWhiteSpace(lyrics);
         var keepDraftRect = LyricPlateRect(474f, 710f, 224f, 178f);
         tutorialLyricsContinueRect = TutorialContentRect(keepDraftRect);
-        if (DrawLyricPlateButton(keepDraftRect, beatLavender, "带着当前歌词进入录音棚"))
+        if (DrawLyricPlateButton(keepDraftRect, beatLavender,
+                Loc("lyrics.button.keep")))
             EnterRecordingStudio(true);
         GUI.enabled = pageEnabled;
 
         var freestyleRect = LyricPlateRect(704f, 710f, 304f, 178f);
         if (DrawLyricPlateButton(freestyleRect, beatRose,
-                "不使用歌词本，直接现场发挥并进入录音棚"))
+                Loc("lyrics.button.freestyle")))
             EnterRecordingStudio(false);
 
         if (lyricsAiGenerating)
@@ -220,7 +227,7 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(LyricPlateRect(305f, 420f, 450f, 86f), whiteTexture);
             GUI.color = beatIce;
             GUI.Label(LyricPlateRect(322f, 435f, 416f, 54f),
-                "WRITER ONLINE // 正在重写四句歌词……", beatButtonLabelStyle);
+                Loc("lyrics.writer.online"), beatButtonLabelStyle);
             GUI.color = Color.white;
         }
     }

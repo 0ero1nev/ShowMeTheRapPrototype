@@ -12,6 +12,7 @@ public sealed partial class ShowMeTheRapDemo
 {
     private void DrawBeat()
     {
+        HandleBeatPadGuiInput();
         var plate = BeatPlateLocalRect();
         if (beatHardwarePlateTexture != null)
         {
@@ -38,7 +39,9 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         tutorialMelodyTabRect = TutorialContentRect(BeatPlateRect(1090f, 244f, 505f, 92f));
+        DrawBeatKeyboardLegend();
         DrawBeatDrumRack(BeatPlateRect(120f, 335f, 955f, 375f));
+        DrawBeatDrumCutIn();
         DrawMelodyRoll(BeatPlateRect(1090f, 335f, 505f, 375f));
 
         DrawBeatPadButton();
@@ -49,7 +52,7 @@ public sealed partial class ShowMeTheRapDemo
         if (DrawPlateTransportControl(playRect, beatSource.isPlaying, beatIce))
         {
             beatSource.UnPause();
-            status = "PLAY · 听一遍鼓点和旋律是否贴合";
+            status = Loc("beat.status.play");
         }
         if (tutorialRunActive)
         {
@@ -64,34 +67,25 @@ public sealed partial class ShowMeTheRapDemo
         if (DrawPlateTransportControl(pauseRect, !beatSource.isPlaying, beatLavender))
         {
             beatSource.Pause();
-            status = "PAUSE · 当前 Pattern 已保留";
+            status = Loc("beat.status.pause");
         }
 
         DrawBeatSelectorReadouts();
-        var moodNames = new[] { "原始", "留白", "压迫", "梦幻", "商业" };
-        var moodTooltip = SettingsText(
-            $"MOOD // 编曲氛围\n当前：{moodNames[creativeMoodIndex]}\n" +
-            "点击会自动重排节奏：留白更疏，压迫更密，梦幻突出旋律，商业更规整。",
-            $"MOOD // Arrangement feel\nCurrent: {MoodEnglishName(creativeMoodIndex)}\n" +
-            "Click to reshape the pattern: SPACE is sparse, PRESSURE is dense, DREAM favors melody, and RADIO is cleaner.");
-        if (DrawPlateKnobControl(BeatPlateRect(672f, 785f, 178f, 133f),
-                beatIce, moodTooltip))
-        {
-            creativeMoodIndex = (creativeMoodIndex + 1) % moodNames.Length;
-            ApplyCreativeMood(creativeMoodIndex);
-            status = $"MOOD · {MoodEnglishName(creativeMoodIndex)}";
-        }
-        var kitTooltip = SettingsText(
-            $"KIT // 鼓组与节奏风格\n当前：{beatNames[beatIndex]}\n" +
-            "点击切换整套鼓声和示范节奏。Kick 是底鼓，Snare 是军鼓，Hi-Hat 是踩镲。",
-            $"KIT // Drums and rhythm style\nCurrent: {beatNames[beatIndex]}\n" +
-            "Click to switch the full drum sound and demo pattern: Kick is the low thump, Snare is the crack, and Hi-Hat keeps time.");
+        var manualBeatTooltip = SettingsText(
+            "鼓点由玩家手动敲击，MOOD 不会自动改变 Pattern。",
+            "The player performs the drums manually; MOOD does not alter the pattern.");
+        DrawDisabledPlateKnobControl(
+            BeatPlateRect(672f, 785f, 178f, 133f), manualBeatTooltip);
+        var kitTooltip = oldSchoolDrumKitUnlocked
+            ? SettingsText(
+                $"KIT // 鼓组音色\n当前：{ActiveDrumKitName()}\n点击切换 STARTER KIT / OLD SCHOOL KIT。Pattern 不会改变。",
+                $"KIT // DRUM SOUND\nCURRENT: {ActiveDrumKitName()}\nClick to switch STARTER KIT / OLD SCHOOL KIT. The pattern stays unchanged.")
+            : SettingsText(
+                "KIT // 鼓组音色\n当前：初始鼓组\n完成第一首歌后可以找到新的旧鼓组音色。",
+                "KIT // DRUM SOUND\nCURRENT: STARTER KIT\nFinish the first song to discover another drum sound.");
         if (DrawPlateKnobControl(BeatPlateRect(852f, 785f, 178f, 133f),
-                beatIce, kitTooltip))
-        {
-            SelectNextUnlockedSound();
-            status = $"KIT · {beatNames[beatIndex]} · FROM BAR 1";
-        }
+                oldSchoolDrumKitEquipped ? beatRose : beatIce, kitTooltip))
+            CycleDrumKit();
         var melodyTooltip = SettingsText(
             $"MELODY // 旋律音色\n当前：{melodyInstrumentNames[melodyInstrument]}\n" +
             "点击只更换演奏旋律的乐器，不会改变你已经放好的音符。",
@@ -107,9 +101,26 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawBeatSelectorReadouts()
     {
-        DrawBeatSelectorReadout(694f, MoodEnglishName(creativeMoodIndex));
-        DrawBeatSelectorReadout(874f, KitPanelName());
+        DrawBeatSelectorReadout(874f, ActiveDrumKitName());
         DrawBeatSelectorReadout(1054f, MelodyInstrumentPanelName());
+    }
+
+    private void DrawDisabledPlateKnobControl(Rect rect, string tooltip)
+    {
+        GUI.color = new Color(.004f, .006f, .012f, .34f);
+        GUI.DrawTexture(rect, whiteTexture);
+
+        var disabledStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        DrawPinnedLabel(new Rect(rect.x + 22f, rect.yMax - 21f,
+                rect.width - 44f, 16f), SettingsText("手敲", "MANUAL"),
+            disabledStyle, new Color(.43f, .45f, .52f));
+        GUI.Label(rect, new GUIContent("", tooltip), GUIStyle.none);
+        GUI.color = Color.white;
     }
 
     private void DrawBeatSelectorReadout(float sourceX, string value)
@@ -129,16 +140,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private string KitPanelName()
     {
-        switch (beatIndex)
-        {
-            case 1: return "BOOM BAP";
-            case 2: return "PLUGGNB";
-            case 3: return "UK DRILL";
-            case 4: return "G-FUNK";
-            case 5: return "CHROME";
-            case 6: return "Y2K";
-            default: return "TRAP";
-        }
+        return ActiveDrumKitName();
     }
 
     private void DrawMelodyVolumeControl()
@@ -808,7 +810,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             trackVolumes[track] = next;
             trackMixDirty = true;
-            status = $"{trackNames[track]} 音量 · {percent}%";
+            status = SettingsText($"{trackNames[track]} 音量 · {percent}%",
+                $"{trackNames[track]} VOLUME · {percent}%");
         }
         if (updateInput) trackVolumeInput[track] = percent.ToString();
     }
@@ -1040,7 +1043,7 @@ public sealed partial class ShowMeTheRapDemo
                 true, beatRose))
         {
             stage = Stage.Lyrics;
-            status = "不用押韵。写日记、背菜单、乱说都可以。";
+            status = Loc("beat.status.to_lyrics");
         }
         GUI.enabled = wasEnabled;
     }
@@ -1268,12 +1271,234 @@ public sealed partial class ShowMeTheRapDemo
                 if (tutorialRunActive)
                     tutorialBeatEdited = true;
                 padFlashUntil[track] = Time.unscaledTime + .28f;
-                var editAction = pattern[track, step] ? "已添加" : "已移除";
+                var editAction = pattern[track, step]
+                    ? SettingsText("已添加", "ADDED")
+                    : SettingsText("已移除", "REMOVED");
                 RebuildBeat(step);
-                OnBeatPatternEdited();
-                status = $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格";
+                OnBeatPatternEdited(track, step, pattern[track, step]);
+                status = SettingsText(
+                    $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格",
+                    $"{trackNames[track]} {editAction}: BEAT {step / 4 + 1}, STEP {step % 4 + 1}");
             }
             DrawPlateVolumeControl(shownRow, track);
+        }
+    }
+
+    private void DrawBeatKeyboardLegend()
+    {
+        var bar = BeatPlateRect(132f, 268f, 900f, 38f);
+        GUI.color = new Color(.004f, .006f, .014f, .72f);
+        GUI.DrawTexture(bar, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .28f);
+        GUI.DrawTexture(new Rect(bar.x, bar.yMax - 1f, bar.width, 1f),
+            whiteTexture);
+
+        var keys = new[] { "J", "K", "L" };
+        var sounds = new[] { "KICK", "SNARE", "HI-HAT" };
+        var colors = new[] { beatRose, beatLavender, beatIce };
+        for (var index = 0; index < keys.Length; index++)
+        {
+            var item = BeatPlateRect(151f + index * 287f, 271f, 245f, 31f);
+            var key = new Rect(item.x, item.y, item.height, item.height);
+            GUI.color = new Color(.040f, .032f, .070f, .96f);
+            GUI.DrawTexture(key, whiteTexture);
+            GUI.color = colors[index];
+            GUI.DrawTexture(new Rect(key.x + 2f, key.y + 2f,
+                key.width - 4f, 2f), whiteTexture);
+            GUI.DrawTexture(new Rect(key.x + 2f, key.y + 2f,
+                2f, key.height - 4f), whiteTexture);
+
+            var keyStyle = new GUIStyle(beatButtonLabelStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 13,
+                padding = new RectOffset(0, 0, 0, 0)
+            };
+            GUI.color = Color.white;
+            GUI.Label(key, keys[index], keyStyle);
+
+            var soundStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                padding = new RectOffset(0, 0, 0, 0)
+            };
+            GUI.Label(new Rect(key.xMax + 9f, item.y,
+                item.width - key.width - 9f, item.height),
+                sounds[index], soundStyle);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawBeatDrumCutIn()
+    {
+        if (beatDrumCutInTexture == null ||
+            float.IsNegativeInfinity(beatDrumCutInLastHitAt))
+            return;
+
+        var now = Time.unscaledTime;
+        var idleAge = now - beatDrumCutInLastHitAt;
+        if (idleAge >= BeatDrumCutInHoldSeconds + BeatDrumCutInFadeSeconds)
+            return;
+
+        var fadeIn = Mathf.Clamp01((now - beatDrumCutInShownAt) / .12f);
+        var fadeOut = idleAge <= BeatDrumCutInHoldSeconds
+            ? 1f
+            : 1f - Mathf.Clamp01((idleAge - BeatDrumCutInHoldSeconds) /
+                                 BeatDrumCutInFadeSeconds);
+        var visibility = Mathf.SmoothStep(0f, 1f, fadeIn) *
+                         Mathf.SmoothStep(0f, 1f, fadeOut);
+        if (visibility <= .001f) return;
+
+        var panel = BeatPlateRect(70f, 286f, 980f, 602f);
+        var entrance = 1f - Mathf.SmoothStep(0f, 1f, fadeIn);
+        panel.x -= entrance * 32f;
+
+        var lastImpactAge = beatDrumCutInLastTrack >= 0
+            ? now - beatDrumImpactStartedAt[beatDrumCutInLastTrack]
+            : BeatDrumImpactSeconds;
+        if (lastImpactAge >= 0f && lastImpactAge < BeatDrumImpactSeconds)
+        {
+            var shake = 1f - lastImpactAge / BeatDrumImpactSeconds;
+            panel.x += Mathf.Sin(lastImpactAge * 104f +
+                                 beatDrumCutInLastTrack * 1.7f) * 2.2f * shake;
+            panel.y += Mathf.Cos(lastImpactAge * 86f +
+                                 beatDrumCutInLastTrack * 2.1f) * 1.35f * shake;
+        }
+
+        GUI.color = new Color(1f, 1f, 1f, visibility);
+        GUI.DrawTexture(panel, beatDrumCutInTexture,
+            ScaleMode.StretchToFill, true);
+
+        for (var track = 0; track < 3; track++)
+            DrawBeatDrumPadImpact(panel, track, visibility, now);
+
+        DrawBeatDrumCutInMeters(panel, visibility, now);
+        GUI.color = Color.white;
+    }
+
+    private void DrawBeatDrumPadImpact(Rect panel, int track,
+        float visibility, float now)
+    {
+        var age = now - beatDrumImpactStartedAt[track];
+        if (age < 0f || age >= BeatDrumImpactSeconds) return;
+
+        var progress = Mathf.Clamp01(age / BeatDrumImpactSeconds);
+        var strength = 1f - progress;
+        var press = Mathf.Sin(progress * Mathf.PI);
+        var source = BeatDrumPadSourceRect(track);
+        var destination = BeatDrumSourceToPanelRect(panel, source);
+        var pressed = new Rect(
+            destination.x - destination.width * .008f * press,
+            destination.y + destination.height * .030f * press,
+            destination.width * (1f + .016f * press),
+            destination.height * (1f - .045f * press));
+        var uv = BeatDrumSourceUv(source);
+
+        GUI.color = new Color(1f, 1f, 1f, visibility);
+        GUI.DrawTextureWithTexCoords(pressed, beatDrumCutInTexture, uv, true);
+
+        var color = track == 0 ? beatRose : track == 1 ? beatIce : acid;
+        if (studioLampGlowTexture != null)
+        {
+            var glow = new Rect(
+                pressed.x + pressed.width * .12f,
+                pressed.y + pressed.height * .16f,
+                pressed.width * .76f,
+                pressed.height * .68f);
+            GUI.color = new Color(color.r, color.g, color.b,
+                visibility * strength * .28f);
+            GUI.DrawTexture(glow, studioLampGlowTexture,
+                ScaleMode.StretchToFill, true);
+        }
+
+        DrawBeatDrumImpactRing(pressed, color, progress,
+            visibility * strength);
+    }
+
+    private static Rect BeatDrumPadSourceRect(int track)
+    {
+        if (track == 1) return new Rect(135f, 165f, 525f, 355f);
+        if (track == 2) return new Rect(935f, 245f, 455f, 370f);
+        return new Rect(380f, 415f, 720f, 455f);
+    }
+
+    private Rect BeatDrumSourceToPanelRect(Rect panel, Rect source)
+    {
+        return new Rect(
+            panel.x + source.x / beatDrumCutInTexture.width * panel.width,
+            panel.y + source.y / beatDrumCutInTexture.height * panel.height,
+            source.width / beatDrumCutInTexture.width * panel.width,
+            source.height / beatDrumCutInTexture.height * panel.height);
+    }
+
+    private Rect BeatDrumSourceUv(Rect source)
+    {
+        return new Rect(
+            source.x / beatDrumCutInTexture.width,
+            1f - (source.y + source.height) / beatDrumCutInTexture.height,
+            source.width / beatDrumCutInTexture.width,
+            source.height / beatDrumCutInTexture.height);
+    }
+
+    private void DrawBeatDrumImpactRing(Rect pad, Color color,
+        float progress, float alpha)
+    {
+        const int segmentCount = 18;
+        var center = new Vector2(pad.center.x,
+            pad.y + pad.height * (progress < .45f ? .53f : .50f));
+        var expansion = Mathf.Lerp(.34f, .58f, progress);
+        var radiusX = pad.width * expansion;
+        var radiusY = pad.height * expansion * .62f;
+        var segmentLength = Mathf.Max(4f, pad.width * .055f);
+        var savedMatrix = GUI.matrix;
+        GUI.color = new Color(color.r, color.g, color.b,
+            alpha * (1f - progress) * .80f);
+        for (var segment = 0; segment < segmentCount; segment++)
+        {
+            var angle = segment / (float)segmentCount * Mathf.PI * 2f;
+            var point = new Vector2(
+                center.x + Mathf.Cos(angle) * radiusX,
+                center.y + Mathf.Sin(angle) * radiusY);
+            GUI.matrix = savedMatrix;
+            GUIUtility.RotateAroundPivot(angle * Mathf.Rad2Deg + 90f, point);
+            GUI.DrawTexture(new Rect(point.x - segmentLength * .5f,
+                point.y - 1f, segmentLength, 2f), whiteTexture);
+        }
+        GUI.matrix = savedMatrix;
+    }
+
+    private void DrawBeatDrumCutInMeters(Rect panel, float visibility,
+        float now)
+    {
+        if (beatDrumCutInLastTrack < 0) return;
+        var age = now - beatDrumImpactStartedAt[beatDrumCutInLastTrack];
+        if (age < 0f || age >= BeatDrumImpactSeconds) return;
+
+        var strength = 1f - age / BeatDrumImpactSeconds;
+        var meterArea = new Rect(panel.x + panel.width * .461f,
+            panel.y + panel.height * .184f,
+            panel.width * .052f, panel.height * .153f);
+        var columns = 2;
+        var segments = 7;
+        var gap = Mathf.Max(1f, meterArea.height * .018f);
+        var segmentHeight = (meterArea.height - gap * (segments - 1)) / segments;
+        var columnWidth = meterArea.width * .32f;
+        for (var column = 0; column < columns; column++)
+        {
+            var lit = Mathf.Clamp(Mathf.CeilToInt(
+                (strength * .76f + .22f + column * .08f) * segments), 1, segments);
+            for (var segment = 0; segment < lit; segment++)
+            {
+                var color = segment >= 5 ? beatRose : segment >= 3 ? acid : beatIce;
+                GUI.color = new Color(color.r, color.g, color.b,
+                    visibility * (.28f + strength * .55f));
+                GUI.DrawTexture(new Rect(
+                    meterArea.x + column * meterArea.width * .53f,
+                    meterArea.yMax - (segment + 1) * segmentHeight - segment * gap,
+                    columnWidth, segmentHeight), whiteTexture);
+            }
         }
     }
 
@@ -1498,21 +1723,23 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawBeatPlayhead()
     {
         GUILayout.BeginHorizontal();
-        GUILayout.Label("时间 →", smallStyle, GUILayout.Width(112), GUILayout.Height(24));
+        GUILayout.Label(Loc("beat.timeline.time"), smallStyle,
+            GUILayout.Width(112), GUILayout.Height(24));
         for (var step = 0; step < 16; step++)
         {
             var old = GUI.backgroundColor;
             GUI.backgroundColor = step == currentBeatStep
                 ? beatColors[beatIndex]
                 : (step % 4 == 0 ? new Color(.38f, .30f, .48f) : new Color(.13f, .12f, .17f));
-            var marker = step % 4 == 0 ? $"拍{step / 4 + 1}" :
+            var marker = step % 4 == 0 ? LocFormat("beat.timeline.beat", step / 4 + 1) :
                 step % 4 == 2 ? "&" : "·";
             GUILayout.Label(new GUIContent(step == currentBeatStep ? "▼" : marker,
-                    $"第 {step / 4 + 1} 拍 · 第 {step % 4 + 1} 小格"),
+                    LocFormat("beat.timeline.marker", step / 4 + 1, step % 4 + 1)),
                 tagStyle, GUILayout.Width(42), GUILayout.Height(24));
             GUI.backgroundColor = old;
         }
-        GUILayout.Label("音量", smallStyle, GUILayout.Width(120), GUILayout.Height(24));
+        GUILayout.Label(Loc("beat.timeline.volume"), smallStyle,
+            GUILayout.Width(120), GUILayout.Height(24));
         GUILayout.EndHorizontal();
         GUILayout.Space(5);
     }
@@ -1528,11 +1755,11 @@ public sealed partial class ShowMeTheRapDemo
         var pitchLabels = new[] { "AIRY", "BRIGHT", "STEADY", "DARK", "DEEP" };
         var pitchTooltips = new[]
         {
-            "AIRY｜最高、最轻。适合飘起来、很明亮的旋律。",
-            "BRIGHT｜偏高、清晰。适合有精神、容易被记住的旋律。",
-            "STEADY｜位于中间，最稳妥。第一次写旋律可以从这里开始。",
-            "DARK｜偏低、偏沉。适合夜晚、压迫或更严肃的感觉。",
-            "DEEP｜最低、最厚。适合增加重量感或给一句旋律收尾。"
+            Loc("beat.pitch.airy"),
+            Loc("beat.pitch.bright"),
+            Loc("beat.pitch.steady"),
+            Loc("beat.pitch.dark"),
+            Loc("beat.pitch.deep")
         };
         // The label column occupies the narrow framed strip immediately left of
         // the note grid (source X 1098..1166). Keep the label bounds identical
@@ -1621,7 +1848,9 @@ public sealed partial class ShowMeTheRapDemo
                     melodyLaneLengths[pointedPitch, existing] = 0;
                     RefreshPrimaryMelodyNote(existing);
                     RebuildBeat(existing);
-                    status = $"已删除第 {existing / 4 + 1} 拍的旋律音符";
+                    OnMelodyPatternEdited(existing, pointedPitch, true);
+                    status = SettingsText($"已删除第 {existing / 4 + 1} 拍的旋律音符",
+                        $"REMOVED MELODY NOTE ON BEAT {existing / 4 + 1}");
                 }
                 currentEvent.Use();
             }
@@ -1664,8 +1893,12 @@ public sealed partial class ShowMeTheRapDemo
             var completedPitch = melodyDragPitch;
             melodyDragPitch = -1;
             RebuildBeat(completedStep);
-            status = $"旋律音符已保存：第 {completedStep / 4 + 1} 拍开始，长度 " +
-                     $"{melodyLaneLengths[Mathf.Clamp(completedPitch, 0, 4), completedStep]} 格";
+            OnMelodyPatternEdited(completedStep, completedPitch, false);
+            var savedLength = melodyLaneLengths[
+                Mathf.Clamp(completedPitch, 0, 4), completedStep];
+            status = SettingsText(
+                $"旋律音符已保存：第 {completedStep / 4 + 1} 拍开始，长度 {savedLength} 格",
+                $"MELODY NOTE SAVED: STARTS ON BEAT {completedStep / 4 + 1}, LENGTH {savedLength} STEPS");
             currentEvent.Use();
         }
     }
@@ -1716,8 +1949,20 @@ public sealed partial class ShowMeTheRapDemo
 
     private void UpdateBeatGame()
     {
-        if (showingPrologue || stage != Stage.Beat || phoneOpen || storeOpen ||
-            beatSource == null || beatSource.clip == null || !beatSource.isPlaying)
+        if (showingPrologue || stage != Stage.Beat || phoneOpen || storeOpen)
+        {
+            currentBeatStep = -1;
+            return;
+        }
+
+        if (beatboxMode)
+        {
+            currentBeatStep = CurrentBeatboxAbsoluteStep() % 16;
+            return;
+        }
+
+        if (beatSource == null || beatSource.clip == null ||
+            !beatSource.isPlaying)
         {
             currentBeatStep = -1;
             return;
@@ -1737,7 +1982,8 @@ public sealed partial class ShowMeTheRapDemo
 
         pattern[track, targetStep] = true;
         if (padPreviewClips != null && track < padPreviewClips.Length && padPreviewClips[track] != null)
-            padSource.PlayOneShot(padPreviewClips[track], trackVolumes[track]);
+            PlayDrumPadClip(padPreviewClips[track], track,
+                trackVolumes[track]);
         padFlashUntil[track] = Time.unscaledTime + .14f;
         rhythmHits++;
         if (timingError <= .025f)
@@ -1761,7 +2007,9 @@ public sealed partial class ShowMeTheRapDemo
         rhythmBestCombo = Mathf.Max(rhythmBestCombo, rhythmCombo);
         rhythmJudgementUntil = Time.unscaledTime + .55f;
         RebuildBeat();
-        status = $"{trackNames[track]} 落在第 {targetStep + 1} 格 · {rhythmJudgement} · BEST {rhythmBestCombo}";
+        status = SettingsText(
+            $"{trackNames[track]} 落在第 {targetStep + 1} 格 · {rhythmJudgement} · BEST {rhythmBestCombo}",
+            $"{trackNames[track]} LANDED ON STEP {targetStep + 1} · {rhythmJudgement} · BEST {rhythmBestCombo}");
     }
 
     private float RhythmGroove()
@@ -1772,10 +2020,20 @@ public sealed partial class ShowMeTheRapDemo
 
     private void BuildPadPreviewClips()
     {
-        if (padPreviewClips != null && padPreviewStyle == beatIndex) return;
-        var previewKick = StyleSample(styleKicks, beatIndex, kitKick);
-        var previewSnare = StyleSample(styleSnares, beatIndex, kitSnare);
-        var previewHat = StyleSample(styleHats, beatIndex, kitHat);
+        if (padPreviewClips != null && padPreviewStyle == beatIndex &&
+            PadDrumPreviewsReady()) return;
+        var previewKick = ActiveKickSample(beatIndex);
+        var previewSnare = ActiveSnareSample(beatIndex);
+        var previewHat = ActiveHatSample(beatIndex);
+        if ((previewKick == null || previewSnare == null || previewHat == null) &&
+            Time.unscaledTime >= nextPadPreviewSampleRetryAt)
+        {
+            nextPadPreviewSampleRetryAt = Time.unscaledTime + .75f;
+            LoadRealDrumKit();
+            previewKick = ActiveKickSample(beatIndex);
+            previewSnare = ActiveSnareSample(beatIndex);
+            previewHat = ActiveHatSample(beatIndex);
+        }
         var previewMelody = StyleSample(styleAccents, beatIndex, kitBass);
         var previewBass = StyleSample(styleBassSamples, beatIndex, kit808);
         var melodyClip = melodyInstrument == 0
@@ -1789,7 +2047,14 @@ public sealed partial class ShowMeTheRapDemo
             melodyClip,
             CreatePreviewClip("Pad 808", previewBass, 44100)
         };
-        padPreviewStyle = beatIndex;
+        padPreviewStyle = PadDrumPreviewsReady() ? beatIndex : -1;
+    }
+
+    private bool PadDrumPreviewsReady()
+    {
+        return padPreviewClips != null && padPreviewClips.Length >= 3 &&
+               padPreviewClips[0] != null && padPreviewClips[1] != null &&
+               padPreviewClips[2] != null;
     }
 
     private AudioClip CreateInstrumentPreviewClip()
@@ -1925,6 +2190,14 @@ public sealed partial class ShowMeTheRapDemo
         rhythmJudgement = "READY";
         rhythmJudgementUntil = 0f;
         Array.Clear(padFlashUntil, 0, padFlashUntil.Length);
+        beatDrumCutInShownAt = float.NegativeInfinity;
+        beatDrumCutInLastHitAt = float.NegativeInfinity;
+        beatDrumCutInLastTrack = -1;
+        for (var track = 0; track < beatDrumImpactStartedAt.Length; track++)
+            beatDrumImpactStartedAt[track] = float.NegativeInfinity;
+        arrangementEditCount = 0;
+        SetArrangementResponse("BEAT ↔ MELODY", "— LISTENING",
+            "EDIT EITHER SIDE", 0);
     }
 
 }

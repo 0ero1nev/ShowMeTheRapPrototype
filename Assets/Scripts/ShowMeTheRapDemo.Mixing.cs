@@ -13,7 +13,10 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawMix()
     {
         var pageEnabled = GUI.enabled;
-        var working = isMixing || isTranscribing;
+        // Mastering and vocal transcription are independent jobs.  The local
+        // recognizer may need to load a model or analyze a long take, but that
+        // must not keep the mix room in its blocking "working" state.
+        var working = isMixing;
         var plate = MixPlateLocalRect();
         if (mixHardwarePlateTexture != null)
         {
@@ -55,7 +58,7 @@ public sealed partial class ShowMeTheRapDemo
         {
             GenerateRelease();
             stage = Stage.Release;
-            status = "虚拟发行完成：没有任何录音离开你的电脑";
+            status = Loc("mix.status.released");
             BeginReleaseComments();
         }
         if (tutorialRunActive)
@@ -118,8 +121,7 @@ public sealed partial class ShowMeTheRapDemo
         var sourceYs = new[] { 241f, 326f, 412f, 499f };
         for (var row = 0; row < thresholds.Length; row++)
         {
-            var complete = mixProgress >= thresholds[row] &&
-                           (row < 3 || !isTranscribing);
+            var complete = mixProgress >= thresholds[row];
             for (var segment = 0; segment < 6; segment++)
             {
                 // Align to the illuminated inner faces, not the black bezels.
@@ -200,10 +202,10 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawMixTranscriptResult(Rect rect)
     {
-        // Once both mastering and local ASR are complete, the engineer feed is
-        // replaced entirely by the words that were actually recognized from
-        // this take. Never fall back to the lyric guide here: the screen is
-        // evidence of what the microphone heard.
+        // Mastering can finish before local ASR. The same feed then shows the
+        // transcript as soon as it arrives, without blocking the mix controls.
+        // Never fall back to the lyric guide here: this screen is evidence of
+        // what the microphone actually heard.
         GUI.color = new Color(.003f, .010f, .019f, .985f);
         GUI.DrawTexture(rect, whiteTexture);
         GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .045f);
@@ -267,12 +269,22 @@ public sealed partial class ShowMeTheRapDemo
                 }
             }
         }
+        else if (isTranscribing)
+        {
+            GUI.color = new Color(.66f, .63f, .72f);
+            GUI.Label(new Rect(rect.x + inset, rect.y + headerHeight + 38f,
+                    rect.width - inset * 2f, rect.height * .42f),
+                SettingsText(
+                    "混音已完成\n\n歌词正在后台识别，不影响试听或继续提交",
+                    "MIX COMPLETE\n\nTRANSCRIBING IN THE BACKGROUND · PREVIEW OR SUBMIT ANY TIME"),
+                releaseCommentStyle);
+        }
         else
         {
             GUI.color = new Color(.66f, .63f, .72f);
             GUI.Label(new Rect(rect.x + inset, rect.y + headerHeight + 38f,
                     rect.width - inset * 2f, rect.height * .42f),
-                "没有识别出清晰唱词\n\n" + transcriptionStatus,
+                LocFormat("mix.transcript.empty", transcriptionStatus),
                 releaseCommentStyle);
         }
 
@@ -280,8 +292,12 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(rect.x + inset, rect.yMax - rect.height * .10f,
                 rect.width - inset * 2f, rect.height * .08f),
             !string.IsNullOrWhiteSpace(transcribedLyrics)
-                ? $"TRANSCRIPT SAVED // {transcribedLyrics.Length} 字 // " +
-                  $"{TranscriptViewportRangeLabel()} // 录音未上传"
+                ? LocFormat("mix.transcript.saved", transcribedLyrics.Length,
+                    TranscriptViewportRangeLabel())
+                : isTranscribing
+                    ? SettingsText(
+                        "BACKGROUND TRANSCRIPT // 识别完成后自动更新 // 录音未上传",
+                        "BACKGROUND TRANSCRIPT // UPDATES WHEN READY // AUDIO NOT UPLOADED")
                 : $"TRANSCRIPT EMPTY // {transcriptionStatus}",
             releaseSmallStyle);
         GUI.color = Color.white;
@@ -342,12 +358,14 @@ public sealed partial class ShowMeTheRapDemo
         {
             beatSource.Pause();
             vocalSource.Pause();
-            status = "PREVIEW PAUSED // 混音师终于可以喘口气";
+            status = SettingsText("PREVIEW PAUSED // 混音师终于可以喘口气",
+                "PREVIEW PAUSED // THE ENGINEER CAN FINALLY BREATHE");
             return;
         }
         beatSource.UnPause();
         vocalSource.UnPause();
-        status = "PREVIEW // 正在监听混音结果";
+        status = SettingsText("PREVIEW // 正在监听混音结果",
+            "PREVIEW // LISTENING TO THE MIX");
     }
 
 
@@ -382,22 +400,18 @@ public sealed partial class ShowMeTheRapDemo
         mixProgress = 0f;
         mixStartedAt = Time.realtimeSinceStartup;
         mixElapsedSeconds = 0f;
-        if (!isTranscribing && string.IsNullOrWhiteSpace(transcribedLyrics))
-        {
-            transcriptionStatus = "正在准备本地语音识别……";
-            var currentTranscriptionGeneration = ++transcriptionGeneration;
-            StartCoroutine(TranscribeVocalRoutine(currentTranscriptionGeneration));
-        }
-        status = "本地处理：对齐句子、压缩、EQ、制造一点奇迹";
+        // StopRecording owns the single final-transcription request for a take.
+        // Do not start it again here when an earlier attempt produced no text.
+        status = SettingsText("本地处理：对齐句子、压缩、EQ、制造一点奇迹",
+            "LOCAL PROCESSING: ALIGNMENT, COMPRESSION, EQ, AND A SMALL MIRACLE");
         StartCoroutine(MixRoutine());
     }
 
     private IEnumerator MixRoutine()
     {
-        // Progress is milestone-driven. There is deliberately no minimum
-        // presentation delay: a take with no pending DSP or transcription can
-        // finish almost immediately, while a real ASR/DSP job takes as long as
-        // the machine actually needs.
+        // Progress is milestone-driven with no artificial presentation delay.
+        // Only mix-related audio setup belongs here; ASR has its own background
+        // lifecycle and must never extend this routine.
         mixProgress = .08f;
         beatSource.Stop();
         vocalSource.Stop();
@@ -408,7 +422,7 @@ public sealed partial class ShowMeTheRapDemo
         var requiresAutoToneRender = autoToneUnlocked && autoToneEnabled &&
                                      vocalClip != null && autoToneClip == null;
         if (requiresAutoToneRender)
-            status = "正在生成 AUTO TUNE 人声……";
+            status = Loc("mix.progress.autotune");
         vocalSource.clip = ActiveVocalClip();
         mixProgress = requiresAutoToneRender ? .68f : .58f;
         vocalSource.volume = 0.92f;
@@ -419,21 +433,17 @@ public sealed partial class ShowMeTheRapDemo
         beatSource.PlayScheduled(dspStart);
         vocalSource.PlayScheduled(dspStart + Mathf.Max(0f, vocalTimingOffset));
 
-        mixProgress = isTranscribing ? .78f : .92f;
-        while (isMixing && isTranscribing)
-        {
-            // ASR does not expose reliable fractional progress, so stay on its
-            // real milestone instead of inventing a time-based percentage.
-            mixElapsedSeconds = Mathf.Max(0f,
-                Time.realtimeSinceStartup - mixStartedAt);
-            yield return null;
-        }
+        // Audio setup is complete. Transcription continues in the background
+        // and updates the transcript panel whenever its result arrives.
+        mixProgress = .92f;
+        yield return null;
         if (!isMixing) yield break;
         mixProgress = 1f;
         mixElapsedSeconds = Mathf.Max(0f,
             Time.realtimeSinceStartup - mixStartedAt);
         isMixing = false;
-        status = $"后期完成 · 实际处理 {mixElapsedSeconds:0.00} 秒";
+        status = SettingsText($"后期完成 · 实际处理 {mixElapsedSeconds:0.00} 秒",
+            $"MIX COMPLETE · PROCESSED IN {mixElapsedSeconds:0.00} SECONDS");
     }
 
     private void PlayTakeTogether()
@@ -449,7 +459,9 @@ public sealed partial class ShowMeTheRapDemo
         var dspStart = AudioSettings.dspTime + .1d;
         beatSource.PlayScheduled(dspStart);
         vocalSource.PlayScheduled(dspStart + Mathf.Max(0f, vocalTimingOffset));
-        status = $"对齐试听 · 人声偏移 {vocalTimingOffset * 1000f:+0;-0;0}ms";
+        status = SettingsText(
+            $"对齐试听 · 人声偏移 {vocalTimingOffset * 1000f:+0;-0;0}ms",
+            $"SYNC PREVIEW · VOCAL OFFSET {vocalTimingOffset * 1000f:+0;-0;0}ms");
     }
 
     private void PlayVocalSolo()
@@ -461,14 +473,16 @@ public sealed partial class ShowMeTheRapDemo
         vocalSource.volume = 1f;
         vocalSource.time = 0f;
         vocalSource.Play();
-        status = $"正在单独试听人声 Take · {vocalClip.length:0.0} 秒";
+        status = SettingsText($"正在单独试听人声 Take · {vocalClip.length:0.0} 秒",
+            $"PREVIEWING VOCAL TAKE · {vocalClip.length:0.0} SECONDS");
     }
 
     private void StopTakePreview()
     {
         beatSource.Stop();
         vocalSource.Stop();
-        status = "试听已停止 · 可以重录或使用这个 Take";
+        status = SettingsText("试听已停止 · 可以重录或使用这个 Take",
+            "PREVIEW STOPPED · RETAKE OR USE THIS TAKE");
     }
 
 
@@ -507,18 +521,15 @@ public sealed partial class ShowMeTheRapDemo
 
     private string MixStatus()
     {
-        if (mixProgress < .22f) return "正在准备音频缓冲区……";
-        if (mixProgress < .58f) return "正在建立 Beat 与人声同步预览……";
+        if (mixProgress < .22f) return Loc("mix.progress.buffer");
+        if (mixProgress < .58f) return Loc("mix.progress.sync");
         if (mixProgress < .78f) return autoToneEnabled && autoToneUnlocked
-            ? "正在生成 AUTO TUNE 人声……"
-            : "正在载入原始人声……";
-        if (isTranscribing) return string.IsNullOrWhiteSpace(transcriptionStatus)
-            ? "正在进行本地歌词识别……"
-            : transcriptionStatus;
-        if (mixProgress < 1f) return "正在提交最后的处理结果……";
+            ? Loc("mix.progress.autotune")
+            : Loc("mix.progress.raw");
+        if (mixProgress < 1f) return Loc("mix.progress.final");
         return autoToneEnabled && autoToneUnlocked
-            ? $"处理完成 ✓　AUTO TUNE ✓　{mixElapsedSeconds:0.00} SEC"
-            : $"处理完成 ✓　原始人声保留 ✓　{mixElapsedSeconds:0.00} SEC";
+            ? LocFormat("mix.progress.done_tuned", mixElapsedSeconds)
+            : LocFormat("mix.progress.done_raw", mixElapsedSeconds);
     }
 
 
