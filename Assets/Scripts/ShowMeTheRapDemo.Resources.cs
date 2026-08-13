@@ -2,6 +2,20 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private const string DissHeroFramesResource =
+        "UI/DissFighters/DissPlayerHeroFramesV2";
+    private static readonly string[] DissOpponentFramesResources =
+    {
+        "UI/DissFighters/DissOpponentRustyKidFramesV2",
+        "UI/DissFighters/DissOpponentVantaVeeFramesV2",
+        "UI/DissFighters/DissOpponentStaticGhostFramesV2"
+    };
+    private static readonly string[] DissOpponentFramesAssetNames =
+    {
+        "DissOpponentRustyKidFramesV2",
+        "DissOpponentVantaVeeFramesV2",
+        "DissOpponentStaticGhostFramesV2"
+    };
     private float nextBundledVisualResourceRetryAt;
     private bool editorResourceFallbackReported;
 
@@ -58,6 +72,14 @@ public sealed partial class ShowMeTheRapDemo
             "UI/LyricPhraseRushPlate");
         LoadTextureIfMissing(ref lyricPhraseRushFullPageV2Texture,
             "UI/LyricPhraseRushFullPageV2");
+        LoadTextureIfMissing(ref lyricStudioConsoleFullPageV3Texture,
+            "UI/LyricStudioConsoleFullPageV3");
+        LoadTextureIfMissing(ref lyricStudioConsoleFullPageV5Texture,
+            "UI/LyricStudioConsoleFullPageV5");
+        LoadTextureIfMissing(ref lyricStudioConsoleFullPageV6Texture,
+            "UI/LyricStudioConsoleFullPageV6");
+        LoadTextureIfMissing(ref lyricStudioConsoleFullPageV7Texture,
+            "UI/LyricStudioConsoleFullPageV7");
         LoadTextureIfMissing(ref lyricPhraseRushCardTexture,
             "UI/LyricPhraseRushCard");
         LoadTextureIfMissing(ref recordHardwarePlateTexture,
@@ -69,6 +91,8 @@ public sealed partial class ShowMeTheRapDemo
             "UI/ReleaseForumPlate");
         LoadTextureIfMissing(ref releaseCommentAvatarsTexture,
             "UI/ReleaseCommentAvatars");
+        LoadTextureIfMissing(ref oldSchoolKitRevealFramesTexture,
+            "UI/OldSchoolKitRevealFrames");
         LoadTextureIfMissing(ref settingsButtonIconTexture,
             "UI/SettingsButtonIcon");
 
@@ -101,9 +125,27 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref dissPlayerFramesTexture, "UI/DissPlayerFrames");
         LoadTextureIfMissing(ref dissOpponentFramesTexture,
             "UI/DissOpponentFrames");
+        var fixedHeroFrames = LoadBundledTexture(DissHeroFramesResource);
+        if (fixedHeroFrames != null)
+            dissPlayerFramesTexture = fixedHeroFrames;
+        dissOpponentFrameVariants = new[]
+        {
+            LoadBundledTexture(DissOpponentFramesResources[0]),
+            LoadBundledTexture(DissOpponentFramesResources[1]),
+            LoadBundledTexture(DissOpponentFramesResources[2])
+        };
+        if (dissOpponentFrameVariants[0] != null)
+            dissOpponentFramesTexture = dissOpponentFrameVariants[0];
         LoadTextureIfMissing(ref dissNoteArrowTexture, "UI/DissNoteArrow");
         LoadTextureIfMissing(ref dissNoteImpactFramesTexture,
             "UI/DissNoteImpactFrames");
+        if (dissEnemyNoteArrowTexture == null && dissNoteArrowTexture != null)
+            dissEnemyNoteArrowTexture = BuildDissEnemyAttackTexture(
+                dissNoteArrowTexture, "Diss Enemy Red Note Arrow");
+        if (dissEnemyNoteImpactFramesTexture == null &&
+            dissNoteImpactFramesTexture != null)
+            dissEnemyNoteImpactFramesTexture = BuildDissEnemyAttackTexture(
+                dissNoteImpactFramesTexture, "Diss Enemy Red Impact Frames");
         LoadTextureIfMissing(ref customMelodySamplerPlateTexture,
             "UI/CustomMelodySamplerPlate");
         LoadTextureIfMissing(ref careerCityMapTexture, "UI/CareerCityMap");
@@ -114,14 +156,60 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureDissAnimationTexture(dissForegroundCrowdFramesTexture);
         ConfigureDissAnimationTexture(dissPlayerFramesTexture);
         ConfigureDissAnimationTexture(dissOpponentFramesTexture);
+        if (dissOpponentFrameVariants != null)
+        {
+            for (var index = 0; index < dissOpponentFrameVariants.Length;
+                 index++)
+                ConfigureDissAnimationTexture(
+                    dissOpponentFrameVariants[index]);
+        }
         ConfigureDissAnimationTexture(dissNoteArrowTexture);
         ConfigureDissAnimationTexture(dissNoteImpactFramesTexture);
+        ConfigureDissAnimationTexture(dissEnemyNoteArrowTexture);
+        ConfigureDissAnimationTexture(dissEnemyNoteImpactFramesTexture);
         ConfigureBundledTexture(lyricPhraseRushFullPageV2Texture);
+        ConfigureBundledTexture(lyricStudioConsoleFullPageV3Texture);
+        ConfigureBundledTexture(lyricStudioConsoleFullPageV5Texture);
+        ConfigureBundledTexture(lyricStudioConsoleFullPageV6Texture);
+        ConfigureBundledTexture(lyricStudioConsoleFullPageV7Texture);
         ConfigureBundledTexture(beatDrumCutInTexture);
         ConfigureBundledTexture(releaseCommentAvatarsTexture);
+        ConfigureBundledTexture(oldSchoolKitRevealFramesTexture);
         ConfigureBundledTexture(careerCityMapTexture);
         ConfigureBundledTexture(careerMapLauncherIconTexture);
         ConfigureBundledTexture(settingsButtonIconTexture);
+    }
+
+    private static Texture2D BuildDissEnemyAttackTexture(Texture2D source,
+        string textureName)
+    {
+        if (source == null || !source.isReadable) return null;
+        var sourcePixels = source.GetPixels32();
+        var resultPixels = new Color32[sourcePixels.Length];
+        for (var index = 0; index < sourcePixels.Length; index++)
+        {
+            var pixel = sourcePixels[index];
+            var intensity = Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b)) /
+                            255f;
+            var hotCore = Mathf.Clamp01((intensity - .62f) / .38f);
+            var red = Mathf.Clamp01(intensity * 1.18f);
+            var green = Mathf.Lerp(intensity * .045f, 1f, hotCore * .72f);
+            var blue = Mathf.Lerp(intensity * .075f, .92f, hotCore * .62f);
+            resultPixels[index] = new Color(red, green, blue,
+                pixel.a / 255f);
+        }
+
+        var texture = new Texture2D(source.width, source.height,
+            TextureFormat.RGBA32, false)
+        {
+            name = textureName,
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.DontSave
+        };
+        texture.SetPixels32(resultPixels);
+        texture.Apply(false, true);
+        return texture;
     }
 
     private static void ConfigureBundledTexture(Texture2D texture)
@@ -144,6 +232,10 @@ public sealed partial class ShowMeTheRapDemo
                lyricHardwarePlateTexture != null &&
                lyricPhraseRushPlateTexture != null &&
                lyricPhraseRushFullPageV2Texture != null &&
+               lyricStudioConsoleFullPageV3Texture != null &&
+               lyricStudioConsoleFullPageV5Texture != null &&
+               lyricStudioConsoleFullPageV6Texture != null &&
+               lyricStudioConsoleFullPageV7Texture != null &&
                lyricPhraseRushCardTexture != null &&
                recordHardwarePlateTexture != null && mixHardwarePlateTexture != null &&
                mixEngineerFramesTexture != null && releaseForumPlateTexture != null &&
@@ -161,11 +253,57 @@ public sealed partial class ShowMeTheRapDemo
 
     private void EnsureBundledVisualResources()
     {
+        // Script recompiles preserve the old runtime texture references. Keep
+        // the Diss roster outside the generic "everything is non-null" early
+        // return so the new modular fighters replace the legacy silhouettes
+        // immediately, without requiring the editor or the current run to be
+        // restarted.
+        EnsureDissFighterVisualResources();
         if (BundledVisualResourcesReady() ||
             Time.unscaledTime < nextBundledVisualResourceRetryAt)
             return;
 
         nextBundledVisualResourceRetryAt = Time.unscaledTime + 1f;
         LoadBundledVisualResources();
+    }
+
+    private void EnsureDissFighterVisualResources()
+    {
+        var heroChanged = dissPlayerFramesTexture == null ||
+                          dissPlayerFramesTexture.name !=
+                          "DissPlayerHeroFramesV2";
+        if (heroChanged)
+        {
+            var hero = LoadBundledTexture(DissHeroFramesResource);
+            if (hero != null)
+            {
+                dissPlayerFramesTexture = hero;
+                ConfigureDissAnimationTexture(dissPlayerFramesTexture);
+            }
+        }
+
+        if (dissOpponentFrameVariants == null ||
+            dissOpponentFrameVariants.Length != DissOpponentFramesResources.Length)
+            dissOpponentFrameVariants =
+                new Texture2D[DissOpponentFramesResources.Length];
+
+        for (var index = 0; index < DissOpponentFramesResources.Length; index++)
+        {
+            var current = dissOpponentFrameVariants[index];
+            if (current != null &&
+                current.name == DissOpponentFramesAssetNames[index])
+                continue;
+            current = LoadBundledTexture(DissOpponentFramesResources[index]);
+            if (current == null) continue;
+            dissOpponentFrameVariants[index] = current;
+            ConfigureDissAnimationTexture(current);
+        }
+
+        var selected = Mathf.Clamp(dissOpponentProfileIndex, 0,
+            DissOpponentFramesResources.Length - 1);
+        var selectedTexture = dissOpponentFrameVariants[selected];
+        if (selectedTexture != null &&
+            dissOpponentFramesTexture != selectedTexture)
+            dissOpponentFramesTexture = selectedTexture;
     }
 }

@@ -4,9 +4,11 @@ public sealed partial class ShowMeTheRapDemo
 {
     private bool firstReleaseKitEventPending;
     private bool firstReleaseKitEventActive;
-    private bool firstReleaseKitStorySeen;
     private int firstReleaseKitEventPhase;
     private float firstReleaseKitEventPhaseAt;
+    private int firstReleaseKitDialogueLastVisibleCount;
+    private bool firstReleaseKitDialogueRevealed;
+    private bool oldSchoolKitCleanBlingPlayed;
     private bool oldSchoolDrumKitUnlocked;
     private bool oldSchoolDrumKitEquipped;
     private bool djMikeContactUnlocked;
@@ -119,12 +121,17 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool TryBeginFirstReleaseKitEvent()
     {
-        if (!firstReleaseKitEventPending || firstReleaseKitStorySeen)
+        if (!firstReleaseKitEventPending || oldSchoolDrumKitUnlocked)
             return false;
+        // Normally the release timeline has already stopped the song. Keep a
+        // defensive stop here for skipped presentations and restored saves.
+        StopReleaseSongPlayback();
         firstReleaseKitEventPending = false;
         firstReleaseKitEventActive = true;
         firstReleaseKitEventPhase = 0;
         firstReleaseKitEventPhaseAt = Time.unscaledTime;
+        oldSchoolKitCleanBlingPlayed = false;
+        ResetFirstReleaseKitDialogueReveal();
         PlayReleaseSfx(releaseRevealClip, .78f, .82f);
         return true;
     }
@@ -144,17 +151,17 @@ public sealed partial class ShowMeTheRapDemo
     private void AdvanceFirstReleaseKitEvent()
     {
         if (!firstReleaseKitEventActive) return;
-        if (firstReleaseKitEventPhase == 1 &&
-            Time.unscaledTime - firstReleaseKitEventPhaseAt < .72f)
+        if (Time.unscaledTime - firstReleaseKitEventPhaseAt <
+            FirstReleaseKitPhaseLockDuration())
             return;
         if (firstReleaseKitEventPhase < 5)
         {
             firstReleaseKitEventPhase++;
             firstReleaseKitEventPhaseAt = Time.unscaledTime;
+            ResetFirstReleaseKitDialogueReveal();
             if (firstReleaseKitEventPhase == 5)
             {
                 UnlockAndEquipOldSchoolKit();
-                PlayReleaseSfx(releaseRewardClip, .82f, .94f);
             }
             else
             {
@@ -164,7 +171,6 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
 
-        firstReleaseKitStorySeen = true;
         firstReleaseKitEventActive = false;
         ReturnToStudioAfterRelease();
         UnlockDjMikeContact();
@@ -179,6 +185,7 @@ public sealed partial class ShowMeTheRapDemo
         contactsUnread = true;
         taskUnread = true;
         phoneNotificationWasPending = false;
+        ShowPhoneMessagePopup(1);
     }
 
     private void DrawFirstReleaseKitEvent()
@@ -202,51 +209,81 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText("UNDERGO // 地下室档案",
                 "UNDERGO // BASEMENT ARCHIVE"), releaseHeaderStyle);
 
-        var stats = ReleasePlateRect(184f, 185f, 410f, 138f);
-        DrawReleaseEventPanel(stats, beatIce);
-        GUI.Label(new Rect(stats.x + 20f, stats.y + 16f,
-                stats.width - 40f, 30f),
+        // Keep the release result as a quiet status strip. The recovered kit,
+        // not a stack of floating information panels, owns the center stage.
+        GUI.color = new Color(.63f, .67f, .76f);
+        GUI.Label(ReleasePlateRect(970f, 108f, 220f, 34f),
             SettingsText("第一首歌发布", "FIRST TRACK RELEASED"),
             releaseSmallStyle);
-        GUI.color = acid;
-        GUI.Label(new Rect(stats.x + 20f, stats.y + 50f,
-                stats.width - 40f, 34f),
-            $"+ {plays:N0} PLAYS", releaseHeaderStyle);
-        GUI.color = beatRose;
-        GUI.Label(new Rect(stats.x + 20f, stats.y + 86f,
-                stats.width - 40f, 34f),
-            $"+ {releaseFanGain:N0} FANS", releaseHeaderStyle);
+        // Plays can grow to four or five digits. The old pair of fixed labels
+        // overflowed into each other, so render both rewards as one fitted
+        // status line with a shared baseline.
+        var releaseRewardText = $"+ {plays:N0} PLAYS   /   " +
+                                $"+ {releaseFanGain:N0} FANS";
+        var releaseRewardRect = ReleasePlateRect(1175f, 108f, 295f, 34f);
+        var releaseRewardStyle = BuilderFittedStyle(releaseRewardText,
+            releaseRewardRect.width - 8f, releaseRewardRect.height - 4f);
+        releaseRewardStyle.alignment = TextAnchor.MiddleCenter;
+        releaseRewardStyle.fontStyle = FontStyle.Bold;
+        GUI.color = new Color(.82f, .91f, .91f);
+        GUI.Label(releaseRewardRect, releaseRewardText, releaseRewardStyle);
 
-        var bossPortrait = ReleasePlateRect(184f, 365f, 126f, 142f);
+        DrawOldDrumMachineReveal(ReleasePlateRect(515f, 150f, 640f, 470f));
+
+        // The boss dialogue is a single fixed subtitle panel. Every phase is
+        // the boss speaking; there is no player reply or dialogue choice.
+        var dialogue = ReleasePlateRect(165f, 645f, 1215f, 155f);
+        DrawReleaseEventPanel(dialogue, beatLavender);
+        var bossPortrait = ReleasePlateRect(185f, 661f, 112f, 112f);
         DrawBeatBossPortrait(bossPortrait);
         GUI.color = beatLavender;
-        GUI.Label(ReleasePlateRect(185f, 514f, 260f, 28f),
+        GUI.Label(ReleasePlateRect(320f, 657f, 315f, 27f),
             SettingsText("老板 // UNDERGO", "BOSS // UNDERGO"),
             releaseSmallStyle);
-
-        var dialogue = ReleasePlateRect(335f, 357f, 570f, 235f);
-        DrawReleaseEventPanel(dialogue, beatLavender);
+        const float dialogueCharactersPerSecond = 18f;
+        var fullDialogue = FirstReleaseKitDialogue();
+        var dialogueElapsed = Mathf.Max(0f,
+            Time.unscaledTime - firstReleaseKitEventPhaseAt);
+        var dialogueVisibleCount = firstReleaseKitDialogueRevealed
+            ? fullDialogue.Length
+            : Mathf.Clamp(Mathf.FloorToInt(dialogueElapsed *
+                dialogueCharactersPerSecond), 0, fullDialogue.Length);
+        UpdatePixelDialogueBlip(fullDialogue, dialogueVisibleCount,
+            ref firstReleaseKitDialogueLastVisibleCount);
+        var dialogueComplete = dialogueVisibleCount >= fullDialogue.Length;
         GUI.color = new Color(.84f, .90f, .96f);
-        GUI.Label(new Rect(dialogue.x + 22f, dialogue.y + 18f,
-                dialogue.width - 44f, dialogue.height - 36f),
-            FirstReleaseKitDialogue(), releaseCommentStyle);
+        GUI.Label(ReleasePlateRect(320f, 692f, 795f, 78f),
+            fullDialogue.Substring(0, dialogueVisibleCount),
+            releaseCommentStyle);
 
-        DrawOldDrumMachineReveal(ReleasePlateRect(965f, 183f, 390f, 410f));
-
-        var next = ReleasePlateRect(540f, 720f, 590f, 68f);
+        var next = ReleasePlateRect(1150f, 721f, 205f, 52f);
         tutorialReleaseFinishRect = TutorialContentRect(next);
-        var canContinue = firstReleaseKitEventPhase != 1 ||
-                          Time.unscaledTime - firstReleaseKitEventPhaseAt >= .72f;
+        var canContinue = Time.unscaledTime - firstReleaseKitEventPhaseAt >=
+                          FirstReleaseKitPhaseLockDuration();
         GUI.color = canContinue ? Color.white : new Color(.42f, .42f, .48f);
         GUI.Label(next, firstReleaseKitEventPhase == 5
-            ? SettingsText("带上旧鼓组，回到地下室  >",
-                "TAKE THE KIT BACK TO THE BASEMENT  >")
+            ? SettingsText("带走  >", "TAKE IT  >")
             : SettingsText("继续  >", "CONTINUE  >"), releaseButtonStyle);
         if (canContinue && GUI.Button(next, GUIContent.none, GUIStyle.none))
-            AdvanceFirstReleaseKitEvent();
+        {
+            if (!dialogueComplete)
+            {
+                firstReleaseKitDialogueRevealed = true;
+                firstReleaseKitDialogueLastVisibleCount =
+                    fullDialogue.Length;
+            }
+            else
+                AdvanceFirstReleaseKitEvent();
+        }
         if (canContinue && next.Contains(Event.current.mousePosition))
             UseHandCursor(next);
         GUI.color = Color.white;
+    }
+
+    private void ResetFirstReleaseKitDialogueReveal()
+    {
+        firstReleaseKitDialogueLastVisibleCount = 0;
+        firstReleaseKitDialogueRevealed = false;
     }
 
     private string FirstReleaseKitDialogue()
@@ -255,25 +292,37 @@ public sealed partial class ShowMeTheRapDemo
         {
             case 0:
                 return SettingsText(
-                    "嗯。\n\n比我想的多一点。\n至少现在不是只有我一个人在听。",
-                    "HUH.\n\nA LITTLE MORE THAN I EXPECTED.\nAT LEAST I'M NOT THE ONLY ONE LISTENING NOW.");
+                    "嗯。比我想的多一点。至少现在，不是只有我一个人在听。",
+                    "HUH. A LITTLE MORE THAN I EXPECTED. AT LEAST I'M NOT THE ONLY ONE LISTENING NOW.");
             case 1:
-                return SettingsText("等等。", "WAIT.");
+                return SettingsText(
+                    "等等。那边那个箱子……我差点把它忘了。",
+                    "WAIT. THAT CRATE OVER THERE... I ALMOST FORGOT ABOUT IT.");
             case 2:
                 return SettingsText(
-                    "这个东西。差点忘了。\n\n以前这里最火的时候，\n大家都用它做 Beat。\n\n不过已经吃灰几年了。",
-                    "THIS THING. I ALMOST FORGOT IT.\n\nWHEN THIS PLACE WAS ALIVE,\nEVERYBODY MADE BEATS ON IT.\n\nIT'S BEEN EATING DUST FOR YEARS.");
+                    "以前这里最火的时候，大家都用它做 Beat。后来人走光了，它就在这儿吃灰。",
+                    "WHEN THIS PLACE WAS ALIVE, EVERYBODY MADE BEATS ON IT. THEN EVERYONE LEFT, AND IT JUST SAT HERE EATING DUST.");
             case 3:
-                return SettingsText("你：\n\n还能用？",
-                    "YOU:\n\nDOES IT STILL WORK?");
+                return SettingsText(
+                    "把盖子打开。轻点——这灰比你刚才的鼓点还厚。",
+                    "OPEN THE LID. EASY—THAT DUST IS THICKER THAN YOUR LAST BEAT.");
             case 4:
-                return SettingsText("不知道。\n\n你试试。\n坏了算你的。",
-                    "NO IDEA.\n\nYOU TRY IT.\nIF IT BREAKS, THAT'S ON YOU.");
+                return SettingsText(
+                    "居然还能亮。敲一下……对，就是这个声音。",
+                    "IT STILL LIGHTS UP. HIT IT ONCE... YEAH. THAT'S THE SOUND.");
             default:
                 return SettingsText(
-                    "获得新鼓组\n\nOLD SCHOOL KIT\n\nNEW KICK  ·  NEW SNARE  ·  NEW HI-HAT",
-                    "NEW DRUM KIT UNLOCKED\n\nOLD SCHOOL KIT\n\nNEW KICK  ·  NEW SNARE  ·  NEW HI-HAT");
+                    "拿去吧。OLD SCHOOL KIT。别再让它吃灰了。",
+                    "TAKE IT. OLD SCHOOL KIT. DON'T LET IT GATHER DUST AGAIN.");
         }
+    }
+
+    private float FirstReleaseKitPhaseLockDuration()
+    {
+        if (firstReleaseKitEventPhase == 1) return 1.35f;
+        if (firstReleaseKitEventPhase == 3) return 1.10f;
+        if (firstReleaseKitEventPhase == 4) return .90f;
+        return 0f;
     }
 
     private void DrawReleaseEventPanel(Rect rect, Color edge)
@@ -290,57 +339,58 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawOldDrumMachineReveal(Rect rect)
     {
-        DrawReleaseEventPanel(rect, beatRose);
-        GUI.color = new Color(.09f, .065f, .055f);
-        var box = new Rect(rect.x + 42f, rect.y + 168f,
-            rect.width - 84f, 176f);
-        GUI.DrawTexture(box, whiteTexture);
-        GUI.color = new Color(.26f, .17f, .10f);
-        GUI.DrawTexture(new Rect(box.x + 8f, box.y + 9f,
-            box.width - 16f, box.height - 18f), whiteTexture);
-
-        var opening = firstReleaseKitEventPhase <= 0 ? 0f :
-            firstReleaseKitEventPhase == 1
-                ? Mathf.SmoothStep(0f, 1f,
-                    Mathf.InverseLerp(0f, .72f,
-                        Time.unscaledTime - firstReleaseKitEventPhaseAt))
-                : 1f;
-        var lid = new Rect(box.x - 4f, box.y - 18f - opening * 94f,
-            box.width + 8f, 38f);
-        GUI.color = new Color(.19f, .12f, .075f);
-        GUI.DrawTexture(lid, whiteTexture);
-        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b,
-            opening * .22f);
-        GUI.DrawTexture(new Rect(box.x + 12f, box.y + 15f,
-            box.width - 24f, box.height - 30f), whiteTexture);
-
-        if (opening > .35f)
+        // This artwork sits inside the release console already. A second
+        // rose outline made it read like a floating card, so keep only the
+        // dark backing and let the surrounding release panel frame it.
+        GUI.color = new Color(.012f, .014f, .030f, .98f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = Color.white;
+        GUI.color = beatRose;
+        GUI.Label(new Rect(rect.x + 18f, rect.y + 10f,
+                rect.width - 36f, 28f),
+            SettingsText("发现物件 // 旧鼓机", "OBJECT FOUND // OLD DRUM MACHINE"),
+            releaseSmallStyle);
+        if (oldSchoolKitRevealFramesTexture != null)
         {
-            var machine = new Rect(box.x + 30f,
-                box.y + 31f - (1f - opening) * 22f,
-                box.width - 60f, 104f);
-            GUI.color = new Color(.055f, .065f, .085f, opening);
-            GUI.DrawTexture(machine, whiteTexture);
-            GUI.color = new Color(.50f, .58f, .50f, opening);
-            GUI.DrawTexture(new Rect(machine.x + 12f, machine.y + 12f,
-                machine.width - 24f, 24f), whiteTexture);
-            for (var index = 0; index < 8; index++)
+            var frame = OldSchoolKitRevealFrame();
+            // Frame 05 is the first fully cleaned, powered-on image. Trigger
+            // the item-acquired bling on that visual transition—not when the
+            // player later presses TAKE IT. OnGUI repaints repeatedly, so the
+            // boolean guard is essential.
+            if (frame >= 5 && Event.current.type == EventType.Repaint)
+                PlayOldSchoolKitCleanBling();
+            var column = frame % 3;
+            var row = frame / 3;
+            // Crop the quiet top/bottom area of each portrait source cell so
+            // the recovered machine can read as a large centered hero object.
+            var source = new Rect(column / 3f,
+                row == 0 ? 7f / 12f : 1f / 12f, 1f / 3f, 1f / 3f);
+            var artHeight = rect.height - 76f;
+            var art = new Rect(rect.center.x - artHeight * .5f,
+                rect.y + 40f, artHeight, artHeight);
+            GUI.color = Color.white;
+            GUI.DrawTextureWithTexCoords(art, oldSchoolKitRevealFramesTexture,
+                source);
+
+            // A restrained pulse sells the power-on moment without washing
+            // out the dark pixel artwork.
+            if (frame >= 4)
             {
-                GUI.color = index % 3 == 0
-                    ? new Color(beatRose.r, beatRose.g, beatRose.b, opening)
-                    : new Color(.20f, .22f, .25f, opening);
-                GUI.DrawTexture(new Rect(machine.x + 12f + index *
-                    ((machine.width - 24f) / 8f), machine.y + 51f,
-                    (machine.width - 36f) / 8f, 35f), whiteTexture);
+                var pulse = .035f + Mathf.Sin(Time.unscaledTime * 8f) * .015f;
+                GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
+                GUI.DrawTexture(new Rect(art.x + 18f, art.y + 18f,
+                    art.width - 36f, art.height - 36f), whiteTexture);
             }
-            GUI.color = new Color(.86f, .82f, .64f, opening);
-            GUI.Label(new Rect(machine.x + 14f, machine.y + 11f,
-                machine.width - 28f, 26f), "UNDERGO // 1989",
-                releaseSmallStyle);
+        }
+        else
+        {
+            GUI.color = new Color(.09f, .065f, .055f);
+            GUI.DrawTexture(new Rect(rect.x + 42f, rect.y + 168f,
+                rect.width - 84f, 176f), whiteTexture);
         }
 
         GUI.color = new Color(.70f, .62f, .50f);
-        GUI.Label(new Rect(rect.x + 18f, rect.yMax - 45f,
+        GUI.Label(new Rect(rect.x + 18f, rect.yMax - 34f,
                 rect.width - 36f, 26f),
             firstReleaseKitEventPhase >= 5
                 ? "OLD SCHOOL KIT // ONLINE"
@@ -348,5 +398,44 @@ public sealed partial class ShowMeTheRapDemo
                     "BASEMENT CORNER // OLD GEAR CRATE"),
             releaseSmallStyle);
         GUI.color = Color.white;
+    }
+
+    private void PlayOldSchoolKitCleanBling()
+    {
+        if (oldSchoolKitCleanBlingPlayed) return;
+        oldSchoolKitCleanBlingPlayed = true;
+        if (lyricRhymeBonusClip == null)
+            lyricRhymeBonusClip = BuildLyricRhymeBonusClip();
+        // The glassy two-note clip reads as a clear item acquisition cue and
+        // contrasts with the dusty mechanical ticks used earlier in the
+        // reveal sequence.
+        PlayReleaseSfx(lyricRhymeBonusClip, 1.02f, 1f);
+    }
+
+    private int OldSchoolKitRevealFrame()
+    {
+        // Discovery, dust clearing, and power-on each get their own visible
+        // beat while the fixed boss subtitle remains on screen below.
+        if (firstReleaseKitEventPhase <= 0) return 0;
+        if (firstReleaseKitEventPhase == 1)
+        {
+            var progress = Mathf.Clamp01((Time.unscaledTime -
+                firstReleaseKitEventPhaseAt) / 1.35f);
+            return Mathf.Clamp(Mathf.FloorToInt(progress * 3f), 0, 2);
+        }
+        if (firstReleaseKitEventPhase == 2) return 2;
+        if (firstReleaseKitEventPhase == 3)
+        {
+            var progress = Mathf.Clamp01((Time.unscaledTime -
+                firstReleaseKitEventPhaseAt) / 1.10f);
+            return Mathf.Clamp(2 + Mathf.FloorToInt(progress * 3f), 2, 4);
+        }
+        if (firstReleaseKitEventPhase == 4)
+        {
+            var progress = Mathf.Clamp01((Time.unscaledTime -
+                firstReleaseKitEventPhaseAt) / .90f);
+            return Mathf.Clamp(4 + Mathf.FloorToInt(progress * 2f), 4, 5);
+        }
+        return 5;
     }
 }

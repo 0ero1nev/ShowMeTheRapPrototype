@@ -16,6 +16,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private float ReleaseSequenceElapsed()
     {
+        var elapsed = ReleaseSequenceRawElapsed();
+        return releaseResultAcknowledged
+            ? elapsed : Mathf.Min(elapsed, ReleaseResultHoldAt);
+    }
+
+    private float ReleaseSequenceRawElapsed()
+    {
         return Mathf.Max(0f, Time.unscaledTime - releaseSequenceStartedAt);
     }
 
@@ -32,15 +39,40 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseNextCommentRevealAt = releaseSequenceStartedAt + ReleaseCommentsBeginAt;
         releaseNextCountTickAt = releaseSequenceStartedAt + .92f;
         releaseCommentPopUntil = 0f;
+        releaseResultAcknowledged = false;
     }
 
     private void SkipReleaseSequence()
     {
-        releaseSequenceStartedAt = Time.unscaledTime - ReleaseCommentsBeginAt;
+        // Skip reveals the finished result and chart, but never dismisses it.
+        // The player must explicitly continue after they have read the rank.
+        releaseSequenceStartedAt = Time.unscaledTime - ReleaseResultHoldAt;
         releaseSequenceCueMask = (1 << 7) - 1;
         releaseVisibleCommentCount = 0;
-        releaseNextCommentRevealAt = Time.unscaledTime;
+        releaseNextCommentRevealAt = Time.unscaledTime +
+                                     (ReleaseCommentsBeginAt - ReleaseResultHoldAt);
         PlayReleaseSfx(releaseCommentClip, 1f, .72f);
+    }
+
+    private void AcknowledgeReleaseResult()
+    {
+        if (releaseResultAcknowledged) return;
+        releaseResultAcknowledged = true;
+        // Resume the timeline exactly from the held chart frame. Waiting ten
+        // minutes must not make the comment page instantly skip its entrance.
+        releaseSequenceStartedAt = Time.unscaledTime - ReleaseResultHoldAt;
+        releaseNextCommentRevealAt = releaseSequenceStartedAt +
+                                     ReleaseCommentsBeginAt;
+        PlayReleaseSfx(releaseRevealClip, 1.08f, .58f);
+    }
+
+    private void AdvanceReleasePresentation()
+    {
+        if (releaseResultAcknowledged) return;
+        if (ReleaseSequenceRawElapsed() < ReleaseResultHoldAt - .02f)
+            SkipReleaseSequence();
+        else
+            AcknowledgeReleaseResult();
     }
 
     private void UpdateReleaseSequence()
@@ -49,6 +81,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
 
         var elapsed = ReleaseSequenceElapsed();
+        // The song belongs to the release presentation. Once that sequence is
+        // genuinely complete, stop both halves of the mix so the archive
+        // follow-up and boss dialogue are not talked over by a looping beat.
+        // Release SFX use a separate source and deliberately keep playing.
+        if (ReleaseSequenceComplete())
+            StopReleaseSongPlayback();
         PlayReleaseCue(0, .30f, elapsed, releaseRevealClip, .86f, .94f);
         PlayReleaseCue(1, .92f, elapsed, releaseTickClip, .84f, .48f);
         PlayReleaseCue(2, 2.02f, elapsed, releaseTickClip, .96f, .50f);
@@ -105,6 +143,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseSfxSource.PlayOneShot(clip, volume);
     }
 
+    private void StopReleaseSongPlayback()
+    {
+        if (beatSource != null)
+        {
+            beatSource.Stop();
+            if (beatSource.clip != null) beatSource.time = 0f;
+        }
+        if (vocalSource != null)
+        {
+            vocalSource.Stop();
+            if (vocalSource.clip != null) vocalSource.time = 0f;
+        }
+    }
+
     // ──────────────────────────────────────────────
     //  Gear summary  (line 6539)
     // ──────────────────────────────────────────────
@@ -154,7 +206,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (elapsed < 6.78f)
         {
             DrawReleaseCinematicScores(elapsed);
-            DrawReleaseSkipButton();
+            if (!releaseResultAcknowledged)
+            {
+                if (elapsed >= ReleaseResultHoldAt - .01f)
+                    DrawReleaseResultContinueButton();
+                else
+                    DrawReleaseSkipButton();
+            }
             GUI.color = Color.white;
             return;
         }
@@ -167,7 +225,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawReleaseSummaryPanel(summaryRect, slide);
         if (slide < .999f)
         {
-            DrawReleaseSkipButton();
             GUI.color = Color.white;
             return;
         }
@@ -345,11 +402,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var progress = Mathf.SmoothStep(0f, 1f,
             Mathf.InverseLerp(5.48f, 6.48f, elapsed));
         var beforeText = releaseChartRankBefore > 0
-            ? $"#{releaseChartRankBefore:00}" : "UNRANKED";
+            ? $"#{releaseChartRankBefore:00}"
+            : SettingsText("未上榜", "UNRANKED");
         string afterText;
         if (releaseChartRankAfter <= 0)
         {
-            afterText = "UNRANKED";
+            afterText = SettingsText("未上榜", "UNRANKED");
         }
         else
         {
@@ -367,12 +425,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             clipping = TextClipping.Clip,
             wordWrap = false
         };
+        var beforeRect = new Rect(panel.x + 42f, panel.y + 92f,
+            270f, 100f);
+        var afterRect = new Rect(panel.x + panel.width - 312f,
+            panel.y + 92f, 270f, 100f);
+        var beforeStyle = new GUIStyle(rankStyle);
+        while (beforeStyle.fontSize > 28 &&
+               beforeStyle.CalcSize(new GUIContent(beforeText)).x >
+               beforeRect.width - 12f)
+            beforeStyle.fontSize--;
+        var afterStyle = new GUIStyle(rankStyle);
+        while (afterStyle.fontSize > 28 &&
+               afterStyle.CalcSize(new GUIContent(afterText)).x >
+               afterRect.width - 12f)
+            afterStyle.fontSize--;
         GUI.color = new Color(.62f, .58f, .70f);
-        GUI.Label(new Rect(panel.x + 42f, panel.y + 92f,
-            270f, 100f), beforeText, rankStyle);
+        GUI.Label(beforeRect, beforeText, beforeStyle);
         GUI.color = releaseChartRankAfter > 0 ? acid : beatLavender;
-        GUI.Label(new Rect(panel.x + panel.width - 312f, panel.y + 92f,
-            270f, 100f), afterText, rankStyle);
+        GUI.Label(afterRect, afterText, afterStyle);
         GUI.color = beatRose;
         GUI.Label(new Rect(panel.center.x - 55f, panel.y + 112f,
             110f, 64f), "→", rankStyle);
@@ -543,10 +613,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var loading = releaseVisibleCommentCount < liveComments.Count || aiGenerating;
         var rect = ReleasePlateRect(985f, 710f, 405f, 42f);
         if (!loading)
-        {
-            GUI.Label(rect, aiCommentStatus, releaseSmallStyle);
             return;
-        }
 
         var frame = Mathf.FloorToInt(Time.unscaledTime * 5f) % 4;
         var dots = new string('●', frame) + new string('·', 3 - frame);
@@ -563,9 +630,32 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(skip, whiteTexture);
         GUI.color = Color.white;
         if (GUI.Button(skip, GUIContent.none, GUIStyle.none))
-            SkipReleaseSequence();
+            AdvanceReleasePresentation();
         GUI.Label(skip, SettingsText("跳过  [空格]", "SKIP  [SPACE]"), releaseSmallStyle);
         if (skip.Contains(Event.current.mousePosition)) UseHandCursor(skip);
+    }
+
+    private void DrawReleaseResultContinueButton()
+    {
+        var next = new Rect(850f, 668f, 265f, 50f);
+        GUI.color = new Color(.008f, .026f, .038f, .98f);
+        GUI.DrawTexture(new Rect(next.x + 3f, next.y + 3f,
+            next.width, next.height), whiteTexture);
+        GUI.color = acid;
+        DrawOutline(next, 2f);
+        GUI.color = Color.white;
+        if (GUI.Button(next, GUIContent.none, GUIStyle.none))
+            AcknowledgeReleaseResult();
+        var style = new GUIStyle(releaseSmallStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontStyle = FontStyle.Bold,
+            fontSize = 13
+        };
+        GUI.Label(next, SettingsText("查看评论  [空格]", "VIEW COMMENTS  [SPACE]"),
+            style);
+        if (next.Contains(Event.current.mousePosition)) UseHandCursor(next);
+        GUI.color = Color.white;
     }
 
     private static Rect LerpRect(Rect from, Rect to, float progress)
@@ -595,6 +685,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void ReturnToStudioAfterRelease()
     {
+        // Task completion is normally archived inside GenerateRelease(). The
+        // first follow-up contact used to depend on the separate kit story
+        // reaching its final frame, so skipping or hot-reloading that story
+        // could leave task 02 hidden after a valid first release. Reconcile
+        // progression at the one transition every completed release uses.
+        if (!freeSessionMode && briefIndex == 0 && releaseCount > 0)
+        {
+            completedTasks[0] = true;
+            UnlockDjMikeContact();
+        }
         ResetRun();
         status = Loc("release.status.returned");
     }
@@ -642,20 +742,123 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int ReleaseBeatScore()
     {
-        if (rhythmHits > 0)
-            return Mathf.Clamp(Mathf.RoundToInt(RhythmGroove()), 35, 100);
-        var activeSteps = 0;
-        var melodySteps = 0;
-        for (var track = 0; track < pattern.GetLength(0); track++)
-        for (var step = 0; step < pattern.GetLength(1); step++)
+        var kickHits = CountReleasePatternHits(0);
+        var snareHits = CountReleasePatternHits(1);
+        var hatHits = CountReleasePatternHits(2);
+        var melodyHits = CountReleasePatternHits(3);
+        var bassHits = bassTrackUnlocked ? CountReleasePatternHits(4) : 0;
+        var drumHits = kickHits + snareHits + hatHits;
+
+        // No authored musical information means no Beat score. The old
+        // formula started every empty pattern at 62 (and could add a theme
+        // bonus), which made doing nothing look like a passing production.
+        if (drumHits == 0 && melodyHits == 0 && bassHits == 0)
+            return 0;
+
+        // 1. DRUM LAYERS // 25
+        // Reward enough material to establish each role, not raw click count.
+        var layerScore = Mathf.Clamp01(kickHits / 2f) * 7f +
+                         Mathf.Clamp01(snareHits / 2f) * 7f +
+                         Mathf.Clamp01(hatHits / 4f) * 7f;
+        if (kickHits > 0 && snareHits > 0 && hatHits > 0)
+            layerScore += 4f;
+
+        // 2. USABLE DENSITY // 18
+        // About 12–18 drum hits gives a readable loop. Sparse patterns grow
+        // gradually; overcrowding loses space instead of farming points.
+        float densityScore;
+        if (drumHits <= 14)
+            densityScore = drumHits / 14f * 18f;
+        else
+            densityScore = Mathf.Lerp(18f, 7f,
+                Mathf.InverseLerp(14f, 36f, drumHits));
+
+        // 3. GROOVE STRUCTURE // 28
+        // Strong anchors, a readable backbeat, and repetition across the two
+        // eight-step halves make a 16-step pattern feel intentional.
+        var structureScore = 0f;
+        if (kickHits > 0)
         {
-            if (!pattern[track, step]) continue;
-            activeSteps++;
-            if (track == 3) melodySteps++;
+            if (pattern[0, 0]) structureScore += 4f;
+            if (pattern[0, 8]) structureScore += 3f;
+            if (HasReleasePatternHitOnQuarterBeat(0)) structureScore += 2f;
         }
-        var themeBonus = beatIndex == ThemeBeatIndex() ? 5 : 0;
-        return Mathf.Clamp(Mathf.RoundToInt(
-            62f + activeSteps * .55f + melodySteps * 1.2f + themeBonus), 55, 96);
+        if (snareHits > 0)
+        {
+            if (pattern[1, 4]) structureScore += 5f;
+            if (pattern[1, 12]) structureScore += 5f;
+            if (!pattern[1, 4] && !pattern[1, 12]) structureScore += 1f;
+        }
+        structureScore += ReleaseDrumHalfSimilarity() * 9f;
+
+        // 4. ARRANGEMENT // 16
+        // Melody and bass are optional bonus layers. A good drum loop can
+        // still score well without them, while melody-only drafts stay low.
+        var arrangementScore = melodyHits > 0
+            ? Mathf.Min(8f, 2f + melodyHits) : 0f;
+        if (bassTrackUnlocked && bassHits > 0)
+        {
+            arrangementScore += Mathf.Min(5f, 1f + bassHits);
+            arrangementScore += ReleaseBassKickAlignment() * 3f;
+        }
+
+        // 5. LIVE TIMING // 8
+        // Keyboard performance can polish an existing loop, but can never
+        // replace its structure or create a score by itself.
+        var timingScore = rhythmHits > 0 && drumHits > 0
+            ? RhythmGroove() / 100f * 8f : 0f;
+
+        // Matching the requested sound is a small finishing bonus, awarded
+        // only after the player has built a meaningful drum foundation.
+        var themeBonus = drumHits >= 6 && beatIndex == ThemeBeatIndex() ? 3f : 0f;
+        var score = layerScore + densityScore + structureScore +
+                    arrangementScore + timingScore + themeBonus;
+
+        // Missing core drum roles imposes a ceiling. Melody or repeated hats
+        // cannot disguise the absence of the beat's foundation.
+        if (drumHits == 0) score = Mathf.Min(score, 18f);
+        else if (kickHits == 0) score = Mathf.Min(score, 42f);
+        else if (snareHits == 0) score = Mathf.Min(score, 48f);
+        else if (hatHits == 0) score = Mathf.Min(score, 58f);
+
+        return Mathf.Clamp(Mathf.RoundToInt(score), 0, 100);
+    }
+
+    private bool HasReleasePatternHitOnQuarterBeat(int track)
+    {
+        if (track < 0 || track >= pattern.GetLength(0)) return false;
+        for (var step = 0; step < Mathf.Min(16, pattern.GetLength(1)); step += 4)
+            if (pattern[track, step]) return true;
+        return false;
+    }
+
+    private float ReleaseDrumHalfSimilarity()
+    {
+        var shared = 0;
+        var union = 0;
+        for (var track = 0; track < Mathf.Min(3, pattern.GetLength(0)); track++)
+        for (var step = 0; step < 8 && step + 8 < pattern.GetLength(1); step++)
+        {
+            var first = pattern[track, step];
+            var second = pattern[track, step + 8];
+            if (first || second) union++;
+            if (first && second) shared++;
+        }
+        return union > 0 ? shared / (float)union : 0f;
+    }
+
+    private float ReleaseBassKickAlignment()
+    {
+        if (!bassTrackUnlocked || pattern.GetLength(0) <= 4) return 0f;
+        var bassHits = 0;
+        var aligned = 0;
+        for (var step = 0; step < Mathf.Min(16, pattern.GetLength(1)); step++)
+        {
+            if (!pattern[4, step]) continue;
+            bassHits++;
+            if (pattern[0, step]) aligned++;
+        }
+        return bassHits > 0 ? aligned / (float)bassHits : 0f;
     }
 
     private void DrawReleaseScoreMeter(Rect rect, int score, Color accentColor)
@@ -726,8 +929,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(ReleasePlateRect(800f, y - 2f, 170f, 28f),
                 $"刚刚 · #{firstComment + row + 1:00}", releaseSmallStyle);
             var comment = liveComments[commentIndex];
-            GUI.Label(ReleasePlateRect(625f, y + 27f, 720f, 38f),
-                comment, releaseCommentStyle);
+            // Comment rows have a 90 px source pitch. The old copy rect used
+            // only 38 px of that space, so a wrapped third line was clipped
+            // even though the card still had room below it. Use the full text
+            // area and only reduce very long copy enough to keep every line
+            // visible inside its own card.
+            var commentRect = ReleasePlateRect(625f, y + 23f, 760f, 57f);
+            var fittedCommentStyle = new GUIStyle(releaseCommentStyle);
+            while (fittedCommentStyle.fontSize > 11 &&
+                   fittedCommentStyle.CalcHeight(new GUIContent(comment),
+                       commentRect.width) > commentRect.height)
+                fittedCommentStyle.fontSize--;
+            GUI.Label(commentRect, comment, fittedCommentStyle);
         }
         GUI.color = Color.white;
     }
@@ -1241,6 +1454,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var flowEvidenceAvailable = takeKind != VocalTakeKind.Missing &&
                                     takeKind != VocalTakeKind.Silent &&
                                     takeKind != VocalTakeKind.Simulated;
+        if (lyricEvidenceAvailable && liveComments.Count < releaseCommentTarget)
+            AddTaskThemeReleaseReaction();
+
         if (lyricEvidenceAvailable && !string.IsNullOrWhiteSpace(currentReleaseMotif) &&
             liveComments.Count < releaseCommentTarget)
             AddReleaseComment("@basementangel", CommentPersona.Fan,
@@ -1295,6 +1511,36 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? $"情绪到了，但韵脚没跟上，跑得还没有{motif}快。"
                 : $"押韵能过，但你为什么让{motif}抢走整首歌的镜头？";
         }
+        if (briefIndex == 0)
+        {
+            if (UsesEnglishContent())
+                return praise
+                    ? $"\"{anchor}\" sounds like somebody switched the label sign back on."
+                    : $"\"{anchor}\" wants to revive the label, but the next bar is still looking for the keys.";
+            return praise
+                ? $"“{anchor}”像是把厂牌门口那块坏招牌重新通上电了。"
+                : $"“{anchor}”想把厂牌救活，下一句还在门口找钥匙。";
+        }
+        if (briefIndex == 1)
+        {
+            if (UsesEnglishContent())
+                return praise
+                    ? $"\"{anchor}\" feels scraped off an old basement-show flyer."
+                    : $"\"{anchor}\" names the history, but nobody in the bar saw it happen.";
+            return praise
+                ? $"“{anchor}”像是从地下室旧演出海报上刮下来的一句。"
+                : $"“{anchor}”说要讲往事，但这段回忆暂时还没有目击者。";
+        }
+        if (briefIndex == 2)
+        {
+            if (UsesEnglishContent())
+                return praise
+                    ? $"\"{anchor}\" finally looks past the basement ceiling."
+                    : $"\"{anchor}\" points at the future, but the bar forgot to leave the room.";
+            return praise
+                ? $"“{anchor}”终于把视线抬过地下室天花板了。"
+                : $"“{anchor}”指着未来，但整句暂时还没走出这间屋。";
+        }
         if (UsesEnglishContent())
             return praise
                 ? $"\"{anchor}\" is the line people will pretend they understood first listen."
@@ -1302,6 +1548,84 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return praise
             ? $"“{anchor}”就是大家会假装第一遍就听懂的那句。"
             : $"第一句还在认真说话，“{anchor}”突然没打招呼就进来了。";
+    }
+
+    private void AddTaskThemeReleaseReaction()
+    {
+        string[] pool;
+        if (UsesEnglishContent())
+        {
+            if (briefIndex == 0)
+                pool = new[]
+                {
+                    "The label finally has proof of life that isn't just the boss saying trust me.",
+                    "The basement sign is still broken, but the comeback notice is officially up.",
+                    "This feels like somebody gave a dying label one extension cord."
+                };
+            else if (briefIndex == 1)
+                pool = new[]
+                {
+                    "The second song is digging through basement history. The peeling wall wants a writing credit.",
+                    "This isn't nostalgia. It's an underground-show archive nobody remembered to save.",
+                    "Listening to this feels like finding an old show ticket inside the wall."
+                };
+            else if (briefIndex == 2)
+                pool = new[]
+                {
+                    "Two songs about surviving the room, and now somebody finally looked past the ceiling.",
+                    "The label went from proving it exists to planning where it wants to go.",
+                    "The basement still leaks, but at least the lyrics have a future now."
+                };
+            else
+                pool = new[]
+                {
+                    $"This one actually belongs to the {CurrentBriefTitle()} chapter.",
+                    $"New brief, new problem: {CurrentBriefTitle()} finally has its own fingerprints.",
+                    $"The label changed subjects without losing the room it came from."
+                };
+        }
+        else
+        {
+            if (briefIndex == 0)
+                pool = new[]
+                {
+                    "第一首终于不是老板口头说“还活着”了，现在有音频证据了。",
+                    "地下室招牌还没修，复活声明倒是先贴出去了。",
+                    "这首像给快断电的厂牌接上了一根临时电源。"
+                };
+            else if (briefIndex == 1)
+                pool = new[]
+                {
+                    "第二首开始翻地下室的旧账了，墙皮这次应该拿联合编剧。",
+                    "这不是怀旧，是把没人保存的地下演出档案唱了出来。",
+                    "听完像从墙缝里捡到一张旧演出的票根。"
+                };
+            else if (briefIndex == 2)
+                pool = new[]
+                {
+                    "前两首还在想办法活下来，这首终于开始抬头看天花板外面。",
+                    "厂牌从证明自己存在，走到了盘算以后要去哪。",
+                    "地下室还在漏水，但歌词总算开始有未来了。"
+                };
+            else
+                pool = new[]
+                {
+                    $"这次终于不是上一首换个标题，《{CurrentBriefTitle()}》有自己的指纹。",
+                    $"新任务换了新问题，《{CurrentBriefTitle()}》听起来不是旧评论的续集。",
+                    "厂牌换了话题，但还听得出它是从哪间屋里出来的。"
+                };
+        }
+
+        var start = Mathf.Abs(releaseGeneration * 3 + briefIndex + releaseCount) % pool.Length;
+        var chosen = pool[start];
+        for (var offset = 0; offset < pool.Length; offset++)
+        {
+            var candidate = pool[(start + offset) % pool.Length];
+            if (ReleaseCommentAlreadyUsed(candidate)) continue;
+            chosen = candidate;
+            break;
+        }
+        AddReleaseComment("@dayone_dre", CommentPersona.Fan, chosen);
     }
 
     private string BuildRecurringMotifReaction()
@@ -1362,6 +1686,32 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void AddSongDataReaction()
     {
         var bpm = beatBpms[Mathf.Clamp(beatIndex, 0, beatBpms.Length - 1)];
+        var melodyDna = CalculateMelodyAttributes();
+        if (melodyDna.catchy >= 80 && melodyDna.catchy >= melodyDna.emotion &&
+            melodyDna.catchy >= melodyDna.groove)
+        {
+            AddReleaseComment("@hook_stuck", CommentPersona.Fan,
+                UsesEnglishContent()
+                    ? "Why is this melody still looping in my head?"
+                    : "妈的，这个旋律怎么一直在我脑子里循环。");
+            return;
+        }
+        if (melodyDna.emotion >= 80 && melodyDna.emotion > melodyDna.catchy)
+        {
+            AddReleaseComment("@nightbus.mp3", CommentPersona.Fan,
+                UsesEnglishContent()
+                    ? "I may not loop the whole track, but that melody in the second half cuts deep."
+                    : "不一定会循环听，但后半段那个旋律真有点扎。");
+            return;
+        }
+        if (melodyDna.groove >= 80)
+        {
+            AddReleaseComment("@pocketwatcher", CommentPersona.RapHead,
+                UsesEnglishContent()
+                    ? "The beat came in and my head started nodding by itself."
+                    : "这个Beat一进来，头自己开始点了。");
+            return;
+        }
         if (flowRhymeHits <= 0)
         {
             AddReleaseComment("@pocketwatcher", CommentPersona.RapHead,
@@ -1439,20 +1789,25 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var snareHits = CountReleasePatternHits(1);
         var hatHits = CountReleasePatternHits(2);
         var melodyHits = CountReleasePatternHits(3);
+        var melodyDna = CalculateMelodyAttributes();
         if (UsesEnglishContent())
         {
             var bassEvidence = bassTrackUnlocked
                 ? $", 808/bass {CountReleasePatternHits(4)}"
                 : ", 808/bass track locked";
             return $"player-authored 16-step loop: kick {kickHits}, snare {snareHits}, " +
-                   $"hi-hat {hatHits}, melody {melodyHits}{bassEvidence}";
+                   $"hi-hat {hatHits}, melody {melodyHits}{bassEvidence}; " +
+                   $"melody DNA groove {melodyDna.groove}, emotion {melodyDna.emotion}, " +
+                   $"catchy {melodyDna.catchy}, direction {MelodyProductionDirection()}";
         }
 
         var chineseBassEvidence = bassTrackUnlocked
             ? $"，808/低音 {CountReleasePatternHits(4)} 格"
             : "，808/低音轨未解锁";
         return $"玩家自制16格循环：Kick {kickHits} 格，Snare {snareHits} 格，" +
-               $"Hi-Hat {hatHits} 格，旋律 {melodyHits} 格{chineseBassEvidence}";
+               $"Hi-Hat {hatHits} 格，旋律 {melodyHits} 格{chineseBassEvidence}；" +
+               $"旋律DNA Groove {melodyDna.groove}，Emotion {melodyDna.emotion}，" +
+               $"Catchy {melodyDna.catchy}，方向 {MelodyProductionDirection()}";
     }
 
     private string PickCommentAuthor(CommentPersona persona, int sequence)
@@ -1492,9 +1847,25 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent)
         {
             if (persona == CommentPersona.Fan)
-                return "The mic was off. I'm calling this a teaser.";
+            {
+                if (author == "@dayone_dre")
+                    return "The mic was off. I'm calling this a teaser.";
+                if (author == "@basementangel")
+                    return "No vocal today. I'm guarding the empty beat anyway.";
+                return "I heard no voice, but I already pre-saved the comeback.";
+            }
             if (persona == CommentPersona.Hater)
-                return "The beat showed up. You didn't.";
+            {
+                if (author == "@skipbutton")
+                    return "The beat showed up. You didn't.";
+                if (author == "@refundmyears")
+                    return "There was no vocal and I still want my silence refunded.";
+                return "The waveform filed a missing-person report.";
+            }
+            if (author == "@barcounter_16")
+                return "No audible bars. The bar counter has entered sleep mode.";
+            if (author == "@pocketwatcher")
+                return "No delivery to judge. The pocket is still waiting outside.";
             return "No vocal take. The beat wins by default.";
         }
 
@@ -1562,9 +1933,25 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent)
         {
             if (persona == CommentPersona.Fan)
-                return "麦没开，我先把这次算作预告片。";
+            {
+                if (author == "@dayone_dre")
+                    return "麦没开，我先把这次算作预告片。";
+                if (author == "@basementangel")
+                    return "今天人声没来，我先替你把空拍守住。";
+                return "没听见你，但我已经提前收藏了复出现场。";
+            }
             if (persona == CommentPersona.Hater)
-                return "Beat到了，你本人还在路上。";
+            {
+                if (author == "@skipbutton")
+                    return "Beat到了，你本人还在路上。";
+                if (author == "@refundmyears")
+                    return "人声一秒没来，我还是想申请退回这段安静。";
+                return "波形图已经替你发了寻人启事。";
+            }
+            if (author == "@barcounter_16")
+                return "没有能数的Bar，计数器先进入休眠。";
+            if (author == "@pocketwatcher")
+                return "没有唱法可评，Pocket还在门口等人。";
             return "没有有效人声，这轮只能判Beat单方面获胜。";
         }
 
@@ -1622,14 +2009,172 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void AddReleaseComment(string author, CommentPersona persona, string comment)
     {
+        comment = ResolveUniqueReleaseComment(author, persona, comment);
         liveCommentAuthors.Add(author);
         liveCommentPersonas.Add(persona);
         liveComments.Add(comment);
+        RememberReleaseComment(comment);
         if (briefIndex >= 0 && briefIndex < completedTasks.Length &&
             completedTasks[briefIndex] &&
             string.IsNullOrWhiteSpace(completedTaskAudienceComments[briefIndex]))
             completedTaskAudienceComments[briefIndex] = author + "：" + comment;
         releaseCommentFirstVisible = Mathf.Max(0, liveComments.Count - 4);
+    }
+
+    private string ResolveUniqueReleaseComment(string author,
+        CommentPersona persona, string comment)
+    {
+        var cleaned = string.IsNullOrWhiteSpace(comment)
+            ? SettingsText("这条评论刚打完就后悔了。",
+                "This comment regretted itself before posting.")
+            : comment.Trim();
+        if (!ReleaseCommentAlreadyUsed(cleaned)) return cleaned;
+
+        var pools = UsesEnglishContent()
+            ? DuplicateCommentFallbacksEnglish()
+            : DuplicateCommentFallbacksChinese();
+        var preferred = Mathf.Clamp((int)persona, 0, pools.Length - 1);
+        var start = (StableCommentSeed(author) & int.MaxValue) %
+                    pools[preferred].Length;
+        for (var offset = 0; offset < pools[preferred].Length; offset++)
+        {
+            var candidate = pools[preferred][(start + offset) %
+                                             pools[preferred].Length];
+            if (!ReleaseCommentAlreadyUsed(candidate)) return candidate;
+        }
+
+        // A release shows at most 18 comments. Searching the other persona
+        // pools gives 24 distinct emergency lines, so even a pathological AI
+        // batch of identical strings keeps its full comment count without
+        // showing duplicates.
+        for (var poolIndex = 0; poolIndex < pools.Length; poolIndex++)
+        {
+            if (poolIndex == preferred) continue;
+            foreach (var candidate in pools[poolIndex])
+                if (!ReleaseCommentAlreadyUsed(candidate)) return candidate;
+        }
+        return cleaned;
+    }
+
+    private bool ReleaseCommentAlreadyUsed(string candidate)
+    {
+        var key = NormalizeAudienceCommentKey(candidate);
+        if (key.Length == 0) return true;
+        foreach (var existing in liveComments)
+            if (NormalizeAudienceCommentKey(existing) == key)
+                return true;
+        foreach (var existing in recentReleaseCommentHistory)
+            if (NormalizeAudienceCommentKey(existing) == key)
+                return true;
+        return false;
+    }
+
+    private void RememberReleaseComment(string comment)
+    {
+        recentReleaseCommentHistory.Add(comment);
+        while (recentReleaseCommentHistory.Count > RecentReleaseCommentHistoryLimit)
+            recentReleaseCommentHistory.RemoveAt(0);
+    }
+
+    private string RecentReleaseCommentPromptMemory()
+    {
+        if (recentReleaseCommentHistory.Count == 0)
+            return UsesEnglishContent() ? "none" : "无";
+        var start = Mathf.Max(0, recentReleaseCommentHistory.Count - 8);
+        return string.Join(" / ", recentReleaseCommentHistory.GetRange(start,
+            recentReleaseCommentHistory.Count - start).ToArray());
+    }
+
+    private static string NormalizeAudienceCommentKey(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return "";
+        var key = new StringBuilder(comment.Length);
+        foreach (var character in comment)
+        {
+            if (!char.IsLetterOrDigit(character)) continue;
+            key.Append(char.ToLowerInvariant(character));
+        }
+        return key.ToString();
+    }
+
+    private static string[][] DuplicateCommentFallbacksChinese()
+    {
+        return new[]
+        {
+            new[]
+            {
+                "先别删，我还没想好怎么替你解释。",
+                "这一版我先护着，理由以后补。",
+                "再放一遍，也许刚才是我没听明白。",
+                "我负责循环，你负责下一首唱完整。",
+                "先收藏，等它火了我再说自己早就懂了。",
+                "地下室没倒闭，就是今天最大的好消息。",
+                "我已经开始替下一首预热了。",
+                "粉丝滤镜已开，暂时还能看清希望。"
+            },
+            new[]
+            {
+                "这首最稳定的部分是上传按钮。",
+                "我本来想挑毛病，结果它们自己排队来了。",
+                "耳机摘早了算我输，戴到最后也没赢。",
+                "建议把这次事故登记成限定版。",
+                "评论区比副歌更早找到了节奏。",
+                "听完最大的收获，是确认暂停键还能用。",
+                "这不是留白，是声音临时请假。",
+                "我没有破防，我只是替音响报警。"
+            },
+            new[]
+            {
+                "结构先到了，表演还堵在路上。",
+                "这段有想法，执行选择了远程办公。",
+                "Beat在讲话，人声负责保持神秘。",
+                "技术分析结束，结论是还得再录一次。",
+                "空间留得很好，好到主角都没进来。",
+                "这一版最清楚的层次，是播放和停止。",
+                "节奏没有散，只是暂时不认识人声。",
+                "证据不足，但评论区已经先开庭了。"
+            }
+        };
+    }
+
+    private static string[][] DuplicateCommentFallbacksEnglish()
+    {
+        return new[]
+        {
+            new[]
+            {
+                "Don't delete it yet. I still need an excuse for you.",
+                "I'm defending this version. Reasons arrive next release.",
+                "Playing it again in case my ears loaded the wrong file.",
+                "I'll handle the loops. You finish the next vocal.",
+                "Saved it now so I can pretend I always understood it.",
+                "The basement survived the upload. That counts as a win.",
+                "I'm already warming up support for the next one.",
+                "Fan filter on. Hope is still barely visible."
+            },
+            new[]
+            {
+                "The upload button gave the most consistent performance.",
+                "I came to find flaws. They had already formed a line.",
+                "Taking the headphones off early loses. Keeping them on also loses.",
+                "Please register this accident as a limited edition.",
+                "The comments found the rhythm before the hook did.",
+                "My biggest takeaway is that the pause button still works.",
+                "That isn't negative space. The sound called in sick.",
+                "I'm not upset. I'm filing a report for the speakers."
+            },
+            new[]
+            {
+                "The structure arrived. The performance is stuck in traffic.",
+                "There is an idea here. Execution chose remote work.",
+                "The beat is talking. The vocal is maintaining mystery.",
+                "Technical analysis complete: record it again.",
+                "Great use of space. Even the lead performer stayed out.",
+                "The clearest dynamics are play and stop.",
+                "The rhythm is intact. It just hasn't met the vocal.",
+                "Evidence is thin, but the comments already opened court."
+            }
+        };
     }
 
     private void FillOfflineCommentsToTarget(VocalTakeKind takeKind)
@@ -2047,6 +2592,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 audienceInstruction +
                 "No numbering. No repeating facts. No full essays.\n" +
                 "No generic praise. Never claim to hear lyrics that do not exist in the recording.\n" +
+                "Do not repeat or paraphrase these recent audience comments: " +
+                $"{RecentReleaseCommentPromptMemory()}\n" +
+                "When lyric evidence is allowed, center the current brief's specific story so this song cannot sound like the previous release with a new title.\n" +
                 "If the vocal state is missing, near-silent, or system-simulated: prioritize commenting on that fact. " +
                 "Do not reference the lyric sheet. You may call it experimental music, " +
                 "but explain specifically how the experiment failed.\n" +
@@ -2133,6 +2681,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 audienceInstruction +
                 "不要编号，不要重复事实，不要写完整小作文。\n" +
                 "禁止通用夸奖，禁止凭空声称听到了录音里不存在的歌词。\n" +
+                "禁止重复或改写这些近期观众留言：" +
+                $"{RecentReleaseCommentPromptMemory()}\n" +
+                "允许引用歌词证据时，必须围绕当前任务独有的故事角度，不能把这一首写成上一首换了标题。\n" +
                 "若演唱状态是没录、近乎静音或系统模拟：优先评论这个事实，不得引用歌词本内容，" +
                 "可以称为实验音乐，但必须指出实验具体失败在哪里。\n" +
                 "若演唱状态是无歌词即兴或断断续续：不得假装逐字听懂。\n" +
@@ -2298,6 +2849,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private static UnityWebRequest CreateOllamaRequest(OllamaRequest data, int timeoutSeconds)
     {
+        var ollamaUrl = ResolveOllamaRequestUrl();
+        var request = new UnityWebRequest(ollamaUrl, "POST");
+        var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(data));
+        request.uploadHandler = new UploadHandlerRaw(bytes);
+        request.downloadHandler = new DownloadHandlerBuffer();
+        request.SetRequestHeader("Content-Type", "application/json");
+        request.timeout = timeoutSeconds;
+        return request;
+    }
+
+    private static string ResolveOllamaRequestUrl()
+    {
         var ollamaUrl = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_OLLAMA_URL");
         if (string.IsNullOrWhiteSpace(ollamaUrl))
         {
@@ -2306,13 +2869,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? "http://127.0.0.1:11435/api/generate"
                 : "http://127.0.0.1:11434/api/generate";
         }
-        var request = new UnityWebRequest(ollamaUrl, "POST");
-        var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(data));
-        request.uploadHandler = new UploadHandlerRaw(bytes);
-        request.downloadHandler = new DownloadHandlerBuffer();
-        request.SetRequestHeader("Content-Type", "application/json");
-        request.timeout = timeoutSeconds;
-        return request;
+        return ollamaUrl;
     }
 
     private static string ResolveBundledOllamaExecutable()
@@ -2453,13 +3010,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             streetReputation + releaseLabelGain + releaseObjectiveRewardRep,
             0, 999);
         internetTraffic = Mathf.Max(0, internetTraffic + plays);
-        // Pick once per release so the boss does not change their mind every
-        // time Unity repaints the result screen.
-        releaseBossReview = PickBossReview();
-        releaseBossReviewUsesAi = localAiEnabled && UnityEngine.Random.value < .5f;
+        // Reuse the focused lyric reaction chosen when the verse was finished.
+        // The release screen must not discard a noticed "55" and replace it
+        // with a generic multi-category report. Songs without builder evidence
+        // retain the original professional release review path.
+        var hasFocusedLyricReaction = !string.IsNullOrWhiteSpace(bossLyricResponse) &&
+                                      bossLyricReaction != null;
+        releaseBossReview = hasFocusedLyricReaction
+            ? bossLyricResponse : PickBossReview();
+        releaseBossReviewUsesAi = !hasFocusedLyricReaction &&
+                                  localAiEnabled && UnityEngine.Random.value < .5f;
+        // Arm from what was actually released, not from the previous value of
+        // completedTasks[0]. In Editor hot reloads and first-song retests that
+        // archive flag may already be true before this valid release, which
+        // used to suppress the reveal forever. The reward itself is the
+        // authoritative one-shot guard.
         firstReleaseKitEventPending = !freeSessionMode && briefIndex == 0 &&
-                                      !completedTasks[0] &&
-                                      !firstReleaseKitStorySeen;
+                                      !oldSchoolDrumKitUnlocked;
         StoreTaskArchiveSnapshot();
         BeginReleaseSequence();
     }
@@ -2571,6 +3138,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (freeSessionMode || briefIndex < 0 ||
             briefIndex >= completedTasks.Length || briefIndex >= briefs.Length)
             return;
+        var firstCompletion = !completedTasks[briefIndex];
         completedTasks[briefIndex] = true;
         completedTaskScores[briefIndex] = rating;
         completedTaskVocalScores[briefIndex] = ReleaseRecordingScore();
@@ -2579,6 +3147,47 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         completedTaskBossComments[briefIndex] = releaseBossReview;
         completedTaskAudienceComments[briefIndex] = "";
         completedTaskAttempts[briefIndex]++;
+        StoreTaskArchiveAudio(briefIndex);
+        if (briefIndex == 2 && firstCompletion)
+        {
+            // DREAM completes the opening three-song chapter and permanently
+            // exposes the underground arena contact.
+            dissContactNew = true;
+            careerEventSeen[1] = true;
+            phoneNotificationWasPending = false;
+        }
+    }
+
+    private void StoreTaskArchiveAudio(int task)
+    {
+        if (task < 0 || task >= completedTaskBeatClips.Length) return;
+        var beat = beatSource != null && beatSource.clip != null
+            ? beatSource.clip
+            : beatClips != null && beatIndex >= 0 && beatIndex < beatClips.Length
+                ? beatClips[beatIndex] : null;
+        var vocal = ActiveVocalClip();
+        var beatCopy = CloneArchiveAudioClip(beat, "Archive Beat " + task);
+        var vocalCopy = CloneArchiveAudioClip(vocal, "Archive Vocal " + task);
+        if (completedTaskBeatClips[task] != null)
+            Destroy(completedTaskBeatClips[task]);
+        if (completedTaskVocalClips[task] != null)
+            Destroy(completedTaskVocalClips[task]);
+        completedTaskBeatClips[task] = beatCopy;
+        completedTaskVocalClips[task] = vocalCopy;
+        completedTaskVocalOffsets[task] = vocalTimingOffset;
+    }
+
+    private static AudioClip CloneArchiveAudioClip(AudioClip source,
+        string clipName)
+    {
+        if (source == null || source.samples <= 0 || source.channels <= 0)
+            return null;
+        var samples = new float[source.samples * source.channels];
+        if (!source.GetData(samples, 0)) return null;
+        var copy = AudioClip.Create(clipName, source.samples, source.channels,
+            source.frequency, false);
+        copy.SetData(samples, 0);
+        return copy;
     }
 
     // ──────────────────────────────────────────────
@@ -3006,9 +3615,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string SuggestedLyrics()
     {
         if (specialDissActive)
-            return UsesEnglishContent()
-                ? "Limited chain, wholesale tag on the back\nNorthside legend with a southside address on the map\nNever takes ads unless the insoles pay the stack\nDon't mute the mic, Xiao Hao, it's your turn to answer back"
-                : "链子说限量 包装写着批发\n北区的传说穿着南区校花\n广告从不接 除非鞋垫加价\n小豪别关麦 轮到你回答";
+            return SuggestedDissLyrics();
         return UsesEnglishContent()
             ? suggestedVersesEnglish[briefIndex]
             : suggestedVerses[briefIndex];
@@ -3017,7 +3624,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string CurrentKeyword()
     {
         if (specialDissActive)
-            return UsesEnglishContent() ? "wholesale chain" : DissKeyword;
+            return DissKeyword;
         return UsesEnglishContent()
             ? keywordsEnglish[briefIndex]
             : keywords[briefIndex];
@@ -3112,12 +3719,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseNextCommentRevealAt = 0f;
         releaseNextCountTickAt = 0f;
         releaseCommentPopUntil = 0f;
+        releaseResultAcknowledged = false;
         aiCommentStatus = localAiEnabled ? "厂牌舆情组待机" : "厂牌舆情组已下班";
         stage = Stage.Brief;
         freeSessionMode = false;
         taskUnread = true;
         contactsUnread = true;
         phoneOpen = false;
+        phoneMessagePopupActive = false;
+        phoneMessagePopupContact = -1;
         settingsOpen = false;
         storeOpen = false;
         briefIndex = (briefIndex + 1) % briefs.Length;
@@ -3149,7 +3759,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         SelectBeat(beatIndex, false);
         QueueCareerEvent();
         specialDissActive = false;
-        status = careerEventPending
+        dissOpponentProfilePrepared = false;
+        status = dissContactNew
+            ? SettingsText("手机正在震动 · 地下 DISS 战入口已开启",
+                "PHONE BUZZING // UNDERGROUND DISS ENTRANCE UNLOCKED")
+            : completedTasks[1] && !completedTasks[2] && !DreamIntroComplete()
+            ? SettingsText("手机正在震动 · 老板发来了一条新消息",
+                "PHONE BUZZING // NEW MESSAGE FROM THE BOSS")
+            : careerEventPending
             ? completedTutorial
                 ? SettingsText("教程完成 · 一位制作人刚刚发来了合作邀请",
                     "TUTORIAL COMPLETE // A PRODUCER JUST SENT A COLLAB OFFER")

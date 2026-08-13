@@ -13,6 +13,7 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawBeat()
     {
         HandleBeatPadGuiInput();
+        if (melodyDragStart < 0) SyncMelodyAttributeScores();
         var plate = BeatPlateLocalRect();
         if (beatHardwarePlateTexture != null)
         {
@@ -151,6 +152,118 @@ public sealed partial class ShowMeTheRapDemo
             BeatPlateRect(1483f, 264f, 40f, 36f),
             BeatPlateRect(1528f, 264f, 40f, 36f),
             3);
+    }
+
+    private void DrawMelodyDnaPanel(Rect rect)
+    {
+        GUI.color = new Color(0f, 0f, 0f, .70f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 4f,
+            rect.width, rect.height), whiteTexture);
+        GUI.color = new Color(.014f, .019f, .034f, .97f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .82f);
+        DrawOutline(rect, 1f);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 4f,
+            rect.width - 8f, 2f), whiteTexture);
+
+        var headerStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold
+        };
+        var directionStyle = new GUIStyle(headerStyle)
+        {
+            alignment = TextAnchor.MiddleRight,
+            fontSize = 9
+        };
+        var headerWidth = Mathf.Min(92f, rect.width * .40f);
+        GUI.color = beatIce;
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 7f, headerWidth, 17f),
+            "MELODY DNA", headerStyle);
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(rect.x + 11f + headerWidth, rect.y + 7f,
+                rect.width - headerWidth - 22f, 17f),
+            MelodyDirectionHeader(), directionStyle);
+        GUI.color = Color.white;
+
+        DrawMelodyDnaRow(rect, 0, "GROOVE", melodyGrooveScore,
+            melodyGrooveDelta, beatIce);
+        DrawMelodyDnaRow(rect, 1, "EMOTION", melodyEmotionScore,
+            melodyEmotionDelta, beatRose);
+        DrawMelodyDnaRow(rect, 2, "CATCHY", melodyCatchyScore,
+            melodyCatchyDelta, acid);
+        GUI.Label(rect, new GUIContent("", SettingsText(
+            "旋律没有满分答案：贴近鼓点提高 Groove；拉大音高提高 Emotion；重复和留白提高 Catchy，但都会牺牲其他属性。",
+            "There is no perfect melody: drum alignment raises Groove; wider pitch motion raises Emotion; repetition and space raise Catchy while trading other traits.")),
+            GUIStyle.none);
+    }
+
+    private string MelodyDirectionHeader()
+    {
+        return $"{MelodyProductionDirection()}  " +
+               $"G{MelodyStars(MelodyDirectionPriority(0))} " +
+               $"E{MelodyStars(MelodyDirectionPriority(1))} " +
+               $"C{MelodyStars(MelodyDirectionPriority(2))}";
+    }
+
+    private static string MelodyStars(int count)
+    {
+        return count >= 3 ? "★★★" : count == 2 ? "★★" : "★";
+    }
+
+    private void DrawMelodyDnaRow(Rect panel, int row, string label,
+        int score, int delta, Color accentColor)
+    {
+        var y = panel.y + 31f + row * 31f;
+        var flashing = Time.unscaledTime < melodyAttributeFeedbackUntil &&
+                       delta != 0;
+        var labelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 9,
+            fontStyle = FontStyle.Bold
+        };
+        var scoreStyle = new GUIStyle(labelStyle)
+        {
+            alignment = TextAnchor.MiddleRight,
+            fontSize = 11
+        };
+        GUI.color = flashing
+            ? (delta > 0 ? acid : beatRose)
+            : new Color(.78f, .80f, .88f);
+        var labelWidth = Mathf.Clamp(panel.width * .23f, 52f, 71f);
+        var valueWidth = Mathf.Clamp(panel.width * .18f, 39f, 60f);
+        var barX = panel.x + 11f + labelWidth;
+        var barWidth = Mathf.Max(54f,
+            panel.width - 22f - labelWidth - valueWidth - 7f);
+        GUI.Label(new Rect(panel.x + 11f, y, labelWidth, 21f), label,
+            labelStyle);
+
+        var bar = new Rect(barX, y + 6f, barWidth, 10f);
+        GUI.color = new Color(.05f, .055f, .09f, .98f);
+        GUI.DrawTexture(bar, whiteTexture);
+        for (var segment = 0; segment < 10; segment++)
+        {
+            var segmentRect = new Rect(bar.x + segment * (bar.width / 10f) + 1f,
+                bar.y + 1f, bar.width / 10f - 2f, bar.height - 2f);
+            var active = score >= (segment + 1) * 10;
+            GUI.color = active
+                ? new Color(accentColor.r, accentColor.g, accentColor.b,
+                    flashing ? .98f : .78f)
+                : new Color(.18f, .17f, .25f, .42f);
+            GUI.DrawTexture(segmentRect, whiteTexture);
+        }
+
+        GUI.color = flashing
+            ? (delta > 0 ? acid : beatRose)
+            : Color.white;
+        var value = flashing
+            ? $"{score:00}  {SignedMelodyDelta(delta)}"
+            : $"{score:00}";
+        GUI.Label(new Rect(bar.xMax + 7f, y, valueWidth, 21f), value,
+            scoreStyle);
+        GUI.color = Color.white;
     }
 
     private bool DrawCustomSamplerLauncher(Rect rect)
@@ -1042,6 +1155,8 @@ public sealed partial class ShowMeTheRapDemo
                 BeatPlateScreenRect(1248f, 846f, 178f, 30f), saveLineTwo,
                 true, beatRose))
         {
+            beatSource.Stop();
+            beatSource.time = 0f;
             stage = Stage.Lyrics;
             status = Loc("beat.status.to_lyrics");
         }
@@ -1810,9 +1925,14 @@ public sealed partial class ShowMeTheRapDemo
                 GUI.color = new Color(.12f, .42f, .53f, .92f);
                 GUI.DrawTexture(new Rect(note.x - 1f, note.y - 1f,
                     note.width + 2f, note.height + 2f), whiteTexture);
-                GUI.color = step == melodyDragStart && pitch == melodyDragPitch
-                    ? new Color(.77f, 1f, 1f)
-                    : new Color(.33f, .80f, .90f);
+                var noteFlashing = Time.unscaledTime < melodyNoteFlashUntil &&
+                                   step == melodyFeedbackStep &&
+                                   pitch == melodyFeedbackPitch;
+                GUI.color = noteFlashing
+                    ? Color.white
+                    : step == melodyDragStart && pitch == melodyDragPitch
+                        ? new Color(.77f, 1f, 1f)
+                        : new Color(.33f, .80f, .90f);
                 GUI.DrawTexture(note, whiteTexture);
                 GUI.color = new Color(.88f, 1f, 1f, .68f);
                 GUI.DrawTexture(new Rect(note.x + 3f, note.y + 2f,
@@ -1829,6 +1949,7 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(new Rect(playheadX, grid.y - 5f, 1f, grid.height + 10f), whiteTexture);
         }
         DrawMelodyComputerNoise(grid, true);
+        DrawMelodyAttributeBurst(grid, cellWidth, rowHeight);
         GUI.color = Color.white;
 
         var currentEvent = Event.current;
@@ -1858,28 +1979,65 @@ public sealed partial class ShowMeTheRapDemo
             {
                 if (currentEvent.type == EventType.MouseDown)
                 {
-                    melodyDragStart = FindMelodyNoteAt(pointedStep, pointedPitch);
-                    if (melodyDragStart < 0)
+                    var existing = FindMelodyNoteAt(pointedStep, pointedPitch);
+                    melodyDraggingExistingNote = existing >= 0;
+                    if (melodyDraggingExistingNote)
+                    {
+                        melodyDragStart = existing;
+                        melodyDragPitch = pointedPitch;
+                        melodyDragPointerOffset = pointedStep - existing;
+                        melodyDragFixedLength = Mathf.Max(1,
+                            melodyLaneLengths[pointedPitch, existing]);
+                    }
+                    else
                     {
                         melodyDragStart = pointedStep;
+                        melodyDragPitch = pointedPitch;
+                        melodyDragPointerOffset = 0;
+                        melodyDragFixedLength = 1;
                         melodyLaneLengths[pointedPitch, melodyDragStart] = 1;
                     }
-                    melodyDragPitch = pointedPitch;
                 }
                 if (melodyDragStart >= 0)
                 {
-                    if (melodyDragPitch != pointedPitch)
+                    if (melodyDraggingExistingNote)
                     {
-                        var previousLength =
-                            melodyLaneLengths[melodyDragPitch, melodyDragStart];
-                        melodyLaneLengths[melodyDragPitch, melodyDragStart] = 0;
-                        melodyLaneLengths[pointedPitch, melodyDragStart] =
-                            Mathf.Max(1, previousLength);
-                        melodyDragPitch = pointedPitch;
+                        var targetStart = Mathf.Clamp(
+                            pointedStep - melodyDragPointerOffset,
+                            0, 16 - melodyDragFixedLength);
+                        var sameCell = targetStart == melodyDragStart &&
+                                       pointedPitch == melodyDragPitch;
+                        var targetFree = sameCell ||
+                            melodyLaneLengths[pointedPitch, targetStart] <= 0;
+                        if (!sameCell && targetFree)
+                        {
+                            var previousStart = melodyDragStart;
+                            var previousPitch = melodyDragPitch;
+                            melodyLaneLengths[previousPitch, previousStart] = 0;
+                            RefreshPrimaryMelodyNote(previousStart);
+                            melodyLaneLengths[pointedPitch, targetStart] =
+                                melodyDragFixedLength;
+                            melodyDragStart = targetStart;
+                            melodyDragPitch = pointedPitch;
+                            RefreshPrimaryMelodyNote(targetStart, pointedPitch);
+                        }
                     }
-                    melodyLaneLengths[melodyDragPitch, melodyDragStart] =
-                        Mathf.Clamp(pointedStep - melodyDragStart + 1, 1, 16 - melodyDragStart);
-                    RefreshPrimaryMelodyNote(melodyDragStart, melodyDragPitch);
+                    else
+                    {
+                        if (melodyDragPitch != pointedPitch)
+                        {
+                            var previousLength =
+                                melodyLaneLengths[melodyDragPitch, melodyDragStart];
+                            melodyLaneLengths[melodyDragPitch, melodyDragStart] = 0;
+                            melodyLaneLengths[pointedPitch, melodyDragStart] =
+                                Mathf.Max(1, previousLength);
+                            melodyDragPitch = pointedPitch;
+                        }
+                        melodyLaneLengths[melodyDragPitch, melodyDragStart] =
+                            Mathf.Clamp(pointedStep - melodyDragStart + 1,
+                                1, 16 - melodyDragStart);
+                        RefreshPrimaryMelodyNote(melodyDragStart, melodyDragPitch);
+                    }
                 }
                 currentEvent.Use();
             }
@@ -1889,18 +2047,99 @@ public sealed partial class ShowMeTheRapDemo
         if (GUI.enabled && currentEvent.type == EventType.MouseUp && melodyDragStart >= 0)
         {
             var completedStep = melodyDragStart;
-            melodyDragStart = -1;
             var completedPitch = melodyDragPitch;
+            var movedExisting = melodyDraggingExistingNote;
+            melodyDragStart = -1;
             melodyDragPitch = -1;
+            melodyDraggingExistingNote = false;
+            melodyDragPointerOffset = 0;
             RebuildBeat(completedStep);
             OnMelodyPatternEdited(completedStep, completedPitch, false);
             var savedLength = melodyLaneLengths[
                 Mathf.Clamp(completedPitch, 0, 4), completedStep];
             status = SettingsText(
-                $"旋律音符已保存：第 {completedStep / 4 + 1} 拍开始，长度 {savedLength} 格",
-                $"MELODY NOTE SAVED: STARTS ON BEAT {completedStep / 4 + 1}, LENGTH {savedLength} STEPS");
+                movedExisting
+                    ? $"旋律音符已移动：第 {completedStep / 4 + 1} 拍 · {BeatMelodyPitchName(completedPitch)}"
+                    : $"旋律音符已保存：第 {completedStep / 4 + 1} 拍开始，长度 {savedLength} 格",
+                movedExisting
+                    ? $"MELODY NOTE MOVED: BEAT {completedStep / 4 + 1} · {BeatMelodyPitchName(completedPitch)}"
+                    : $"MELODY NOTE SAVED: STARTS ON BEAT {completedStep / 4 + 1}, LENGTH {savedLength} STEPS");
             currentEvent.Use();
         }
+    }
+
+    private void DrawMelodyAttributeBurst(Rect grid, float cellWidth,
+        float rowHeight)
+    {
+        if (Time.unscaledTime < melodyAttributeFeedbackUntil &&
+            melodyFeedbackStep >= 0)
+        {
+            var anchorX = grid.x + (melodyFeedbackStep + .5f) * cellWidth;
+            var anchorY = grid.y + (4 - melodyFeedbackPitch + .5f) * rowHeight;
+            var width = 300f;
+            var burst = new Rect(
+                Mathf.Clamp(anchorX - width * .5f, grid.x + 5f,
+                    grid.xMax - width - 5f),
+                Mathf.Clamp(anchorY - 65f, grid.y + 5f, grid.yMax - 61f),
+                width, 56f);
+            var primaryDelta = LargestMelodyDeltaValue();
+            GUI.color = new Color(0f, 0f, 0f, .88f);
+            GUI.DrawTexture(new Rect(burst.x + 3f, burst.y + 3f,
+                burst.width, burst.height), whiteTexture);
+            GUI.color = new Color(.018f, .026f, .044f, .97f);
+            GUI.DrawTexture(burst, whiteTexture);
+            GUI.color = primaryDelta >= 0 ? acid : beatRose;
+            DrawOutline(burst, 1f);
+            var largeStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 15,
+                fontStyle = FontStyle.Bold
+            };
+            var smallDeltaStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 9
+            };
+            GUI.Label(new Rect(burst.x + 6f, burst.y + 5f,
+                burst.width - 12f, 25f), LargestMelodyAttributeDelta(),
+                largeStyle);
+            GUI.color = new Color(.78f, .80f, .87f);
+            GUI.Label(new Rect(burst.x + 6f, burst.y + 31f,
+                burst.width - 12f, 18f), SecondaryMelodyAttributeDeltas(),
+                smallDeltaStyle);
+        }
+
+        if (Time.unscaledTime < melodyMilestoneUntil &&
+            !string.IsNullOrWhiteSpace(melodyMilestoneTitle))
+        {
+            var banner = new Rect(grid.center.x - 148f, grid.center.y - 39f,
+                296f, 78f);
+            GUI.color = new Color(0f, 0f, 0f, .91f);
+            GUI.DrawTexture(new Rect(banner.x + 4f, banner.y + 5f,
+                banner.width, banner.height), whiteTexture);
+            GUI.color = new Color(.018f, .035f, .048f, .98f);
+            GUI.DrawTexture(banner, whiteTexture);
+            GUI.color = acid;
+            DrawOutline(banner, 2f);
+            var titleStyle = new GUIStyle(beatHeaderStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 22
+            };
+            var valueStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 12,
+                fontStyle = FontStyle.Bold
+            };
+            GUI.Label(new Rect(banner.x + 8f, banner.y + 8f,
+                banner.width - 16f, 35f), melodyMilestoneTitle, titleStyle);
+            GUI.Label(new Rect(banner.x + 8f, banner.y + 45f,
+                banner.width - 16f, 22f), MelodyMilestoneScoreText(),
+                valueStyle);
+        }
+        GUI.color = Color.white;
     }
 
     private void DrawMelodyComputerNoise(Rect screen, bool foreground)

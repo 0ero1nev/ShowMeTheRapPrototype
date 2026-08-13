@@ -61,9 +61,18 @@ public sealed partial class ShowMeTheRapDemo
 
         if (dissBattleOpen)
         {
+            var weaknessProfile =
+                DissWeaknessCatalog.GetProfile(dissOpponentProfileIndex);
+            var weaknessNames = new string[weaknessProfile.weaknesses.Length];
+            for (var index = 0; index < weaknessNames.Length; index++)
+                weaknessNames[index] = UsesEnglishContent()
+                    ? weaknessProfile.weaknesses[index].nameEN
+                    : weaknessProfile.weaknesses[index].nameCN;
             return prompt + (UsesEnglishContent()
-                ? " This is a diss battle against Lil Haov. Possible topics include a wholesale chain, Northside versus Southside, ads, livestreams, and insoles."
-                : " 这是对 Lil Haov 的说唱对战，可能提到假链、批发、北区、南区、广告、直播和鞋垫。");
+                ? $" This is a diss battle against {DissOpponent}. " +
+                  $"Possible weakness concepts: {string.Join(", ", weaknessNames)}."
+                : $" 这是对 {DissOpponent} 的说唱对战，可能攻击的弱点概念包括：" +
+                  $"{string.Join("、", weaknessNames)}。");
         }
 
         if (!includeLyricGuide || !transcriptionUsesLyricGuide ||

@@ -9,16 +9,37 @@ public sealed partial class ShowMeTheRapDemo
     private int lyricLastRhymeSourcePhraseType = -1;
     private float lyricRhymeFlashUntil;
     private const int LyricRhymeHitBonus = 5;
+    private const int LyricInternalRhymeBonus = 3;
     private readonly RhymeLevel[] lyricAdjacentRhymeLevels =
         new RhymeLevel[4];
+    private readonly bool[] lyricInternalRhymeHits = new bool[4];
     private int lyricRhymeBonusScore;
     private int lyricRhymeChain;
     private float lyricRhymeBonusPopupUntil;
     private Vector2 lyricRhymePopupAnchor;
     private bool lyricRhymePopupAnchorValid;
+    private int lyricLiveRhymeSoundLine = -1;
+    private bool lyricLiveRhymeSoundHit;
+    private bool lyricRhymeBonusReviewSfxPlayed;
+    private float lyricRhymeBonusReviewStartedAt = -1f;
+    private string lyricRhymePopupText = "RHYME +5";
 
     private void DrawCompletedLyricReview()
     {
+        if (!lyricRhymeBonusReviewSfxPlayed && lyricRhymeBonusScore > 0 &&
+            Event.current.type == EventType.Repaint)
+        {
+            lyricRhymeBonusReviewSfxPlayed = true;
+            lyricRhymeBonusReviewStartedAt = Time.unscaledTime;
+            PlayLyricRhymeBonusSfx();
+        }
+        if (UsesStudioConsoleLyricLayout())
+        {
+            DrawCompletedStudioLyricReview();
+            DrawFirstChapterCurrentLine();
+            return;
+        }
+
         var previewPanel = LyricPlateRect(75f, 266f, 1510f, 507f);
         DrawIntegratedLyricScreen(previewPanel, beatIce);
 
@@ -73,6 +94,229 @@ public sealed partial class ShowMeTheRapDemo
         }
         DrawCompletedLyricRhymePopup(new Rect(previewPanel.center.x - 76f,
             previewPanel.y + 43f, 152f, 32f));
+        GUI.color = Color.white;
+    }
+
+    private void DrawCompletedStudioLyricReview()
+    {
+        var reviewTitleStyle = BuilderStyle(11,
+            TextAnchor.MiddleLeft, false);
+        reviewTitleStyle.padding = new RectOffset(0, 0, 0, 0);
+        DrawPinnedLabel(LyricPlateRect(75f, 268f, 840f, 22f),
+            SettingsText("歌词完成 // 准备进棚", "VERSE READY // TAKE IT TO THE MIC"),
+            reviewTitleStyle, acid);
+
+        var readyScreen = LyricPlateRect(120f, 292f, 760f, 66f);
+        DrawIntegratedLyricScreen(readyScreen, acid);
+        var readyHeadingStyle = BuilderStyle(11,
+            TextAnchor.MiddleLeft, false);
+        readyHeadingStyle.padding = new RectOffset(0, 0, 0, 0);
+        DrawPinnedLabel(new Rect(readyScreen.x + 18f, readyScreen.y + 8f,
+                readyScreen.width - 36f, 24f),
+            SettingsText("四句已经锁定", "ALL FOUR LINES LOCKED"),
+            readyHeadingStyle, acid);
+        var readyBodyStyle = BuilderStyle(12,
+            TextAnchor.MiddleLeft, true);
+        readyBodyStyle.padding = new RectOffset(0, 0, 0, 0);
+        DrawPinnedLabel(new Rect(readyScreen.x + 18f, readyScreen.y + 31f,
+                readyScreen.width - 36f, readyScreen.height - 39f),
+            SettingsText("韵脚已在右侧标亮。准备好就进入录音。",
+                "RHYME ENDINGS ARE LIT ON THE RIGHT. RECORD WHEN READY."),
+            readyBodyStyle,
+            new Color(.84f, .88f, .90f));
+
+        var scorePanel = LyricPlateRect(100f, 395f, 785f, 300f);
+        DrawIntegratedLyricScreen(scorePanel,
+            lyricRhymeBonusScore > 0 ? beatRose : beatLavender);
+        var scoreHeadingStyle = BuilderStyle(10,
+            TextAnchor.MiddleLeft, false);
+        scoreHeadingStyle.padding = new RectOffset(0, 0, 0, 0);
+        DrawPinnedLabel(new Rect(scorePanel.x + 22f, scorePanel.y + 12f,
+                scorePanel.width - 44f, 24f),
+            SettingsText("本段押韵记录", "VERSE RHYME RECORD"),
+            scoreHeadingStyle, beatRose);
+        DrawStudioRhymeBonusAnimation(new Rect(scorePanel.x + 22f,
+            scorePanel.y + 39f, scorePanel.width - 44f, 56f));
+        DrawPinnedLabel(new Rect(scorePanel.x + 22f, scorePanel.y + 101f,
+                scorePanel.width - 44f, 43f),
+            SettingsText("主题和表达仍然占主要评分；押韵只提供轻微加成。",
+                "THEME AND EXPRESSION STILL LEAD THE SCORE. RHYME IS A LIGHT BONUS."),
+            BuilderStyle(9, TextAnchor.MiddleCenter, true),
+            new Color(.62f, .55f, .66f));
+
+        // These two readouts sit inside the small rose/cyan wells baked into
+        // LyricStudioConsoleFullPageV7. The previous coordinates came from an
+        // older plate: they were 90px too wide and about 30px too low, so the
+        // runtime frames covered the metal dividers instead of the button faces.
+        var hitWell = LyricPlateRect(125f, 704f, 278f, 46f);
+        DrawIntegratedLyricScreen(hitWell, beatRose);
+        DrawPinnedLabel(hitWell,
+            SettingsText("连押 ", "END ") + LyricRhymeHitCount() + " / 3" +
+            SettingsText("　内韵 ", "  INTERNAL ") +
+            LyricInternalRhymeHitCount(),
+            BuilderStyle(10, TextAnchor.MiddleCenter, false), beatRose);
+        var noteWell = LyricPlateRect(468f, 704f, 278f, 46f);
+        DrawIntegratedLyricScreen(noteWell, beatIce);
+        DrawPinnedLabel(noteWell,
+            SettingsText("粉色是句尾连押 · 蓝色是句内押韵",
+                "PINK MARKS END RHYMES · BLUE MARKS INTERNAL RHYMES"),
+            BuilderStyle(9, TextAnchor.MiddleCenter, true), beatIce);
+        GUI.color = Color.white;
+    }
+
+    private void DrawStudioRhymeBonusAnimation(Rect rewardRect)
+    {
+        var hasBonus = lyricRhymeBonusScore > 0;
+        var elapsed = lyricRhymeBonusReviewStartedAt >= 0f
+            ? Mathf.Max(0f, Time.unscaledTime - lyricRhymeBonusReviewStartedAt)
+            : 1f;
+        var animating = hasBonus && elapsed < .56f;
+        var center = rewardRect.center;
+
+        if (animating && elapsed < .07f)
+        {
+            var dim = 1f - Mathf.InverseLerp(0f, .07f, elapsed);
+            GUI.color = new Color(0f, 0f, 0f, .40f * dim);
+            GUI.DrawTexture(new Rect(rewardRect.x - 12f, rewardRect.y - 8f,
+                rewardRect.width + 24f, rewardRect.height + 16f), whiteTexture);
+        }
+
+        if (animating)
+        {
+            DrawStudioRhymeBonusShockwaves(rewardRect, elapsed);
+            DrawStudioRhymeBonusParticles(center, elapsed);
+        }
+
+        var scale = 1f;
+        if (animating && elapsed < .07f)
+            scale = .70f;
+        else if (animating && elapsed < .16f)
+            scale = Mathf.Lerp(1.25f, 1.11f,
+                Mathf.SmoothStep(0f, 1f,
+                    Mathf.InverseLerp(.07f, .16f, elapsed)));
+        else if (animating && elapsed < .48f)
+            scale = Mathf.Lerp(1.11f, 1f,
+                Mathf.SmoothStep(0f, 1f,
+                    Mathf.InverseLerp(.16f, .48f, elapsed)));
+
+        var labelStyle = BuilderStyle(22, TextAnchor.MiddleCenter, false);
+        labelStyle.padding = new RectOffset(0, 0, 0, 0);
+        var bonusStyle = new GUIStyle(labelStyle)
+        {
+            fontSize = Mathf.Max(15, Mathf.RoundToInt(22f * scale)),
+            fontStyle = FontStyle.Bold
+        };
+        const string label = "RHYME BONUS";
+        var bonus = "+" + lyricRhymeBonusScore;
+        var labelWidth = labelStyle.CalcSize(new GUIContent(label)).x;
+        var bonusWidth = bonusStyle.CalcSize(new GUIContent(bonus)).x;
+        var gap = 13f;
+        var totalWidth = labelWidth + gap + bonusWidth;
+        var startX = center.x - totalWidth * .5f;
+        var labelRect = new Rect(startX, rewardRect.y, labelWidth,
+            rewardRect.height);
+        var bonusRect = new Rect(startX + labelWidth + gap,
+            rewardRect.y, bonusWidth, rewardRect.height);
+
+        var flash = animating
+            ? 1f - Mathf.InverseLerp(.07f, .31f, elapsed) : 0f;
+        var labelAlpha = animating && elapsed < .07f ? .36f : 1f;
+
+        // At the second bell, briefly split cyan and magenta ghosts around the
+        // number before the glyphs lock back onto the normal pixel grid.
+        if (animating && elapsed >= .13f && elapsed <= .29f)
+        {
+            var ghostAlpha = Mathf.Sin(Mathf.InverseLerp(.13f, .29f,
+                elapsed) * Mathf.PI) * .46f;
+            var roseGhost = new Rect(bonusRect.x + 3f, bonusRect.y,
+                bonusRect.width, bonusRect.height);
+            var iceGhost = new Rect(bonusRect.x - 3f, bonusRect.y,
+                bonusRect.width, bonusRect.height);
+            DrawPinnedLabel(roseGhost, bonus, bonusStyle,
+                new Color(beatRose.r, beatRose.g, beatRose.b, ghostAlpha));
+            DrawPinnedLabel(iceGhost, bonus, bonusStyle,
+                new Color(beatIce.r, beatIce.g, beatIce.b, ghostAlpha));
+        }
+
+        DrawPinnedLabel(new Rect(labelRect.x + 1f, labelRect.y + 2f,
+                labelRect.width, labelRect.height), label, labelStyle,
+            new Color(0f, 0f, 0f, .90f));
+        DrawPinnedLabel(labelRect, label, labelStyle,
+            hasBonus
+                ? new Color(beatIce.r, beatIce.g, beatIce.b, labelAlpha)
+                : new Color(.48f, .42f, .50f));
+        DrawPinnedLabel(new Rect(bonusRect.x + 1f, bonusRect.y + 2f,
+                bonusRect.width, bonusRect.height), bonus, bonusStyle,
+            new Color(0f, 0f, 0f, .92f));
+        DrawPinnedLabel(bonusRect, bonus, bonusStyle,
+            hasBonus
+                ? Color.Lerp(beatIce, Color.white, Mathf.Clamp01(flash))
+                : new Color(.48f, .42f, .50f));
+        GUI.color = Color.white;
+    }
+
+    private void DrawStudioRhymeBonusShockwaves(Rect rewardRect, float elapsed)
+    {
+        var center = rewardRect.center;
+        var firstProgress = Mathf.InverseLerp(.07f, .29f, elapsed);
+        if (firstProgress > 0f && firstProgress < 1f)
+        {
+            var fade = 1f - firstProgress;
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b,
+                fade * .92f);
+            GUI.DrawTexture(new Rect(center.x - 1f,
+                center.y - 20f - firstProgress * 12f, 2f,
+                40f + firstProgress * 24f), whiteTexture);
+            GUI.DrawTexture(new Rect(center.x - 72f - firstProgress * 58f,
+                center.y - 1f, 144f + firstProgress * 116f, 2f),
+                whiteTexture);
+        }
+
+        var secondProgress = Mathf.InverseLerp(.15f, .43f, elapsed);
+        if (secondProgress > 0f && secondProgress < 1f)
+        {
+            var eased = Mathf.SmoothStep(0f, 1f, secondProgress);
+            var width = Mathf.Lerp(180f, rewardRect.width * .80f, eased);
+            var height = Mathf.Lerp(30f, rewardRect.height + 16f, eased);
+            var wave = new Rect(center.x - width * .5f,
+                center.y - height * .5f, width, height);
+            GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b,
+                (1f - secondProgress) * .88f);
+            DrawOutline(wave, secondProgress < .38f ? 3f : 2f);
+
+            var innerProgress = Mathf.Clamp01(secondProgress + .18f);
+            var innerWidth = Mathf.Lerp(145f, rewardRect.width * .70f,
+                innerProgress);
+            var innerHeight = Mathf.Lerp(24f, rewardRect.height + 7f,
+                innerProgress);
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b,
+                (1f - secondProgress) * .76f);
+            DrawOutline(new Rect(center.x - innerWidth * .5f,
+                center.y - innerHeight * .5f, innerWidth, innerHeight), 1f);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawStudioRhymeBonusParticles(Vector2 center, float elapsed)
+    {
+        var travel = Mathf.InverseLerp(.07f, .53f, elapsed);
+        if (travel <= 0f || travel >= 1f) return;
+        var fade = 1f - travel;
+        for (var index = 0; index < 12; index++)
+        {
+            var angle = index * 2.3999632f + .28f;
+            var speed = 38f + index % 4 * 13f;
+            var distance = 9f + speed * travel;
+            var x = center.x + Mathf.Cos(angle) * distance * 2.25f;
+            var y = center.y + Mathf.Sin(angle) * distance * .52f +
+                    travel * travel * 16f;
+            var size = index % 3 == 0 ? 4f : 2f;
+            var color = index % 3 == 0 ? beatRose : beatIce;
+            GUI.color = new Color(color.r, color.g, color.b,
+                fade * (index % 2 == 0 ? .88f : .62f));
+            GUI.DrawTexture(new Rect(Mathf.Round(x), Mathf.Round(y),
+                size, size), whiteTexture);
+        }
         GUI.color = Color.white;
     }
 
@@ -186,12 +430,20 @@ public sealed partial class ShowMeTheRapDemo
     private void ResetLyricRhymeProgress()
     {
         for (var index = 0; index < lyricAdjacentRhymeLevels.Length; index++)
+        {
             lyricAdjacentRhymeLevels[index] = RhymeLevel.None;
+            lyricInternalRhymeHits[index] = false;
+        }
         lyricRhymeBonusScore = 0;
         lyricRhymeChain = 0;
         lyricRhymeBonusPopupUntil = 0f;
         lyricRhymePopupAnchor = Vector2.zero;
         lyricRhymePopupAnchorValid = false;
+        lyricLiveRhymeSoundLine = -1;
+        lyricLiveRhymeSoundHit = false;
+        lyricRhymeBonusReviewSfxPlayed = false;
+        lyricRhymeBonusReviewStartedAt = -1f;
+        lyricRhymePopupText = "RHYME +5";
         ResetCurrentRhymeDiscovery();
     }
 
@@ -209,15 +461,38 @@ public sealed partial class ShowMeTheRapDemo
         return hits;
     }
 
+    private int LyricInternalRhymeHitCount()
+    {
+        var hits = 0;
+        for (var lineIndex = 0; lineIndex < lyricInternalRhymeHits.Length;
+             lineIndex++)
+        {
+            if (lyricInternalRhymeHits[lineIndex]) hits++;
+        }
+        return hits;
+    }
+
     private void RebuildLyricRhymeProgress()
     {
         for (var index = 0; index < lyricAdjacentRhymeLevels.Length; index++)
+        {
             lyricAdjacentRhymeLevels[index] = RhymeLevel.None;
+            lyricInternalRhymeHits[index] = false;
+        }
         lyricRhymeBonusScore = 0;
         lyricRhymeChain = 0;
         if (UsesFirstChapterGuidedLyrics())
         {
             EnsureFirstChapterLyricTemplates();
+            for (var lineIndex = 0; lineIndex < lyricBuilderLines.Length;
+                 lineIndex++)
+            {
+                if (!lyricBuilderLines[lineIndex].confirmed ||
+                    !TryGetFirstChapterInternalRhyme(lineIndex, out _, out _))
+                    continue;
+                lyricInternalRhymeHits[lineIndex] = true;
+                lyricRhymeBonusScore += LyricInternalRhymeBonus;
+            }
             for (var lineIndex = 1; lineIndex < lyricBuilderLines.Length;
                  lineIndex++)
             {
@@ -240,7 +515,7 @@ public sealed partial class ShowMeTheRapDemo
                 lyricRhymeBonusScore += LyricRhymeHitBonus;
                 lyricRhymeChain++;
             }
-            lyricRhymeBonusScore = Mathf.Min(15, lyricRhymeBonusScore);
+            lyricRhymeBonusScore = Mathf.Min(27, lyricRhymeBonusScore);
             return;
         }
         for (var lineIndex = 1; lineIndex < lyricBuilderLines.Length;
@@ -269,9 +544,26 @@ public sealed partial class ShowMeTheRapDemo
 
     private void RegisterConfirmedLineRhyme(int lineIndex)
     {
-        if (UsesFirstChapterGuidedLyrics() && lineIndex > 0)
+        if (UsesFirstChapterGuidedLyrics())
         {
             EnsureFirstChapterLyricTemplates();
+            var internalHit = TryGetFirstChapterInternalRhyme(lineIndex,
+                out _, out _);
+            if (internalHit && !lyricInternalRhymeHits[lineIndex])
+                lyricRhymeBonusScore = Mathf.Min(27,
+                    lyricRhymeBonusScore + LyricInternalRhymeBonus);
+            lyricInternalRhymeHits[lineIndex] = internalHit;
+
+            if (lineIndex <= 0)
+            {
+                if (internalHit)
+                {
+                    lyricRhymePopupText = "INTERNAL RHYME +3";
+                    lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
+                    lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
+                }
+                return;
+            }
             var detected = FirstChapterInputRhymeKey(lineIndex);
             firstChapterDetectedRhymeKeys[lineIndex] = detected;
             var expected = FirstChapterExpectedRhymeKey(lineIndex);
@@ -281,13 +573,21 @@ public sealed partial class ShowMeTheRapDemo
             {
                 lyricAdjacentRhymeLevels[lineIndex] = RhymeLevel.None;
                 lyricRhymeChain = 0;
+                if (internalHit)
+                {
+                    lyricRhymePopupText = "INTERNAL RHYME +3";
+                    lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
+                    lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
+                }
                 return;
             }
             if (lyricAdjacentRhymeLevels[lineIndex] < RhymeLevel.Good)
-                lyricRhymeBonusScore = Mathf.Min(15,
+                lyricRhymeBonusScore = Mathf.Min(27,
                     lyricRhymeBonusScore + LyricRhymeHitBonus);
             lyricAdjacentRhymeLevels[lineIndex] = RhymeLevel.Good;
             lyricRhymeChain++;
+            lyricRhymePopupText = internalHit
+                ? "RHYME +5  ·  INTERNAL +3" : "RHYME +5";
             lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
             lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
             return;
@@ -314,13 +614,20 @@ public sealed partial class ShowMeTheRapDemo
         lyricRhymeChain++;
         lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
         lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
+        PlayLyricRhymeHitSfx();
     }
 
     private RhymeLevel AdjacentRhymeLevelForLine(int lineIndex)
     {
         var level = lineIndex >= 0 && lineIndex < lyricAdjacentRhymeLevels.Length
             ? lyricAdjacentRhymeLevels[lineIndex] : RhymeLevel.None;
-        if (UsesFirstChapterGuidedLyrics()) return level;
+        if (UsesFirstChapterGuidedLyrics())
+        {
+            if (lineIndex >= 0 && lineIndex < lyricInternalRhymeHits.Length &&
+                lyricInternalRhymeHits[lineIndex] && level < RhymeLevel.Good)
+                level = RhymeLevel.Good;
+            return level;
+        }
         if (lineIndex + 1 < lyricAdjacentRhymeLevels.Length &&
             lyricAdjacentRhymeLevels[lineIndex + 1] > level)
             level = lyricAdjacentRhymeLevels[lineIndex + 1];
@@ -329,7 +636,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterInputRhymeKey(int lineIndex)
     {
-        if (lineIndex <= 0 || lineIndex >= firstChapterTemplateInputs.Length)
+        if (lineIndex < 0 || lineIndex >= firstChapterTemplateInputs.Length)
             return "";
         var input = (firstChapterTemplateInputs[lineIndex] ?? "").Trim();
         if (string.IsNullOrWhiteSpace(input)) return "";
@@ -339,9 +646,9 @@ public sealed partial class ShowMeTheRapDemo
     private string FirstChapterExpectedRhymeKey(int lineIndex)
     {
         if (lineIndex <= 0 || lineIndex >= lyricBuilderLines.Length) return "";
-        if (lineIndex == 1)
-            return FirstChapterRhymeKeyFromText(
-                CompletedLyricLineText(lineIndex - 1));
+        // Every line follows the ending the player entered immediately
+        // before it. In particular, line 02 must inherit line 01's typed
+        // ending—not a sound inferred from the generated full sentence.
         return FirstChapterInputRhymeKey(lineIndex - 1);
     }
 
@@ -399,8 +706,9 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, alpha * pulse);
         GUI.DrawTexture(new Rect(popup.x, popup.yMax - 2f,
             popup.width, 2f), whiteTexture);
-        DrawPinnedLabel(popup, "RHYME +5",
-            BuilderStyle(11, TextAnchor.MiddleCenter, false),
+        DrawPinnedLabel(popup, lyricRhymePopupText,
+            BuilderFittedStyle(lyricRhymePopupText, popup.width - 8f,
+                popup.height - 4f),
             new Color(beatIce.r, beatIce.g, beatIce.b, alpha));
         GUI.color = Color.white;
     }
@@ -439,8 +747,9 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, alpha);
         GUI.DrawTexture(new Rect(rect.x, rect.yMax - 2f,
             rect.width, 2f), whiteTexture);
-        DrawPinnedLabel(rect, "RHYME +5",
-            BuilderStyle(11, TextAnchor.MiddleCenter, false),
+        DrawPinnedLabel(rect, lyricRhymePopupText,
+            BuilderFittedStyle(lyricRhymePopupText, rect.width - 8f,
+                rect.height - 4f),
             new Color(beatIce.r, beatIce.g, beatIce.b, alpha));
         GUI.color = Color.white;
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -31,6 +32,18 @@ public sealed partial class ShowMeTheRapDemo
     private bool lyricBuilderPolished;
     private string lyricBuilderBossFeedback = "";
     private float lyricBuilderBossFeedbackChangedAt;
+    private BossLyricsAnalysis bossLyricsAnalysis;
+    private BossReactionRequest bossLyricReaction;
+    private string bossLyricResponse = "";
+    private int bossLyricReactionGeneration;
+    private bool bossLyricAiPending;
+    private int bossLyricAiPendingLine = -1;
+    private string bossLyricAiTrace = "AI // IDLE";
+    private readonly Queue<string> recentBossResponses = new Queue<string>();
+    private readonly Queue<string> recentlyUsedTemplateIds = new Queue<string>();
+    private const int RecentBossResponseLimit = 5;
+    private const int RecentBossTemplateLimit = 10;
+    private const float BossLyricAiVariationChance = .30f;
     private readonly List<LyricRushCard> lyricRushCards =
         new List<LyricRushCard>();
     private readonly Queue<string> lyricRushRecentPhraseKeys =
@@ -54,14 +67,14 @@ public sealed partial class ShowMeTheRapDemo
 
     private static readonly string[] TaskPhraseThemeIds =
     {
-        "still_alive", "street_story", "street_story", "dream", "heartbreak",
+        "still_alive", "street_story", "dream", "dream", "heartbreak",
         "heartbreak", "heartbreak", "street_story", "dream", "dream"
     };
 
     private bool UsesLyricPhraseBuilder()
     {
-        // Phrase Rush is the normal Lyrics experience, including free sessions.
-        // Diss battles keep their own purpose-built writing/recording flow.
+        // The guided lyric console is the normal Lyrics experience, including
+        // free sessions. Diss battles keep their purpose-built writer/recorder.
         return !specialDissActive;
     }
 
@@ -284,6 +297,13 @@ public sealed partial class ShowMeTheRapDemo
         lyricBuilderPolished = false;
         lyricBuilderAnalysis = null;
         lyricBuilderBossFeedback = "";
+        bossLyricsAnalysis = null;
+        bossLyricReaction = null;
+        bossLyricResponse = "";
+        bossLyricReactionGeneration++;
+        bossLyricAiPending = false;
+        bossLyricAiPendingLine = -1;
+        bossLyricAiTrace = "AI // IDLE";
         lyricRushCards.Clear();
         ClearLyricRushPhraseHistory();
         lyricRushStateLine = -1;
@@ -339,9 +359,13 @@ public sealed partial class ShowMeTheRapDemo
                 if (UsesFirstChapterGuidedLyrics())
                 {
                     ResetFirstChapterTemplateInputs();
-                    for (var index = 1; index < lyricBuilderLines.Length; index++)
+                    // Guided lines are authored in the active language. A
+                    // language switch must restart the four-line draft;
+                    // otherwise line 01 keeps a confirmed sentence while its
+                    // player-written ending has just been cleared.
+                    for (var index = 0; index < lyricBuilderLines.Length; index++)
                         lyricBuilderLines[index] = new LyricLineSelection();
-                    lyricBuilderLineIndex = lyricBuilderLines[0].confirmed ? 1 : 0;
+                    lyricBuilderLineIndex = 0;
                 }
                 SyncLyricsFromBuilder();
                 RebuildLyricRhymeProgress();
@@ -374,34 +398,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private SongThemeData BuildTaskLyricTheme(int taskIndex)
     {
-        taskIndex = Mathf.Clamp(taskIndex, 0, briefTitlesEnglish.Length - 1);
-        var themeId = TaskPhraseThemeIds[Mathf.Clamp(taskIndex, 0,
-            TaskPhraseThemeIds.Length - 1)];
-        var databaseTheme = BuildPhraseDatabaseTheme(themeId, taskIndex);
-        if (databaseTheme != null) return databaseTheme;
-        return new SongThemeData
-        {
-            id = "brief_" + taskIndex,
-            title = UsesEnglishContent()
-                ? briefTitlesEnglish[taskIndex] : briefTitles[taskIndex],
-            description = UsesEnglishContent()
-                ? briefsEnglish[taskIndex] : briefs[taskIndex],
-            directions = new[]
-            {
-                BuildTaskDirection(taskIndex, "underground",
-                    SettingsText("真实", "RAW"),
-                    SettingsText("把细节写得直接、可信。",
-                        "Keep the details direct and believable."), "calm", 0),
-                BuildTaskDirection(taskIndex, "comeback",
-                    SettingsText("强硬", "BOLD"),
-                    SettingsText("把态度推出来，让人记住。",
-                        "Push the statement and make it memorable."), "confident", 1),
-                BuildTaskDirection(taskIndex, "desperate",
-                    SettingsText("野路", "LEFT FIELD"),
-                    SettingsText("让怪画面和压力进入句子。",
-                        "Let strange images and pressure into the line."), "angry", 2)
-            }
-        };
+        return BuildFirstChapterGuidedTheme(taskIndex);
     }
 
     private RapDirectionData BuildTaskDirection(int taskIndex, string id,
@@ -515,7 +512,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private SongThemeData BuildStillAliveLyricTheme()
     {
-        return BuildFirstChapterGuidedTheme();
+        return BuildFirstChapterGuidedTheme(0);
     }
 
     private RapDirectionData BuildUndergroundDirection()
@@ -756,9 +753,11 @@ public sealed partial class ShowMeTheRapDemo
         UpdateLyricRushCards();
         var plate = LyricPlateLocalRect();
         GUI.color = Color.white;
-        var pageTexture = lyricPhraseRushFullPageV2Texture != null
-            ? lyricPhraseRushFullPageV2Texture
-            : lyricPhraseRushPlateTexture;
+        var pageTexture = UsesStudioConsoleLyricLayout()
+            ? lyricStudioConsoleFullPageV7Texture
+            : lyricPhraseRushFullPageV2Texture != null
+                ? lyricPhraseRushFullPageV2Texture
+                : lyricPhraseRushPlateTexture;
         if (pageTexture != null)
             GUI.DrawTexture(plate, pageTexture,
                 ScaleMode.StretchToFill, true);
@@ -769,6 +768,9 @@ public sealed partial class ShowMeTheRapDemo
             DrawLyricBuilderGrid(plate);
         }
 
+        if (UsesStudioConsoleLyricLayout())
+            DrawStudioLyricHeaderStrip();
+
         DrawLyricBuilderBoss();
         if (LyricBuilderAllLinesConfirmed())
             DrawCompletedLyricReview();
@@ -778,6 +780,77 @@ public sealed partial class ShowMeTheRapDemo
             DrawLyricRushCurrentLine();
         }
         DrawLyricBuilderControls();
+        GUI.color = Color.white;
+    }
+
+    private bool UsesStudioConsoleLyricLayout()
+    {
+        return UsesFirstChapterGuidedLyrics() &&
+               lyricStudioConsoleFullPageV7Texture != null;
+    }
+
+    private void DrawStudioLyricHeaderStrip()
+    {
+        DrawLyricHardwareCaption(LyricPlateRect(76f, 13f, 430f, 34f),
+            "UNDERGO // LYRIC CONSOLE", beatRose,
+            TextAnchor.MiddleLeft, 11);
+        DrawLyricHardwareCaption(LyricPlateRect(1240f, 13f, 310f, 34f),
+            stillAliveLyricTheme.title.ToUpperInvariant() +
+            SettingsText("  //  第一段", "  //  FIRST VERSE"),
+            new Color(.56f, .70f, .72f), TextAnchor.MiddleRight, 9);
+    }
+
+    private void DrawLyricHardwareCaption(Rect rect, string text,
+        Color accentColor, TextAnchor alignment, int fontSize)
+    {
+        // A narrow screwed-in legend plate. Dynamic text must feel printed on
+        // the console instead of floating over the painted hardware texture.
+        GUI.color = new Color(.001f, .001f, .004f, .74f);
+        GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 3f,
+            rect.width, rect.height), whiteTexture);
+        GUI.color = new Color(.060f, .046f, .071f, .96f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.18f, .13f, .20f, .72f);
+        GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 1f,
+            rect.width - 2f, 1f), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 1f,
+            1f, rect.height - 2f), whiteTexture);
+        GUI.color = new Color(.008f, .008f, .014f, .96f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
+            rect.width - 6f, rect.height - 6f), whiteTexture);
+
+        var lampOnRight = alignment == TextAnchor.MiddleRight ||
+                          alignment == TextAnchor.UpperRight ||
+                          alignment == TextAnchor.LowerRight;
+        var lampX = lampOnRight ? rect.xMax - 12f : rect.x + 7f;
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, .90f);
+        GUI.DrawTexture(new Rect(lampX, rect.center.y - 2f, 4f, 4f),
+            whiteTexture);
+        var lineWidth = Mathf.Min(76f, rect.width * .23f);
+        var lineX = lampOnRight ? rect.xMax - 17f - lineWidth : rect.x + 16f;
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, .58f);
+        GUI.DrawTexture(new Rect(lineX, rect.yMax - 4f, lineWidth, 1f),
+            whiteTexture);
+
+        var textRect = new Rect(rect.x + (lampOnRight ? 10f : 18f),
+            rect.y + 1f, rect.width - 28f, rect.height - 2f);
+        var labelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            fontSize = fontSize,
+            alignment = alignment,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            fontStyle = FontStyle.Normal
+        };
+        DrawPinnedLabel(new Rect(textRect.x + 1f, textRect.y + 1f,
+                textRect.width, textRect.height), text, labelStyle,
+            new Color(0f, 0f, 0f, .92f));
+        DrawPinnedLabel(textRect, text, labelStyle,
+            new Color(.72f + accentColor.r * .12f,
+                .70f + accentColor.g * .10f,
+                .72f + accentColor.b * .08f));
         GUI.color = Color.white;
     }
 
@@ -793,92 +866,158 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawLyricBuilderBoss()
     {
-        // The V2 plate is one continuous machine. Dynamic content is placed
-        // directly into its empty CRT wells instead of drawing another panel
-        // over the top of the page.
-        var portraitImage = LyricPlateRect(113f, 68f, 154f, 145f);
+        var studioLayout = UsesStudioConsoleLyricLayout();
+        // Match the Beat page: the mentor occupies one 134 px status strip.
+        // Stage navigation belongs to the writing deck below that strip.
+        var portraitImage = studioLayout
+            // Beat draws the phone boss in a 103 px square. Use the same
+            // source-space footprint here so changing pages no longer makes
+            // the character jump in size.
+            ? LyricPlateRect(49f, 108f, 105f, 105f)
+            : LyricPlateRect(113f, 68f, 154f, 145f);
         DrawBeatBossPortrait(portraitImage);
-        DrawPinnedLabel(LyricPlateRect(101f, 48f, 178f, 22f),
+        DrawPinnedLabel(studioLayout
+                ? LyricPlateRect(34f, 91f, 143f, 18f)
+                : LyricPlateRect(101f, 48f, 178f, 22f),
             SettingsText("老板 // 在线", "BOSS // LIVE"),
-            BuilderStyle(9, TextAnchor.MiddleCenter, false),
+            studioLayout ? beatHardwareSmallLabelStyle
+                : BuilderStyle(9, TextAnchor.MiddleCenter, false),
             beatIce);
 
-        var feedback = LyricPlateRect(386f, 48f, 632f, 132f);
-        DrawIntegratedLyricScreen(feedback, beatIce);
-        var headerStyle = BuilderStyle(9, TextAnchor.MiddleLeft, false);
-        var lineStyle = BuilderStyle(9, TextAnchor.MiddleRight, false);
+        var feedback = studioLayout
+            ? LyricPlateRect(213f, 96f, 640f, 89f)
+            : LyricPlateRect(386f, 48f, 632f, 132f);
+        if (studioLayout)
+            DrawLyricBakedScreenContent(feedback, beatIce);
+        else
+            DrawIntegratedLyricScreen(feedback, beatIce);
+        var headerStyle = studioLayout
+            ? new GUIStyle(beatHardwareSmallLabelStyle)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                fontSize = 11
+            }
+            : BuilderStyle(9, TextAnchor.MiddleLeft, false);
+        var lineStyle = studioLayout
+            ? new GUIStyle(beatHardwareSmallLabelStyle)
+            {
+                alignment = TextAnchor.MiddleRight,
+                fontSize = 11
+            }
+            : BuilderStyle(9, TextAnchor.MiddleRight, false);
         var hasConfirmedLines = ConfirmedLyricLineCount() > 0;
         var allLinesConfirmed = LyricBuilderAllLinesConfirmed();
-        DrawPinnedLabel(new Rect(feedback.x + 10f, feedback.y + 3f,
-                feedback.width - 190f, 16f),
-            allLinesConfirmed
-                ? SettingsText("老板点评 // 最终审阅",
-                    "BOSS REVIEW // FINAL CHECK")
-                : hasConfirmedLines
-                ? SettingsText("已选歌词 // 押韵预览",
-                    "SELECTED LINES // RHYME PREVIEW")
-                : SettingsText("老板反馈 // 写词室",
-                    "BOSS RESPONSE // LYRIC LAB"),
-            headerStyle, beatIce);
-        DrawPinnedLabel(new Rect(feedback.xMax - 180f, feedback.y + 3f,
-                170f, 16f),
-            stillAliveLyricTheme.title + " // " +
-            (allLinesConfirmed ? 4 : lyricBuilderLineIndex + 1) + " / 4",
-            lineStyle,
-            new Color(.65f, .90f, .91f));
-        if (hasConfirmedLines && !allLinesConfirmed &&
-            !UsesFirstChapterGuidedLyrics())
+        // The studio console already frames this as the boss feedback screen.
+        // Its former 19 px metadata strip was nearly invisible against the
+        // baked hardware and left the actual response floating too low.
+        if (!studioLayout)
         {
-            DrawConfirmedLyricPreview(new Rect(feedback.x + 8f,
-                feedback.y + 21f, feedback.width - 16f,
-                feedback.height - 26f));
+            DrawPinnedLabel(new Rect(feedback.x + 10f, feedback.y + 3f,
+                    feedback.width - 190f, 16f),
+                allLinesConfirmed
+                    ? SettingsText("老板点评 // 最终审阅",
+                        "BOSS REVIEW // FINAL CHECK")
+                    : hasConfirmedLines
+                    ? SettingsText("老板反应 // 刚确认的第 ",
+                        "BOSS REACTION // CONFIRMED LINE ") +
+                      Mathf.Clamp(ConfirmedLyricLineCount(), 1, 4).ToString("00")
+                    : SettingsText("老板反馈 // 写词室",
+                        "BOSS RESPONSE // LYRIC LAB"),
+                headerStyle, beatIce);
+            DrawPinnedLabel(new Rect(feedback.xMax - 180f, feedback.y + 3f,
+                    170f, 16f),
+                stillAliveLyricTheme.title + " // " +
+                (allLinesConfirmed ? 4 : lyricBuilderLineIndex + 1) + " / 4",
+                lineStyle,
+                new Color(.65f, .90f, .91f));
         }
-        else
-        {
-            var feedbackStyle = BuilderStyle(allLinesConfirmed ? 10 : 12,
+        var visibleFeedback = VisibleLyricBuilderBossFeedback();
+        var feedbackBody = studioLayout
+            ? new Rect(feedback.x + 14f, feedback.y + 5f,
+                feedback.width - 28f, feedback.height - 10f)
+            : new Rect(feedback.x + 8f, feedback.y + 21f,
+                feedback.width - 16f, feedback.height - 26f);
+        var feedbackStyle = studioLayout
+            ? new GUIStyle(smallStyle)
+            {
+                fontSize = 13,
+                wordWrap = true,
+                clipping = TextClipping.Clip,
+                alignment = TextAnchor.UpperLeft,
+                padding = new RectOffset(0, 4, 1, 2)
+            }
+            : BuilderStyle(allLinesConfirmed ? 10 : 12,
                 TextAnchor.MiddleCenter, true);
-            feedbackStyle.padding = new RectOffset(8, 8, 2, 2);
-            DrawPinnedLabel(new Rect(feedback.x + 8f, feedback.y + 21f,
-                    feedback.width - 16f, feedback.height - 26f),
-                VisibleLyricBuilderBossFeedback(), feedbackStyle,
-                new Color(.76f, .94f, .96f));
+        if (studioLayout)
+        {
+            var feedbackContent = new GUIContent(visibleFeedback ?? "");
+            while (feedbackStyle.fontSize > 8 &&
+                   feedbackStyle.CalcHeight(feedbackContent,
+                       feedbackBody.width) > feedbackBody.height)
+                feedbackStyle.fontSize--;
         }
+        if (!studioLayout)
+            feedbackStyle.padding = new RectOffset(8, 8, 2, 2);
+        DrawPinnedLabel(feedbackBody, visibleFeedback, feedbackStyle,
+            studioLayout ? Color.white : new Color(.76f, .94f, .96f));
 
-        var bpm = LyricPlateRect(1119f, 52f, 141f, 51f);
-        var style = LyricPlateRect(1282f, 52f, 139f, 51f);
-        var mood = LyricPlateRect(1445f, 52f, 136f, 51f);
+        var bpm = studioLayout
+            ? LyricPlateRect(925f, 101f, 78f, 55f)
+            : LyricPlateRect(1119f, 52f, 141f, 51f);
+        var style = studioLayout
+            ? LyricPlateRect(1026f, 101f, 79f, 55f)
+            : LyricPlateRect(1282f, 52f, 139f, 51f);
+        var mood = studioLayout
+            ? LyricPlateRect(1125f, 101f, 78f, 55f)
+            : LyricPlateRect(1445f, 52f, 136f, 51f);
         DrawIntegratedLyricReadout(bpm, beatBpms[beatIndex] + " BPM");
-        DrawIntegratedLyricReadout(style,
-            beatNames[beatIndex].ToUpperInvariant());
+        DrawIntegratedLyricReadout(style, LyricBeatStyleReadout());
         DrawIntegratedLyricReadout(mood,
             CurrentLyricDirection().mood.ToUpperInvariant());
 
-        var waveform = LyricPlateRect(1119f, 137f, 282f, 82f);
+        var waveform = studioLayout
+            ? LyricPlateRect(1267f, 98f, 292f, 112f)
+            : LyricPlateRect(1119f, 137f, 282f, 82f);
         DrawIntegratedLyricWaveform(waveform);
-        var line = LyricPlateRect(1447f, 139f, 131f, 79f);
-        DrawIntegratedLyricScreen(line,
-            LyricBuilderAllLinesConfirmed() ? acid : beatIce);
+        var line = studioLayout
+            ? LyricPlateRect(1460f, 184f, 90f, 24f)
+            : LyricPlateRect(1447f, 139f, 131f, 79f);
+        if (!studioLayout)
+            DrawIntegratedLyricScreen(line,
+                LyricBuilderAllLinesConfirmed() ? acid : beatIce);
         DrawPinnedLabel(line,
             LyricBuilderAllLinesConfirmed()
-                ? SettingsText("歌词\n完成", "VERSE\nREADY")
+                ? SettingsText("歌词完成", "VERSE READY")
                 : SettingsText("第 ", "LINE ") +
                   (lyricBuilderLineIndex + 1) + " / 4",
-            BuilderStyle(10, TextAnchor.MiddleCenter, true),
+            BuilderStyle(studioLayout ? 8 : 10,
+                TextAnchor.MiddleCenter, !studioLayout),
             LyricBuilderAllLinesConfirmed() ? acid : beatIce);
 
         if (UsesFirstChapterGuidedLyrics())
         {
-            var stageLabels = new[]
-            {
-                SettingsText("01 地点", "01 PLACE"),
-                SettingsText("02 行动", "02 ACTION"),
-                SettingsText("03 冲突", "03 CONFLICT"),
-                SettingsText("04 收尾", "04 ENDING")
-            };
+            var stageLabels = lyricBuilderThemeBriefIndex == 0
+                ? new[]
+                {
+                    SettingsText("01 地点", "01 PLACE"),
+                    SettingsText("02 行动", "02 ACTION"),
+                    SettingsText("03 冲突", "03 CONFLICT"),
+                    SettingsText("04 收尾", "04 ENDING")
+                }
+                : new[]
+                {
+                    SettingsText("01 开场", "01 OPENING"),
+                    SettingsText("02 推进", "02 MOVE"),
+                    SettingsText("03 压力", "03 PRESSURE"),
+                    SettingsText("04 收尾", "04 ENDING")
+                };
             for (var index = 0; index < stageLabels.Length; index++)
             {
-                var stageRect = LyricPlateRect(415f + index * 143f,
-                    211f, 130f, 38f);
+                var stageRect = studioLayout
+                    ? LyricPlateRect(224f + index * 156f,
+                        192f, 145f, 32f)
+                    : LyricPlateRect(415f + index * 143f,
+                        211f, 130f, 38f);
                 DrawIntegratedLyricDirectionTab(stageRect,
                     stageLabels[index], index == lyricBuilderLineIndex,
                     false, FirstChapterLineGoal(index));
@@ -945,17 +1084,100 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
+    private void DrawLyricBakedScreenContent(Rect rect, Color accentColor)
+    {
+        // V5 already contains the metal bezel and recessed CRT frame. This
+        // helper adds only glass/scanline content so the runtime UI cannot
+        // create a second, misaligned frame on top of the baked one.
+        GUI.color = new Color(.002f, .005f, .010f, .62f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, .20f);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 1f),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax - 1f, rect.width, 1f),
+            whiteTexture);
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, .035f);
+        for (var y = rect.y + 3f; y < rect.yMax - 2f; y += 4f)
+            GUI.DrawTexture(new Rect(rect.x, y, rect.width, 1f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
     private void DrawIntegratedLyricReadout(Rect rect, string text)
     {
-        DrawIntegratedLyricScreen(rect, beatRose);
-        DrawPinnedLabel(rect, text,
-            BuilderFittedStyle(text, rect.width - 8f, rect.height - 8f),
+        var studioLayout = UsesStudioConsoleLyricLayout();
+        if (!studioLayout)
+            DrawIntegratedLyricScreen(rect, beatRose);
+        // The studio-console texture already contains the recessed glass,
+        // bevel, shadow and scanlines for these three readouts. Painting an
+        // additional black screen here creates a second rectangular edge and
+        // makes the value look like a label floating above the hardware.
+        // Studio mode therefore draws only the live text into the baked glass.
+        var readoutStyle = studioLayout
+            ? new GUIStyle(beatHardwareLabelStyle)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleCenter,
+                clipping = TextClipping.Clip,
+                wordWrap = false,
+                padding = new RectOffset(0, 0, 0, 0)
+            }
+            : BuilderFittedStyle(text, rect.width - 8f, rect.height - 8f);
+        var labelRect = rect;
+        if (studioLayout)
+        {
+            // Centre the actual one-line glyph box instead of asking IMGUI to
+            // centre the font's much taller line metrics. This pixel font has
+            // asymmetric ascent/descent data, which made all three readouts
+            // look pinned to the upper half of their glass despite using
+            // MiddleCenter.
+            labelRect = new Rect(rect.x + 3f, rect.y + 3f,
+                rect.width - 6f, rect.height - 6f);
+            var content = new GUIContent(text ?? "");
+            while (readoutStyle.fontSize > 7 &&
+                   readoutStyle.CalcSize(content).x > labelRect.width - 6f)
+                readoutStyle.fontSize--;
+            var glyphHeight = Mathf.Ceil(readoutStyle.CalcHeight(content,
+                labelRect.width));
+            // The visible pixels sit above the metric baseline in this font.
+            // Apply a deliberate optical offset, then clamp the result inside
+            // the glass so neither Chinese nor Latin glyphs can touch a bezel.
+            var opticalY = Mathf.Round(rect.center.y - glyphHeight * .5f + 7f);
+            opticalY = Mathf.Clamp(opticalY, rect.y + 7f,
+                rect.yMax - glyphHeight - 5f);
+            labelRect = new Rect(labelRect.x, opticalY,
+                labelRect.width, glyphHeight);
+        }
+        DrawPinnedLabel(labelRect, text,
+            readoutStyle,
             new Color(.96f, .58f, .78f));
+    }
+
+    private string LyricBeatStyleReadout()
+    {
+        // These small CRTs identify the production family. The full preset
+        // name remains available elsewhere, but cannot fit this physical
+        // display without being clipped and appearing off-centre.
+        switch (Mathf.Clamp(beatIndex, 0, beatNames.Length - 1))
+        {
+            case 0: return "TRAP";
+            case 1: return "BOOM BAP";
+            case 2: return "PLUGGNB";
+            case 3: return "UK DRILL";
+            case 4: return "G-FUNK";
+            case 5: return "CHROME";
+            case 6: return "Y2K";
+            default: return "BEAT";
+        }
     }
 
     private void DrawIntegratedLyricWaveform(Rect rect)
     {
-        DrawIntegratedLyricScreen(rect, beatRose);
+        if (UsesStudioConsoleLyricLayout())
+            DrawLyricBakedScreenContent(rect, beatRose);
+        else
+            DrawIntegratedLyricScreen(rect, beatRose);
         GUI.BeginGroup(new Rect(rect.x + 5f, rect.y + 4f,
             rect.width - 10f, rect.height - 8f));
         var width = rect.width - 10f;
@@ -981,6 +1203,72 @@ public sealed partial class ShowMeTheRapDemo
         bool selected, bool locked, string tooltip)
     {
         var hovered = !locked && rect.Contains(Event.current.mousePosition);
+        if (UsesStudioConsoleLyricLayout())
+        {
+            // The physical tabs are already baked into the console texture.
+            // Only light the glass, status lamp and underline here; repainting
+            // the whole tab is what made the label look pasted on.
+            var inner = new Rect(rect.x + 8f, rect.y + 8f,
+                rect.width - 16f, rect.height - 15f);
+            if (selected || hovered)
+            {
+                GUI.color = selected
+                    ? new Color(beatIce.r, beatIce.g, beatIce.b, .075f)
+                    : new Color(beatIce.r, beatIce.g, beatIce.b, .028f);
+                GUI.DrawTexture(inner, whiteTexture);
+            }
+            var accent = selected ? beatIce : new Color(.28f, .23f, .32f);
+            GUI.color = new Color(accent.r, accent.g, accent.b,
+                selected ? .95f : .46f);
+            GUI.DrawTexture(new Rect(rect.x + 12f, rect.yMax - 7f,
+                rect.width - 24f, selected ? 2f : 1f), whiteTexture);
+            var tabStyle = new GUIStyle(smallStyle)
+            {
+                fontSize = UsesEnglishContent() ? 12 : 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                clipping = TextClipping.Clip,
+                wordWrap = false,
+                padding = new RectOffset(0, 0, 0, 0)
+            };
+
+            // Centre the lamp and caption as one unit. A fixed lamp at the
+            // far-left plus a separately centred caption made every label
+            // look shifted, especially on the short Chinese stage names.
+            const float lampSize = 4f;
+            const float lampGap = 6f;
+            var captionWidth = Mathf.Min(
+                tabStyle.CalcSize(new GUIContent(text ?? "")).x,
+                rect.width - 28f);
+            var groupWidth = lampSize + lampGap + captionWidth;
+            var groupX = Mathf.Round(rect.center.x - groupWidth * .5f);
+            var groupCenterY = Mathf.Round(rect.center.y + 1f);
+            GUI.DrawTexture(new Rect(groupX,
+                groupCenterY - lampSize * .5f, lampSize, lampSize),
+                whiteTexture);
+            // GUI.color multiplies every label color. Reset after drawing the
+            // dim lamp, otherwise inactive captions are tinted almost black.
+            GUI.color = Color.white;
+            var labelRect = new Rect(groupX + lampSize + lampGap,
+                rect.y + 2f, captionWidth, rect.height - 2f);
+            DrawPinnedLabel(new Rect(labelRect.x + 1f, labelRect.y + 1f,
+                    labelRect.width, labelRect.height), text, tabStyle,
+                new Color(0f, 0f, 0f, .94f));
+            DrawPinnedLabel(labelRect, text, tabStyle,
+                locked ? new Color(.46f, .43f, .50f)
+                    : selected ? new Color(.86f, .98f, 1f)
+                        : hovered ? new Color(1f, .91f, .72f)
+                            : new Color(.84f, .78f, .86f));
+            if (hovered) UseHandCursor(rect);
+            var studioPreviousEnabled = GUI.enabled;
+            GUI.enabled = studioPreviousEnabled && !locked;
+            var studioClicked = GUI.Button(rect,
+                new GUIContent("", tooltip), GUIStyle.none);
+            GUI.enabled = studioPreviousEnabled;
+            GUI.color = Color.white;
+            return studioClicked;
+        }
+
         GUI.color = locked
             ? new Color(.012f, .012f, .018f, .96f)
             : selected
@@ -1018,8 +1306,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawLyricRushStream()
     {
-        var firstChapterFillMode = UsesFirstChapterGuidedLyrics() &&
-                                   lyricBuilderLineIndex > 0;
+        if (UsesStudioConsoleLyricLayout())
+        {
+            DrawFirstChapterFillStream();
+            return;
+        }
+
+        var firstChapterFillMode = UsesFirstChapterGuidedLyrics();
         GUI.color = firstChapterFillMode ? beatRose : beatIce;
         GUI.Label(LyricPlateRect(75f, 266f, 420f, 28f),
             (firstChapterFillMode
@@ -1111,18 +1404,28 @@ public sealed partial class ShowMeTheRapDemo
                 6f, 6f), whiteTexture);
             var text = DisplayedLyricPhraseText(phrase, phraseType,
                 phraseIndex, lyricBuilderLineIndex);
-            var keyStyle = BuilderFittedStyle(text, rect.width - 34f,
-                rect.height - 27f);
+            if (lyricBuilderLineIndex == 0)
+                text = FirstChapterOpeningStarter(phrase) +
+                       SettingsText(" ______", " ______");
+            var textRect = new Rect(rect.x + 18f, rect.y + 6f,
+                rect.width - 36f, rect.height - 22f);
+            var keyStyle = BuilderStyle(16,
+                TextAnchor.MiddleCenter, true);
+            keyStyle.padding = new RectOffset(0, 0, 0, 0);
+            var keyContent = new GUIContent(text ?? "");
+            while (keyStyle.fontSize > 12 &&
+                   keyStyle.CalcHeight(keyContent, textRect.width) >
+                   textRect.height)
+                keyStyle.fontSize--;
             keyStyle.alignment = TextAnchor.MiddleCenter;
-            DrawPinnedLabel(new Rect(rect.x + 18f, rect.y + 8f,
-                    rect.width - 36f, rect.height - 25f), text, keyStyle,
-                new Color(.86f, .80f, .88f));
+            DrawPinnedLabel(textRect, text, keyStyle,
+                new Color(.96f, .70f, .84f));
             DrawPinnedLabel(new Rect(rect.x + 14f, rect.yMax - 23f,
                     rect.width - 28f, 16f),
                 LocalizedLyricTag(phrase.tag) + "  //  " +
                 FirstChapterLineRole(lyricBuilderLineIndex),
                 BuilderStyle(7, TextAnchor.MiddleCenter, false),
-                new Color(.74f, .38f, .62f));
+                new Color(.86f, .46f, .68f));
             UseHandCursor(rect);
             GUI.color = Color.white;
             return GUI.Button(rect,
@@ -1242,9 +1545,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool ShowLyricRoleHints()
     {
-        // The first fixed song teaches the sentence grammar. Later songs keep
-        // Role internal and only expose the phrase and its flavor tag.
-        return lyricBuilderThemeBriefIndex == 0;
+        // All standard songs now use the same guided writing grammar.
+        return UsesFirstChapterGuidedLyrics();
     }
 
     private string LyricSlotLabel(int phraseType)
@@ -1295,7 +1597,10 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawLyricBuilderControls()
     {
-        var backRect = LyricPlateRect(67f, 815f, 204f, 104f);
+        var studioLayout = UsesStudioConsoleLyricLayout();
+        var backRect = studioLayout
+            ? LyricPlateRect(15f, 806f, 240f, 125f)
+            : LyricPlateRect(67f, 815f, 204f, 104f);
         if (DrawLyricPlateButton(backRect, SettingsText("<  返回", "<  BACK"),
                 beatLavender, false, true,
                 SettingsText("返回 Beat 页面", "Return to the Beat page"), 11))
@@ -1304,30 +1609,41 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
         var line = lyricBuilderLines[lyricBuilderLineIndex];
-        var canClearLine = UsesFirstChapterGuidedLyrics() &&
-                           lyricBuilderLineIndex > 0
+        var canClearLine = UsesFirstChapterGuidedLyrics()
             ? !string.IsNullOrWhiteSpace(
                 firstChapterTemplateInputs[lyricBuilderLineIndex])
             : line.openingIndex >= 0 || line.actionIndex >= 0 ||
               line.endingIndex >= 0;
-        var clearRect = LyricPlateRect(327f, 815f, 204f, 104f);
+        var clearRect = studioLayout
+            ? LyricPlateRect(258f, 806f, 245f, 125f)
+            : LyricPlateRect(327f, 815f, 204f, 104f);
         if (DrawLyricPlateButton(clearRect, SettingsText("清空这句", "CLEAR LINE"),
                 beatLavender, false,
-                canClearLine,
+                canClearLine && !bossLyricAiPending,
                 SettingsText("清空这句，词块继续下落",
                     "Clear this line and keep the stream moving"), 10))
             ClearCurrentLyricLine();
-        var confirmRect = LyricPlateRect(589f, 813f, 245f, 106f);
-        tutorialLyricsGenerateRect = TutorialContentRect(confirmRect);
-        var firstChapterPhraseLine = UsesFirstChapterGuidedLyrics() &&
-                                     lyricBuilderLineIndex == 0;
-        if (DrawLyricPlateButton(confirmRect,
+        var confirmRect = studioLayout
+            ? LyricPlateRect(510f, 806f, 375f, 125f)
+            : LyricPlateRect(589f, 813f, 245f, 106f);
+        var firstChapterPhraseLine = false;
+        if (studioLayout)
+        {
+            DrawLyricPlateButton(confirmRect,
+                SettingsText("完成 ", "COMPLETED ") +
+                ConfirmedLyricLineCount() + " / 4", beatIce,
+                false, false,
+                SettingsText("已完成的歌词数量",
+                    "Number of completed lyric lines"), 12);
+        }
+        else if (DrawLyricPlateButton(confirmRect,
                 firstChapterPhraseLine
                     ? SettingsText("选卡自动确认\n", "AUTO SAVE ON PICK\n") +
                       ConfirmedLyricLineCount() + " / 4"
                     : SettingsText("确认这句\n", "CONFIRM LINE\n") +
                       ConfirmedLyricLineCount() + " / 4", beatIce,
-                false, !firstChapterPhraseLine && CurrentLineHasAllPhrases(),
+                false, !firstChapterPhraseLine && CurrentLineHasAllPhrases() &&
+                       !bossLyricAiPending,
                 firstChapterPhraseLine
                     ? SettingsText("点击任意一张 Phrase 卡后自动保存",
                         "Picking a Phrase card saves the line automatically")
@@ -1338,7 +1654,9 @@ public sealed partial class ShowMeTheRapDemo
                             "Save this line and start the next rush"), 11))
             ConfirmCurrentLyricLine();
 
-        var recordRect = LyricPlateRect(872f, 815f, 246f, 104f);
+        var recordRect = studioLayout
+            ? LyricPlateRect(898f, 806f, 290f, 125f)
+            : LyricPlateRect(872f, 815f, 246f, 104f);
         tutorialLyricsContinueRect = TutorialContentRect(recordRect);
         if (DrawLyricPlateButton(recordRect,
                 LyricBuilderAllLinesConfirmed()
@@ -1348,7 +1666,9 @@ public sealed partial class ShowMeTheRapDemo
                 SettingsText("带着完成的四句歌词进入录音",
                     "Record with the completed four-line guide"), 11))
             EnterGuidedRecordingFromLyricBuilder();
-        var freestyleRect = LyricPlateRect(1179f, 814f, 269f, 105f);
+        var freestyleRect = studioLayout
+            ? LyricPlateRect(1195f, 806f, 330f, 125f)
+            : LyricPlateRect(1179f, 814f, 269f, 105f);
         if (DrawLyricPlateButton(freestyleRect,
                 SettingsText("即兴\n录音", "FREESTYLE\nRECORD"),
                 beatRose, false, true,
@@ -1366,6 +1686,34 @@ public sealed partial class ShowMeTheRapDemo
         var pressed = hovered && Event.current.type == EventType.MouseDown &&
             Event.current.button == 0;
         var offset = pressed ? 2f : 0f;
+        if (UsesStudioConsoleLyricLayout())
+        {
+            // V6 bakes the complete physical button shell into the texture.
+            // Runtime draws only interaction light and the localized caption.
+            var bakedFace = new Rect(rect.x + 12f + offset,
+                rect.y + 12f + offset, rect.width - 24f,
+                rect.height - 25f);
+            if (hovered || pressed)
+            {
+                GUI.color = new Color(accentColor.r, accentColor.g,
+                    accentColor.b, pressed ? .20f : .10f);
+                GUI.DrawTexture(bakedFace, whiteTexture);
+            }
+            GUI.color = new Color(accentColor.r, accentColor.g,
+                accentColor.b, enabled ? hovered ? .92f : .52f : .10f);
+            GUI.DrawTexture(new Rect(bakedFace.x + 5f, bakedFace.y + 4f,
+                bakedFace.width - 10f, pressed ? 2f : 1f), whiteTexture);
+            GUI.color = Color.white;
+            var bakedButtonStyle = BuilderStyle(fontSize,
+                TextAnchor.MiddleCenter, true);
+            bakedButtonStyle.padding = new RectOffset(8, 8, 4, 4);
+            DrawPinnedLabel(bakedFace, text, bakedButtonStyle,
+                enabled ? new Color(.91f, .86f, .93f)
+                    : new Color(.35f, .32f, .38f));
+            if (!enabled) return false;
+            UseHandCursor(rect);
+            return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        }
         var face = new Rect(rect.x + 10f + offset, rect.y + 10f + offset,
             rect.width - 20f, rect.height - 22f);
         GUI.color = new Color(.002f, .002f, .006f, .86f);
@@ -1422,11 +1770,7 @@ public sealed partial class ShowMeTheRapDemo
         lyricRushMissedCards = 0;
         if (LyricBuilderAllLinesConfirmed()) return;
         if (UsesFirstChapterGuidedLyrics())
-        {
-            if (lyricBuilderLineIndex == 0)
-                SpawnFirstChapterChoiceCards();
             return;
-        }
         // Seed every internal role, but mix their screen positions. Clicking
         // a card still routes it to the correct sentence slot automatically.
         for (var phraseType = 0; phraseType < 3; phraseType++)
@@ -1443,6 +1787,11 @@ public sealed partial class ShowMeTheRapDemo
         var now = Time.unscaledTime;
         var delta = Mathf.Clamp(now - lyricRushLastUpdateAt, 0f, .08f);
         lyricRushLastUpdateAt = now;
+        // The first teaching line is a deliberate three-choice console, not a
+        // falling-card stream. Keeping the choices fixed makes the authored
+        // progression legible and matches the approved studio layout.
+        if (UsesStudioConsoleLyricLayout() && lyricBuilderLineIndex == 0)
+            return;
         for (var index = lyricRushCards.Count - 1; index >= 0; index--)
         {
             lyricRushCards[index].normalizedY += lyricRushCards[index].speed * delta;
@@ -1451,15 +1800,7 @@ public sealed partial class ShowMeTheRapDemo
             lyricRushMissedCards++;
         }
         if (UsesFirstChapterGuidedLyrics())
-        {
-            if (lyricBuilderLineIndex == 0 && lyricRushCards.Count == 0 &&
-                now >= lyricRushNextSpawnAt)
-            {
-                SpawnFirstChapterChoiceCards();
-                lyricRushNextSpawnAt = now + 1.2f;
-            }
             return;
-        }
         // Always respect the timer. The old count check bypassed this delay
         // whenever the player caught several cards quickly, which could add a
         // new card on every repaint and stack them at the top of the chute.
@@ -1923,9 +2264,24 @@ public sealed partial class ShowMeTheRapDemo
         line.confirmed = false;
         line.rawLine = "";
         InvalidateLyricBuilderPolish();
-        PlayLyricPhraseSelectSfx(phraseType);
+        if (UsesFirstChapterGuidedLyrics() && lyricBuilderLineIndex == 0)
+            PlayLyricFirstLineLockSfx();
+        else
+            PlayLyricPhraseSelectSfx(phraseType);
         if (UsesFirstChapterGuidedLyrics())
         {
+            if (bossLyricAiPending) return;
+            if (lyricBuilderLineIndex == 0)
+            {
+                firstChapterTemplateInputs[0] = "";
+                firstChapterDetectedRhymeKeys[0] = "";
+                SetLyricBuilderBossFeedback(SettingsText(
+                    "开头定了。现在用你自己的词把第一句收住。这个结尾会成为后面的押韵目标。",
+                    "STARTER LOCKED. WRITE YOUR OWN ENDING. THAT SOUND BECOMES THE RHYME TARGET FOR THE NEXT LINE."));
+                ResetCurrentRhymeDiscovery();
+                SyncLyricsFromBuilder();
+                return;
+            }
             ConfirmCurrentLyricLine();
             return;
         }
@@ -1993,9 +2349,162 @@ public sealed partial class ShowMeTheRapDemo
         return clip;
     }
 
+    private void PlayLyricFirstLineLockSfx()
+    {
+        if (lyricPhraseSfxSource == null)
+            lyricPhraseSfxSource = gameObject.AddComponent<AudioSource>();
+        ConfigureLyricPhraseSfxSource();
+        if (lyricFirstLineLockClip == null)
+            lyricFirstLineLockClip = BuildLyricFirstLineLockClip();
+        lyricPhraseSfxSource.pitch = 1f;
+        lyricPhraseSfxSource.PlayOneShot(lyricFirstLineLockClip, 1f);
+    }
+
+    private static AudioClip BuildLyricFirstLineLockClip()
+    {
+        const int sampleRate = 44100;
+        const float duration = .28f;
+        var sampleCount = Mathf.RoundToInt(sampleRate * duration);
+        var samples = new float[sampleCount];
+        uint noiseState = 0x51A7C0DEu;
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            var time = index / (float)sampleRate;
+            var pressEnvelope = Mathf.Exp(-time * 55f);
+            var lampTime = Mathf.Max(0f, time - .072f);
+            var lampEnvelope = time >= .072f
+                ? Mathf.Clamp01(lampTime / .004f) * Mathf.Exp(-lampTime * 13f)
+                : 0f;
+            noiseState = noiseState * 1664525u + 1013904223u;
+            var mechanicalNoise = ((noiseState >> 9) / 8388607f * 2f - 1f) *
+                                  pressEnvelope * .30f;
+            var press = Mathf.Sin(time * 172f * Mathf.PI * 2f) *
+                        pressEnvelope * .42f;
+            var confirm = (Mathf.Sin(lampTime * 523.25f * Mathf.PI * 2f) * .48f +
+                           Mathf.Sin(lampTime * 784.88f * Mathf.PI * 2f) * .20f) *
+                          lampEnvelope;
+            samples[index] = Mathf.Clamp(mechanicalNoise + press + confirm,
+                -.90f, .90f);
+        }
+
+        var clip = AudioClip.Create("Lyric First Line Lock", sampleCount, 1,
+            sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private void PlayLyricRhymeHitSfx(int chainLevel = -1)
+    {
+        if (lyricPhraseSfxSource == null)
+            lyricPhraseSfxSource = gameObject.AddComponent<AudioSource>();
+        ConfigureLyricPhraseSfxSource();
+        if (lyricRhymeHitClip == null)
+            lyricRhymeHitClip = BuildLyricRhymeHitClip();
+
+        // Continued rhyme chains rise slightly so ×2 and ×3 feel stronger,
+        // while keeping the cue short enough not to interrupt the beat.
+        var audibleChain = chainLevel > 0 ? chainLevel : lyricRhymeChain;
+        lyricPhraseSfxSource.pitch = 1f +
+            Mathf.Clamp(audibleChain - 1, 0, 3) * .08f;
+        lyricPhraseSfxSource.PlayOneShot(lyricRhymeHitClip,
+            audibleChain >= 3 ? 1f : .90f);
+    }
+
+    private static AudioClip BuildLyricRhymeHitClip()
+    {
+        const int sampleRate = 44100;
+        const float duration = .34f;
+        var sampleCount = Mathf.RoundToInt(sampleRate * duration);
+        var samples = new float[sampleCount];
+        uint noiseState = 0xA17E5EEDu;
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            var time = index / (float)sampleRate;
+            var attack = Mathf.Clamp01(time / .004f);
+            var envelope = attack * Mathf.Exp(-time * 9.5f);
+            var secondNote = Mathf.Clamp01((time - .075f) / .012f);
+            var root = Mathf.Sin(time * 392f * Mathf.PI * 2f) * .42f;
+            var fifth = Mathf.Sin((time - .075f) * 587.33f *
+                                  Mathf.PI * 2f) * .34f * secondNote;
+            var sparkle = Mathf.Sin(time * 1174.66f * Mathf.PI * 2f) *
+                          .12f * Mathf.Exp(-time * 16f);
+            noiseState = noiseState * 1664525u + 1013904223u;
+            var noise = ((noiseState >> 9) / 8388607f * 2f - 1f) *
+                        .055f * Mathf.Exp(-time * 48f);
+            samples[index] = Mathf.Clamp(
+                (root + fifth + sparkle) * envelope + noise, -.88f, .88f);
+        }
+
+        var clip = AudioClip.Create("Lyric Rhyme Hit", sampleCount, 1,
+            sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private void PlayLyricRhymeBonusSfx()
+    {
+        if (lyricPhraseSfxSource == null)
+            lyricPhraseSfxSource = gameObject.AddComponent<AudioSource>();
+        ConfigureLyricPhraseSfxSource();
+        if (lyricRhymeBonusClip == null)
+            lyricRhymeBonusClip = BuildLyricRhymeBonusClip();
+        lyricPhraseSfxSource.pitch = 1f;
+        lyricPhraseSfxSource.PlayOneShot(lyricRhymeBonusClip, 1f);
+    }
+
+    private static AudioClip BuildLyricRhymeBonusClip()
+    {
+        const int sampleRate = 44100;
+        const float duration = .62f;
+        const float secondNoteAt = .09f;
+        var sampleCount = Mathf.RoundToInt(sampleRate * duration);
+        var samples = new float[sampleCount];
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            var time = index / (float)sampleRate;
+
+            // A small glassy bell followed by a brighter, higher bell: the
+            // two attacks read as “bi-ling” without becoming a long jingle.
+            var firstAttack = Mathf.Clamp01(time / .0025f);
+            var firstEnvelope = firstAttack * Mathf.Exp(-time * 8.2f);
+            var first = (Mathf.Sin(time * 880f * Mathf.PI * 2f) * .34f +
+                         Mathf.Sin(time * 1768.8f * Mathf.PI * 2f) * .16f +
+                         Mathf.Sin(time * 3511.2f * Mathf.PI * 2f) * .07f) *
+                        firstEnvelope;
+
+            var secondTime = time - secondNoteAt;
+            var second = 0f;
+            if (secondTime >= 0f)
+            {
+                var secondAttack = Mathf.Clamp01(secondTime / .0022f);
+                var secondEnvelope = secondAttack *
+                                     Mathf.Exp(-secondTime * 6.8f);
+                second = (Mathf.Sin(secondTime * 1318.51f * Mathf.PI * 2f) * .40f +
+                          Mathf.Sin(secondTime * 2649.4f * Mathf.PI * 2f) * .18f +
+                          Mathf.Sin(secondTime * 5260f * Mathf.PI * 2f) * .065f) *
+                         secondEnvelope;
+            }
+
+            // A very quiet high tail gives the reward a polished sparkle but
+            // leaves room for the beat and the next screen interaction.
+            var sparkle = Mathf.Sin(time * 7040f * Mathf.PI * 2f) * .025f *
+                          Mathf.Exp(-time * 13f);
+            samples[index] = Mathf.Clamp(first + second + sparkle,
+                -.92f, .92f);
+        }
+
+        var clip = AudioClip.Create("Lyric Rhyme Bonus Bling", sampleCount, 1,
+            sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
     private void ClearCurrentLyricLine()
     {
-        if (UsesFirstChapterGuidedLyrics() && lyricBuilderLineIndex > 0)
+        if (UsesFirstChapterGuidedLyrics())
         {
             firstChapterTemplateInputs[lyricBuilderLineIndex] = "";
             firstChapterDetectedRhymeKeys[lyricBuilderLineIndex] = "";
@@ -2004,6 +2513,7 @@ public sealed partial class ShowMeTheRapDemo
         ResetCurrentRhymeDiscovery();
         InvalidateLyricBuilderPolish();
         SyncLyricsFromBuilder();
+        RebuildLyricRhymeProgress();
         lyricRushNextSpawnAt = Mathf.Min(lyricRushNextSpawnAt,
             Time.unscaledTime + .18f);
         status = SettingsText("第 ", "LINE ") +
@@ -2013,6 +2523,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ConfirmCurrentLyricLine()
     {
+        if (bossLyricAiPending)
+        {
+            status = SettingsText("老板还在看上一句……",
+                "BOSS IS STILL READING THE LAST LINE...");
+            return;
+        }
         if (!CurrentLineHasAllPhrases()) return;
         var line = lyricBuilderLines[lyricBuilderLineIndex];
         line.rawLine = BuildRawLyricLine(lyricBuilderLineIndex);
@@ -2020,6 +2536,8 @@ public sealed partial class ShowMeTheRapDemo
         InvalidateLyricBuilderPolish();
         SyncLyricsFromBuilder();
         var completedLine = lyricBuilderLineIndex;
+        if (UsesFirstChapterGuidedLyrics() && completedLine == 0)
+            PlayLyricFirstLineLockSfx();
         RegisterConfirmedLineRhyme(completedLine);
         for (var index = 1; index <= lyricBuilderLines.Length; index++)
         {
@@ -2035,24 +2553,14 @@ public sealed partial class ShowMeTheRapDemo
         {
             lyricBuilderAnalysis = AnalyzeLyricBuilder();
             tutorialLyricsGenerated = true;
-            SetLyricBuilderBossFeedback(BuildLyricBuilderBossReview());
+            RequestBossLyricReaction();
             ResetLyricRushState();
             status = SettingsText("歌词完成 // 可以录音",
                 "VERSE COMPLETE // READY TO RECORD");
         }
         else
         {
-            if (UsesFirstChapterGuidedLyrics())
-                SetLyricBuilderBossFeedback(
-                    FirstChapterBossPrompt(lyricBuilderLineIndex));
-            else
-            {
-                var next = CurrentLyricVerse();
-                SetLyricBuilderBossFeedback(SettingsText(
-                    "这句留下。下一轮的词会重新掉下来，继续把故事往前推。",
-                    "Keep that line. A fresh stream is dropping—move the story forward.") +
-                    "  //  " + next.purpose);
-            }
+            RequestBossLyricReaction(completedLine);
             ResetLyricRushState();
             status = SettingsText("第 ", "LINE ") +
                      (completedLine + 1).ToString("00") +
@@ -2063,10 +2571,8 @@ public sealed partial class ShowMeTheRapDemo
     private bool CurrentLineHasAllPhrases()
     {
         if (UsesFirstChapterGuidedLyrics())
-            return lyricBuilderLineIndex == 0
-                ? SelectedPhraseIndex(FirstChapterPhraseType(0)) >= 0
-                : !string.IsNullOrWhiteSpace(
-                    firstChapterTemplateInputs[lyricBuilderLineIndex]);
+            return !string.IsNullOrWhiteSpace(
+                       firstChapterTemplateInputs[lyricBuilderLineIndex]);
         var line = lyricBuilderLines[lyricBuilderLineIndex];
         return line.openingIndex >= 0 && line.actionIndex >= 0 && line.endingIndex >= 0;
     }
@@ -2095,18 +2601,7 @@ public sealed partial class ShowMeTheRapDemo
         var verse = direction.verses[Mathf.Clamp(lineIndex, 0, direction.verses.Length - 1)];
         var selection = lyricBuilderLines[lineIndex];
         if (UsesFirstChapterGuidedLyrics())
-        {
-            if (lineIndex > 0) return BuildFirstChapterTemplateLine(lineIndex);
-            var phraseType = FirstChapterPhraseType(lineIndex);
-            var phraseIndex = phraseType == 0 ? selection.openingIndex :
-                phraseType == 1 ? selection.actionIndex : selection.endingIndex;
-            var phrases = phraseType == 0 ? verse.openings :
-                phraseType == 1 ? verse.actions : verse.endings;
-            return phraseIndex >= 0 && phraseIndex < phrases.Count
-                ? DisplayedLyricPhraseText(phrases[phraseIndex], phraseType,
-                    phraseIndex, lineIndex)
-                : "";
-        }
+            return BuildFirstChapterTemplateLine(lineIndex);
         if (selection.openingIndex < 0 || selection.actionIndex < 0 || selection.endingIndex < 0)
             return "";
         var separator = SettingsText("，", ", ");
@@ -2278,7 +2773,7 @@ public sealed partial class ShowMeTheRapDemo
         SyncLyricsFromBuilder();
         RebuildLyricRhymeProgress();
         lyricBuilderAnalysis = AnalyzeLyricBuilder();
-        SetLyricBuilderBossFeedback(BuildLyricBuilderBossReview());
+        RequestBossLyricReaction();
         status = usedLocalAi
             ? SettingsText("润色完成 // 已保留你的选择",
                 "POLISH COMPLETE // PLAYER CHOICES PRESERVED")
@@ -2331,12 +2826,16 @@ public sealed partial class ShowMeTheRapDemo
             }
             lineSyllables.Add(syllableTotal);
         }
-        // Rhyme is deliberately a light adjacent-line bonus. A four-line
-        // verse can earn at most three hits (15 points), so theme,
-        // originality and Weird/Viral choices remain more important.
+        // End-rhyme links stay worth +5. A distinct same-line internal rhyme
+        // is a smaller +3 craft bonus, so it rewards denser writing without
+        // replacing the verse's main rhyme scheme.
         var rhymeHits = LyricRhymeHitCount();
-        var rhymePoints = Mathf.Min(15, rhymeHits * LyricRhymeHitBonus);
-        var rhymeScore = rhymeHits / 3f * 100f;
+        var internalRhymeHits = UsesFirstChapterGuidedLyrics()
+            ? LyricInternalRhymeHitCount() : 0;
+        var rhymePoints = Mathf.Min(27,
+            rhymeHits * LyricRhymeHitBonus +
+            internalRhymeHits * LyricInternalRhymeBonus);
+        var rhymeScore = Mathf.Clamp01(rhymePoints / 15f) * 100f;
         var averageSyllables = 0f;
         for (var index = 0; index < lineSyllables.Count; index++)
             averageSyllables += lineSyllables[index];
@@ -2355,24 +2854,30 @@ public sealed partial class ShowMeTheRapDemo
                                     rhymePoints, 30f, 100f);
         var weirdnessBonus = Mathf.Clamp(45f + weirdnessScore * .36f +
                                          viralScore * .16f, 0f, 100f);
-        var overallScore = themeScore * .35f + flowScore * .25f +
-                           originalityScore * .25f + weirdnessBonus * .15f;
+        var meaningCheck = UsesFirstChapterGuidedLyrics()
+            ? AnalyzeFirstChapterMeaning() : null;
+        var meaningScore = meaningCheck != null
+            ? meaningCheck.averageScore : 82f;
+        var overallScore = themeScore * .30f + flowScore * .20f +
+                           originalityScore * .20f + weirdnessBonus * .10f +
+                           meaningScore * .20f;
         return new LyricAnalysisResult
         {
             // Keep the legacy fields populated for release and career systems.
             storyScore = Mathf.Clamp(themeScore, 0f, 100f),
             emotionScore = Mathf.Clamp(originalityScore, 0f, 100f),
-            // Rhyme and flow are intentionally separate. Rhyme is based only
-            // on confirmed RHYME +5 hits; line-length variation only affects
-            // flow and can no longer turn a complete chain into a loose-rhyme
-            // boss review.
+            // Rhyme and flow are intentionally separate. Confirmed +5 end
+            // links and +3 internal links contribute; line-length variation
+            // still affects flow only.
             rhymeScore = rhymeScore,
             themeScore = Mathf.Clamp(themeScore, 0f, 100f),
             flowScore = flowScore,
             originalityScore = Mathf.Clamp(originalityScore, 0f, 100f),
             weirdnessScore = Mathf.Clamp(weirdnessScore, 0f, 100f),
             viralScore = Mathf.Clamp(viralScore, 0f, 100f),
+            meaningScore = Mathf.Clamp(meaningScore, 0f, 100f),
             overallScore = Mathf.Clamp(overallScore, 0f, 100f),
+            nonsenseLines = meaningCheck != null ? meaningCheck.brokenCount : 0,
             rhymeHits = rhymeHits,
             rhymeBonus = rhymePoints,
             style = direction.displayName
@@ -2385,6 +2890,495 @@ public sealed partial class ShowMeTheRapDemo
         var length = Mathf.Min(3, Mathf.Min(left.Length, right.Length));
         return length >= 2 && left.Substring(left.Length - length) ==
                right.Substring(right.Length - length);
+    }
+
+    private string[] BossReactionLyricLines()
+    {
+        var result = new string[lyricBuilderLines.Length];
+        for (var index = 0; index < result.Length; index++)
+            result[index] = CompletedLyricLineText(index);
+        return result;
+    }
+
+    private void RequestBossLyricReaction(int focusLineIndex = -1)
+    {
+        var lines = BossReactionLyricLines();
+        var theme = stillAliveLyricTheme != null
+            ? stillAliveLyricTheme.id : "still_alive";
+        var knownRhyme = focusLineIndex < 0 && lyricBuilderAnalysis != null
+            ? lyricBuilderAnalysis.rhymeScore / 100f : -1f;
+        bossLyricsAnalysis = BossLyricsAnalyzer.Analyze(lines, theme,
+            knownRhyme, focusLineIndex);
+        bossLyricReaction = BossReactionPool.Select(bossLyricsAnalysis,
+            UsesEnglishContent(), recentlyUsedTemplateIds,
+            bossLyricReactionGeneration + 1);
+        bossLyricResponse = bossLyricReaction.fallback;
+        SetLyricBuilderBossFeedback(bossLyricResponse);
+        LogBossLyricAnalysis(bossLyricsAnalysis, bossLyricReaction);
+
+        var generation = ++bossLyricReactionGeneration;
+        var useAiVariation = localAiEnabled &&
+                             UnityEngine.Random.value < BossLyricAiVariationChance;
+        if (!useAiVariation)
+        {
+            bossLyricAiPending = false;
+            bossLyricAiPendingLine = -1;
+            bossLyricAiTrace = localAiEnabled
+                ? "AI // 70% CURATED TEMPLATE"
+                : "AI // OFF // CURATED TEMPLATE";
+            RememberBossResponse(bossLyricResponse,
+                bossLyricReaction.templateId);
+            LogBossLyricResponse("CuratedTemplate", true,
+                localAiEnabled ? "70% template branch" : "local AI disabled",
+                bossLyricResponse);
+            return;
+        }
+        bossLyricAiPending = true;
+        bossLyricAiPendingLine = focusLineIndex;
+        bossLyricAiTrace = "AI // REQUESTING // LINE " +
+                           (focusLineIndex >= 0
+                               ? (focusLineIndex + 1).ToString("00") : "ALL");
+        Debug.Log($"[BOSS AI REQUEST]\nLine: " +
+                  (focusLineIndex >= 0 ? (focusLineIndex + 1).ToString() : "ALL") +
+                  $"\nEndpoint: {ResolveOllamaRequestUrl()}\nFocus: {bossLyricReaction.focus}");
+        StartCoroutine(GenerateBossLyricReaction(generation,
+            bossLyricsAnalysis, bossLyricReaction));
+    }
+
+    private IEnumerator GenerateBossLyricReaction(int generation,
+        BossLyricsAnalysis analysis, BossReactionRequest reaction)
+    {
+        var prompt = BuildBossLyricReactionPrompt(analysis, reaction);
+        var requestData = new OllamaRequest
+        {
+            prompt = prompt,
+            options = new OllamaOptions { temperature = .72f, num_predict = 64 }
+        };
+        using (var request = CreateOllamaRequest(requestData, 8))
+        {
+            yield return request.SendWebRequest();
+            if (generation != bossLyricReactionGeneration) yield break;
+            bossLyricAiPending = false;
+            bossLyricAiPendingLine = -1;
+            var candidate = "";
+            if (request.result == UnityWebRequest.Result.Success)
+            {
+                try
+                {
+                    var response = JsonUtility.FromJson<OllamaResponse>(
+                        request.downloadHandler.text);
+                    candidate = CleanBossLyricResponse(
+                        response != null ? response.response : "");
+                }
+                catch
+                {
+                    candidate = "";
+                }
+            }
+
+            if (ValidateBossLyricResponse(candidate, analysis, reaction,
+                    out var rejectReason))
+            {
+                bossLyricAiTrace = "AI // OLLAMA ACCEPTED // " +
+                                   (analysis.focusLineIndex >= 0
+                                       ? "LINE " + (analysis.focusLineIndex + 1).ToString("00")
+                                       : "FINAL");
+                bossLyricResponse = candidate;
+                SetLyricBuilderBossFeedback(candidate);
+                RememberBossResponse(candidate, reaction.templateId);
+                LogBossLyricResponse("Ollama", true, "", candidate);
+            }
+            else
+            {
+                bossLyricAiTrace = request.result == UnityWebRequest.Result.Success
+                    ? "AI // OLLAMA REJECTED // TEMPLATE"
+                    : "AI // CONNECTION FAILED // TEMPLATE";
+                bossLyricResponse = reaction.fallback;
+                SetLyricBuilderBossFeedback(bossLyricResponse);
+                RememberBossResponse(bossLyricResponse, reaction.templateId);
+                if (request.result != UnityWebRequest.Result.Success)
+                    rejectReason = "Ollama request failed: " + request.error;
+                LogBossLyricResponse("Fallback", false, rejectReason,
+                    bossLyricResponse);
+            }
+        }
+    }
+
+    private string BuildBossLyricReactionPrompt(BossLyricsAnalysis analysis,
+        BossReactionRequest reaction)
+    {
+        var recent = recentBossResponses.Count == 0
+            ? "none" : string.Join("\n", recentBossResponses.ToArray());
+        var recentTemplates = recentlyUsedTemplateIds.Count == 0
+            ? "none" : string.Join(", ", recentlyUsedTemplateIds.ToArray());
+        var lines = string.Join("\n", analysis.lines);
+        var categoryInstruction = BossReactionCategoryInstruction(
+            reaction.category, UsesEnglishContent());
+        if (UsesEnglishContent())
+            return "/no_think\n" +
+                "You are the blunt, funny owner of an underground rap label. " +
+                "You react; you do not grade fairly and you are not an AI assistant.\n" +
+                $"PRIMARY FEATURE: {analysis.primaryFeature}\n" +
+                $"REACTION CATEGORY: {reaction.category}\n" +
+                $"FOCUS: {reaction.focus}\n" +
+                $"SOURCE LINE: {reaction.sourceLine}\n" +
+                $"CURATED TEMPLATE ID: {reaction.templateId}\n" +
+                $"CURATED BASE RESPONSE: {reaction.fallback}\n" +
+                $"WEIRD TOKENS: {string.Join(", ", analysis.weirdTokens.ToArray())}\n" +
+                $"REQUIRED REACTION BEHAVIOR: {categoryInstruction}\n" +
+                $"PLAYER LYRICS:\n{lines}\n" +
+                $"RECENT RESPONSES TO AVOID:\n{recent}\n" +
+                $"RECENT TEMPLATE IDS: {recentTemplates}\n" +
+                "Make only a small, natural variation of CURATED BASE RESPONSE. " +
+                "Write 1-2 short sentences and preserve the same event, judgment, focus, and boss voice. " +
+                (reaction.requiresFocusMention
+                    ? "You MUST quote or unmistakably repeat FOCUS. " : "") +
+                "Do not introduce a second criticism or praise. Be specific and funny, not cruel. " +
+                "Do not explain analysis. " +
+                "Never say: good feeling, nice emotion, keep trying, lots of potential, " +
+                "improve the rhythm, overall, theme match, or emotional expression. " +
+                "Output only the boss response.";
+        return "/no_think\n" +
+            "你是一个地下说唱厂牌老板。嘴损、直接、有幽默感，但不是AI助手。" +
+            "老板不负责公平打分，只负责抓住一件最值得说的事并产生反应。\n" +
+            $"主要特征：{analysis.primaryFeature}\n" +
+            $"反应类别：{reaction.category}\n" +
+            $"焦点原词：{reaction.focus}\n" +
+            $"所在原句：{reaction.sourceLine}\n" +
+            $"预制模板ID：{reaction.templateId}\n" +
+            $"预制基础台词：{reaction.fallback}\n" +
+            $"异常词：{string.Join("、", analysis.weirdTokens.ToArray())}\n" +
+            $"这次反应必须表现为：{categoryInstruction}\n" +
+            $"玩家四句歌词：\n{lines}\n" +
+            $"最近用过的老板回复，禁止重复句式或笑点：\n{recent}\n" +
+            $"最近使用过的模板ID：{recentTemplates}\n" +
+            "只对“预制基础台词”做一点自然润色，不能换事件、不能换判断、不能换焦点。" +
+            "只写1到2句短句。只回应主要特征。" +
+            (reaction.requiresFocusMention ? "必须直接引用或清楚复述焦点原词。" : "") +
+            "不能再增加第二个批评点或表扬点。可以吐槽但不能恶意辱骂。不要解释分析过程。" +
+            "禁止使用：很有感觉、情绪表达不错、继续努力、很有潜力、可以加强节奏、" +
+            "整体、主题符合、表达不错。只输出老板台词。";
+    }
+
+    private static string BossReactionCategoryInstruction(
+        BossReactionCategory category, bool english)
+    {
+        switch (category)
+        {
+            case BossReactionCategory.RoastWeirdToken:
+                return english
+                    ? "sound confused by the exact token and roast what it could possibly mean"
+                    : "对这个原词明确表示困惑，并吐槽它到底是什么";
+            case BossReactionCategory.CallOutLazy:
+                return english
+                    ? "directly call out how little or repetitive the player wrote"
+                    : "直接指出玩家写得太短、太省字或明显重复";
+            case BossReactionCategory.ReactUnexpectedTurn:
+                return english
+                    ? "react to the sudden detour and say how the focus hijacked the story"
+                    : "指出这个词突然闯进故事，并抢走了整句注意力";
+            case BossReactionCategory.NoticeRepetition:
+                return english
+                    ? "explicitly notice that the focus keeps appearing"
+                    : "明确指出这个词反复出现，而且戏份过多";
+            case BossReactionCategory.CallOutTopic:
+                return english
+                    ? "say specifically how this line walked away from the task brief"
+                    : "具体指出这句怎样离开了当前任务主题";
+            case BossReactionCategory.PraiseSpecificRhyme:
+                return english
+                    ? "quote the rhyme chain and react as if the player planned those endings"
+                    : "引用这串韵脚，并指出这些尾音像是刻意设计的";
+            case BossReactionCategory.PraiseSpecificLine:
+                return english
+                    ? "quote the exact line and say this is the detail that sticks"
+                    : "引用这句具体歌词，并说出它为什么能被记住";
+            case BossReactionCategory.CallOutForcedRhyme:
+                return english
+                    ? "say that the off-topic word was dragged in only to force the rhyme"
+                    : "指出这个跑题词只是为了硬押韵才被拖进来";
+            case BossReactionCategory.CallOutTooShort:
+                return english
+                    ? "react to this line ending before it really started"
+                    : "指出这一句短得像还没开始就结束了";
+            case BossReactionCategory.CallOutTooLong:
+                return english
+                    ? "connect the crowded line to breath and the upcoming recording"
+                    : "把句子太长和之后录音时的呼吸问题联系起来";
+            case BossReactionCategory.ReactAbstract:
+                return english
+                    ? "admit the line is hard to understand without dismissing its confidence"
+                    : "承认这句很难听懂，但不要武断地把抽象等同于垃圾";
+            case BossReactionCategory.PlayAlongGrandiose:
+                return english
+                    ? "play along with the huge boast, then challenge the delivery to match it"
+                    : "顺着夸张野心一起玩，再要求演唱气势配得上它";
+            case BossReactionCategory.CallOutNoRhyme:
+                return english
+                    ? "say the four endings do not sound connected and give one useful direction"
+                    : "指出四个句尾彼此不认识，并给一个简短可执行方向";
+            case BossReactionCategory.ApproveVerse:
+                return english
+                    ? "briefly approve the verse and send the player to the microphone"
+                    : "简短认可这一版，并把玩家送去拿麦录音";
+            default:
+                return english
+                    ? "quote the concrete detail and react to only that detail"
+                    : "引用最具体的细节，只围绕这个细节产生反应";
+        }
+    }
+
+    private static string CleanBossLyricResponse(string raw)
+    {
+        var value = (raw ?? "").Replace("\r", " ").Replace("\n", " ")
+            .Trim().Trim('"', '“', '”', '\'', ' ');
+        var prefixes = new[] { "BOSS|", "BOSS:", "BOSS：", "老板：", "老板:" };
+        for (var index = 0; index < prefixes.Length; index++)
+            if (value.StartsWith(prefixes[index], StringComparison.OrdinalIgnoreCase))
+                value = value.Substring(prefixes[index].Length).Trim();
+        // Never cut a generated sentence at an arbitrary character. Oversized
+        // responses are rejected below and replaced by the complete curated
+        // fallback instead.
+        return value;
+    }
+
+    private bool ValidateBossLyricResponse(string response,
+        BossLyricsAnalysis analysis, BossReactionRequest reaction,
+        out string rejectReason)
+    {
+        if (string.IsNullOrWhiteSpace(response))
+        {
+            rejectReason = "empty response";
+            return false;
+        }
+        var maximumLength = UsesEnglishContent() ? 190 : 120;
+        if (response.Length > maximumLength)
+        {
+            rejectReason = "response too long for the boss display";
+            return false;
+        }
+        if (reaction.requiresFocusMention &&
+            !BossResponseMentionsFocus(response, reaction.focus))
+        {
+            rejectReason = $"response did not mention focus '{reaction.focus}'";
+            return false;
+        }
+        var banned = new[]
+        {
+            "很有感觉", "情绪表达不错", "继续努力", "很有潜力", "可以加强节奏",
+            "整体完成度", "主题符合", "表达不错", "good feeling", "nice emotion",
+            "keep trying", "lots of potential", "improve the rhythm", "overall"
+        };
+        for (var index = 0; index < banned.Length; index++)
+            if (response.IndexOf(banned[index], StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                rejectReason = "generic banned phrase: " + banned[index];
+                return false;
+            }
+        if (BossSentenceCount(response) > 2)
+        {
+            rejectReason = "more than two sentences";
+            return false;
+        }
+        if (!BossResponseMatchesCategory(response, reaction.category))
+        {
+            rejectReason = "response did not behave like " + reaction.category;
+            return false;
+        }
+        foreach (var recent in recentBossResponses)
+            if (BossResponseSimilarity(response, recent) >= .72f)
+            {
+                rejectReason = "too similar to a recent boss response";
+                return false;
+            }
+        rejectReason = "";
+        return true;
+    }
+
+    private static bool BossResponseMatchesCategory(string response,
+        BossReactionCategory category)
+    {
+        switch (category)
+        {
+            case BossReactionCategory.RoastWeirdToken:
+                return ContainsBossCue(response, "什么", "怎么", "到底", "谁教",
+                    "新艺名", "验证码", "键盘", "出场", "加入厂牌", "what",
+                    "why", "keyboard", "stage name", "verification", "?") ||
+                       response.IndexOf('？') >= 0;
+            case BossReactionCategory.CallOutLazy:
+                return ContainsBossCue(response, "四句", "按字", "一段", "偷懒",
+                    "麦", "只写", "写完", "提交", "放弃", "密码", "极简",
+                    "four", "letter", "lazy", "one word", "finish", "submit",
+                    "gave up", "password", "minimal", "microphone");
+            case BossReactionCategory.ReactUnexpectedTurn:
+                return ContainsBossCue(response, "突然", "直到", "进来", "闯进",
+                    "劫走", "踹门", "只记得", "转弯", "换节目", "剧情",
+                    "then", "until", "walked in", "turn", "program", "story",
+                    "kicked", "hostage", "remember");
+            case BossReactionCategory.NoticeRepetition:
+                return ContainsBossCue(response, "一直", "又", "再来", "重复",
+                    "署名", "戏份", "次数", "keeps", "again", "repeat",
+                    "credit", "more lines");
+            case BossReactionCategory.CallOutTopic:
+                return ContainsBossCue(response, "主题", "任务", "跑题", "离开",
+                    "三条街", "末班车", "brief", "topic", "left", "train");
+            case BossReactionCategory.PraiseSpecificRhyme:
+                return ContainsBossCue(response, "押", "韵", "一串", "扣得",
+                    "能留", "别动", "chain", "rhyme", "planned", "keep",
+                    "locked");
+            case BossReactionCategory.PraiseSpecificLine:
+                return ContainsBossCue(response, "这句", "一句", "记得", "围着",
+                    "站住", "留下", "line", "remember", "build around");
+            case BossReactionCategory.CallOutForcedRhyme:
+                return ContainsBossCue(response, "押", "韵", "尾音", "硬拖",
+                    "没必要", "故事", "rhyme", "ending", "drag", "story",
+                    "meaning");
+            case BossReactionCategory.CallOutTooShort:
+                return ContainsBossCue(response, "短", "两个字", "关键词", "后半句",
+                    "留白", "省", "short", "keyword", "rest of the line",
+                    "spare", "cheap");
+            case BossReactionCategory.CallOutTooLong:
+                return ContainsBossCue(response, "一口气", "肺活量", "段落", "呼吸",
+                    "吸气", "Beat", "删", "breath", "lung", "paragraph",
+                    "beat", "cut");
+            case BossReactionCategory.ReactAbstract:
+                return ContainsBossCue(response, "不确定", "不认识", "意思", "谜",
+                    "理解", "深", "玄", "没听懂", "not sure", "meaning",
+                    "riddle", "understand", "deep", "mystical");
+            case BossReactionCategory.PlayAlongGrandiose:
+                return ContainsBossCue(response, "世界", "麦克风", "野心", "统治",
+                    "征服", "登基", "众生", "底气", "world", "microphone",
+                    "ambition", "rule", "conquer", "throne", "confidence");
+            case BossReactionCategory.CallOutNoRhyme:
+                return ContainsBossCue(response, "韵", "句尾", "尾音", "四句话",
+                    "四个人", "rhyme", "ending", "four lines", "four people");
+            case BossReactionCategory.ApproveVerse:
+                return ContainsBossCue(response, "能录", "拿麦", "留着", "状态",
+                    "录吧", "真正的歌", "record", "mic", "keep", "real song",
+                    "locked in");
+            default:
+                return true;
+        }
+    }
+
+    private static bool ContainsBossCue(string source, params string[] cues)
+    {
+        for (var index = 0; index < cues.Length; index++)
+            if (source.IndexOf(cues[index],
+                    StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        return false;
+    }
+
+    private static bool BossResponseMentionsFocus(string response, string focus)
+    {
+        if (string.IsNullOrWhiteSpace(focus)) return true;
+        var pieces = focus.Split(new[] { '/', '／', ',', '，' },
+            StringSplitOptions.RemoveEmptyEntries);
+        for (var index = 0; index < pieces.Length; index++)
+        {
+            var piece = pieces[index].Trim();
+            if (piece.Length > 0 && response.IndexOf(piece,
+                    StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        }
+        return false;
+    }
+
+    private static int BossSentenceCount(string value)
+    {
+        var count = 0;
+        for (var index = 0; index < value.Length; index++)
+            if ("。！？!?".IndexOf(value[index]) >= 0) count++;
+        return Mathf.Max(1, count);
+    }
+
+    private static float BossResponseSimilarity(string left, string right)
+    {
+        var leftTokens = BossResponseTokens(left);
+        var rightTokens = BossResponseTokens(right);
+        if (leftTokens.Count == 0 || rightTokens.Count == 0)
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase)
+                ? 1f : 0f;
+        var common = 0;
+        foreach (var token in leftTokens)
+            if (rightTokens.Contains(token)) common++;
+        return common / (float)Mathf.Max(leftTokens.Count, rightTokens.Count);
+    }
+
+    private static HashSet<string> BossResponseTokens(string value)
+    {
+        var result = new HashSet<string>(MeaningfulLyricTokens(value),
+            StringComparer.OrdinalIgnoreCase);
+        var cjk = new StringBuilder();
+        var source = value ?? "";
+        for (var index = 0; index < source.Length; index++)
+            if (source[index] >= 0x3400 && source[index] <= 0x9FFF)
+                cjk.Append(source[index]);
+        for (var index = 0; index + 1 < cjk.Length; index++)
+            result.Add(cjk.ToString(index, 2));
+        return result;
+    }
+
+    private void RememberBossResponse(string response, string templateId)
+    {
+        if (!string.IsNullOrWhiteSpace(response))
+        {
+            recentBossResponses.Enqueue(response);
+            while (recentBossResponses.Count > RecentBossResponseLimit)
+                recentBossResponses.Dequeue();
+        }
+        if (!string.IsNullOrWhiteSpace(templateId))
+        {
+            recentlyUsedTemplateIds.Enqueue(templateId);
+            while (recentlyUsedTemplateIds.Count > RecentBossTemplateLimit)
+                recentlyUsedTemplateIds.Dequeue();
+        }
+        DemoPreferences.SaveBossResponseMemory(recentBossResponses.ToArray(),
+            recentlyUsedTemplateIds.ToArray());
+    }
+
+    private void LoadBossReactionMemory()
+    {
+        DemoPreferences.LoadBossResponseMemory(out var responses,
+            out var templateIds);
+        recentBossResponses.Clear();
+        recentlyUsedTemplateIds.Clear();
+        var responseStart = Mathf.Max(0,
+            responses.Length - RecentBossResponseLimit);
+        for (var index = responseStart; index < responses.Length; index++)
+            if (!string.IsNullOrWhiteSpace(responses[index]))
+                recentBossResponses.Enqueue(responses[index]);
+        var templateStart = Mathf.Max(0,
+            templateIds.Length - RecentBossTemplateLimit);
+        for (var index = templateStart; index < templateIds.Length; index++)
+            if (!string.IsNullOrWhiteSpace(templateIds[index]))
+                recentlyUsedTemplateIds.Enqueue(templateIds[index]);
+    }
+
+    private static void LogBossLyricAnalysis(BossLyricsAnalysis analysis,
+        BossReactionRequest reaction)
+    {
+        Debug.Log($"[BOSS]\nFeature: {analysis.primaryFeature}" +
+                  $"\nFocus: {reaction.focus}" +
+                  $"\nTemplate: {reaction.templateId}" +
+                  $"\nResult:\n“{reaction.fallback}”\n\n" +
+                  $"[BOSS ANALYSIS]\nPrimary: {analysis.primaryFeature}" +
+                  $"\nFocus: {analysis.standoutText}" +
+                  $"\nNonsense: {analysis.nonsenseScore:0.00}" +
+                  $"\nRepetition: {analysis.repetitionScore:0.00}" +
+                  $"\nRhyme: {analysis.rhymeScore:0.00}" +
+                  $"\nTopicMismatch: {analysis.topicMismatchScore:0.00}" +
+                  $"\nReason: {analysis.debugReason}\n\n" +
+                  $"[BOSS REACTION]\nCategory: {reaction.category}" +
+                  $"\nIntensity: {reaction.intensity:0.00}");
+    }
+
+    private static void LogBossLyricResponse(string source, bool accepted,
+        string rejectReason, string response)
+    {
+        Debug.Log($"[BOSS RESPONSE]\nSource: {source}\nAccepted: {accepted}" +
+                  (string.IsNullOrWhiteSpace(rejectReason)
+                      ? "" : $"\nRejectReason: {rejectReason}") +
+                  $"\n“{response}”");
     }
 
     private string BuildLyricBuilderBossReview()
@@ -2428,19 +3422,31 @@ public sealed partial class ShowMeTheRapDemo
         }
         var hasPlayerWeirdInput = UsesFirstChapterGuidedLyrics() &&
                                   FirstChapterHasWeirdInput();
+        var meaningCheck = UsesFirstChapterGuidedLyrics()
+            ? AnalyzeFirstChapterMeaning() : null;
+        var hasBrokenMeaning = meaningCheck != null &&
+                               meaningCheck.brokenCount > 0;
         var strangeVerse = hasPlayerWeirdInput || phraseCount > 0 &&
                            (weirdTotal / phraseCount >= 40 ||
                             viralTotal / phraseCount >= 68);
-        var core = strangeVerse
+        var core = hasBrokenMeaning
+            ? BuildFirstChapterMeaningRoast(meaningCheck.firstProblemLine,
+                meaningCheck.firstProblemInput,
+                meaningCheck.firstProblemReason, true)
+            : strangeVerse
             ? hasPlayerWeirdInput || lyricBuilderAnalysis.weirdnessScore >= 65f
                 ? SettingsText("我不知道这是 Rap 还是一部家电纪录片。但它够怪，也够像你，已经有人会想转发了。",
                     "I DON'T KNOW IF THIS IS RAP OR AN APPLIANCE DOCUMENTARY. IT IS STRANGE, IT SOUNDS LIKE YOU, AND PEOPLE WILL WANT TO SHARE IT.")
                 : SettingsText("我不敢说每一句都听懂了，但这里面有别人写不出来的东西。大家可能会记住。",
                     "I cannot say I understood every line, but nobody else would have written this. People may remember it.")
             : UsesFirstChapterGuidedLyrics()
-                ? SettingsText(
-                    "这四句已经把地点、行动、冲突和态度接起来了。听得出这是我们自己的开场。",
-                    "The four lines now move through place, action, conflict, and attitude. This sounds like our opening statement.")
+                ? lyricBuilderThemeBriefIndex == 0
+                    ? SettingsText(
+                        "这四句已经把地点、行动、冲突和态度接起来了。听得出这是我们自己的开场。",
+                        "The four lines now move through place, action, conflict, and attitude. This sounds like our opening statement.")
+                    : SettingsText(
+                        "四句把开场、推进、压力和收尾接起来了，而且没有离开这次任务。可以录了。",
+                        "THE OPENING, MOVEMENT, PRESSURE, AND ENDING HOLD TOGETHER WITHOUT LEAVING THE JOB. READY TO RECORD.")
             : lyricBuilderThemeBriefIndex != 0
                 ? stillAliveLyricTheme.id == "heartbreak"
                     ? SettingsText("第一次感觉你没有在装。四句都在往同一段失去里走，别把它唱得太漂亮。",
@@ -2456,6 +3462,17 @@ public sealed partial class ShowMeTheRapDemo
                 : SettingsText("压力是真的，所以每一步行动听起来都有分量。",
                     "The pressure feels real, so every action in the verse carries weight.");
         string advice;
+        if (hasBrokenMeaning)
+        {
+            advice = lyricBuilderAnalysis.rhymeHits > 0
+                ? SettingsText(
+                    "韵脚接上了也照样是空话。先让这句说得通，再考虑 Rhyme Chain。",
+                    "THE END SOUND CONNECTS, BUT THE LINE STILL SAYS NOTHING. MAKE IT MEAN SOMETHING BEFORE YOU CHASE THE RHYME CHAIN.")
+                : SettingsText(
+                    "先把这句改成一个完整的动作或画面。押韵可以晚一点，意思不能缺席。",
+                    "TURN IT INTO A COMPLETE ACTION OR IMAGE FIRST. RHYME CAN WAIT; MEANING CANNOT.");
+            return core + "  " + advice;
+        }
         switch (lyricBuilderAnalysis.rhymeHits)
         {
             case 3:
@@ -2553,6 +3570,10 @@ public sealed partial class ShowMeTheRapDemo
             originalityScore = lyricBuilderAnalysis.originalityScore,
             weirdnessScore = lyricBuilderAnalysis.weirdnessScore,
             viralScore = lyricBuilderAnalysis.viralScore,
+            melodyGroove = melodyGrooveScore,
+            melodyEmotion = melodyEmotionScore,
+            melodyCatchy = melodyCatchyScore,
+            melodyDirection = MelodyProductionDirection(),
             bpm = beatBpms[beatIndex],
             drumKit = ActiveDrumKitName()
         };

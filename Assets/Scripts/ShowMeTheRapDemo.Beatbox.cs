@@ -1,5 +1,9 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
+using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 {
@@ -44,6 +48,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         public string advice = "";
     }
 
+    private sealed class BossBeatReactionRequest
+    {
+        public string source = "";
+        public string action = "";
+        public string primaryFeature = "";
+        public string category = "";
+        public string focus = "";
+        public string facts = "";
+        public string reason = "";
+        public string fallback = "";
+        public string jokeKey = "";
+        public string requiredTerm = "";
+        public string requiredTerm2 = "";
+        public bool counterpartRequired = true;
+    }
+
     private sealed class MelodyAnalysisResult
     {
         public int noteCount;
@@ -68,12 +88,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private float beatPadInputLevel;
     private float beatBossFeedbackChangedAt;
     private int arrangementEditCount;
+    private bool beatBossMelodyWaitMentioned;
     private int arrangementResponseDirection;
     private string arrangementResponseHeader = "BEAT ↔ MELODY";
     private string arrangementResponseDelta = "— LISTENING";
     private string arrangementResponseDetail = "EDIT EITHER SIDE";
     private string beatBossFeedback =
         "先听听这首歌要往哪里走。别急着填满，先找到节奏的重心。";
+    private int beatBossReactionGeneration;
+    private UnityWebRequest beatBossActiveRequest;
+    private string beatBossAiTrace = "AI // IDLE";
+    private readonly Queue<string> recentBeatBossResponses =
+        new Queue<string>();
+    private readonly Queue<string> recentBeatBossJokeKeys =
+        new Queue<string>();
+    private const int RecentBeatBossResponseLimit = 5;
 
     private AudioClip _kickClip;
     private AudioClip _snareClip;
@@ -134,11 +163,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         beatBpms[beatIndex] = beatPadBpm;
         ConvertEventsToPattern();
         RebuildBeat();
+        SyncMelodyAttributeScores();
         beatSource.time = 0f;
         beatSource.Play();
 
         var result = AnalyzeBeat();
-        OnBeatPatternEdited();
+        RequestBeatBossPatternReaction(-1, -1, true,
+            "RECORDED 16-STEP LOOP");
         var recordedKick = CountRecordedBeatboxTrackHits(0);
         var recordedSnare = CountRecordedBeatboxTrackHits(1);
         var recordedHat = CountRecordedBeatboxTrackHits(2);
@@ -241,8 +272,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         beatPreviewHitCount++;
         if (beatPreviewHitCount == 1)
             SetBeatBossFeedback(SettingsText(
-                "对，先听听这三种声音怎么搭在一起。",
-                "GOOD. FIRST HEAR HOW THE THREE SOUNDS FIT TOGETHER."));
+                "对，就是这个声音。继续用 J / K / L 随手组合几下，找一个你会点头的顺序。",
+                "THAT'S IT. KEEP COMBINING J / K / L UNTIL YOU FIND A PATTERN THAT MAKES YOU NOD."));
         else if (beatPreviewHitCount == 4)
             SetBeatBossFeedback(SettingsText(
                 "差不多了。觉得顺了，就按 RECORD DRUMS，把这段录进来。",
@@ -864,6 +895,236 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return result;
     }
 
+    private MelodyAttributes CalculateMelodyAttributes()
+    {
+        var noteCount = 0;
+        var occupied = new bool[16];
+        var pitchCounts = new int[5];
+        var minPitch = 4;
+        var maxPitch = 0;
+        var alignmentTotal = 0f;
+        var firstHalfNotes = 0;
+        var mirroredHalfNotes = 0;
+        for (var pitch = 0; pitch < 5; pitch++)
+        for (var start = 0; start < 16; start++)
+        {
+            var length = melodyLaneLengths[pitch, start];
+            if (length <= 0) continue;
+            noteCount++;
+            pitchCounts[pitch]++;
+            minPitch = Mathf.Min(minPitch, pitch);
+            maxPitch = Mathf.Max(maxPitch, pitch);
+            for (var step = start; step < Mathf.Min(16, start + length); step++)
+                occupied[step] = true;
+
+            var exactDrum = false;
+            var nearbyDrum = false;
+            for (var drum = 0; drum < 3; drum++)
+            {
+                exactDrum |= pattern[drum, start];
+                if (start > 0) nearbyDrum |= pattern[drum, start - 1];
+                if (start < 15) nearbyDrum |= pattern[drum, start + 1];
+            }
+            alignmentTotal += exactDrum ? 1f : nearbyDrum ? .35f : 0f;
+
+            if (start < 8)
+            {
+                firstHalfNotes++;
+                if (melodyLaneLengths[pitch, start + 8] == length)
+                    mirroredHalfNotes++;
+            }
+        }
+
+        var occupiedSteps = 0;
+        for (var step = 0; step < occupied.Length; step++)
+            if (occupied[step]) occupiedSteps++;
+        var shares = new float[5];
+        for (var pitch = 0; pitch < shares.Length; pitch++)
+            shares[pitch] = noteCount > 0
+                ? pitchCounts[pitch] / (float)noteCount : 0f;
+        var mostUsedPitch = pitchCounts.Length > 0 ? pitchCounts.Max() : 0;
+        var repeatedPitchScore = noteCount > 1
+            ? (mostUsedPitch - 1f) / (noteCount - 1f) : 0f;
+        var mirroredScore = firstHalfNotes > 0
+            ? mirroredHalfNotes / (float)firstHalfNotes : 0f;
+
+        return MelodyAttributePolicy.Evaluate(new MelodyAttributeInput
+        {
+            noteCount = noteCount,
+            occupiedSteps = occupiedSteps,
+            drumAlignment = noteCount > 0 ? alignmentTotal / noteCount : 0f,
+            repetition = Mathf.Max(repeatedPitchScore * .72f, mirroredScore),
+            pitchRange = noteCount > 1 ? (maxPitch - minPitch) / 4f : 0f,
+            pitchShares = shares
+        });
+    }
+
+    private void SyncMelodyAttributeScores()
+    {
+        var current = CalculateMelodyAttributes();
+        melodyGrooveScore = current.groove;
+        melodyEmotionScore = current.emotion;
+        melodyCatchyScore = current.catchy;
+    }
+
+    private bool ApplyMelodyAttributeEditFeedback(int step, int pitch)
+    {
+        var beforeGroove = melodyGrooveScore;
+        var beforeEmotion = melodyEmotionScore;
+        var beforeCatchy = melodyCatchyScore;
+        var current = CalculateMelodyAttributes();
+        melodyGrooveScore = current.groove;
+        melodyEmotionScore = current.emotion;
+        melodyCatchyScore = current.catchy;
+        melodyGrooveDelta = current.groove - beforeGroove;
+        melodyEmotionDelta = current.emotion - beforeEmotion;
+        melodyCatchyDelta = current.catchy - beforeCatchy;
+        melodyFeedbackStep = Mathf.Clamp(step, 0, 15);
+        melodyFeedbackPitch = Mathf.Clamp(pitch, 0, 4);
+        melodyAttributeFeedbackUntil = Time.unscaledTime + 1.35f;
+        melodyNoteFlashUntil = Time.unscaledTime + .42f;
+
+        var milestone = false;
+        var bossLine = "";
+        if (!melodyCatchyMilestoneFound && beforeCatchy < 80 &&
+            current.catchy >= 80)
+        {
+            melodyCatchyMilestoneFound = true;
+            melodyMilestoneTitle = "HOOK FOUND";
+            bossLine = SettingsText("这段开始赖在脑子里了。Hook留住。",
+                "THAT PHRASE IS STICKING. KEEP THE HOOK.");
+            milestone = true;
+        }
+        else if (!melodyEmotionMilestoneFound && beforeEmotion < 80 &&
+                 current.emotion >= 80)
+        {
+            melodyEmotionMilestoneFound = true;
+            melodyMilestoneTitle = "FEELING FOUND";
+            bossLine = SettingsText("这次旋律终于有脾气了。",
+                "NOW THE MELODY HAS A TEMPER.");
+            milestone = true;
+        }
+        else if (!melodyGrooveMilestoneFound && beforeGroove < 80 &&
+                 current.groove >= 80)
+        {
+            melodyGrooveMilestoneFound = true;
+            melodyMilestoneTitle = "POCKET LOCKED";
+            bossLine = SettingsText("这个位置卡得舒服。",
+                "THAT NOTE SITS RIGHT IN THE POCKET.");
+            milestone = true;
+        }
+
+        if (milestone)
+        {
+            melodyMilestoneUntil = Time.unscaledTime + 2.25f;
+            SetBeatBossFeedback(bossLine);
+            SetArrangementResponse("MELODY DNA", melodyMilestoneTitle,
+                MelodyMilestoneScoreText(), 1);
+        }
+        else
+        {
+            var primaryDelta = LargestMelodyAttributeDelta();
+            SetArrangementResponse("MELODY DNA", primaryDelta,
+                SecondaryMelodyAttributeDeltas(),
+                LargestMelodyDeltaValue() >= 0 ? 1 : -1);
+        }
+        return milestone;
+    }
+
+    private string MelodyMilestoneScoreText()
+    {
+        if (melodyMilestoneTitle == "HOOK FOUND")
+            return $"CATCHY {melodyCatchyScore:00}";
+        if (melodyMilestoneTitle == "FEELING FOUND")
+            return $"EMOTION {melodyEmotionScore:00}";
+        return $"GROOVE {melodyGrooveScore:00}";
+    }
+
+    private int LargestMelodyDeltaValue()
+    {
+        var index = LargestMelodyDeltaIndex();
+        return index == 2 ? melodyCatchyDelta :
+            index == 1 ? melodyEmotionDelta : melodyGrooveDelta;
+    }
+
+    private int LargestMelodyDeltaIndex()
+    {
+        var index = 0;
+        var magnitude = Mathf.Abs(melodyGrooveDelta);
+        if (Mathf.Abs(melodyEmotionDelta) > magnitude)
+        {
+            index = 1;
+            magnitude = Mathf.Abs(melodyEmotionDelta);
+        }
+        if (Mathf.Abs(melodyCatchyDelta) > magnitude)
+            index = 2;
+        return index;
+    }
+
+    private string LargestMelodyAttributeDelta()
+    {
+        var value = LargestMelodyDeltaValue();
+        var index = LargestMelodyDeltaIndex();
+        if (index == 2)
+            return $"CATCHY  {melodyCatchyScore - value:00} → " +
+                   $"{melodyCatchyScore:00}  {SignedMelodyDelta(value)}";
+        if (index == 1)
+            return $"EMOTION  {melodyEmotionScore - value:00} → " +
+                   $"{melodyEmotionScore:00}  {SignedMelodyDelta(value)}";
+        return $"GROOVE  {melodyGrooveScore - value:00} → " +
+               $"{melodyGrooveScore:00}  {SignedMelodyDelta(value)}";
+    }
+
+    private string SecondaryMelodyAttributeDeltas()
+    {
+        return $"G {melodyGrooveScore - melodyGrooveDelta:00}→{melodyGrooveScore:00}  ·  " +
+               $"E {melodyEmotionScore - melodyEmotionDelta:00}→{melodyEmotionScore:00}  ·  " +
+               $"C {melodyCatchyScore - melodyCatchyDelta:00}→{melodyCatchyScore:00}";
+    }
+
+    private static string SignedMelodyDelta(int value)
+    {
+        if (value > 0) return $"+{value} ↑";
+        if (value < 0) return $"{value} ↓";
+        return "±0";
+    }
+
+    private void ResetMelodyDnaState()
+    {
+        melodyGrooveScore = 0;
+        melodyEmotionScore = 0;
+        melodyCatchyScore = 0;
+        melodyGrooveDelta = 0;
+        melodyEmotionDelta = 0;
+        melodyCatchyDelta = 0;
+        melodyFeedbackStep = -1;
+        melodyFeedbackPitch = -1;
+        melodyAttributeFeedbackUntil = 0f;
+        melodyNoteFlashUntil = 0f;
+        melodyGrooveMilestoneFound = false;
+        melodyEmotionMilestoneFound = false;
+        melodyCatchyMilestoneFound = false;
+        melodyMilestoneTitle = "";
+        melodyMilestoneUntil = 0f;
+    }
+
+    private string MelodyProductionDirection()
+    {
+        if (briefIndex <= 2) return "STREET";
+        if (briefIndex == 3 || briefIndex >= 7) return "VIRAL";
+        return "EMOTIONAL";
+    }
+
+    private int MelodyDirectionPriority(int attribute)
+    {
+        switch (MelodyProductionDirection())
+        {
+            case "STREET": return attribute == 0 ? 3 : attribute == 1 ? 2 : 1;
+            case "EMOTIONAL": return attribute == 0 ? 1 : attribute == 1 ? 3 : 2;
+            default: return attribute == 0 ? 2 : attribute == 1 ? 1 : 3;
+        }
+    }
+
     private bool MelodyStartsAtStep(int step)
     {
         if (step < 0 || step >= 16) return false;
@@ -1014,12 +1275,51 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("MELODY RESPONSE", "— WAITING",
                 "ADD A MELODY NOTE", 0);
-            comment.comment = SettingsText(
-                "鼓点有变化，但旋律还是空的，现在还谈不上互相回应。",
-                "THE DRUMS CHANGED, BUT THERE IS NO MELODY TO RESPOND YET.");
-            comment.advice = SettingsText(
-                "先在第 1 拍第 1 格的 STEADY 画一个 2 格长音符。",
-                "DRAW ONE 2-STEP STEADY NOTE AT BEAT 1.1.");
+            if (track >= 0 && step >= 0)
+            {
+                var trackName = ArrangementTrackName(track);
+                var stepLabel = ArrangementStepLabel(step);
+                var waitingZh = beatBossMelodyWaitMentioned
+                    ? "" : " Melody 还没进场，先听鼓本身。";
+                var waitingEn = beatBossMelodyWaitMentioned
+                    ? "" : " THE MELODY ISN'T IN YET, SO LISTEN TO THE DRUMS THEMSELVES.";
+                beatBossMelodyWaitMentioned = true;
+                if (!added)
+                    comment.comment = SettingsText(
+                        $"拿掉{stepLabel}的 {trackName}，循环松开了一点。{waitingZh}",
+                        $"REMOVING THE {trackName.ToUpperInvariant()} AT {stepLabel} " +
+                        $"OPENS THE LOOP UP.{waitingEn}");
+                else if (track == 0)
+                    comment.comment = SettingsText(
+                        $"{stepLabel}这颗 Kick 把循环的重心钉住了。{waitingZh}",
+                        $"THE KICK AT {stepLabel} PINS DOWN THE LOOP'S CENTER.{waitingEn}");
+                else if (track == 1 && (step == 4 || step == 12))
+                    comment.comment = SettingsText(
+                        $"{stepLabel}这颗 Snare 把回拍立起来了。{waitingZh}",
+                        $"THE SNARE AT {stepLabel} SETS UP THE BACKBEAT.{waitingEn}");
+                else if (track == 1)
+                    comment.comment = SettingsText(
+                        $"{stepLabel}这颗 Snare 没走标准回拍，循环开始有点歪劲。{waitingZh}",
+                        $"THE SNARE AT {stepLabel} DODGES THE USUAL BACKBEAT AND " +
+                        $"GIVES THE LOOP A CROOKED EDGE.{waitingEn}");
+                else
+                    comment.comment = SettingsText(
+                        $"{stepLabel}这颗 Hi-Hat 把循环往前推了。{waitingZh}",
+                        $"THE HI-HAT AT {stepLabel} PUSHES THE LOOP FORWARD.{waitingEn}");
+                // The right-hand response panel already says that Melody is
+                // waiting. A second instruction here only repeats the same
+                // instrument and step, so keep the boss reaction to one idea.
+                comment.advice = "";
+            }
+            else
+            {
+                comment.comment = SettingsText(
+                    "鼓点已经记下了，但 Melody 还是空的，现在还谈不上互相回应。",
+                    "THE DRUM LOOP IS CAPTURED, BUT THE EMPTY MELODY HAS NOTHING TO ANSWER WITH YET.");
+                comment.advice = SettingsText(
+                    "先在第 1 拍第 1 格的 STEADY 画一个 2 格长音符。",
+                    "DRAW ONE 2-STEP STEADY NOTE AT BEAT 1.1.");
+            }
             return comment;
         }
 
@@ -1235,22 +1535,687 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (beatboxMode) return;
         arrangementEditCount++;
-        var result = AnalyzeBeat();
-        var melody = AnalyzeMelody();
-        var comment = BuildBeatToMelodyFeedback(track, step, added,
-            result, melody);
-        SetBeatBossFeedback($"{comment.comment}\n{comment.advice}");
+        // Drum edits can change how tightly existing melody starts lock to
+        // the pocket, so keep Melody Groove evidence current as well.
+        SyncMelodyAttributeScores();
+        RequestBeatBossPatternReaction(track, step, added,
+            track >= 0
+                ? (added ? "ADDED " : "REMOVED ") +
+                  ArrangementTrackName(track).ToUpperInvariant() + " AT " +
+                  ArrangementStepLabel(step)
+                : "EDITED DRUM LOOP");
     }
 
     private void OnMelodyPatternEdited(int step, int pitch, bool removed)
     {
         if (beatboxMode) return;
         arrangementEditCount++;
+        var milestone = ApplyMelodyAttributeEditFeedback(step, pitch);
+        var melody = AnalyzeMelody();
+        // Attribute feedback is immediate on every edit. The boss speaks only
+        // on milestones, an empty melody, or every third edit so he does not
+        // narrate every mouse movement.
+        if (milestone) return;
+        if (melody.noteCount == 0 || arrangementEditCount % 3 == 0)
+            RequestBeatBossMelodyReaction(step, pitch, removed);
+    }
+
+    private void RequestBeatBossPatternReaction(int track, int step,
+        bool added, string action)
+    {
         var beat = AnalyzeBeat();
         var melody = AnalyzeMelody();
-        var comment = BuildMelodyToBeatFeedback(step, pitch, removed,
+        BossComment deterministic;
+        if (track >= 0)
+            deterministic = BuildBeatToMelodyFeedback(track, step, added,
+                beat, melody);
+        else
+        {
+            deterministic = BuildBossComment(beat);
+            // The side panel still needs to explain what this whole loop does
+            // to the melody, while the boss focuses on the drum pattern itself.
+            BuildBeatToMelodyFeedback(track, step, added, beat, melody);
+        }
+        var request = AnalyzeBeatPatternReaction(track, step, added, action,
+            beat, melody, deterministic);
+        QueueBeatBossReaction(request);
+    }
+
+    private BossBeatReactionRequest AnalyzeBeatPatternReaction(int track,
+        int step, bool added, string action, BeatAnalysisResult beat,
+        MelodyAnalysisResult melody, BossComment deterministic)
+    {
+        var request = NewBeatReaction("DRUM", action, deterministic, beat,
+            melody);
+        var stepLabel = step >= 0 ? ArrangementStepLabel(step) : "16-STEP LOOP";
+        var trackName = track >= 0 ? ArrangementTrackName(track) : "LOOP";
+        request.focus = track >= 0 ? trackName + " @ " + stepLabel :
+            $"Kick {beat.kickCount} / Snare {beat.snareCount} / Hi-Hat {beat.hatCount}";
+        request.requiredTerm = track >= 0 ? trackName : "";
+        request.requiredTerm2 = track >= 0 ? stepLabel : "";
+
+        if (track < 0)
+        {
+            var loopFeature = BossBeatReactionPolicy.AnalyzeLoop(
+                beat.kickCount, beat.snareCount, beat.hatCount, beat.density,
+                beat.backbeatScore, beat.kickSyncopation);
+            if (loopFeature == BossBeatFeature.EmptyBeat)
+                SetBeatReactionFeature(request, loopFeature.ToString(), "CallOutEmptyBeat",
+                    "空白 16-step loop", SettingsText("空白", "EMPTY"),
+                    "converted loop contains zero drum hits", "empty_beat");
+            else if (loopFeature == BossBeatFeature.MissingKick)
+                SetBeatReactionFeature(request, loopFeature.ToString(), "RequestOneConcreteFix",
+                    request.focus, "Kick", "loop has no kick", "missing_kick");
+            else if (loopFeature == BossBeatFeature.MissingSnare)
+                SetBeatReactionFeature(request, loopFeature.ToString(), "RequestOneConcreteFix",
+                    request.focus, "Snare", "loop has no snare", "missing_snare");
+            else if (loopFeature == BossBeatFeature.MissingHat)
+                SetBeatReactionFeature(request, loopFeature.ToString(), "RequestOneConcreteFix",
+                    request.focus, "Hi-Hat", "loop has no hi-hat", "missing_hat");
+            else if (loopFeature == BossBeatFeature.DenseBeat)
+                SetBeatReactionFeature(request, loopFeature.ToString(), "CallOutCrowding",
+                    request.focus, "Hi-Hat", "more than 60% of drum cells are active",
+                    "dense_loop");
+            else if (loopFeature == BossBeatFeature.StrongBackbeat)
+                SetBeatReactionFeature(request, loopFeature.ToString(), "PraiseSpecificPocket",
+                    SettingsText("第 2 拍和第 4 拍的 Snare",
+                        "SNARE ON BEATS 2 AND 4"), "Snare",
+                    "snare lands on both backbeats", "backbeat");
+            else if (loopFeature == BossBeatFeature.SyncopatedKick)
+                SetBeatReactionFeature(request, loopFeature.ToString(), "NoticeSpecificRhythm",
+                    request.focus, "Kick", "most kicks land away from quarter-note starts",
+                    "syncopated_kick");
+            else
+                SetBeatReactionFeature(request, loopFeature.ToString(), "ReactToPattern",
+                    request.focus, "Kick", "recorded loop retained a playable main pattern",
+                    "balanced_loop");
+            return request;
+        }
+
+        if (melody.noteCount == 0)
+        {
+            // With no melody to compare against, analyze the actual drum edit
+            // instead of returning the same MelodyMissing reaction every time.
+            request.counterpartRequired = false;
+            if (!added)
+                SetBeatReactionFeature(request, "DrumHitRemoved", "NoticeRemovedHit",
+                    request.focus, trackName, "removing this hit opens the drum loop",
+                    "pre_melody_remove_" + track);
+            else if (track == 0)
+                SetBeatReactionFeature(request, "KickEstablishesWeight", "NoticeEnergyChange",
+                    request.focus, "Kick", "kick establishes the loop's low-end center",
+                    "pre_melody_kick");
+            else if (track == 1 && (step == 4 || step == 12))
+                SetBeatReactionFeature(request, "SnareDefinesBackbeat", "PraiseSpecificPocket",
+                    request.focus, "Snare", "snare lands on a standard backbeat",
+                    "pre_melody_backbeat");
+            else if (track == 1)
+                SetBeatReactionFeature(request, "SnareOffsetsBackbeat", "NoticeSpecificRhythm",
+                    request.focus, "Snare", "snare lands away from the standard backbeat",
+                    "pre_melody_snare_offset");
+            else
+                SetBeatReactionFeature(request, "HatAddsMotion", "NoticeMotionChange",
+                    request.focus, "Hi-Hat", "hi-hat pushes the drum loop forward",
+                    "pre_melody_hat");
+        }
+        else if (!added)
+            SetBeatReactionFeature(request, "RemovedHitCreatesSpace", "NoticeRemovedHit",
+                request.focus, trackName, "a drum hit was removed",
+                "removed_drum_" + track);
+        else if (track == 0 && MelodyStartsAtStep(step))
+            SetBeatReactionFeature(request, "KickSupportsMelody", "PraiseSpecificLock",
+                request.focus, "Kick", "kick lands exactly on a melody start",
+                "kick_lock");
+        else if (track == 0 && beat.density >= .34f && melody.brightness >= .65f)
+            SetBeatReactionFeature(request, "KickCrowdsBrightMelody", "CallOutCrowding",
+                request.focus, "Kick", "bright melody plus dense drums crowds the phrase",
+                "kick_crowds");
+        else if (track == 0)
+            SetBeatReactionFeature(request, "KickAddsWeight", "NoticeEnergyChange",
+                request.focus, "Kick", "kick adds low-end weight under the melody",
+                "kick_weight");
+        else if (track == 1 && MelodyStartsAtStep(step) && beat.density >= .30f)
+            SetBeatReactionFeature(request, "SnareClashesMelody", "CallOutCollision",
+                request.focus, "Snare", "snare and melody fight for the same landing",
+                "snare_clash");
+        else if (track == 1)
+            SetBeatReactionFeature(request, "SnareAnswersMelody", "NoticeCallAndResponse",
+                request.focus, "Snare", "snare creates a reply to the melody",
+                "snare_answer");
+        else if (track == 2 && (beat.density >= .38f || melody.density >= .75f))
+            SetBeatReactionFeature(request, "HatCrowdsMelody", "CallOutCrowding",
+                request.focus, "Hi-Hat", "hat density hides the melody shape",
+                "hat_crowds");
+        else
+            SetBeatReactionFeature(request, "HatAddsMotion", "NoticeMotionChange",
+                request.focus, "Hi-Hat", "hi-hat pushes the melody forward",
+                "hat_motion");
+        return request;
+    }
+
+    private void RequestBeatBossMelodyReaction(int step, int pitch,
+        bool removed)
+    {
+        var beat = AnalyzeBeat();
+        var melody = AnalyzeMelody();
+        if (melody.noteCount == 0)
+            beatBossMelodyWaitMentioned = false;
+        var deterministic = BuildMelodyToBeatFeedback(step, pitch, removed,
             beat, melody);
-        SetBeatBossFeedback($"{comment.comment}\n{comment.advice}");
+        var pitchName = BeatMelodyPitchName(pitch);
+        var stepLabel = ArrangementStepLabel(step);
+        var action = (removed ? "REMOVED " : "ADDED/EDITED ") +
+                     pitchName + " MELODY NOTE AT " + stepLabel;
+        var request = NewBeatReaction("MELODY", action, deterministic, beat,
+            melody);
+        request.focus = pitchName + " @ " + stepLabel;
+        request.requiredTerm = stepLabel;
+        request.requiredTerm2 = pitchName;
+
+        if (melody.noteCount == 0)
+            SetBeatReactionFeature(request, "EmptyMelody", "CallOutEmptyMelody",
+                request.focus + SettingsText("（最后一个音符）", " (LAST NOTE)"),
+                stepLabel, "last melody note was removed",
+                "empty_melody");
+        else if (removed)
+            SetBeatReactionFeature(request, "RemovedNoteCreatesSpace", "NoticeRemovedNote",
+                request.focus, stepLabel, "removing this note gives drums more space",
+                "removed_note");
+        else if (melodyGrooveScore >= 70 && melodyEmotionScore < 50)
+        {
+            SetBeatReactionFeature(request, "GrooveWithoutEmotion",
+                "ConnectBeatAndMelody", request.focus, stepLabel,
+                "melody locks to the drums but has little pitch expression",
+                "groove_without_emotion");
+            request.fallback = SettingsText(
+                "鼓跟得挺紧，但这旋律一点脾气都没有。把一颗音往DARK或AIRY推，再听一圈。",
+                "THE DRUM LOCK IS TIGHT, BUT THE MELODY HAS NO ATTITUDE. PUSH ONE NOTE TOWARD DARK OR AIRY, THEN LOOP IT.");
+        }
+        else if (melodyEmotionScore >= 75 && melodyGrooveScore < 55)
+        {
+            SetBeatReactionFeature(request, "EmotionWithoutPocket",
+                "ConnectBeatAndMelody", request.focus, stepLabel,
+                "pitch movement is expressive but note starts miss drum support",
+                "emotion_without_pocket");
+            request.fallback = SettingsText(
+                "情绪有了，落点还在飘。把一颗音往最近的Kick靠，不用把整段改平。",
+                "THE FEELING IS THERE, BUT THE LANDINGS FLOAT. MOVE ONE NOTE TOWARD THE NEAREST KICK—DON'T FLATTEN THE WHOLE PHRASE.");
+        }
+        else if (melodyCatchyScore >= 80)
+        {
+            SetBeatReactionFeature(request, "HookTakesShape",
+                "PraiseSpecificHook", request.focus, stepLabel,
+                "repetition and space create a memorable melody shape",
+                "hook_shape");
+            request.fallback = SettingsText(
+                "这个Hook已经会自己回来。先别继续塞音，完整放一圈。",
+                "THAT HOOK ALREADY COMES BACK ON ITS OWN. STOP ADDING NOTES AND PLAY THE FULL LOOP.");
+        }
+        else if (melody.brightness >= .68f &&
+                 (beat.density >= .25f || beat.energy >= .58f))
+            SetBeatReactionFeature(request, "BrightMelodyNeedsSpace", "ConnectBeatAndMelody",
+                request.focus, stepLabel, "bright melody conflicts with an energetic beat",
+                "bright_needs_space");
+        else if (melody.density >= .70f)
+            SetBeatReactionFeature(request, "BusyMelodyHidesBeat", "CallOutCrowding",
+                request.focus, stepLabel, "melody occupies at least 70% of the loop",
+                "busy_melody");
+        else if (beat.kickCount == 0 || FindMelodyStartWithoutKick() >= 0)
+            SetBeatReactionFeature(request, "MelodyNeedsKick", "RequestOneConcreteFix",
+                request.focus, stepLabel, "a melody start has no kick underneath",
+                "melody_needs_kick");
+        else if (pitch <= 1 && beat.kickCount >= 6)
+            SetBeatReactionFeature(request, "LowMelodyKickMasking", "CallOutLowEndMasking",
+                request.focus, stepLabel, "low melody plus six or more kicks masks low end",
+                "low_end_masking");
+        else if (step >= 0 && pattern[0, step])
+            SetBeatReactionFeature(request, "MelodyLocksToKick", "PraiseSpecificLock",
+                request.focus, stepLabel, "melody note starts exactly with a kick",
+                "melody_kick_lock");
+        else
+            SetBeatReactionFeature(request, "MelodyLeavesRoom", "NoticeBalance",
+                request.focus, stepLabel, "melody and drums occupy separate landings",
+                "melody_space");
+        QueueBeatBossReaction(request);
+    }
+
+    private BossBeatReactionRequest NewBeatReaction(string source,
+        string action, BossComment deterministic, BeatAnalysisResult beat,
+        MelodyAnalysisResult melody)
+    {
+        return new BossBeatReactionRequest
+        {
+            source = source,
+            action = action,
+            fallback = deterministic.comment +
+                       (string.IsNullOrWhiteSpace(deterministic.advice)
+                           ? "" : "\n" + deterministic.advice),
+            facts = $"BPM={beatBpms[beatIndex]}; Kick={beat.kickCount}; " +
+                    $"Snare={beat.snareCount}; HiHat={beat.hatCount}; " +
+                    $"DrumDensity={beat.density:0.00}; DrumEnergy={beat.energy:0.00}; " +
+                    $"Backbeat={beat.backbeatScore:0.00}; KickSyncopation={beat.kickSyncopation:0.00}; " +
+                    $"MelodyNotes={melody.noteCount}; MelodyDensity={melody.density:0.00}; " +
+                    $"MelodyBrightness={melody.brightness:0.00}; " +
+                    $"MelodyGroove={melodyGrooveScore}; " +
+                    $"MelodyEmotion={melodyEmotionScore}; " +
+                    $"MelodyCatchy={melodyCatchyScore}; " +
+                    $"MelodyDirection={MelodyProductionDirection()}; " +
+                    $"UnsupportedMelodyStarts={melody.unsupportedStarts}; " +
+                    $"DrumMelodyCollisions={melody.drumCollisions}"
+        };
+    }
+
+    private static void SetBeatReactionFeature(BossBeatReactionRequest request,
+        string feature, string category, string focus, string requiredTerm,
+        string reason, string jokeKey)
+    {
+        request.primaryFeature = feature;
+        request.category = category;
+        request.focus = focus;
+        request.requiredTerm = requiredTerm;
+        request.jokeKey = jokeKey;
+        request.reason = reason;
+        request.facts += "; PrimaryReason=" + reason;
+    }
+
+    private static string BeatMelodyPitchName(int pitch)
+    {
+        var names = new[] { "DEEP", "DARK", "STEADY", "BRIGHT", "AIRY" };
+        return names[Mathf.Clamp(pitch, 0, names.Length - 1)];
+    }
+
+    private void QueueBeatBossReaction(BossBeatReactionRequest reaction)
+    {
+        if (reaction == null || string.IsNullOrWhiteSpace(reaction.fallback))
+            return;
+        SetBeatBossFeedback(reaction.fallback);
+        if (beatBossActiveRequest != null)
+        {
+            beatBossActiveRequest.Abort();
+            beatBossActiveRequest = null;
+        }
+        Debug.Log($"[BEAT BOSS ANALYSIS]\nSource: {reaction.source}" +
+                  $"\nAction: {reaction.action}" +
+                  $"\nPrimary: {reaction.primaryFeature}" +
+                  $"\nCategory: {reaction.category}" +
+                  $"\nFocus: {reaction.focus}" +
+                  $"\nFacts: {reaction.facts}");
+
+        var generation = ++beatBossReactionGeneration;
+        if (!localAiEnabled)
+        {
+            beatBossAiTrace = "AI // OFF // TEMPLATE";
+            RememberBeatBossResponse(reaction.fallback, reaction.jokeKey);
+            LogBeatBossResponse("Template", false, "local AI disabled",
+                reaction.fallback);
+            return;
+        }
+        beatBossAiTrace = "AI // QUEUED // " + reaction.source;
+        StartCoroutine(GenerateBeatBossReaction(generation, reaction));
+    }
+
+    private IEnumerator GenerateBeatBossReaction(int generation,
+        BossBeatReactionRequest reaction)
+    {
+        // Editing a sequencer often means several rapid clicks. Debounce them
+        // so the boss reacts to the last deliberate state instead of talking
+        // over every intermediate cell.
+        yield return new WaitForSecondsRealtime(.38f);
+        if (generation != beatBossReactionGeneration) yield break;
+
+        beatBossAiTrace = "AI // REQUESTING // " + reaction.source;
+        Debug.Log($"[BEAT BOSS AI REQUEST]\nEndpoint: " +
+                  $"{ResolveOllamaRequestUrl()}\nPrimary: {reaction.primaryFeature}" +
+                  $"\nFocus: {reaction.focus}");
+        var requestData = new OllamaRequest
+        {
+            prompt = BuildBeatBossReactionPrompt(reaction),
+            options = new OllamaOptions { temperature = .55f, num_predict = 72 }
+        };
+        using (var request = CreateOllamaRequest(requestData, 8))
+        {
+            beatBossActiveRequest = request;
+            yield return request.SendWebRequest();
+            if (beatBossActiveRequest == request) beatBossActiveRequest = null;
+            if (generation != beatBossReactionGeneration) yield break;
+            var candidate = "";
+            if (request.result == UnityWebRequest.Result.Success)
+            {
+                try
+                {
+                    var response = JsonUtility.FromJson<OllamaResponse>(
+                        request.downloadHandler.text);
+                    candidate = CleanBossLyricResponse(
+                        response != null ? response.response : "");
+                }
+                catch
+                {
+                    candidate = "";
+                }
+                Debug.Log($"[BEAT BOSS AI CANDIDATE]\nPrimary: " +
+                          $"{reaction.primaryFeature}\n“{candidate}”");
+            }
+
+            if (ValidateBeatBossResponse(candidate, reaction,
+                    out var rejectReason))
+            {
+                beatBossAiTrace = "AI // OLLAMA ACCEPTED // " + reaction.source;
+                SetBeatBossFeedback(candidate);
+                RememberBeatBossResponse(candidate, reaction.jokeKey);
+                LogBeatBossResponse("Ollama", true, "", candidate);
+            }
+            else
+            {
+                beatBossAiTrace = request.result == UnityWebRequest.Result.Success
+                    ? "AI // OLLAMA REJECTED // TEMPLATE"
+                    : "AI // CONNECTION FAILED // TEMPLATE";
+                SetBeatBossFeedback(reaction.fallback);
+                RememberBeatBossResponse(reaction.fallback, reaction.jokeKey);
+                if (request.result != UnityWebRequest.Result.Success)
+                    rejectReason = "Ollama request failed: " + request.error;
+                LogBeatBossResponse("Template", false, rejectReason,
+                    reaction.fallback);
+            }
+        }
+    }
+
+    private string BuildBeatBossReactionPrompt(BossBeatReactionRequest reaction)
+    {
+        var recent = recentBeatBossResponses.Count == 0
+            ? "none" : string.Join("\n", recentBeatBossResponses.ToArray());
+        var recentKeys = recentBeatBossJokeKeys.Count == 0
+            ? "none" : string.Join(", ", recentBeatBossJokeKeys.ToArray());
+        var requiredOpening = BeatBossRequiredOpening(reaction,
+            UsesEnglishContent());
+        var categoryInstruction = BeatBossCategoryInstruction(
+            reaction.category, UsesEnglishContent());
+        var relationshipInstruction = reaction.counterpartRequired
+            ? (UsesEnglishContent()
+                ? "Connect this edit to its audible effect on the other side: Beat or Melody."
+                : "必须说清这次修改对另一侧（Beat 或 Melody）的听感影响。")
+            : (UsesEnglishContent()
+                ? "The melody is empty. Judge this drum edit itself; do not invent a melody response."
+                : "旋律当前为空，只评价这次鼓点修改本身，不要编造 Melody 的听感。");
+        if (UsesEnglishContent())
+            return "/no_think\n" +
+                "You are the blunt, funny owner of an underground rap label. " +
+                "React like a producer listening in the room, not an AI assistant or score report.\n" +
+                $"EDIT SOURCE: {reaction.source}\n" +
+                $"PLAYER ACTION: {reaction.action}\n" +
+                $"PRIMARY FEATURE: {reaction.primaryFeature}\n" +
+                $"REACTION CATEGORY: {reaction.category}\n" +
+                $"FOCUS: {reaction.focus}\n" +
+                $"AUDIBLE CAUSE CHOSEN BY THE GAME: {reaction.reason}\n" +
+                $"REQUIRED EXACT TERM: {reaction.requiredTerm}\n" +
+                $"SECOND REQUIRED EXACT TERM: {reaction.requiredTerm2}\n" +
+                $"REQUIRED REACTION BEHAVIOR: {categoryInstruction}\n" +
+                $"RELATIONSHIP RULE: {relationshipInstruction}\n" +
+                "The first sentence MUST begin with this exact text, unchanged:\n" +
+                $"{requiredOpening}\n" +
+                $"RECENT RESPONSES TO AVOID:\n{recent}\n" +
+                $"RECENT JOKE KEYS TO AVOID: {recentKeys}\n" +
+                "Write 1-2 short spoken sentences. React only to PRIMARY FEATURE. " +
+                "Keep the required opening exactly as written. Prove you noticed the exact edited instrument, " +
+                "step, or melody register. Explain one audible consequence and give at most one " +
+                "concrete next edit. Do not explain the task, praise the player, list scores, or sound like a report. " +
+                "Never say good feeling, nice energy, keep trying, lots of potential, amazing, talent, " +
+                "overall, designed, perfectly, suggestion, or recommendation. " +
+                "Tone sample only: That landing gave the melody a floor. Now it stops floating. " +
+                "Output only the boss response.";
+        return "/no_think\n" +
+            "你是地下说唱厂牌老板，正在制作室里听玩家改 Beat。嘴损、直接、有幽默感，" +
+            "但不是AI助手，也不是评分报告。\n" +
+            $"修改来源：{reaction.source}\n" +
+            $"玩家刚做的动作：{reaction.action}\n" +
+            $"唯一主要特征：{reaction.primaryFeature}\n" +
+            $"反应类别：{reaction.category}\n" +
+            $"必须关注：{reaction.focus}\n" +
+            $"程序已经选定的听感因果：{reaction.reason}\n" +
+            $"回复必须原样包含这个词：{reaction.requiredTerm}\n" +
+            $"回复还必须原样包含这个词：{reaction.requiredTerm2}\n" +
+                $"本次反应必须做到：{categoryInstruction}\n" +
+                $"联动规则：{relationshipInstruction}\n" +
+            "第一句话必须用下面这段原文开头，一个字都不能改：\n" +
+            $"{requiredOpening}\n" +
+            $"最近回复，禁止重复句式：\n{recent}\n" +
+            $"最近笑点Key，禁止复用：{recentKeys}\n" +
+            "只写1到2句口语短句，只回应唯一主要特征。保留指定开头，必须证明你注意到了具体乐器、拍位或" +
+            "旋律高低。说清一个听感后果，最多给一个具体修改建议。严格遵守上面的联动规则。" +
+            "不要解释任务，不要表扬玩家，不要写成制作报告。禁止使用：很有感觉、" +
+            "能量不错、继续努力、很有潜力、整体、可以加强节奏、太棒、真有天赋、这是基于、" +
+            "设计者、创意结果、完美、建议、听感上。口吻示例只用于学习语气，禁止照抄：" +
+            "这个落点把主线托住了，旋律总算不飘了。只输出老板台词。";
+    }
+
+    private static string BeatBossRequiredOpening(
+        BossBeatReactionRequest reaction, bool english)
+    {
+        if (string.IsNullOrWhiteSpace(reaction.requiredTerm))
+            return english ? "LISTEN—" : "听着——";
+        if (string.IsNullOrWhiteSpace(reaction.requiredTerm2))
+            return reaction.requiredTerm + (english ? "—" : "——");
+        if (reaction.source == "MELODY")
+            return reaction.requiredTerm2 + (english ? " AT " : " 在 ") +
+                   reaction.requiredTerm + (english ? "—" : "——");
+        return reaction.requiredTerm + (english ? " AT " : " 在 ") +
+               reaction.requiredTerm2 + (english ? "—" : "——");
+    }
+
+    private static string BeatBossCategoryInstruction(string category,
+        bool english)
+    {
+        if (category == "CallOutEmptyBeat" || category == "CallOutEmptyMelody")
+            return english
+                ? "Say plainly that it is empty and request exactly one first move."
+                : "直接指出这里是空的，只要求玩家做一个起手动作。";
+        if (category == "CallOutCrowding" || category == "CallOutCollision" ||
+            category == "CallOutLowEndMasking")
+            return english
+                ? "Name what is being covered, crowded, or masked and request one removal."
+                : "说清是谁挡住、挤住了谁，并且只要求删掉一处。";
+        if (category == "PraiseSpecificLock" ||
+            category == "PraiseSpecificPocket")
+            return english
+                ? "Name the exact landing that locks together and say why that landing works."
+                : "点名对上的具体落点，并说清这个落点为什么成立。";
+        if (category == "RequestOneConcreteFix")
+            return english
+                ? "Request exactly one instrument at one concrete step."
+                : "只要求增加一种乐器，并给出一个具体拍位。";
+        if (category == "NoticeRemovedHit" ||
+            category == "NoticeRemovedNote")
+            return english
+                ? "Explain what became clearer after this exact removal."
+                : "说清删掉这一处之后，鼓或旋律具体哪里变清楚了。";
+        if (category == "ConnectBeatAndMelody")
+            return english
+                ? "Explain one direct cause-and-effect link between the beat and melody."
+                : "只讲一个 Beat 与 Melody 之间的直接因果关系。";
+        return english
+            ? "Describe one audible consequence of this exact edit."
+            : "只描述这次具体修改造成的一个听感后果。";
+    }
+
+    private bool ValidateBeatBossResponse(string response,
+        BossBeatReactionRequest reaction, out string rejectReason)
+    {
+        if (string.IsNullOrWhiteSpace(response))
+        {
+            rejectReason = "empty response";
+            return false;
+        }
+        var requiredOpening = BeatBossRequiredOpening(reaction,
+            UsesEnglishContent());
+        if (!response.StartsWith(requiredOpening,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            rejectReason = "response missed required concrete opening: " +
+                           requiredOpening;
+            return false;
+        }
+        if (!string.IsNullOrWhiteSpace(reaction.requiredTerm) &&
+            response.IndexOf(reaction.requiredTerm,
+                StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            rejectReason = "response missed required term: " +
+                           reaction.requiredTerm;
+            return false;
+        }
+        if (!string.IsNullOrWhiteSpace(reaction.requiredTerm2) &&
+            response.IndexOf(reaction.requiredTerm2,
+                StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            rejectReason = "response missed second required term: " +
+                           reaction.requiredTerm2;
+            return false;
+        }
+        if (!GeneratedTextMatchesLanguage(response, UsesEnglishContent()))
+        {
+            rejectReason = "response language did not match game language";
+            return false;
+        }
+        if (BossSentenceCount(response) > 2)
+        {
+            rejectReason = "more than two sentences";
+            return false;
+        }
+        var maxLength = UsesEnglishContent() ? 260 : 130;
+        if (response.Length > maxLength)
+        {
+            rejectReason = "response was too long for an in-room reaction";
+            return false;
+        }
+        if (reaction.counterpartRequired &&
+            !BeatBossMentionsCounterpart(response, reaction.source))
+        {
+            rejectReason = "response did not connect Beat and Melody";
+            return false;
+        }
+        if (!BeatBossResponseMatchesCategory(response, reaction.category))
+        {
+            rejectReason = "response did not behave like " + reaction.category;
+            return false;
+        }
+        var banned = new[]
+        {
+            "很有感觉", "能量不错", "继续努力", "很有潜力", "整体来说",
+            "可以加强节奏", "太棒", "真有天赋", "good feeling", "nice energy",
+            "这是基于", "设计者", "创意结果", "完美", "建议：", "听感上",
+            "keep trying", "lots of potential", "amazing", "talent", "overall",
+            "designed", "perfectly", "suggestion:", "recommendation"
+        };
+        for (var index = 0; index < banned.Length; index++)
+            if (response.IndexOf(banned[index],
+                    StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                rejectReason = "generic banned phrase: " + banned[index];
+                return false;
+            }
+        foreach (var recent in recentBeatBossResponses)
+            if (BossResponseSimilarity(response, recent) >= .72f)
+            {
+                rejectReason = "too similar to a recent beat response";
+                return false;
+            }
+        rejectReason = "";
+        return true;
+    }
+
+    private static bool BeatBossMentionsCounterpart(string response,
+        string source)
+    {
+        var mentionsBeat = ContainsBossCue(response, "Beat", "鼓", "Kick",
+            "Snare", "Hi-Hat", "rhythm", "groove");
+        var mentionsMelody = ContainsBossCue(response, "Melody", "旋律",
+            "主线", "音符", "phrase", "note");
+        if (source == "DRUM") return mentionsMelody;
+        if (source == "MELODY") return mentionsBeat;
+        if (source == "TEMPO") return mentionsBeat && mentionsMelody;
+        return true;
+    }
+
+    private static bool BeatBossResponseMatchesCategory(string response,
+        string category)
+    {
+        if (category == "CallOutEmptyBeat" || category == "CallOutEmptyMelody")
+            return ContainsBossCue(response, "空", "没有", "empty", "nothing");
+        if (category == "CallOutCrowding" || category == "CallOutCollision" ||
+            category == "CallOutLowEndMasking")
+            return ContainsBossCue(response, "挤", "满", "密", "挡", "抢", "盖",
+                "crowd", "dense", "mask", "fight", "cover");
+        if (category == "PraiseSpecificLock" || category == "PraiseSpecificPocket")
+            return ContainsBossCue(response, "一起", "对上", "落", "锁", "稳", "托",
+                "顶", "起点", "卡在", "重合", "together", "land", "lock", "solid",
+                "anchor", "support", "start");
+        if (category == "RequestOneConcreteFix")
+            return ContainsBossCue(response, "一颗", "一个", "加", "放", "one",
+                "add", "place");
+        if (category == "NoticeRemovedHit" || category == "NoticeRemovedNote")
+            return ContainsBossCue(response, "删", "移除", "空", "呼吸", "remove",
+                "space", "breathe");
+        if (category == "ConnectBeatAndMelody")
+            return ContainsBossCue(response, "因为", "所以", "让", "跟着", "同时",
+                "because", "so", "makes", "causes", "with");
+        return true;
+    }
+
+    private void RememberBeatBossResponse(string response, string jokeKey)
+    {
+        if (!string.IsNullOrWhiteSpace(response))
+        {
+            recentBeatBossResponses.Enqueue(response);
+            while (recentBeatBossResponses.Count > RecentBeatBossResponseLimit)
+                recentBeatBossResponses.Dequeue();
+        }
+        if (!string.IsNullOrWhiteSpace(jokeKey))
+        {
+            recentBeatBossJokeKeys.Enqueue(jokeKey);
+            while (recentBeatBossJokeKeys.Count > RecentBeatBossResponseLimit)
+                recentBeatBossJokeKeys.Dequeue();
+        }
+        DemoPreferences.SaveBeatBossResponseMemory(
+            recentBeatBossResponses.ToArray(),
+            recentBeatBossJokeKeys.ToArray());
+    }
+
+    private void LoadBeatBossReactionMemory()
+    {
+        DemoPreferences.LoadBeatBossResponseMemory(out var responses,
+            out var jokeKeys);
+        recentBeatBossResponses.Clear();
+        recentBeatBossJokeKeys.Clear();
+        var responseStart = Mathf.Max(0,
+            responses.Length - RecentBeatBossResponseLimit);
+        for (var index = responseStart; index < responses.Length; index++)
+            if (!string.IsNullOrWhiteSpace(responses[index]))
+                recentBeatBossResponses.Enqueue(responses[index]);
+        var jokeStart = Mathf.Max(0,
+            jokeKeys.Length - RecentBeatBossResponseLimit);
+        for (var index = jokeStart; index < jokeKeys.Length; index++)
+            if (!string.IsNullOrWhiteSpace(jokeKeys[index]))
+                recentBeatBossJokeKeys.Enqueue(jokeKeys[index]);
+    }
+
+    private static void LogBeatBossResponse(string source, bool accepted,
+        string rejectReason, string response)
+    {
+        Debug.Log($"[BEAT BOSS RESPONSE]\nSource: {source}" +
+                  $"\nAccepted: {accepted}" +
+                  (string.IsNullOrWhiteSpace(rejectReason)
+                      ? "" : $"\nRejectReason: {rejectReason}") +
+                  $"\n“{response}”");
+    }
+
+    private void ResetBeatBossReactionState()
+    {
+        if (beatBossActiveRequest != null)
+        {
+            beatBossActiveRequest.Abort();
+            beatBossActiveRequest = null;
+        }
+        beatBossReactionGeneration++;
+        beatBossAiTrace = "AI // IDLE";
+        beatBossMelodyWaitMentioned = false;
     }
 
     private void SetBeatBossFeedback(string feedback)
@@ -1271,75 +2236,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private string BuildOpeningBeatGuidance()
     {
-        if (freeSessionMode)
-            return SettingsText(
-                "今天没任务，先别想风格。敲一个自己会点头的循环，顺了再按 RECORD DRUMS。",
-                "NO BRIEF TODAY. FIND A LOOP THAT MAKES YOU NOD, THEN PRESS RECORD DRUMS.");
-
-        var bpm = beatBpms[Mathf.Clamp(beatIndex, 0, beatBpms.Length - 1)];
-        switch (Mathf.Clamp(briefIndex, 0, briefTitles.Length - 1))
-        {
-            case 0:
-                return SettingsText(
-                    $"《Still Alive》要让人听见我们还没倒。适合 {bpm} BPM 的 Boom Bap：Kick 留空，Snare 放稳，Hi-Hat 别太满。\n" +
-                    "先敲一圈找感觉，顺了再按 RECORD DRUMS。",
-                    $"STILL ALIVE NEEDS GRIT, NOT NOISE. TRY {bpm} BPM BOOM BAP: SPARSE KICKS, FIRM SNARES, LIGHT HATS.\n" +
-                    "PLAY A BAR; WHEN IT FEELS RIGHT, PRESS RECORD DRUMS.");
-            case 1:
-                return SettingsText(
-                    $"这首情绪来得快，鼓别跟着乱。{bpm} BPM PluggnB：Kick 少而准，Snare 干净，Hi-Hat 留呼吸。\n" +
-                    "先找到那种心跳，再录进来。",
-                    $"THE FEELINGS MOVE FAST; THE DRUMS DON'T HAVE TO. {bpm} BPM PLUGGNB: SPARSE KICKS, CLEAN SNARES, AIRY HATS.\n" +
-                    "FIND THE HEARTBEAT, THEN RECORD IT.");
-            case 2:
-                return SettingsText(
-                    $"街区宣言得让三个人像一整条街。{bpm} BPM Trap：Kick 压重心，Snare 要硬，Hi-Hat 往前推。\n" +
-                    "先敲出气势，再录。",
-                    $"MAKE THREE PEOPLE SOUND LIKE A WHOLE BLOCK. {bpm} BPM TRAP: HEAVY KICKS, HARD SNARES, HATS PUSHING FORWARD.\n" +
-                    "BUILD THE ATTITUDE, THEN RECORD.");
-            case 3:
-                return SettingsText(
-                    $"成功宣言要往前冲，但不能站不稳。{bpm} BPM Trap：Kick 清楚，Snare 有落点，Hat 别抢拍。\n" +
-                    "先敲一个能上台的循环。",
-                    $"A VICTORY SPEECH SHOULD PUSH, NOT RUSH. {bpm} BPM TRAP: CLEAR KICKS, LANDED SNARES, CONTROLLED HATS.\n" +
-                    "BUILD A LOOP THAT CAN HOLD A STAGE.");
-            case 4:
-                return SettingsText(
-                    $"讲老朋友，别把回忆做成口号。{bpm} BPM Boom Bap：Kick 松一点，Snare 稳一点，给歌词留位置。\n" +
-                    "敲一圈，像在讲故事了再录。",
-                    $"THIS IS ABOUT AN OLD FRIEND, NOT A SLOGAN. {bpm} BPM BOOM BAP: LOOSE KICKS, STEADY SNARES, ROOM FOR WORDS.\n" +
-                    "RECORD WHEN THE LOOP STARTS TELLING A STORY.");
-            case 5:
-                return SettingsText(
-                    $"有些话不能直接跟妈妈说，鼓也别太凶。{bpm} BPM PluggnB：Kick 压低，Snare 收住，Hi-Hat 少一点。\n" +
-                    "先找情绪，别急着填满。",
-                    $"THESE WORDS ARE HARD TO SAY, SO KEEP THE DRUMS GENTLE. {bpm} BPM PLUGGNB: LOW KICKS, HELD SNARES, FEWER HATS.\n" +
-                    "FIND THE FEELING; DON'T FILL EVERY SPACE.");
-            case 6:
-                return SettingsText(
-                    $"题目越荒唐，Beat 越要认真。{bpm} BPM Boom Bap：Kick 简单，Snare 准，Hi-Hat 别抢台词。\n" +
-                    "先敲一个一本正经的循环。",
-                    $"THE WEIRDER THE BRIEF, THE STRAIGHTER THE BEAT. {bpm} BPM BOOM BAP: SIMPLE KICKS, PRECISE SNARES, QUIET HATS.\n" +
-                    "BUILD A DEAD-SERIOUS LOOP.");
-            case 7:
-                return SettingsText(
-                    $"小人物史诗别做得太满。{bpm} BPM Boom Bap 要像旧唱片一样松，Snare 一格格把画面往前推。\n" +
-                    "敲出夜里的脚步，再录。",
-                    $"A SMALL EPIC NEEDS SPACE. KEEP {bpm} BPM BOOM BAP LOOSE LIKE AN OLD RECORD, WITH THE SNARE MOVING EACH SCENE.\n" +
-                    "FIND THE NIGHT FOOTSTEPS, THEN RECORD.");
-            case 8:
-                return SettingsText(
-                    $"跟早晨吵架可以烦躁，但得有规律。{bpm} BPM Trap：Kick 突然，Snare 像闹钟，Hi-Hat 制造紧张。\n" +
-                    "先发一次脾气，再录下来。",
-                    $"A FIGHT WITH MORNING SHOULD FEEL ANGRY BUT CONTROLLED. {bpm} BPM TRAP: SUDDEN KICKS, ALARM SNARES, RESTLESS HATS.\n" +
-                    "THROW THE TANTRUM, THEN RECORD.");
-            default:
-                return SettingsText(
-                    $"预算不够，鼓点就靠自信。{bpm} BPM Trap：少几颗 Kick，Snare 做大，Hi-Hat 只留最抓耳的变化。\n" +
-                    "先敲出排场，顺了再录。",
-                    $"THE BUDGET IS CHEAP, SO THE DRUMS NEED CONFIDENCE. {bpm} BPM TRAP: FEWER KICKS, A BIG SNARE, ONE MEMORABLE HAT CHANGE.\n" +
-                    "FIND THE FLEX, THEN RECORD.");
-        }
+        return SettingsText(
+            "现在按键盘 J、K、L 找一下节奏。J 是 Kick，K 是 Snare，L 是 Hi-Hat。\n先随手敲几下，找到一个自己会点头的顺序。",
+            "START WITH J, K, AND L. J IS KICK, K IS SNARE, L IS HI-HAT.\nTAP A FEW COMBINATIONS AND FIND A PATTERN THAT MAKES YOU NOD.");
     }
 
     private void DrawBeatBossHeader()
@@ -1358,8 +2257,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawBeatBossModule(portrait, beatboxMode ? beatRose : beatIce);
         DrawBeatBossModule(feedback, beatIce);
         DrawBeatBossModule(bpm, beatLavender);
-        DrawBeatBossModule(patternReadout,
-            producerCollabActive ? acid : beatLavender);
+        // The rightmost header screen is the dedicated Melody DNA instrument.
+        // Keeping it here prevents the score overlay from covering the bottom
+        // SAVE BEAT / RECORD hardware button.
+        DrawMelodyDnaPanel(patternReadout);
 
         var portraitSize = Mathf.Min(portrait.width - 14f,
             portrait.height - 31f);
@@ -1402,49 +2303,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(feedback.x + 14f, feedback.y + 31f,
             feedback.width - 28f, feedback.height - 38f),
             VisibleBeatBossFeedback(), feedbackStyle);
+        if (Debug.isDebugBuild)
+        {
+            var traceStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+            {
+                alignment = TextAnchor.LowerRight,
+                fontSize = 7
+            };
+            GUI.color = beatBossAiTrace.Contains("ACCEPTED") ? acid :
+                beatBossAiTrace.Contains("REQUESTING") ||
+                beatBossAiTrace.Contains("QUEUED") ? beatIce : beatRose;
+            GUI.Label(new Rect(feedback.x + 14f, feedback.yMax - 17f,
+                feedback.width - 28f, 13f), beatBossAiTrace, traceStyle);
+            GUI.color = Color.white;
+        }
 
         DrawBeatHeaderBpmControl(bpm);
 
-        var responseColor = arrangementResponseDirection > 0 ? acid :
-            arrangementResponseDirection < 0 ? beatRose : beatLavender;
-        var responseHeaderStyle = new GUIStyle(beatHardwareSmallLabelStyle)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 10,
-            fontStyle = FontStyle.Bold,
-            padding = new RectOffset(0, 0, 0, 0)
-        };
-        var responseDeltaStyle = new GUIStyle(responseHeaderStyle)
-        {
-            fontSize = 13
-        };
-        var responseDetailStyle = new GUIStyle(responseHeaderStyle)
-        {
-            fontSize = 9,
-            wordWrap = true,
-            clipping = TextClipping.Clip
-        };
-        DrawPinnedLabel(new Rect(patternReadout.x + 8f,
-                patternReadout.y + 4f, patternReadout.width - 16f, 17f),
-            arrangementResponseHeader, responseHeaderStyle,
-            new Color(.72f, .72f, .80f));
-        GUI.color = new Color(responseColor.r, responseColor.g,
-            responseColor.b, .40f);
-        GUI.DrawTexture(new Rect(patternReadout.x + 12f,
-            patternReadout.y + 24f, patternReadout.width - 24f, 1f),
-            whiteTexture);
-        GUI.color = Color.white;
-        DrawPinnedLabel(new Rect(patternReadout.x + 8f,
-                patternReadout.y + 29f, patternReadout.width - 16f, 21f),
-            arrangementResponseDelta, responseDeltaStyle, responseColor);
-        DrawPinnedLabel(new Rect(patternReadout.x + 10f,
-                patternReadout.y + 54f, patternReadout.width - 20f,
-                patternReadout.height - 59f), arrangementResponseDetail,
-            responseDetailStyle, new Color(.78f, .80f, .87f));
-        if (producerCollabActive)
-            DrawPinnedLabel(new Rect(patternReadout.xMax - 48f,
-                    patternReadout.y + 3f, 40f, 14f), "LOCK",
-                responseHeaderStyle, acid);
         GUI.color = Color.white;
     }
 
@@ -1603,15 +2478,55 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void ChangeBeatBpm(int delta)
     {
-        var next = Mathf.Clamp(beatBpms[beatIndex] + delta, 60, 200);
-        if (next == beatBpms[beatIndex]) return;
+        var previous = beatBpms[beatIndex];
+        var next = Mathf.Clamp(previous + delta, 60, 200);
+        if (next == previous) return;
         beatBpms[beatIndex] = next;
         beatPadBpm = next;
         RebuildBeat();
-        SetBeatBossFeedback(SettingsText(
-            $"好，{next} BPM。现在听听鼓点是更从容，还是更着急。",
-            $"{next} BPM. NOW LISTEN: DOES THE GROOVE BREATHE, OR DOES IT RUSH?"));
+        RequestBeatBossTempoReaction(previous, next);
         status = $"TEMPO · {next} BPM";
+    }
+
+    private void RequestBeatBossTempoReaction(int previous, int next)
+    {
+        var beat = AnalyzeBeat();
+        var melody = AnalyzeMelody();
+        var raised = next > previous;
+        var fallback = new BossComment
+        {
+            comment = raised
+                ? SettingsText(
+                    $"{next} BPM 把鼓往前推了，旋律的空隙也跟着变短了。",
+                    $"{next} BPM PUSHES THE DRUMS FORWARD AND SHORTENS THE MELODY'S BREATHS.")
+                : SettingsText(
+                    $"{next} BPM 让鼓松开一点，旋律现在有时间把尾音落稳。",
+                    $"{next} BPM LOOSENS THE DRUMS AND GIVES THE MELODY TIME TO LAND."),
+            advice = raised
+                ? SettingsText("先别加音符，播放一圈听旋律有没有开始赶。",
+                    "DON'T ADD NOTES YET; PLAY ONE LOOP AND CHECK WHETHER THE MELODY RUSHES.")
+                : SettingsText("先听一圈；如果主线拖拍，再缩短一个长音。",
+                    "PLAY ONE LOOP; IF THE PHRASE DRAGS, SHORTEN ONE LONG NOTE.")
+        };
+        SetArrangementResponse("MELODY RESPONSE",
+            raised ? "↑ PRESSURE" : "↑ SPACE",
+            raised ? "PHRASE HAS LESS AIR" : "PHRASE CAN BREATHE",
+            raised ? -1 : 1);
+        var request = NewBeatReaction("TEMPO",
+            $"CHANGED TEMPO FROM {previous} BPM TO {next} BPM", fallback,
+            beat, melody);
+        request.primaryFeature = raised ? "TempoRaised" : "TempoLowered";
+        request.category = "ConnectBeatAndMelody";
+        request.focus = $"{previous} → {next} BPM";
+        request.requiredTerm = $"{next} BPM";
+        request.jokeKey = raised ? "tempo_pressure" : "tempo_space";
+        request.reason = raised
+            ? "faster playhead gives melody less space"
+            : "slower playhead gives melody more space";
+        request.facts += raised
+            ? "; PrimaryReason=faster playhead gives melody less space"
+            : "; PrimaryReason=slower playhead gives melody more space";
+        QueueBeatBossReaction(request);
     }
 
     private void DrawBeatPadButton()

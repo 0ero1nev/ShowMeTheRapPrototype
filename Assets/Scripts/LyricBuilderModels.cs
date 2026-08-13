@@ -98,10 +98,97 @@ public sealed class LyricAnalysisResult
     public float originalityScore;
     public float weirdnessScore;
     public float viralScore;
+    public float meaningScore;
     public float overallScore;
+    public int nonsenseLines;
     public int rhymeHits;
     public int rhymeBonus;
     public string style;
+}
+
+public enum BossLyricFeature
+{
+    None,
+    WeirdNumber,
+    WeirdToken,
+    LowEffort,
+    Nonsense,
+    UnexpectedTurn,
+    RepeatedWord,
+    TopicMismatch,
+    StrongLine,
+    StrongRhyme,
+    SameEnding,
+    WeakRhyme,
+    VeryShortLine,
+    VeryLongLine,
+    RandomEnglish,
+    GenericLine,
+    ForcedRhyme,
+    Cliche,
+    Abstract,
+    Grandiose,
+    NoRhyme,
+    StrongVerse
+}
+
+public enum BossReactionCategory
+{
+    RoastWeirdToken,
+    CallOutLazy,
+    ReactUnexpectedTurn,
+    NoticeRepetition,
+    CallOutTopic,
+    PraiseSpecificLine,
+    PraiseSpecificRhyme,
+    ReactGenericLine,
+    CallOutForcedRhyme,
+    CallOutTooShort,
+    CallOutTooLong,
+    ReactAbstract,
+    PlayAlongGrandiose,
+    CallOutNoRhyme,
+    ApproveVerse
+}
+
+[Serializable]
+public sealed class BossLyricsAnalysis
+{
+    public string[] lines = Array.Empty<string>();
+    public string theme = "";
+    // -1 means the completed four-line verse; otherwise only this newly
+    // confirmed line may become the primary reaction target.
+    public int focusLineIndex = -1;
+    public string standoutText = "";
+    public BossLyricFeature primaryFeature;
+    public List<BossLyricFeature> secondaryFeatures =
+        new List<BossLyricFeature>();
+    public float nonsenseScore;
+    public float repetitionScore;
+    public float rhymeScore;
+    public float topicMismatchScore;
+    public List<string> weirdTokens = new List<string>();
+    public int primaryLineIndex = -1;
+    public int bestLineIndex = -1;
+    public int weirdestLineIndex = -1;
+    public float primaryConfidence;
+    public string debugReason = "";
+}
+
+[Serializable]
+public sealed class BossReactionRequest
+{
+    public BossReactionCategory category;
+    public string focus = "";
+    public string sourceLine = "";
+    public int lineIndex = -1;
+    public float intensity;
+    public string fallback = "";
+    public string jokeKey = "";
+    public string templateId = "";
+    public string topic = "";
+    public string secondaryFocus = "";
+    public bool requiresFocusMention = true;
 }
 
 [Serializable]
@@ -119,6 +206,10 @@ public sealed class SongData
     public float originalityScore;
     public float weirdnessScore;
     public float viralScore;
+    public int melodyGroove;
+    public int melodyEmotion;
+    public int melodyCatchy;
+    public string melodyDirection;
     public int bpm;
     public string drumKit;
 }

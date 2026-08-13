@@ -17,51 +17,53 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Rect SettingsPanelRect()
     {
-        return new Rect(340f, 50f, 500f, 660f);
+        // Keep the complete terminal inside the 708 px production canvas as
+        // well as the 760 px studio canvas.
+        return new Rect(245f, 12f, 690f, 684f);
     }
 
     private static Rect SettingsCloseRect(Rect panel)
     {
-        return new Rect(panel.xMax - 54f, panel.y + 15f, 36f, 32f);
+        return new Rect(panel.xMax - 67f, panel.y + 19f, 43f, 43f);
     }
 
     private static Rect SettingsVolumeRect(Rect panel)
     {
-        return new Rect(panel.x + 42f, panel.y + 145f,
-            panel.width - 84f, 38f);
+        return new Rect(panel.x + 45f, panel.y + 127f,
+            panel.width - 177f, 45f);
     }
 
     private static Rect SettingsMuteRect(Rect panel)
     {
-        return new Rect(panel.x + 42f, panel.y + 202f, 132f, 40f);
+        return new Rect(panel.x + 45f, panel.y + 190f, 174f, 43f);
     }
 
     private static Rect SettingsUiLanguageRect(Rect panel, int index)
     {
         const float gap = 10f;
-        const float width = 150f;
-        return new Rect(panel.x + 42f + index * (width + gap),
-            panel.y + 350f, width, 40f);
+        var width = (panel.width - 90f - gap) * .5f;
+        return new Rect(panel.x + 45f + index * (width + gap),
+            panel.y + 388f, width, 45f);
     }
 
     private static Rect SettingsLanguageRect(Rect panel, int index)
     {
         const float gap = 10f;
-        var width = (panel.width - 84f - gap * 2f) / 3f;
+        var width = (panel.width - 90f - gap * 2f) / 3f;
         var row = index / 3;
         var column = index % 3;
-        return new Rect(panel.x + 42f + column * (width + gap),
-            panel.y + 438f + row * 48f, width, 40f);
+        return new Rect(panel.x + 45f + column * (width + gap),
+            panel.y + 475f + row * 52f, width, 44f);
     }
 
     private static Rect SettingsDisplayRect(Rect panel)
     {
-        return new Rect(panel.x + 42f, panel.y + 264f, 240f, 40f);
+        return new Rect(panel.x + 45f, panel.y + 292f, 360f, 45f);
     }
 
     private static Rect SettingsQuitRect(Rect panel)
     {
-        return new Rect(panel.x + 42f, panel.yMax - 52f, 180f, 36f);
+        return new Rect(panel.center.x - 235f, panel.yMax - 59f, 470f, 47f);
     }
 
     private string SettingsText(string chinese, string english)
@@ -94,6 +96,155 @@ public sealed partial class ShowMeTheRapDemo
     private bool UsesEnglishContent()
     {
         return EffectiveContentLanguageIndex() != 0;
+    }
+
+    private Vector2 BeginFunctionalVerticalScrollView(Rect viewport,
+        Vector2 scrollPosition, Rect contentRect)
+    {
+        scrollPosition.x = 0f;
+        var maxScroll = Mathf.Max(0f, contentRect.height - viewport.height);
+        scrollPosition.y = Mathf.Clamp(scrollPosition.y, 0f, maxScroll);
+
+        // Handle the wheel ourselves so scrolling remains reliable even when
+        // a transparent row button occupies most of the scroll-view content.
+        var currentEvent = Event.current;
+        if (maxScroll > 0f && currentEvent != null &&
+            currentEvent.type == EventType.ScrollWheel &&
+            viewport.Contains(currentEvent.mousePosition))
+        {
+            scrollPosition.y = Mathf.Clamp(scrollPosition.y +
+                currentEvent.delta.y * 34f, 0f, maxScroll);
+            currentEvent.Use();
+        }
+
+        // The stock BeginScrollView bar looked interactive but its tiny IMGUI
+        // hit target was unreliable at the scaled phone/diss resolutions. The
+        // visible, explicitly interactive control is drawn after EndScrollView.
+        return GUI.BeginScrollView(viewport, scrollPosition, contentRect,
+            false, false, GUIStyle.none, GUIStyle.none);
+    }
+
+    private void EndFunctionalVerticalScrollView(Rect viewport,
+        ref Vector2 scrollPosition, float contentHeight)
+    {
+        GUI.EndScrollView();
+
+        var maxScroll = Mathf.Max(0f, contentHeight - viewport.height);
+        scrollPosition.x = 0f;
+        scrollPosition.y = Mathf.Clamp(scrollPosition.y, 0f, maxScroll);
+        if (maxScroll <= .5f)
+            return;
+
+        const float visualWidth = 14f;
+        const float arrowHeight = 17f;
+        var bar = new Rect(viewport.xMax - visualWidth, viewport.y,
+            visualWidth, viewport.height);
+        var up = new Rect(bar.x, bar.y, bar.width, arrowHeight);
+        var down = new Rect(bar.x, bar.yMax - arrowHeight,
+            bar.width, arrowHeight);
+        var track = new Rect(bar.x, up.yMax + 2f, bar.width,
+            Mathf.Max(1f, down.y - up.yMax - 4f));
+        var thumbHeight = Mathf.Clamp(track.height * viewport.height /
+            Mathf.Max(viewport.height, contentHeight), 28f, track.height);
+        var travel = Mathf.Max(0f, track.height - thumbHeight);
+        var thumbY = track.y + (maxScroll <= 0f ? 0f :
+            scrollPosition.y / maxScroll * travel);
+        var thumb = new Rect(track.x + 2f, thumbY,
+            track.width - 4f, thumbHeight);
+        var hitBar = new Rect(bar.x - 5f, bar.y, bar.width + 9f, bar.height);
+
+        var controlId = GUIUtility.GetControlID(
+            "ShowMeTheRap.VerticalScrollbar".GetHashCode(),
+            FocusType.Passive, hitBar);
+        var currentEvent = Event.current;
+        if (currentEvent != null && GUI.enabled)
+        {
+            var pointer = currentEvent.mousePosition;
+            if (hitBar.Contains(pointer))
+                UseHandCursor(hitBar);
+
+            if (currentEvent.type == EventType.MouseDown &&
+                currentEvent.button == 0 && hitBar.Contains(pointer))
+            {
+                if (up.Contains(pointer))
+                    scrollPosition.y = Mathf.Max(0f, scrollPosition.y - 48f);
+                else if (down.Contains(pointer))
+                    scrollPosition.y = Mathf.Min(maxScroll, scrollPosition.y + 48f);
+                else if (thumb.Contains(pointer))
+                {
+                    GUIUtility.hotControl = controlId;
+                    activeVerticalScrollbarControl = controlId;
+                    activeVerticalScrollbarDragOffset = pointer.y - thumb.y;
+                }
+                else
+                {
+                    var page = viewport.height * .82f;
+                    scrollPosition.y = Mathf.Clamp(scrollPosition.y +
+                        (pointer.y < thumb.y ? -page : page), 0f, maxScroll);
+                }
+                currentEvent.Use();
+            }
+            else if (currentEvent.type == EventType.MouseDrag &&
+                     currentEvent.button == 0 &&
+                     GUIUtility.hotControl == controlId &&
+                     activeVerticalScrollbarControl == controlId)
+            {
+                var nextThumbY = Mathf.Clamp(pointer.y -
+                    activeVerticalScrollbarDragOffset, track.y,
+                    track.y + travel);
+                scrollPosition.y = travel <= .01f ? 0f :
+                    (nextThumbY - track.y) / travel * maxScroll;
+                currentEvent.Use();
+            }
+            else if (currentEvent.type == EventType.MouseUp &&
+                     currentEvent.button == 0 &&
+                     GUIUtility.hotControl == controlId)
+            {
+                GUIUtility.hotControl = 0;
+                activeVerticalScrollbarControl = 0;
+                currentEvent.Use();
+            }
+        }
+
+        // Recompute after pointer input so the thumb visibly follows the mouse
+        // in the same frame instead of lagging one OnGUI pass behind.
+        thumbY = track.y + scrollPosition.y / maxScroll * travel;
+        thumb.y = thumbY;
+        var hot = GUIUtility.hotControl == controlId;
+        var hovered = currentEvent != null && hitBar.Contains(
+            currentEvent.mousePosition);
+
+        GUI.color = new Color(.018f, .012f, .028f, .96f);
+        GUI.DrawTexture(bar, whiteTexture);
+        GUI.color = new Color(.22f, .11f, .31f, .92f);
+        GUI.DrawTexture(new Rect(track.x + 1f, track.y,
+            track.width - 2f, track.height), whiteTexture);
+        GUI.color = hot ? new Color(.65f, .24f, .82f) :
+            hovered ? new Color(.50f, .20f, .67f) :
+            new Color(.36f, .13f, .49f);
+        GUI.DrawTexture(thumb, whiteTexture);
+        GUI.color = new Color(.66f, .33f, .80f, .82f);
+        GUI.DrawTexture(new Rect(thumb.x, thumb.y, thumb.width, 1f), whiteTexture);
+        GUI.color = new Color(.46f, .24f, .58f);
+        GUI.DrawTexture(up, whiteTexture);
+        GUI.DrawTexture(down, whiteTexture);
+        GUI.color = new Color(.025f, .016f, .035f);
+        DrawScrollbarArrow(up, true);
+        DrawScrollbarArrow(down, false);
+        GUI.color = Color.white;
+    }
+
+    private void DrawScrollbarArrow(Rect rect, bool pointsUp)
+    {
+        var centerX = Mathf.Round(rect.center.x);
+        var centerY = Mathf.Round(rect.center.y + (pointsUp ? 1f : -1f));
+        for (var row = 0; row < 4; row++)
+        {
+            var halfWidth = pointsUp ? row : 3 - row;
+            var y = pointsUp ? centerY - 2f + row : centerY - 1f + row;
+            GUI.DrawTexture(new Rect(centerX - halfWidth, y,
+                halfWidth * 2f + 1f, 1f), whiteTexture);
+        }
     }
 
     private void HandleSettingsPointerInput()
@@ -322,61 +473,63 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
 
-        GUI.color = new Color(.002f, .002f, .010f, .82f);
+        GUI.color = new Color(.002f, .002f, .010f, .88f);
         GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
 
         var panel = SettingsPanelRect();
-        GUI.color = new Color(0f, 0f, 0f, .62f);
-        GUI.DrawTexture(new Rect(panel.x + 12f, panel.y + 14f,
-            panel.width, panel.height), whiteTexture);
-        GUI.color = new Color(.075f, .070f, .125f);
-        GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = new Color(.018f, .020f, .044f);
-        GUI.DrawTexture(new Rect(panel.x + 5f, panel.y + 5f,
-            panel.width - 10f, panel.height - 10f), whiteTexture);
-        GUI.color = new Color(.18f, .13f, .25f);
-        GUI.DrawTexture(new Rect(panel.x + 6f, panel.y + 58f,
-            panel.width - 12f, 2f), whiteTexture);
-        GUI.color = beatIce;
-        GUI.DrawTexture(new Rect(panel.x + 6f, panel.y + 58f, 116f, 2f),
-            whiteTexture);
-        GUI.color = Color.white;
+        DrawSettingsChassis(panel);
 
-        DrawPinnedLabel(new Rect(panel.x + 28f, panel.y + 16f,
-                panel.width - 96f, 36f),
+        var header = new Rect(panel.x + 22f, panel.y + 13f,
+            panel.width - 101f, 54f);
+        DrawSettingsInsetWell(header, beatIce, true);
+        DrawPinnedLabel(new Rect(header.x + 20f, header.y + 8f,
+                header.width - 40f, 38f),
             SettingsText("系统设置 // SETTINGS", "SETTINGS // LOCAL SYSTEM"),
-            phoneHeaderStyle, new Color(.88f, .91f, .94f));
+            phoneHeaderStyle, beatIce);
 
         var close = SettingsCloseRect(panel);
         var closeHovered = close.Contains(Event.current.mousePosition);
-        GUI.color = closeHovered ? beatRose : new Color(.17f, .12f, .22f);
-        GUI.DrawTexture(close, whiteTexture);
-        GUI.color = Color.white;
-        DrawPinnedLabel(close, "×", phoneContactNameStyle, Color.white);
+        DrawSettingsDangerButton(close, "×", closeHovered, true);
 
-        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 86f, 280f, 30f),
+        var audioSection = new Rect(panel.x + 22f, panel.y + 74f,
+            panel.width - 44f, 174f);
+        DrawSettingsHardwareSection(audioSection, beatLavender);
+        DrawPinnedLabel(new Rect(audioSection.x + 22f,
+                audioSection.y + 8f, 250f, 28f),
             SettingsText("主音量", "MASTER VOLUME"),
             phoneContactNameStyle, beatLavender);
-        DrawPinnedLabel(new Rect(panel.xMax - 145f, panel.y + 86f, 100f, 30f),
+
+        var percent = new Rect(audioSection.xMax - 102f,
+            audioSection.y + 35f, 73f, 59f);
+        DrawSettingsInsetWell(percent, beatIce, true);
+        DrawPinnedLabel(percent,
             $"{Mathf.RoundToInt(masterVolume * 100f):000}%",
             phoneNavStyle, beatIce);
 
         var volume = SettingsVolumeRect(panel);
-        GUI.color = new Color(.008f, .012f, .026f);
-        GUI.DrawTexture(volume, whiteTexture);
+        DrawSettingsInsetWell(volume, beatIce, false);
         const int volumeSegments = 12;
         var litSegments = Mathf.RoundToInt(masterVolume * volumeSegments);
+        var segmentArea = new Rect(volume.x + 9f, volume.y + 8f,
+            volume.width - 18f, volume.height - 17f);
+        var segmentWidth = segmentArea.width / volumeSegments;
         for (var index = 0; index < volumeSegments; index++)
         {
             var segment = new Rect(
-                volume.x + 7f + index * ((volume.width - 14f) / volumeSegments),
-                volume.y + 8f,
-                (volume.width - 14f) / volumeSegments - 4f,
-                volume.height - 16f);
+                segmentArea.x + index * segmentWidth,
+                segmentArea.y,
+                segmentWidth - 4f,
+                segmentArea.height);
             GUI.color = index < litSegments
                 ? index >= 10 ? beatRose : beatIce
-                : new Color(.08f, .085f, .14f);
+                : new Color(.055f, .060f, .10f);
             GUI.DrawTexture(segment, whiteTexture);
+            if (index < litSegments)
+            {
+                GUI.color = new Color(1f, 1f, 1f, .18f);
+                GUI.DrawTexture(new Rect(segment.x + 2f, segment.y + 2f,
+                    segment.width - 4f, 2f), whiteTexture);
+            }
         }
         GUI.color = Color.white;
 
@@ -386,15 +539,23 @@ public sealed partial class ShowMeTheRapDemo
                 ? SettingsText("恢复声音", "UNMUTE")
                 : SettingsText("静音", "MUTE"),
             masterVolume <= .001f, false);
-        DrawPinnedLabel(new Rect(mute.xMax + 18f, mute.y + 7f,
-                panel.width - 242f, 30f),
+        var audioInfo = new Rect(mute.xMax + 13f, mute.y,
+            audioSection.xMax - mute.xMax - 42f, mute.height);
+        DrawSettingsInsetWell(audioInfo, acid, false);
+        DrawSettingsLed(new Rect(audioInfo.x + 14f,
+            audioInfo.center.y - 4f, 8f, 8f), acid);
+        DrawPinnedLabel(new Rect(audioInfo.x + 31f, audioInfo.y + 6f,
+                audioInfo.width - 39f, 31f),
             SettingsText("所有 Beat、人声与界面音效", "BEAT, VOCAL AND UI AUDIO"),
             releaseSmallStyle, new Color(.66f, .68f, .77f));
 
-        // ── Display mode ──
+        var displaySection = new Rect(panel.x + 22f, panel.y + 254f,
+            panel.width - 44f, 94f);
+        DrawSettingsHardwareSection(displaySection, beatLavender);
         var isWindowed = Screen.fullScreenMode == FullScreenMode.Windowed ||
                          Screen.fullScreenMode == FullScreenMode.MaximizedWindow;
-        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 252f, 300f, 30f),
+        DrawPinnedLabel(new Rect(displaySection.x + 22f,
+                displaySection.y + 8f, 300f, 28f),
             SettingsText("显示模式", "DISPLAY MODE"),
             phoneContactNameStyle, beatLavender);
         var displayRect = SettingsDisplayRect(panel);
@@ -403,29 +564,27 @@ public sealed partial class ShowMeTheRapDemo
                 ? SettingsText("窗口模式 ▣", "WINDOWED ▣")
                 : SettingsText("全屏 ■", "FULLSCREEN ■"),
             true, false);
+        DrawSettingsVent(new Rect(displayRect.xMax + 23f,
+            displayRect.y + 5f,
+            displaySection.xMax - displayRect.xMax - 51f,
+            displayRect.height - 10f));
 
-        // ── Quit ──
-        var quitRect = SettingsQuitRect(panel);
-        var quitHovered = quitRect.Contains(Event.current.mousePosition);
-        GUI.color = quitHovered
-            ? new Color(.76f, .14f, .22f)
-            : new Color(.22f, .08f, .12f);
-        GUI.DrawTexture(quitRect, whiteTexture);
-        GUI.color = Color.white;
-        DrawPinnedLabel(quitRect,
-            SettingsText("退出游戏", "QUIT GAME"),
-            phoneNavStyle,
-            quitHovered ? Color.white : beatRose);
-        if (quitHovered) UseHandCursor(quitRect);
-
-        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 318f, 300f, 30f),
+        var uiSection = new Rect(panel.x + 22f, panel.y + 356f,
+            panel.width - 44f, 82f);
+        DrawSettingsHardwareSection(uiSection, beatLavender);
+        DrawPinnedLabel(new Rect(uiSection.x + 22f,
+                uiSection.y + 7f, 300f, 27f),
             SettingsText("界面语言", "UI LANGUAGE"),
             phoneContactNameStyle, beatLavender);
         for (var index = 0; index < uiLanguageNames.Length; index++)
             DrawSettingsChoice(SettingsUiLanguageRect(panel, index),
                 uiLanguageNames[index], uiLanguageIndex == index, false);
 
-        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 404f, 360f, 30f),
+        var recognitionSection = new Rect(panel.x + 22f, panel.y + 448f,
+            panel.width - 44f, 126f);
+        DrawSettingsHardwareSection(recognitionSection, beatLavender);
+        DrawPinnedLabel(new Rect(recognitionSection.x + 22f,
+                recognitionSection.y + 7f, 360f, 27f),
             SettingsText("录音识别语言", "LOCAL TRANSCRIPT LANGUAGE"),
             phoneContactNameStyle, beatLavender);
         var languageLocked = isRecording || isTranscribing ||
@@ -435,8 +594,15 @@ public sealed partial class ShowMeTheRapDemo
                 gameLanguageNames[index], gameLanguageIndex == index,
                 languageLocked);
 
-        DrawPinnedLabel(new Rect(panel.x + 42f, panel.y + 552f,
-                panel.width - 84f, 32f),
+        var saveInfo = new Rect(panel.x + 34f, panel.y + 581f,
+            panel.width - 68f, 36f);
+        DrawSettingsInsetWell(saveInfo, languageLocked ? beatRose : acid,
+            false);
+        DrawSettingsLed(new Rect(saveInfo.x + 16f,
+            saveInfo.center.y - 4f, 8f, 8f),
+            languageLocked ? beatRose : acid);
+        DrawPinnedLabel(new Rect(saveInfo.x + 35f, saveInfo.y + 3f,
+                saveInfo.width - 45f, 31f),
             languageLocked
                 ? SettingsText("录音识别结束后才能切换语言",
                     "LANGUAGE IS LOCKED WHILE TRANSCRIBING")
@@ -444,7 +610,13 @@ public sealed partial class ShowMeTheRapDemo
                     "SAVED LOCALLY // NO NETWORK REQUIRED"),
             releaseSmallStyle, new Color(.55f, .55f, .66f));
 
-        GUI.color = new Color(0f, 0f, 0f, .15f);
+        var quitRect = SettingsQuitRect(panel);
+        var quitHovered = quitRect.Contains(Event.current.mousePosition);
+        DrawSettingsDangerButton(quitRect,
+            SettingsText("退出游戏", "QUIT GAME"), quitHovered, false);
+        if (quitHovered) UseHandCursor(quitRect);
+
+        GUI.color = new Color(0f, 0f, 0f, .10f);
         GUI.DrawTexture(panel, noiseTexture);
         GUI.color = Color.white;
 
@@ -471,24 +643,163 @@ public sealed partial class ShowMeTheRapDemo
         Rect rect, string label, bool selected, bool disabled)
     {
         var hovered = !disabled && rect.Contains(Event.current.mousePosition);
-        GUI.color = disabled
-            ? new Color(.045f, .045f, .070f)
-            : selected
-                ? new Color(.12f, .25f, .30f)
-                : hovered
-                    ? new Color(.20f, .12f, .27f)
-                    : new Color(.065f, .055f, .105f);
+        GUI.color = new Color(0f, 0f, 0f, .65f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 4f,
+            rect.width, rect.height), whiteTexture);
+        var edge = disabled
+            ? new Color(.16f, .15f, .20f)
+            : selected ? beatIce : hovered ? beatRose : beatLavender;
+        GUI.color = new Color(edge.r, edge.g, edge.b,
+            selected || hovered ? .86f : .52f);
         GUI.DrawTexture(rect, whiteTexture);
         GUI.color = disabled
-            ? new Color(.30f, .29f, .36f)
-            : selected ? beatIce : hovered ? beatRose : beatLavender;
-        GUI.DrawTexture(new Rect(rect.x, rect.yMax - 3f, rect.width, 3f),
-            whiteTexture);
+            ? new Color(.035f, .035f, .052f)
+            : selected
+                ? new Color(.055f, .18f, .22f)
+                : hovered
+                    ? new Color(.14f, .075f, .17f)
+                    : new Color(.050f, .041f, .076f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
+            rect.width - 6f, rect.height - 6f), whiteTexture);
+        GUI.color = new Color(edge.r, edge.g, edge.b,
+            selected ? .95f : .68f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.yMax - 4f,
+            rect.width - 6f, 2f), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x + 5f, rect.y + 4f,
+            rect.width - 10f, 1f), whiteTexture);
+        if (selected)
+            DrawSettingsLed(new Rect(rect.xMax - 22f,
+                rect.center.y - 5f, 10f, 10f), beatIce);
         var labelColor = disabled
             ? new Color(.38f, .37f, .44f)
-            : selected ? beatIce : new Color(.86f, .82f, .87f);
+            : selected ? beatIce : hovered
+                ? Color.white : new Color(.80f, .75f, .84f);
         GUI.color = Color.white;
         DrawPinnedLabel(rect, label, phoneNavStyle, labelColor);
+        GUI.color = Color.white;
+    }
+
+    private void DrawSettingsChassis(Rect rect)
+    {
+        GUI.color = new Color(0f, 0f, 0f, .72f);
+        GUI.DrawTexture(new Rect(rect.x + 13f, rect.y + 15f,
+            rect.width, rect.height), whiteTexture);
+        GUI.color = new Color(.095f, .078f, .105f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.030f, .028f, .036f);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 4f,
+            rect.width - 8f, rect.height - 8f), whiteTexture);
+        GUI.color = new Color(.14f, .105f, .14f);
+        DrawOutline(new Rect(rect.x + 6f, rect.y + 6f,
+            rect.width - 12f, rect.height - 12f), 2f);
+        GUI.color = new Color(.015f, .016f, .023f);
+        GUI.DrawTexture(new Rect(rect.x + 10f, rect.y + 10f,
+            rect.width - 20f, rect.height - 20f), whiteTexture);
+        DrawSettingsScrew(new Vector2(rect.x + 15f, rect.y + 15f));
+        DrawSettingsScrew(new Vector2(rect.xMax - 15f, rect.y + 15f));
+        DrawSettingsScrew(new Vector2(rect.x + 15f, rect.yMax - 15f));
+        DrawSettingsScrew(new Vector2(rect.xMax - 15f, rect.yMax - 15f));
+        GUI.color = Color.white;
+    }
+
+    private void DrawSettingsHardwareSection(Rect rect, Color accentColor)
+    {
+        GUI.color = new Color(0f, 0f, 0f, .54f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 4f,
+            rect.width, rect.height), whiteTexture);
+        GUI.color = new Color(.105f, .084f, .11f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.025f, .024f, .032f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
+            rect.width - 6f, rect.height - 6f), whiteTexture);
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, .24f);
+        GUI.DrawTexture(new Rect(rect.x + 5f, rect.y + 4f,
+            rect.width - 10f, 1f), whiteTexture);
+        DrawSettingsScrew(new Vector2(rect.x + 10f, rect.y + 10f));
+        DrawSettingsScrew(new Vector2(rect.xMax - 10f, rect.y + 10f));
+        GUI.color = Color.white;
+    }
+
+    private void DrawSettingsInsetWell(Rect rect, Color accentColor,
+        bool brightEdge)
+    {
+        GUI.color = new Color(.12f, .09f, .13f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.004f, .010f, .016f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
+            rect.width - 6f, rect.height - 6f), whiteTexture);
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, brightEdge ? .72f : .24f);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 4f,
+            rect.width - 8f, 1f), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.yMax - 5f,
+            rect.width - 8f, 1f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawSettingsDangerButton(Rect rect, string label,
+        bool hovered, bool compact)
+    {
+        GUI.color = new Color(0f, 0f, 0f, .75f);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 5f,
+            rect.width, rect.height), whiteTexture);
+        GUI.color = hovered
+            ? new Color(.54f, .09f, .14f)
+            : new Color(.22f, .065f, .09f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.10f, .025f, .040f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
+            rect.width - 6f, rect.height - 6f), whiteTexture);
+        GUI.color = hovered ? Color.white : beatRose;
+        DrawPinnedLabel(rect, label,
+            compact ? phoneContactNameStyle : phoneNavStyle,
+            hovered ? Color.white : beatRose);
+        if (!compact)
+        {
+            DrawSettingsLed(new Rect(rect.x + 16f,
+                rect.center.y - 5f, 10f, 10f), beatRose);
+            DrawSettingsLed(new Rect(rect.xMax - 26f,
+                rect.center.y - 5f, 10f, 10f), beatRose);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawSettingsVent(Rect rect)
+    {
+        GUI.color = new Color(.008f, .008f, .012f);
+        GUI.DrawTexture(rect, whiteTexture);
+        for (var line = 0; line < 5; line++)
+        {
+            GUI.color = new Color(.13f, .11f, .15f);
+            GUI.DrawTexture(new Rect(rect.x + 12f,
+                rect.y + 7f + line * 5f,
+                rect.width - 24f, 2f), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawSettingsLed(Rect rect, Color color)
+    {
+        GUI.color = new Color(color.r, color.g, color.b, .18f);
+        GUI.DrawTexture(new Rect(rect.x - 3f, rect.y - 3f,
+            rect.width + 6f, rect.height + 6f), whiteTexture);
+        GUI.color = color;
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(1f, 1f, 1f, .42f);
+        GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 1f,
+            Mathf.Max(1f, rect.width - 4f), 1f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawSettingsScrew(Vector2 center)
+    {
+        GUI.color = new Color(.22f, .18f, .21f);
+        GUI.DrawTexture(new Rect(center.x - 4f, center.y - 4f,
+            8f, 8f), whiteTexture);
+        GUI.color = new Color(.025f, .022f, .028f);
+        GUI.DrawTexture(new Rect(center.x - 2f, center.y - 1f,
+            4f, 2f), whiteTexture);
         GUI.color = Color.white;
     }
 
@@ -1192,6 +1503,10 @@ public sealed partial class ShowMeTheRapDemo
 
         playerId = playerId.Trim().ToUpperInvariant();
         showingPrologue = false;
+        taskUnread = true;
+        contactsUnread = true;
+        phoneNotificationWasPending = false;
+        ShowPhoneMessagePopup(0);
         status = SettingsText(
             $"{playerId} 已进入录音室 · 《Still Alive / 还活着》教学任务已送达",
             $"{playerId} ENTERED THE STUDIO · STILL ALIVE JOB RECEIVED");
@@ -1556,6 +1871,11 @@ public sealed partial class ShowMeTheRapDemo
                         "SAVE IT. LYRICS AND RECORDING COME NEXT.");
                     action = () =>
                     {
+                        if (beatSource != null)
+                        {
+                            beatSource.Stop();
+                            beatSource.time = 0f;
+                        }
                         stage = Stage.Lyrics;
                         status = SettingsText("教程：Beat 已保存，下一步写几句歌词",
                             "TUTORIAL: BEAT SAVED · WRITE SOME LYRICS NEXT");
@@ -1703,6 +2023,17 @@ public sealed partial class ShowMeTheRapDemo
                     // The story event owns its own dialogue and continue
                     // button. Do not cover it with the tutorial spotlight.
                     target = Rect.zero;
+                    break;
+                }
+                if (!releaseResultAcknowledged &&
+                    ReleaseSequenceRawElapsed() >= ReleaseResultHoldAt - .02f)
+                {
+                    target = TutorialContentRect(new Rect(850f, 668f, 265f, 50f));
+                    heading = SettingsText("歌曲排行已揭晓", "CHART RESULT READY");
+                    instruction = SettingsText(
+                        "这个画面会一直保留。看完等级、收益和歌曲排行后，点击这里进入评论区。",
+                        "THIS SCREEN WILL STAY HERE. READ THE GRADE, REWARDS, AND CHART RANK, THEN CONTINUE TO COMMENTS.");
+                    action = AcknowledgeReleaseResult;
                     break;
                 }
                 if (!ReleaseSequenceComplete())
