@@ -52,6 +52,7 @@ public sealed partial class ShowMeTheRapDemo
     private void LoadBundledVisualResources()
     {
         LoadTextureIfMissing(ref recordingDeskTexture, "PixelRecordingDesk");
+        LoadTextureIfMissing(ref internetStudioTexture, "InternetStudioNear");
         LoadTextureIfMissing(ref openingComicPanels[0], "Intro/OpeningRoomPanel");
         LoadTextureIfMissing(ref openingComicPanels[1], "Intro/OpeningPhonePanel");
         LoadTextureIfMissing(ref openingComicPanels[2], "Intro/OpeningBossPanel");
@@ -178,6 +179,7 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureBundledTexture(careerCityMapTexture);
         ConfigureBundledTexture(careerMapLauncherIconTexture);
         ConfigureBundledTexture(settingsButtonIconTexture);
+        ConfigureBundledTexture(internetStudioTexture);
     }
 
     private static Texture2D BuildDissEnemyAttackTexture(Texture2D source,
@@ -221,7 +223,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool BundledVisualResourcesReady()
     {
-        return recordingDeskTexture != null &&
+        return recordingDeskTexture != null && internetStudioTexture != null &&
                openingComicPanels[0] != null && openingComicPanels[1] != null &&
                openingComicPanels[2] != null && openingComicPanels[3] != null &&
                studioInteractableOutlineTexture != null &&

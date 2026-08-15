@@ -127,14 +127,14 @@ public sealed partial class ShowMeTheRapDemo
 
         var scorePanel = LyricPlateRect(100f, 395f, 785f, 300f);
         DrawIntegratedLyricScreen(scorePanel,
-            lyricRhymeBonusScore > 0 ? beatRose : beatLavender);
+            lyricRhymeBonusScore > 0 ? lyricConsolePurple : beatLavender);
         var scoreHeadingStyle = BuilderStyle(10,
             TextAnchor.MiddleLeft, false);
         scoreHeadingStyle.padding = new RectOffset(0, 0, 0, 0);
         DrawPinnedLabel(new Rect(scorePanel.x + 22f, scorePanel.y + 12f,
                 scorePanel.width - 44f, 24f),
             SettingsText("本段押韵记录", "VERSE RHYME RECORD"),
-            scoreHeadingStyle, beatRose);
+            scoreHeadingStyle, lyricConsolePurpleBright);
         DrawStudioRhymeBonusAnimation(new Rect(scorePanel.x + 22f,
             scorePanel.y + 39f, scorePanel.width - 44f, 56f));
         DrawPinnedLabel(new Rect(scorePanel.x + 22f, scorePanel.y + 101f,
@@ -149,12 +149,13 @@ public sealed partial class ShowMeTheRapDemo
         // older plate: they were 90px too wide and about 30px too low, so the
         // runtime frames covered the metal dividers instead of the button faces.
         var hitWell = LyricPlateRect(125f, 704f, 278f, 46f);
-        DrawIntegratedLyricScreen(hitWell, beatRose);
+        DrawIntegratedLyricScreen(hitWell, lyricConsolePurple);
         DrawPinnedLabel(hitWell,
             SettingsText("连押 ", "END ") + LyricRhymeHitCount() + " / 3" +
             SettingsText("　内韵 ", "  INTERNAL ") +
             LyricInternalRhymeHitCount(),
-            BuilderStyle(10, TextAnchor.MiddleCenter, false), beatRose);
+            BuilderStyle(10, TextAnchor.MiddleCenter, false),
+            lyricConsolePurpleBright);
         var noteWell = LyricPlateRect(468f, 704f, 278f, 46f);
         DrawIntegratedLyricScreen(noteWell, beatIce);
         DrawPinnedLabel(noteWell,
@@ -656,23 +657,13 @@ public sealed partial class ShowMeTheRapDemo
     {
         value = (value ?? "").Trim();
         if (string.IsNullOrWhiteSpace(value)) return "";
-        if (ContainsCjk(value))
-        {
-            var rhymeLine = BuildRhymeLine(value);
-            return rhymeLine.familyUnits.Count > 0
-                ? rhymeLine.familyUnits[0].ToUpperInvariant() : "";
-        }
-        var word = CleanEnglishLastWord(value);
-        if (word.EndsWith("ight", StringComparison.OrdinalIgnoreCase))
-            return "IGHT";
-        if (word.EndsWith("ain", StringComparison.OrdinalIgnoreCase) ||
-            word.EndsWith("ane", StringComparison.OrdinalIgnoreCase))
-            return "AIN";
-        if (word.EndsWith("ame", StringComparison.OrdinalIgnoreCase))
-            return "AME";
-        if (word.EndsWith("own", StringComparison.OrdinalIgnoreCase))
-            return "OWN";
-        return GetEnglishRhymeKey(word).ToUpperInvariant();
+        // A +5 live hit is an exact end-rhyme reward, so compare the actual
+        // Mandarin final / English pronunciation. Broad sound families are
+        // useful for weak-rhyme analysis, but treating ENG and ONG as the same
+        // key made 能 (eng) incorrectly match 中 (ong).
+        var rhymeLine = BuildRhymeLine(value);
+        return rhymeLine.exactUnits.Count > 0
+            ? rhymeLine.exactUnits[0].ToUpperInvariant() : "";
     }
 
     private void SetLyricRhymePopupAnchor(Vector2 localCardCenter)
@@ -694,21 +685,41 @@ public sealed partial class ShowMeTheRapDemo
         var center = lyricRhymePopupAnchorValid
             ? lyricRhymePopupAnchor
             : new Vector2(localArea.width * .5f, localArea.height * .44f);
-        var rise = (1f - remaining) * 22f;
-        var popup = new Rect(Mathf.Clamp(center.x - 72f, 4f,
-                localArea.width - 148f),
-            Mathf.Clamp(center.y - 54f - rise, 4f,
-                localArea.height - 32f), 144f, 30f);
+        var rise = (1f - remaining) * 38f;
+        var popupWidth = Mathf.Min(272f, localArea.width - 12f);
+        const float popupHeight = 68f;
+        var popup = new Rect(Mathf.Clamp(center.x - popupWidth * .5f, 6f,
+                localArea.width - popupWidth - 6f),
+            Mathf.Clamp(center.y - 92f - rise, 6f,
+                localArea.height - popupHeight - 6f), popupWidth, popupHeight);
         var alpha = Mathf.Clamp01(remaining * 1.8f);
         var pulse = .82f + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 16f)) * .18f;
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b,
+            alpha * .16f * pulse);
+        GUI.DrawTexture(new Rect(popup.x - 7f, popup.y - 7f,
+            popup.width + 14f, popup.height + 14f), whiteTexture);
         GUI.color = new Color(.10f, .012f, .075f, alpha * .90f);
         GUI.DrawTexture(popup, whiteTexture);
         GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, alpha * pulse);
-        GUI.DrawTexture(new Rect(popup.x, popup.yMax - 2f,
-            popup.width, 2f), whiteTexture);
-        DrawPinnedLabel(popup, lyricRhymePopupText,
-            BuilderFittedStyle(lyricRhymePopupText, popup.width - 8f,
-                popup.height - 4f),
+        GUI.DrawTexture(new Rect(popup.x, popup.y, popup.width, 3f),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(popup.x, popup.yMax - 3f,
+            popup.width, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(popup.x + 8f, popup.y + 9f,
+            3f, popup.height - 18f), whiteTexture);
+        GUI.DrawTexture(new Rect(popup.xMax - 11f, popup.y + 9f,
+            3f, popup.height - 18f), whiteTexture);
+        var popupStyle = BuilderStyle(26, TextAnchor.MiddleCenter, false);
+        popupStyle.fontStyle = FontStyle.Bold;
+        popupStyle.wordWrap = false;
+        popupStyle.clipping = TextClipping.Clip;
+        var popupContent = new GUIContent(lyricRhymePopupText ?? "");
+        while (popupStyle.fontSize > 14 &&
+               popupStyle.CalcSize(popupContent).x > popup.width - 32f)
+            popupStyle.fontSize--;
+        DrawPinnedLabel(new Rect(popup.x + 14f, popup.y + 5f,
+                popup.width - 28f, popup.height - 10f), lyricRhymePopupText,
+            popupStyle,
             new Color(beatIce.r, beatIce.g, beatIce.b, alpha));
         GUI.color = Color.white;
     }

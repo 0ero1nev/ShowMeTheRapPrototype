@@ -1111,7 +1111,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string MelodyProductionDirection()
     {
         if (briefIndex <= 2) return "STREET";
-        if (briefIndex == 3 || briefIndex >= 7) return "VIRAL";
+        if (briefIndex >= 7) return "VIRAL";
         return "EMOTIONAL";
     }
 

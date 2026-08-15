@@ -10,17 +10,34 @@ public sealed partial class ShowMeTheRapDemo
     private readonly string[] firstChapterDetectedRhymeKeys =
         { "", "", "", "" };
 
+    private bool UsesProducerFeatContinuationLyrics()
+    {
+        return producerCollabActive && !specialDissActive;
+    }
+
+    private string ProducerFeatSeedWord()
+    {
+        return (firstChapterTemplateInputs[0] ?? "").Trim();
+    }
+
     private bool UsesFirstChapterGuidedLyrics()
     {
-        // The first job established the production flow for the whole game:
-        // write the first rhyme word and generate an opening around it,
-        // complete two adaptive guided lines, then write the final line.
-        // Every normal song now uses
-        // that same console. Diss events keep
-        // their dedicated battle writer through UsesLyricPhraseBuilder().
+        // Normal songs share the same guided console. Fixed jobs choose an
+        // authored opening, while free sessions generate it from the player's
+        // first end word. Diss events keep their dedicated battle writer.
         return UsesLyricPhraseBuilder() &&
                lyricBuilderThemeBriefIndex >= 0 &&
                stillAliveLyricTheme != null;
+    }
+
+    private bool UsesFixedTaskOpeningChoice()
+    {
+        // Authored jobs start with a deliberate choice so the mission can
+        // establish its subject immediately. Only an uncommissioned/free
+        // session asks the player for an end word and builds line 01 around
+        // it. Producer continuation keeps its own seed-word flow.
+        return UsesFirstChapterGuidedLyrics() && !freeSessionMode &&
+               !UsesProducerFeatContinuationLyrics();
     }
 
     private static int FirstChapterPhraseType(int lineIndex)
@@ -32,6 +49,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterLineRole(int lineIndex)
     {
+        if (UsesProducerFeatContinuationLyrics())
+        {
+            if (lineIndex == 0) return SettingsText("主题", "THEME");
+            if (lineIndex == 3) return SettingsText("收尾", "ENDING");
+            return SettingsText("续写", "CONTINUE");
+        }
         if (lineIndex == 0) return SettingsText("开场", "OPENING");
         if (lineIndex == 3) return SettingsText("收尾", "ENDING");
         return lineIndex == 1
@@ -41,12 +64,32 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterLineGoal(int lineIndex)
     {
+        if (UsesProducerFeatContinuationLyrics())
+        {
+            switch (Mathf.Clamp(lineIndex, 0, 3))
+            {
+                case 0: return SettingsText("输入一个词，确认这段 Verse 的主题",
+                    "ENTER ONE WORD TO SET THIS VERSE'S THEME");
+                case 1: return SettingsText("第二句已续写，只填最后一个词",
+                    "LINE 02 IS READY; FILL ONLY THE FINAL WORD");
+                case 2: return SettingsText("第三句已续写，只填最后一个词",
+                    "LINE 03 IS READY; FILL ONLY THE FINAL WORD");
+                default: return SettingsText("用自己的整句话收尾",
+                    "END IT IN YOUR OWN WORDS");
+            }
+        }
+        if (lineIndex == 0 && UsesFixedTaskOpeningChoice())
+            return SettingsText("选择一句贴合任务的开场",
+                "CHOOSE AN OPENING FOR THE JOB");
         if (lyricBuilderThemeBriefIndex > 0)
         {
             switch (Mathf.Clamp(lineIndex, 0, 3))
             {
-                case 0: return SettingsText("写下第一句的结尾词",
-                    "WRITE THE END WORD FOR LINE 01");
+                case 0: return UsesFixedTaskOpeningChoice()
+                    ? SettingsText("选择一句贴合任务的开场",
+                        "CHOOSE AN OPENING FOR THE JOB")
+                    : SettingsText("写下第一句的结尾词",
+                        "WRITE THE END WORD FOR LINE 01");
                 case 1: return SettingsText("顺着开场把故事往前推",
                     "MOVE THE STORY FORWARD");
                 case 2: return SettingsText("把这首歌的压力说出来",
@@ -70,6 +113,36 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterBossPrompt(int lineIndex)
     {
+        if (UsesProducerFeatContinuationLyrics())
+        {
+            switch (Mathf.Clamp(lineIndex, 0, 3))
+            {
+                case 0:
+                    return SettingsText(
+                        "给我一个词。\n这个词会确认这段 Verse 的主题。",
+                        "GIVE ME ONE WORD.\nTHAT WORD SETS THE THEME FOR THIS VERSE.");
+                case 1:
+                    return SettingsText(
+                        "我已经顺着主题接好第二句。\n你只填最后一个词。",
+                        "I CONTINUED LINE 02 FROM THE THEME.\nYOU ONLY FILL THE FINAL WORD.");
+                case 2:
+                    return SettingsText(
+                        "第三句也接上了。\n选一个能收住句尾的词。",
+                        "LINE 03 IS CONNECTED TOO.\nPICK A WORD THAT LANDS THE ENDING.");
+                default:
+                    return SettingsText(
+                        "最后一句你自己写。\n把前面三句收住。",
+                        "WRITE THE LAST LINE YOURSELF.\nLAND THE THREE LINES BEFORE IT.");
+            }
+        }
+        if (lineIndex == 0 && UsesFixedTaskOpeningChoice())
+            return lyricBuilderThemeBriefIndex == 0
+                ? SettingsText(
+                    "第一句先把这里说清楚。\n从三句里选一个，告诉他们我们在哪。",
+                    "SET THE PLACE FIRST.\nCHOOSE ONE LINE TO TELL THEM WHERE WE ARE.")
+                : SettingsText(
+                    "先把任务的方向立住。\n从三句里选一个，作为这首歌的开场。",
+                    "SET THE JOB'S DIRECTION FIRST.\nCHOOSE ONE LINE TO OPEN THE SONG.");
         if (lyricBuilderThemeBriefIndex > 0)
         {
             switch (Mathf.Clamp(lineIndex, 0, 3))
@@ -124,21 +197,24 @@ public sealed partial class ShowMeTheRapDemo
             return;
         var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
             briefTitles.Length - 1);
+        var templateTheme = UsesProducerFeatContinuationLyrics()
+            ? "producer_feat" : GuidedTaskThemeId(taskIndex);
         firstChapterLyricTemplates = new[]
         {
             new LyricTemplate
             {
                 id = "guided_line_01",
                 language = language,
-                theme = GuidedTaskThemeId(taskIndex),
+                theme = templateTheme,
                 sentenceStart = "",
-                blankType = "ending_word"
+                blankType = UsesProducerFeatContinuationLyrics()
+                    ? "seed_word" : "ending_word"
             },
             new LyricTemplate
             {
                 id = "guided_line_02",
                 language = language,
-                theme = GuidedTaskThemeId(taskIndex),
+                theme = templateTheme,
                 sentenceStart = "",
                 blankType = "ending_word"
             },
@@ -146,7 +222,7 @@ public sealed partial class ShowMeTheRapDemo
             {
                 id = "guided_line_03",
                 language = language,
-                theme = GuidedTaskThemeId(taskIndex),
+                theme = templateTheme,
                 sentenceStart = "",
                 blankType = "ending_word"
             },
@@ -154,7 +230,7 @@ public sealed partial class ShowMeTheRapDemo
             {
                 id = "still_alive_line_04",
                 language = language,
-                theme = GuidedTaskThemeId(taskIndex),
+                theme = templateTheme,
                 sentenceStart = "",
                 blankType = "full_line"
             }
@@ -214,6 +290,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         ending = (ending ?? "").Trim();
         if (string.IsNullOrWhiteSpace(ending)) return "";
+        if (UsesProducerFeatContinuationLyrics())
+            return GenerateProducerFeatOpeningLine(ending);
         var lower = ending.ToLowerInvariant();
         var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
             briefTitles.Length - 1);
@@ -260,9 +338,40 @@ public sealed partial class ShowMeTheRapDemo
                    "THIS SONG'S FIRST LINE LANDS ON ") + ending;
     }
 
+    private string GenerateProducerFeatOpeningLine(string seed)
+    {
+        seed = CompactLyricInput(seed);
+        if (string.IsNullOrWhiteSpace(seed)) return "";
+        var lower = seed.ToLowerInvariant();
+        if (UsesEnglishContent())
+        {
+            if (HasLyricAction(seed))
+                return "No hesitation on beat one, I choose to " + seed;
+            if (ContainsAnyLyricToken(lower, new[]
+                { "road", "street", "room", "city", "stage", "home",
+                    "basement", "world", "sky", "block" }))
+                return "This verse starts in the basement and heads toward " +
+                       seed;
+            if (ContainsAnyLyricToken(lower, new[]
+                { "pain", "love", "fear", "anger", "hope", "lonely", "lost" }))
+                return "When the beat drops, the first thing I admit is " + seed;
+            return "I do not explain beat one, I give the opening to " + seed;
+        }
+        if (HasLyricAction(seed))
+            return "第一拍没有犹豫，我选择" + seed;
+        if (HasLyricDestination(seed))
+            return "这段 Verse 从地下室出发走向" + seed;
+        if (ContainsAnyLyricToken(lower, new[]
+            { "痛", "爱", "怕", "怒", "希望", "孤独", "遗憾", "失去" }))
+            return "Beat 一响，我最先承认的是" + seed;
+        return "第一拍先不解释，我把开场交给" + seed;
+    }
+
     private string AdaptiveFirstChapterStarter(int lineIndex,
         string previousLine)
     {
+        if (UsesProducerFeatContinuationLyrics())
+            return ProducerFeatContinuationStarter(lineIndex, previousLine);
         var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
             briefTitles.Length - 1);
         var lower = (previousLine ?? "").ToLowerInvariant();
@@ -349,6 +458,79 @@ public sealed partial class ShowMeTheRapDemo
             "THEY SAY THIS PLACE IS DONE, BUT WE");
     }
 
+    private string ProducerFeatContinuationStarter(int lineIndex,
+        string previousLine)
+    {
+        var theme = CompactLyricInput(ProducerFeatSeedWord());
+        if (string.IsNullOrWhiteSpace(theme))
+            theme = SettingsText("这个主题", "this theme");
+        var previous = (previousLine ?? "").ToLowerInvariant();
+        var cleanPrevious = CleanRhymeText(previousLine);
+        var previousEnding = ContainsCjk(cleanPrevious)
+            ? cleanPrevious.Substring(Mathf.Max(0, cleanPrevious.Length - 2))
+            : CleanEnglishLastWord(cleanPrevious);
+        if (string.IsNullOrWhiteSpace(previousEnding))
+            previousEnding = SettingsText("上一句", "the last line");
+        if (UsesEnglishContent())
+        {
+            if (lineIndex == 1)
+            {
+                if (HasLyricDestination(theme))
+                    return "Past the edge of " + theme +
+                           ", I keep moving toward";
+                if (ContainsAnyLyricToken(theme.ToLowerInvariant(), new[]
+                    { "pain", "love", "fear", "anger", "hope", "lonely", "lost" }))
+                    return "I press " + theme +
+                           " into the beat until all I hear is";
+                if (HasLyricAction(theme))
+                    return "I keep " + theme +
+                           " in motion until it turns into";
+                return "There is more to say about " + theme +
+                       ", so the next bar holds";
+            }
+            if (ContainsAnyLyricToken(previous, new[]
+                { "but", "never", "can't", "cannot", "lost", "fear" }))
+                return "Even after the last line landed on " + previousEnding +
+                       ", I answer with";
+            if (HasLyricDestination(theme))
+                return "The last line landed on " + previousEnding +
+                       "; the road through " + theme + " now points to";
+            if (ContainsAnyLyricToken(theme.ToLowerInvariant(), new[]
+                { "pain", "love", "fear", "anger", "hope", "lonely", "lost" }))
+                return "From " + previousEnding + ", I go one layer deeper into " +
+                       theme + " until only";
+            if (HasLyricAction(theme))
+                return "After " + previousEnding + ", I push " + theme +
+                       " one step further and choose";
+            return "The last line left me with " + previousEnding + "; " +
+                   theme + " keeps moving until it becomes";
+        }
+        if (lineIndex == 1)
+        {
+            if (HasLyricDestination(theme))
+                return "越过" + theme + "的边界，我继续走向";
+            if (ContainsAnyLyricToken(theme.ToLowerInvariant(), new[]
+                { "痛", "爱", "怕", "怒", "希望", "孤独", "遗憾", "失去" }))
+                return "把" + theme + "压进这一拍，我最先听见";
+            if (HasLyricAction(theme))
+                return "让" + theme + "继续往前，这一拍留下";
+            return "关于" + theme + "还没说完，下一拍我写下";
+        }
+        if (ContainsAnyLyricToken(previous, new[]
+            { "但", "不能", "没有", "挡", "失去", "结束" }))
+            return "上一句停在" + previousEnding + "，压力还在，我还是回答";
+        if (HasLyricDestination(theme))
+            return "上一句停在" + previousEnding + "，这条路绕着" + theme +
+                   "最后通向";
+        if (ContainsAnyLyricToken(theme.ToLowerInvariant(), new[]
+            { "痛", "爱", "怕", "怒", "希望", "孤独", "遗憾", "失去" }))
+            return "从" + previousEnding + "继续往" + theme + "深处写，最后只剩";
+        if (HasLyricAction(theme))
+            return "接住" + previousEnding + "，顺着" + theme + "的方向我继续选择";
+        return "上一句留下" + previousEnding + "，围着" + theme +
+               "接着往下写，最后只剩";
+    }
+
     private string[] GuidedTaskSourceLines(int taskIndex)
     {
         return GuidedTaskSourceLines(taskIndex, UsesEnglishContent());
@@ -406,10 +588,15 @@ public sealed partial class ShowMeTheRapDemo
         if (lineIndex < 0 || lineIndex >= firstChapterLyricTemplates.Length)
             return "";
         var template = firstChapterLyricTemplates[lineIndex];
+        if (lineIndex == 0 && UsesFixedTaskOpeningChoice())
+        {
+            var selected = FirstChapterSelectedPhrase(0);
+            return selected == null ? "" : DisplayedGuidedPhraseText(selected);
+        }
         if (lineIndex == 0)
             return GenerateFirstChapterOpeningLine(
                 firstChapterTemplateInputs[lineIndex]);
-        else if (lineIndex < 3)
+        if (lineIndex < 3)
             template.sentenceStart = AdaptiveFirstChapterStarter(lineIndex,
                 CompletedLyricLineText(lineIndex - 1));
         var input = (firstChapterTemplateInputs[lineIndex] ?? "").Trim();
@@ -534,6 +721,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private LyricPhrase FirstChapterScoredPhrase(int lineIndex)
     {
+        if (lineIndex == 0 && UsesFixedTaskOpeningChoice())
+            return FirstChapterSelectedPhrase(0);
         var input = lineIndex >= 0 && lineIndex < firstChapterTemplateInputs.Length
             ? (firstChapterTemplateInputs[lineIndex] ?? "").Trim() : "";
         if (string.IsNullOrWhiteSpace(input)) return null;
@@ -667,6 +856,11 @@ public sealed partial class ShowMeTheRapDemo
 
         var lower = compact.ToLowerInvariant();
         var objectOnly = IsStandaloneAbsurdObject(lower);
+        // In FEAT mode line 01 is deliberately a seed, not a completed
+        // thought. Any readable word is valid because the generated sentence
+        // gives that word its grammatical job.
+        if (UsesProducerFeatContinuationLyrics() && lineIndex == 0)
+            return 88;
         if (lineIndex == 3)
         {
             var length = ContainsCjk(compact)
@@ -801,9 +995,9 @@ public sealed partial class ShowMeTheRapDemo
             "远方", "街头", "街上", "耳边", "耳朵", "人群", "城市", "门外",
             "世界", "天亮", "明天", "舞台", "地下", "所有人", "他们", "你们",
             "心里", "夜里", "尽头", "角落", "四方", "现场", "每个地方",
-            "月亮", "天空", "云端", "未来", "家乡", "屋顶", "巷口", "电台",
+            "月亮", "天空", "宇宙", "星空", "云端", "未来", "家乡", "屋顶", "巷口", "电台",
             "屏幕", "海边", "山顶", "对岸",
-            "world", "street", "crowd", "city", "stage", "outside", "ears",
+            "world", "space", "universe", "galaxy", "street", "crowd", "city", "stage", "outside", "ears",
             "people", "everyone", "tomorrow", "night", "basement", "room"
         })) return true;
         if (!ContainsCjk(value)) return CountLyricWords(value) > 0;
@@ -1171,11 +1365,8 @@ public sealed partial class ShowMeTheRapDemo
             BuilderStyle(9, TextAnchor.MiddleLeft, false), beatIce);
         DrawPinnedLabel(new Rect(goalScreen.x + 18f, goalScreen.y + 31f,
                 goalScreen.width - 36f, goalScreen.height - 40f),
-            lyricBuilderThemeBriefIndex == 0
-                ? SettingsText("选一个句头，然后用自己的词写下结尾。",
-                    "PICK A STARTER, THEN WRITE YOUR OWN ENDING.")
-                : SettingsText("选一个贴合任务的句头，再自己完成第一句。",
-                    "PICK A STARTER FOR THE JOB, THEN FINISH LINE 01."),
+            SettingsText("从三句里选一个，直接作为这次任务的第一句。",
+                "CHOOSE ONE OF THREE AS THIS JOB'S OPENING LINE."),
             BuilderStyle(12, TextAnchor.MiddleLeft, true),
             new Color(.86f, .80f, .88f));
 
@@ -1194,14 +1385,15 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         var countWell = LyricPlateRect(125f, 698f, 278f, 58f);
-        DrawLyricBakedScreenContent(countWell, beatRose);
+        DrawLyricBakedScreenContent(countWell, lyricConsolePurple);
         DrawPinnedLabel(countWell,
             SettingsText("三选一", "PICK 1 OF 3"),
-            BuilderStyle(10, TextAnchor.MiddleCenter, false), beatRose);
+            BuilderStyle(10, TextAnchor.MiddleCenter, false),
+            lyricConsolePurpleBright);
         var noteWell = LyricPlateRect(459f, 698f, 280f, 58f);
         DrawLyricBakedScreenContent(noteWell, beatIce);
         DrawPinnedLabel(noteWell,
-            SettingsText("选择句头，再填写结尾", "PICK A STARTER, THEN END IT"),
+            SettingsText("点击后直接进入第二句", "CLICK TO CONTINUE TO LINE 02"),
             BuilderStyle(10, TextAnchor.MiddleCenter, true),
             new Color(.76f, .92f, .94f));
         tutorialLyricsTextRect = TutorialContentRect(
@@ -1217,14 +1409,22 @@ public sealed partial class ShowMeTheRapDemo
         tutorialLyricsTextRect = TutorialContentRect(chute);
 
         var settingFirstRhyme = lyricBuilderLineIndex == 0;
+        var producerContinuationMode = UsesProducerFeatContinuationLyrics();
+        var producerSeedLine = settingFirstRhyme && producerContinuationMode;
+        var producerCueLine = producerContinuationMode &&
+                              lyricBuilderLineIndex > 0 &&
+                              lyricBuilderLineIndex < 3;
         var currentDraftInput = (firstChapterTemplateInputs[
             lyricBuilderLineIndex] ?? "").Trim();
         var generatedFirstLine = settingFirstRhyme
             ? GenerateFirstChapterOpeningLine(currentDraftInput) : "";
         var previousLine = settingFirstRhyme
             ? (string.IsNullOrWhiteSpace(generatedFirstLine)
-                ? SettingsText("先输入一个结尾词，第一句会在这里生成",
-                    "TYPE AN END WORD — LINE 01 WILL APPEAR HERE")
+                ? producerSeedLine
+                    ? SettingsText("先输入一个词，确认这段 Verse 的主题",
+                        "TYPE ONE WORD TO SET THIS VERSE'S THEME")
+                    : SettingsText("先输入一个结尾词，第一句会在这里生成",
+                        "TYPE AN END WORD — LINE 01 WILL APPEAR HERE")
                 : generatedFirstLine)
             : CompletedLyricLineText(lyricBuilderLineIndex - 1);
         var cleanPreviousLine = CleanRhymeText(previousLine);
@@ -1236,17 +1436,19 @@ public sealed partial class ShowMeTheRapDemo
             lyricBuilderLineIndex);
 
         var previousRect = LyricPlateRect(106f, 318f, 558f, 66f);
-        DrawLyricBakedScreenContent(previousRect, beatRose);
+        DrawLyricBakedScreenContent(previousRect, lyricConsolePurple);
         var previousHeaderStyle = BuilderStyle(13,
             TextAnchor.MiddleLeft, false);
         previousHeaderStyle.padding = new RectOffset(0, 0, 0, 0);
         previousHeaderStyle.fontStyle = FontStyle.Bold;
         DrawPinnedLabel(new Rect(previousRect.x + 14f, previousRect.y + 4f,
                 180f, 22f), settingFirstRhyme
-                ? SettingsText("已选句头", "SELECTED STARTER")
+                ? producerSeedLine
+                    ? SettingsText("主题确认", "THEME LOCKED")
+                    : SettingsText("已选句头", "SELECTED STARTER")
                 : SettingsText("上一句", "LAST LINE"),
             previousHeaderStyle,
-            new Color(1f, .45f, .72f));
+            lyricConsolePurpleBright);
         var previousDisplay = previousLine;
         var previousStyle = BuilderStyle(15, TextAnchor.MiddleCenter, false);
         previousStyle.padding = new RectOffset(0, 0, 0, 0);
@@ -1289,8 +1491,9 @@ public sealed partial class ShowMeTheRapDemo
         var previousEndingAnchorY = previousRect.y + 52f;
 
         var endingChip = LyricPlateRect(704f, 318f, 151f, 66f);
-        DrawLyricBakedScreenContent(endingChip, beatRose);
-        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .38f);
+        DrawLyricBakedScreenContent(endingChip, lyricConsolePurple);
+        GUI.color = new Color(lyricConsolePurple.r, lyricConsolePurple.g,
+            lyricConsolePurple.b, .38f);
         GUI.DrawTexture(new Rect(endingChip.x - 5f, endingChip.y + 6f,
             1f, endingChip.height - 12f), whiteTexture);
         GUI.color = Color.white;
@@ -1299,30 +1502,43 @@ public sealed partial class ShowMeTheRapDemo
         endingHeaderStyle.clipping = TextClipping.Clip;
         endingHeaderStyle.padding = new RectOffset(0, 0, 0, 0);
         DrawPinnedLabel(new Rect(endingChip.x + 9f, endingChip.y + 7f,
-                endingChip.width - 18f, 13f),
-            settingFirstRhyme
-                ? SettingsText("你的结尾词", "YOUR END WORD")
-                : SettingsText("上一韵脚", "LAST ENDING"),
+            endingChip.width - 18f, 13f),
+            producerContinuationMode
+                ? SettingsText("主题词", "THEME WORD")
+                : settingFirstRhyme
+                    ? SettingsText("你的结尾词", "YOUR END WORD")
+                    : SettingsText("上一韵脚", "LAST ENDING"),
             endingHeaderStyle,
-            new Color(.92f, .48f, .70f));
+            lyricConsolePurpleBright);
         var endingStyle = BuilderStyle(11, TextAnchor.MiddleCenter, false);
         endingStyle.wordWrap = false;
         endingStyle.clipping = TextClipping.Clip;
         endingStyle.padding = new RectOffset(0, 0, 0, 0);
         DrawPinnedLabel(new Rect(endingChip.x + 9f, endingChip.y + 28f,
                 endingChip.width - 18f, 24f),
-            settingFirstRhyme
-                ? (string.IsNullOrWhiteSpace(currentDraftInput)
+            producerContinuationMode
+                ? (string.IsNullOrWhiteSpace(ProducerFeatSeedWord())
                     ? SettingsText("等待输入", "WAITING")
-                    : currentDraftInput)
-                : previousEnding,
-            endingStyle, new Color(1f, .68f, .84f));
+                    : ProducerFeatSeedWord())
+                : settingFirstRhyme
+                    ? (string.IsNullOrWhiteSpace(currentDraftInput)
+                        ? SettingsText("等待输入", "WAITING")
+                        : currentDraftInput)
+                    : previousEnding,
+            endingStyle, new Color(.86f, .75f, 1f));
 
         var templateRect = LyricPlateRect(111f, 400f, 544f, 31f);
-        DrawLyricBakedScreenContent(templateRect, beatRose);
+        DrawLyricBakedScreenContent(templateRect, lyricConsolePurple);
         var templateText = settingFirstRhyme
-            ? SettingsText("输入句尾词，系统将围绕它生成完整第一句",
-                "ENTER THE END WORD — LINE 01 WILL BE BUILT AROUND IT")
+            ? producerSeedLine
+                ? SettingsText("输入一个词，确认这段 Verse 的主题",
+                    "ENTER ONE WORD TO SET THIS VERSE'S THEME")
+                : SettingsText("输入句尾词，系统将围绕它生成完整第一句",
+                    "ENTER THE END WORD — LINE 01 WILL BE BUILT AROUND IT")
+            : producerCueLine
+                ? AdaptiveFirstChapterStarter(lyricBuilderLineIndex,
+                      CompletedLyricLineText(lyricBuilderLineIndex - 1)) +
+                  SettingsText("  ______", "  ______")
             : template.blankType != "full_line"
                 ? template.sentenceStart + SettingsText("  ______", "  ______")
             : SettingsText("最后一句，用你自己的话收尾。",
@@ -1331,7 +1547,7 @@ public sealed partial class ShowMeTheRapDemo
         templateStyle.padding = new RectOffset(0, 0, 0, 0);
         DrawPinnedLabel(new Rect(templateRect.x + 14f, templateRect.y + 2f,
                 templateRect.width - 28f, templateRect.height - 4f), templateText,
-            templateStyle, new Color(1f, .76f, .87f));
+            templateStyle, new Color(.89f, .82f, 1f));
 
         var inputPanel = LyricPlateRect(106f, 450f, 558f, 210f);
         DrawLyricBakedScreenContent(inputPanel, beatIce);
@@ -1344,8 +1560,12 @@ public sealed partial class ShowMeTheRapDemo
             template.blankType == "full_line"
                 ? SettingsText("你的最后一句", "YOUR LAST LINE")
                 : settingFirstRhyme
-                    ? SettingsText("第一句结尾词", "LINE 01 END WORD")
-                    : SettingsText("写下你的结尾", "WRITE YOUR ENDING"),
+                    ? producerSeedLine
+                        ? SettingsText("主题词", "THEME WORD")
+                        : SettingsText("第一句结尾词", "LINE 01 END WORD")
+                    : producerCueLine
+                        ? SettingsText("填写最后一个词", "FILL THE FINAL WORD")
+                        : SettingsText("写下你的结尾", "WRITE YOUR ENDING"),
             BuilderStyle(11, TextAnchor.MiddleLeft, false),
             new Color(.92f, .52f, .73f));
 
@@ -1426,7 +1646,9 @@ public sealed partial class ShowMeTheRapDemo
             lyricLiveRhymeSoundHit = false;
         var typedValue = (firstChapterTemplateInputs[lyricBuilderLineIndex] ??
                           "").Trim();
-        var typedEnding = ContainsCjk(typedValue)
+        var typedEnding = producerContinuationMode &&
+                          lyricBuilderLineIndex < 3
+            ? typedValue : ContainsCjk(typedValue)
             ? typedValue.Substring(Mathf.Max(0, typedValue.Length - 2))
             : CleanEnglishLastWord(typedValue);
         inputFocused = GUI.GetNameOfFocusedControl() ==
@@ -1438,10 +1660,16 @@ public sealed partial class ShowMeTheRapDemo
                 ? SettingsText("在这里写下最后一句……",
                     "WRITE YOUR LAST LINE HERE...")
                 : settingFirstRhyme
-                    ? SettingsText("输入一个词，例如：发光 / 名字……",
-                        "TYPE ONE WORD, FOR EXAMPLE: LIGHT / NAME...")
-                    : SettingsText("在这里填入尾词……",
-                        "TYPE YOUR ENDING HERE...");
+                    ? producerSeedLine
+                        ? SettingsText("输入一个主题词……",
+                            "TYPE ONE THEME WORD...")
+                        : SettingsText("输入一个词，例如：发光 / 名字……",
+                            "TYPE ONE WORD, FOR EXAMPLE: LIGHT / NAME...")
+                    : producerCueLine
+                        ? SettingsText("输入这句最后的词……",
+                            "TYPE THIS LINE'S FINAL WORD...")
+                        : SettingsText("在这里填入尾词……",
+                            "TYPE YOUR ENDING HERE...");
             DrawPinnedLabel(new Rect(inputRect.x + 13f, inputRect.y,
                     inputRect.width - 26f, inputRect.height), placeholder,
                 BuilderStyle(fullLineInput ? 13 : 15,
@@ -1458,7 +1686,12 @@ public sealed partial class ShowMeTheRapDemo
         var compareHalfWidth = inputWell.width * .32f;
         DrawPinnedLabel(new Rect(inputWell.x + 8f, endingCompareY,
                 compareHalfWidth, 23f), settingFirstRhyme
-                ? SettingsText("生成第一句", "BUILD LINE 01") : previousEnding,
+                ? producerSeedLine
+                    ? SettingsText("确认主题", "SET THEME")
+                    : SettingsText("生成第一句", "BUILD LINE 01")
+                : producerCueLine
+                    ? previousEnding
+                    : previousEnding,
             compareLabelStyle, new Color(.91f, .50f, .72f));
         DrawPinnedLabel(new Rect(inputWell.center.x - 23f, endingCompareY,
                 46f, 23f), "↔", BuilderStyle(16,
@@ -1473,9 +1706,15 @@ public sealed partial class ShowMeTheRapDemo
         DrawPinnedLabel(new Rect(inputWell.x + 8f, endingCompareY + 22f,
                 inputWell.width - 16f, 22f),
             settingFirstRhyme
-                ? internalRhymeHit ? SettingsText("内部押韵 +3",
-                    "INTERNAL RHYME +3")
-                    : SettingsText("设定后续韵脚", "SETS THE RHYME TARGET")
+                ? producerSeedLine
+                    ? SettingsText("第二、三句自动续写，只填最后一个词",
+                        "LINES 02 AND 03 CONTINUE; FILL ONLY THE FINAL WORD")
+                    : internalRhymeHit ? SettingsText("内部押韵 +3",
+                        "INTERNAL RHYME +3")
+                        : SettingsText("设定后续韵脚", "SETS THE RHYME TARGET")
+                : producerCueLine
+                    ? endingRhymeHit ? SettingsText("尾音接上", "ENDING CONNECTS")
+                        : SettingsText("填写最后一个词", "FILL THE FINAL WORD")
                 : endingRhymeHit ? SettingsText("尾音接上", "ENDING CONNECTS") :
                     internalRhymeHit ? SettingsText("内部押韵 +3",
                         "INTERNAL RHYME +3") :
@@ -1508,8 +1747,9 @@ public sealed partial class ShowMeTheRapDemo
             fontSize = 9
         };
         var rhymeScoreText = settingFirstRhyme
-            ? internalRhymeHit ? "INTERNAL  +3"
-                : SettingsText("设定韵脚", "SET RHYME")
+            ? producerSeedLine ? SettingsText("主题已定", "THEME SET")
+                : internalRhymeHit ? "INTERNAL  +3"
+                    : SettingsText("设定韵脚", "SET RHYME")
             : endingRhymeHit && internalRhymeHit ? "RHYME  +8"
                 : endingRhymeHit ? "RHYME  +5"
                 : internalRhymeHit ? "INTERNAL  +3"
@@ -1520,7 +1760,9 @@ public sealed partial class ShowMeTheRapDemo
             rhymeScoreStyle.fontSize--;
         DrawPinnedLabel(new Rect(rhymePanel.x + 8f, rhymePanel.y + 15f,
                 rhymePanel.width - 16f, 26f),
-            SettingsText("押韵检测", "RHYME CHECK"),
+            producerSeedLine
+                ? SettingsText("主题确认", "THEME LOCK")
+                : SettingsText("押韵检测", "RHYME CHECK"),
             rhymeHeaderStyle,
             new Color(.84f, .60f, .77f));
         DrawPinnedLabel(new Rect(rhymePanel.x + 8f, rhymePanel.y + 44f,
@@ -1538,9 +1780,15 @@ public sealed partial class ShowMeTheRapDemo
         DrawPinnedLabel(new Rect(rhymePanel.x + 10f, rhymePanel.y + 120f,
                 rhymePanel.width - 20f, 25f),
             settingFirstRhyme
-                ? internalRhymeHit
+                ? producerSeedLine
+                    ? SettingsText("后续只填句尾", "NEXT: FINAL WORD ONLY")
+                    : internalRhymeHit
                     ? internalSourceToken + " × " + internalEndingToken
                     : SettingsText("后面会跟着它押", "NEXT LINE FOLLOWS IT")
+                : producerCueLine
+                    ? endingRhymeHit
+                        ? SettingsText("尾音接上", "ENDING CONNECTS")
+                        : SettingsText("只填句尾", "FINAL WORD ONLY")
                 : endingRhymeHit ? SettingsText("尾音接上", "ENDING CONNECTS")
                 : internalRhymeHit
                     ? internalSourceToken + " × " + internalEndingToken
@@ -1550,11 +1798,11 @@ public sealed partial class ShowMeTheRapDemo
                 : new Color(.68f, .61f, .70f));
 
         var endingWell = LyricPlateRect(111f, 668f, 544f, 24f);
-        DrawLyricBakedScreenContent(endingWell, beatRose);
+        DrawLyricBakedScreenContent(endingWell, lyricConsolePurple);
 
         var chainWell = LyricPlateRect(708f, 603f, 145f, 55f);
         DrawLyricBakedScreenContent(chainWell,
-            lyricRhymeChain >= 2 ? beatRose : beatLavender);
+            lyricRhymeChain >= 2 ? beatRose : lyricConsolePurple);
         // The full-page artwork still contains an obsolete prompt inside this
         // small status well. Clear only the glass inset (leaving its metal
         // bezel intact) before drawing the live chain state, otherwise the
@@ -1563,12 +1811,18 @@ public sealed partial class ShowMeTheRapDemo
             chainWell.width - 10f, chainWell.height - 10f);
         GUI.color = new Color(.006f, .004f, .012f, .99f);
         GUI.DrawTexture(chainGlass, whiteTexture);
-        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .035f);
+        GUI.color = new Color(lyricConsolePurple.r, lyricConsolePurple.g,
+            lyricConsolePurple.b, .035f);
         for (var y = chainGlass.y + 3f; y < chainGlass.yMax - 2f; y += 4f)
             GUI.DrawTexture(new Rect(chainGlass.x, y,
                 chainGlass.width, 1f), whiteTexture);
         GUI.color = Color.white;
-        if (settingFirstRhyme)
+        if (producerSeedLine)
+            DrawPinnedLabel(chainWell,
+                SettingsText("主题起点", "THEME START"),
+                rhymeStatusStyle,
+                new Color(.62f, .50f, .65f));
+        else if (settingFirstRhyme)
             DrawPinnedLabel(chainWell, SettingsText("首个韵脚",
                     "FIRST RHYME"),
                 rhymeHeaderStyle,
@@ -1608,12 +1862,11 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawFirstChapterInputWell(Rect rect, bool focused,
         bool rhymeHit)
     {
-        // Keep the writing control in one rose family. Focus and rhyme hits
-        // change brightness only; switching hue here made the same field show
-        // purple, cyan and acid-green borders at once.
+        // Purple is the console's structural color. Rose appears only when the
+        // typed ending actually creates a rhyme hit.
         var accent = rhymeHit
             ? new Color(1f, .36f, .68f)
-            : focused ? new Color(.96f, .31f, .62f) : beatRose;
+            : focused ? lyricConsolePurpleBright : lyricConsolePurple;
         GUI.color = new Color(0f, 0f, 0f, .90f);
         GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 5f,
             rect.width, rect.height), whiteTexture);
@@ -1670,7 +1923,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         var accent = rhymeHit
             ? new Color(1f, .36f, .68f)
-            : focused ? new Color(.96f, .31f, .62f) : beatRose;
+            : focused ? lyricConsolePurpleBright : lyricConsolePurple;
         GUI.color = new Color(accent.r, accent.g, accent.b,
             rhymeHit ? .96f : focused ? .82f : .46f);
         GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
@@ -1686,27 +1939,29 @@ public sealed partial class ShowMeTheRapDemo
         float sourceY, Rect target, bool active)
     {
         if (!active) return;
-        var elbowY = sourceY + 10f;
-        // Land the input marker on the exact horizontal centre of the bezel.
-        // The former xMax - 28 position made the marker look accidentally
-        // pinned to the right edge of the writing field.
+        // Leave the previous line horizontally, travel down through the empty
+        // gutter beside the writing panel, then return along the input bezel.
+        // The old sourceY + 10 elbow crossed the generated sentence starter.
         var targetX = target.center.x;
-        var color = new Color(beatRose.r, beatRose.g, beatRose.b, .86f);
+        var gutterX = target.xMax + 18f;
+        var bezelY = target.y - 1f;
+        var color = new Color(lyricConsolePurpleBright.r,
+            lyricConsolePurpleBright.g, lyricConsolePurpleBright.b, .86f);
         GUI.color = new Color(0f, 0f, 0f, .72f);
-        GUI.DrawTexture(new Rect(sourceX + 2f, sourceY + 2f,
-            2f, elbowY - sourceY + 2f), whiteTexture);
-        GUI.DrawTexture(new Rect(Mathf.Min(sourceX, targetX) + 2f,
-            elbowY + 2f, Mathf.Abs(targetX - sourceX) + 2f, 2f),
+        GUI.DrawTexture(new Rect(Mathf.Min(sourceX, gutterX) + 2f,
+            sourceY + 2f, Mathf.Abs(gutterX - sourceX) + 2f, 2f),
             whiteTexture);
-        GUI.DrawTexture(new Rect(targetX + 2f, elbowY + 2f,
-            2f, Mathf.Max(2f, target.y - elbowY)), whiteTexture);
+        GUI.DrawTexture(new Rect(gutterX + 2f, sourceY + 2f,
+            2f, Mathf.Max(2f, bezelY - sourceY + 2f)), whiteTexture);
+        GUI.DrawTexture(new Rect(Mathf.Min(targetX, gutterX) + 2f,
+            bezelY + 2f, Mathf.Abs(gutterX - targetX) + 2f, 2f), whiteTexture);
         GUI.color = color;
-        GUI.DrawTexture(new Rect(sourceX, sourceY, 2f,
-            elbowY - sourceY + 1f), whiteTexture);
-        GUI.DrawTexture(new Rect(Mathf.Min(sourceX, targetX), elbowY,
-            Mathf.Abs(targetX - sourceX) + 2f, 2f), whiteTexture);
-        GUI.DrawTexture(new Rect(targetX, elbowY, 2f,
-            Mathf.Max(2f, target.y - elbowY)), whiteTexture);
+        GUI.DrawTexture(new Rect(Mathf.Min(sourceX, gutterX), sourceY,
+            Mathf.Abs(gutterX - sourceX) + 2f, 2f), whiteTexture);
+        GUI.DrawTexture(new Rect(gutterX, sourceY, 2f,
+            Mathf.Max(2f, bezelY - sourceY + 1f)), whiteTexture);
+        GUI.DrawTexture(new Rect(Mathf.Min(targetX, gutterX), bezelY,
+            Mathf.Abs(gutterX - targetX) + 2f, 2f), whiteTexture);
         GUI.DrawTexture(new Rect(sourceX - 2f, sourceY - 2f,
             6f, 6f), whiteTexture);
         GUI.DrawTexture(new Rect(targetX - 2f, target.y - 3f,
@@ -1716,13 +1971,20 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawFirstChapterCurrentLine()
     {
-        DrawPinnedLabel(LyricPlateRect(970f, 277f, 430f, 26f),
+        var previewTitleStyle = BuilderStyle(13,
+            TextAnchor.MiddleLeft, false);
+        previewTitleStyle.padding = new RectOffset(0, 0, 0, 0);
+        // Keep the cap height below the baked metal lip. The old 26 px label
+        // began too close to that lip, so uppercase glyphs were visibly cut.
+        DrawPinnedLabel(LyricPlateRect(970f, 282f, 430f, 28f),
             SettingsText("歌词预览 // 四句", "VERSE PREVIEW // 4 LINES"),
-            BuilderStyle(13, TextAnchor.MiddleLeft, false), beatRose);
+            previewTitleStyle,
+            lyricConsolePurpleBright);
 
         var panel = LyricPlateRect(970f, 270f, 620f, 500f);
         var routeX = LyricPlateRect(1568f, 0f, 1f, 1f).x;
-        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .52f);
+        GUI.color = new Color(lyricConsolePurple.r, lyricConsolePurple.g,
+            lyricConsolePurple.b, .52f);
         GUI.DrawTexture(new Rect(routeX, panel.y + 35f, 2f,
             panel.height - 70f), whiteTexture);
         var rowHeight = LyricPlateRect(0f, 0f, 0f, 104f).height;
@@ -1759,14 +2021,23 @@ public sealed partial class ShowMeTheRapDemo
             }
             else if (active)
                 text = lineIndex == 0
-                    ? string.IsNullOrWhiteSpace(firstChapterTemplateInputs[0])
-                        ? SettingsText("输入结尾词，生成第一句……",
-                            "TYPE AN END WORD TO BUILD LINE 01...")
+                    ? UsesFixedTaskOpeningChoice()
+                        ? SettingsText("从左侧选择第一句……",
+                            "CHOOSE THE OPENING LINE ON THE LEFT...")
+                        : string.IsNullOrWhiteSpace(firstChapterTemplateInputs[0])
+                        ? UsesProducerFeatContinuationLyrics()
+                            ? SettingsText("输入主题词，确认这段 Verse 的主题……",
+                                "TYPE A THEME WORD TO SET THE VERSE...")
+                            : SettingsText("输入结尾词，生成第一句……",
+                                "TYPE AN END WORD TO BUILD LINE 01...")
                         : GenerateFirstChapterOpeningLine(
                             firstChapterTemplateInputs[0])
                     : lineIndex == 3
                         ? SettingsText("自由写下最后一句……", "WRITE THE LAST LINE...")
-                        : SettingsText("填写结尾……", "WRITE THE ENDING...");
+                        : UsesProducerFeatContinuationLyrics()
+                            ? SettingsText("填写最后一个词……",
+                                "FILL THE FINAL WORD...")
+                            : SettingsText("填写结尾……", "WRITE THE ENDING...");
             else
                 text = "—";
             var textStyle = BuilderFittedStyle(text,

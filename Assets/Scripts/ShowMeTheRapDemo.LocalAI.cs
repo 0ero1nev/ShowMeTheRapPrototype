@@ -18,6 +18,10 @@ public sealed partial class ShowMeTheRapDemo
             case SystemLanguage.ChineseSimplified:
             case SystemLanguage.ChineseTraditional:
                 return 0;
+            case SystemLanguage.Japanese:
+                return 2;
+            case SystemLanguage.Korean:
+                return 3;
             default:
                 return 1;
         }

@@ -4,10 +4,12 @@ using System.Collections.Generic;
 internal enum GameUiLanguage
 {
     Chinese = 0,
-    English = 1
+    English = 1,
+    Japanese = 2,
+    Korean = 3
 }
 
-internal static class GameLocalization
+internal static partial class GameLocalization
 {
     private sealed class Entry
     {
@@ -59,6 +61,16 @@ internal static class GameLocalization
             { "phone.desktop.archive.tooltip", new Entry("作品档案｜查看已完成任务并重新录制。", "ARCHIVE | VIEW COMPLETED JOBS AND RERECORD THEM.") },
             { "phone.desktop.archive.status", new Entry("作品档案已打开 · 重录会覆盖旧成绩", "ARCHIVE OPEN · RERECORDING OVERWRITES THE OLD RESULT") },
 
+            { "settings.ui_language", new Entry("界面语言", "UI LANGUAGE") },
+            { "settings.transcript_language", new Entry("录音识别语言", "LOCAL TRANSCRIPT LANGUAGE") },
+            { "settings.saved_local", new Entry("设置保存在本机，不需要联网", "SAVED LOCALLY // NO NETWORK REQUIRED") },
+            { "settings.language_locked", new Entry("录音识别结束后才能切换语言", "LANGUAGE IS LOCKED WHILE TRANSCRIBING") },
+            { "settings.status.ui_language", new Entry("界面语言：{0}", "UI LANGUAGE: {0}") },
+            { "settings.status.recognition", new Entry("录音识别语言：{0}", "TRANSCRIPT LANGUAGE: {0}") },
+            { "settings.status.recognition_auto", new Entry("自动识别语言已启用", "AUTOMATIC LANGUAGE DETECTION ENABLED") },
+            { "settings.status.recognition_selected", new Entry("识别语言：{0}", "RECOGNITION LANGUAGE: {0}") },
+            { "app.audio.local", new Entry("所有声音只在本机处理", "ALL AUDIO IS PROCESSED LOCALLY") },
+
             { "studio.brief.countdown", new Entry("破产倒计时 · 7 DAYS", "BANKRUPTCY COUNTDOWN · 7 DAYS") },
             { "studio.brief.health", new Entry("厂牌生命 {0}%　欠租 ¥2,000", "LABEL HEALTH {0}%  RENT DUE ¥2,000") },
             { "studio.brief.welcome", new Entry("{0}，欢迎来到今天的 UNDERGO。", "{0}, WELCOME TO ANOTHER DAY AT UNDERGO.") },
@@ -106,6 +118,16 @@ internal static class GameLocalization
             { "contact.vanta.chat.1", new Entry("文件名为什么叫 FINAL_真的最终版_47？", "Why is it called FINAL_ACTUAL_FINAL_47?") },
             { "contact.vanta.chat.2", new Entry("报价在文件名里，密码另算。", "The rate is in the filename. Password costs extra.") },
             { "contact.vanta.chat.3", new Entry("别问我在哪。延迟低就算见过面。", "Do not ask where I am. Low latency counts as meeting in person.") },
+
+            { "contact.listener.name", new Entry("@LASTSEEN_2AM // 听众", "@LASTSEEN_2AM // LISTENER") },
+            { "contact.listener.role", new Entry("普通听众", "LISTENER") },
+            { "contact.listener.description", new Entry("第一次主动找到 UNDERGO 的普通听众。想把一段没有删干净的回忆写成歌。", "The first ordinary listener to contact UNDERGO, carrying a memory they never fully deleted.") },
+            { "contact.listener.last", new Entry("你们接受点歌吗？", "You guys take requests?") },
+            { "contact.listener.time", new Entry("刚刚", "JUST NOW") },
+            { "contact.listener.chat.0", new Entry("你们接受点歌吗？", "You guys take requests?") },
+            { "contact.listener.chat.1", new Entry("我跟一个人在一起四年。上周分了。", "I was with someone for four years. We broke up last week.") },
+            { "contact.listener.chat.2", new Entry("人已经走了，但生活里到处还是她。", "Someone's gone, but somehow they're still everywhere.") },
+            { "contact.listener.chat.3", new Entry("能做吗？", "Can you do it?") },
 
             { "contact.diss.name", new Entry("地下 DISS 战", "UNDERGROUND DISS") },
             { "contact.diss.time", new Entry("现在", "NOW") },
@@ -183,19 +205,62 @@ internal static class GameLocalization
             { "release.grade.a", new Entry("A · 立刻发行", "A · RELEASE IT NOW") },
             { "release.grade.b", new Entry("B · 有点东西", "B · SOMETHING IS HERE") },
             { "release.grade.c", new Entry("C · 黑红候选", "C · CONTROVERSY CANDIDATE") },
-            { "release.grade.d", new Entry("D · 烂得具体", "D · SPECIFICALLY BAD") }
+            { "release.grade.d", new Entry("D · 烂得具体", "D · SPECIFICALLY BAD") },
+
+            { "app.status.stage.brief", new Entry("消息与任务已按当前语言刷新", "MESSAGES AND JOBS REFRESHED") },
+            { "app.status.stage.beat", new Entry("Beat 页面已按当前语言刷新", "BEAT PAGE REFRESHED") },
+            { "app.status.stage.lyrics", new Entry("歌词页面已按当前语言刷新", "LYRICS PAGE REFRESHED") },
+            { "app.status.stage.record", new Entry("录音页面已按当前语言刷新", "RECORDING PAGE REFRESHED") },
+            { "app.status.stage.mix", new Entry("混音页面已按当前语言刷新", "MIX PAGE REFRESHED") },
+            { "app.status.stage.release", new Entry("发布页面已按当前语言刷新", "RELEASE PAGE REFRESHED") },
+            { "app.status.stage.freestyle", new Entry("即兴页面已按当前语言刷新", "FREESTYLE PAGE REFRESHED") },
+            { "record.status.waiting", new Entry("等待录音", "WAITING TO RECORD") },
+            { "record.status.pending", new Entry("尚未分析实际唱词", "VOCAL TRANSCRIPT NOT ANALYZED YET") },
+            { "record.status.processing", new Entry("正在本机分析录音……", "ANALYZING THE RECORDING LOCALLY...") },
+            { "beat.boss.refresh.empty", new Entry("先随手敲几下，找到一个自己会点头的顺序。", "TAP A FEW COMBINATIONS AND FIND A PATTERN THAT MAKES YOU NOD.") },
+            { "beat.boss.refresh.recording", new Entry("行，我听着。照刚才的感觉来。", "I'M LISTENING. PLAY IT THE WAY YOU JUST FELT IT.") },
+            { "beat.boss.refresh.pattern", new Entry("我在听。再放一遍，看看鼓点和旋律有没有站在一起。", "I'M LISTENING. PLAY IT AGAIN AND CHECK WHETHER THE DRUMS AND MELODY MOVE TOGETHER.") },
+            { "lyrics.boss.refresh", new Entry("继续第 {0} 句。先把意思说清楚，再考虑押韵。", "KEEP WORKING ON LINE {0}. MAKE THE THOUGHT CLEAR BEFORE CHASING THE RHYME.") }
         };
+
+    private static readonly Dictionary<string, string> sourcePairKeys =
+        BuildSourcePairKeys();
+
+    private static Dictionary<string, string> BuildSourcePairKeys()
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in entries)
+            result[pair.Value.chinese + "\u001f" + pair.Value.english] =
+                pair.Key;
+        return result;
+    }
 
     public static string Get(GameUiLanguage language, string key)
     {
         Entry entry;
         if (!entries.TryGetValue(key, out entry))
             return "[" + key + "]";
-        return language == GameUiLanguage.Chinese ? entry.chinese : entry.english;
+        if (language == GameUiLanguage.Chinese) return entry.chinese;
+        if (language == GameUiLanguage.English) return entry.english;
+        string asianText;
+        return TryGetAsianTranslation(language, key, out asianText)
+            ? asianText : entry.english;
     }
 
     public static string Format(GameUiLanguage language, string key, params object[] args)
     {
         return string.Format(Get(language, key), args);
+    }
+
+    public static string GetLegacy(GameUiLanguage language, string chinese,
+        string english)
+    {
+        if (language == GameUiLanguage.Chinese) return chinese;
+        if (language == GameUiLanguage.English) return english;
+        string key;
+        return sourcePairKeys.TryGetValue(chinese + "\u001f" + english,
+                out key)
+            ? Get(language, key)
+            : english;
     }
 }

@@ -67,7 +67,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private static readonly string[] TaskPhraseThemeIds =
     {
-        "still_alive", "street_story", "dream", "dream", "heartbreak",
+        "still_alive", "street_story", "dream", "heartbreak", "heartbreak",
         "heartbreak", "heartbreak", "street_story", "dream", "dream"
     };
 
@@ -398,7 +398,47 @@ public sealed partial class ShowMeTheRapDemo
 
     private SongThemeData BuildTaskLyricTheme(int taskIndex)
     {
+        if (producerCollabActive)
+            return BuildProducerFeatLyricMode();
         return BuildFirstChapterGuidedTheme(taskIndex);
+    }
+
+    private SongThemeData BuildProducerFeatLyricMode()
+    {
+        var verses = new[]
+        {
+            BuildFirstChapterVerse("seed", "用玩家输入的词确认主题并展开开场",
+                0, new LyricPhrase[0]),
+            BuildFirstChapterVerse("continue_1", "系统续写第二句，玩家只填句尾",
+                1, new LyricPhrase[0]),
+            BuildFirstChapterVerse("continue_2", "系统续写第三句，玩家只填句尾",
+                1, new LyricPhrase[0]),
+            BuildFirstChapterVerse("ending", "用自己的整句话收尾",
+                2, new LyricPhrase[0])
+        };
+        return new SongThemeData
+        {
+            // This is a writing-mode identifier, not a narrative theme.
+            id = "producer_feat",
+            title = "FEAT // BASEMENT CHROME",
+            description = SettingsText(
+                "输入一个词确认主题；第二、三句自动续写，你只填最后一个词。",
+                "ENTER ONE WORD TO SET THE THEME; LINES 02 AND 03 CONTINUE AUTOMATICALLY, AND YOU FILL ONLY THE FINAL WORD."),
+            directions = new[]
+            {
+                new RapDirectionData
+                {
+                    id = "seed_continuation",
+                    displayName = SettingsText("主题续写", "THEME CONTINUATION"),
+                    description = SettingsText(
+                        "主题词展开第一句；第二、三句接着写，只把句尾留给你。",
+                        "THE THEME WORD OPENS LINE 01; LINES 02 AND 03 CONTINUE IT AND LEAVE ONLY THE ENDING TO YOU."),
+                    mood = SettingsText("由玩家的词决定", "DEFINED BY THE PLAYER'S WORD"),
+                    keywords = new string[0],
+                    verses = verses
+                }
+            }
+        };
     }
 
     private RapDirectionData BuildTaskDirection(int taskIndex, string id,
@@ -759,8 +799,19 @@ public sealed partial class ShowMeTheRapDemo
                 ? lyricPhraseRushFullPageV2Texture
                 : lyricPhraseRushPlateTexture;
         if (pageTexture != null)
+        {
             GUI.DrawTexture(plate, pageTexture,
                 ScaleMode.StretchToFill, true);
+            if (UsesStudioConsoleLyricLayout())
+            {
+                // Pull the baked rose hardware into the same deep-violet family
+                // as the Beat desk. Runtime rhyme hits can still use rose as a
+                // semantic reward color instead of tinting the whole workstation.
+                GUI.color = new Color(.15f, .055f, .34f, .13f);
+                GUI.DrawTexture(plate, whiteTexture);
+                GUI.color = Color.white;
+            }
+        }
         else
         {
             GUI.color = new Color(.020f, .023f, .042f, 1f);
@@ -792,7 +843,7 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawStudioLyricHeaderStrip()
     {
         DrawLyricHardwareCaption(LyricPlateRect(76f, 13f, 430f, 34f),
-            "UNDERGO // LYRIC CONSOLE", beatRose,
+            "UNDERGO // LYRIC CONSOLE", lyricConsolePurpleBright,
             TextAnchor.MiddleLeft, 11);
         DrawLyricHardwareCaption(LyricPlateRect(1240f, 13f, 310f, 34f),
             stillAliveLyricTheme.title.ToUpperInvariant() +
@@ -1151,7 +1202,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         DrawPinnedLabel(labelRect, text,
             readoutStyle,
-            new Color(.96f, .58f, .78f));
+            lyricConsolePurpleBright);
     }
 
     private string LyricBeatStyleReadout()
@@ -1175,9 +1226,9 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawIntegratedLyricWaveform(Rect rect)
     {
         if (UsesStudioConsoleLyricLayout())
-            DrawLyricBakedScreenContent(rect, beatRose);
+            DrawLyricBakedScreenContent(rect, lyricConsolePurple);
         else
-            DrawIntegratedLyricScreen(rect, beatRose);
+            DrawIntegratedLyricScreen(rect, lyricConsolePurple);
         GUI.BeginGroup(new Rect(rect.x + 5f, rect.y + 4f,
             rect.width - 10f, rect.height - 8f));
         var width = rect.width - 10f;
@@ -1189,7 +1240,8 @@ public sealed partial class ShowMeTheRapDemo
             var phase = Time.unscaledTime * 3.2f + index * 1.73f;
             var barHeight = height * (.16f +
                 .48f * Mathf.Abs(Mathf.Sin(phase)));
-            GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b,
+            GUI.color = new Color(lyricConsolePurpleBright.r,
+                lyricConsolePurpleBright.g, lyricConsolePurpleBright.b,
                 index % 5 == 0 ? .92f : .58f);
             GUI.DrawTexture(new Rect(index * width / barCount,
                 (height - barHeight) * .5f, barWidth, barHeight),
@@ -1237,9 +1289,18 @@ public sealed partial class ShowMeTheRapDemo
             // look shifted, especially on the short Chinese stage names.
             const float lampSize = 4f;
             const float lampGap = 6f;
+            var captionContent = new GUIContent(text ?? "");
+            var maximumCaptionWidth = rect.width - 28f;
+            // CONFLICT/PRESSURE and the Japanese/Korean labels can be wider
+            // than the glass opening. Clamping only the label rectangle made
+            // Unity clip the first or last glyph. Fit the font before laying
+            // out the centred lamp+caption group instead.
+            while (tabStyle.fontSize > 9 &&
+                   tabStyle.CalcSize(captionContent).x > maximumCaptionWidth)
+                tabStyle.fontSize--;
             var captionWidth = Mathf.Min(
-                tabStyle.CalcSize(new GUIContent(text ?? "")).x,
-                rect.width - 28f);
+                tabStyle.CalcSize(captionContent).x,
+                maximumCaptionWidth);
             var groupWidth = lampSize + lampGap + captionWidth;
             var groupX = Mathf.Round(rect.center.x - groupWidth * .5f);
             var groupCenterY = Mathf.Round(rect.center.y + 1f);
@@ -1308,7 +1369,10 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (UsesStudioConsoleLyricLayout())
         {
-            DrawFirstChapterFillStream();
+            if (lyricBuilderLineIndex == 0 && UsesFixedTaskOpeningChoice())
+                DrawFirstChapterChoiceStream();
+            else
+                DrawFirstChapterFillStream();
             return;
         }
 
@@ -1330,7 +1394,10 @@ public sealed partial class ShowMeTheRapDemo
             BuilderStyle(9, TextAnchor.MiddleRight, false));
         if (firstChapterFillMode)
         {
-            DrawFirstChapterFillStream();
+            if (lyricBuilderLineIndex == 0 && UsesFixedTaskOpeningChoice())
+                DrawFirstChapterChoiceStream();
+            else
+                DrawFirstChapterFillStream();
             return;
         }
 
@@ -1404,7 +1471,8 @@ public sealed partial class ShowMeTheRapDemo
                 6f, 6f), whiteTexture);
             var text = DisplayedLyricPhraseText(phrase, phraseType,
                 phraseIndex, lyricBuilderLineIndex);
-            if (lyricBuilderLineIndex == 0)
+            if (lyricBuilderLineIndex == 0 &&
+                !UsesFixedTaskOpeningChoice())
                 text = FirstChapterOpeningStarter(phrase) +
                        SettingsText(" ______", " ______");
             var textRect = new Rect(rect.x + 18f, rect.y + 6f,
@@ -1671,7 +1739,7 @@ public sealed partial class ShowMeTheRapDemo
             : LyricPlateRect(1179f, 814f, 269f, 105f);
         if (DrawLyricPlateButton(freestyleRect,
                 SettingsText("即兴\n录音", "FREESTYLE\nRECORD"),
-                beatRose, false, true,
+                lyricConsolePurpleBright, false, true,
                 SettingsText("不带歌词引导录音，当前草稿会保留。",
                     "Record without a lyric guide. Your Phrase Rush draft stays saved."),
                 13))
@@ -1688,17 +1756,17 @@ public sealed partial class ShowMeTheRapDemo
         var offset = pressed ? 2f : 0f;
         if (UsesStudioConsoleLyricLayout())
         {
-            // V6 bakes the complete physical button shell into the texture.
-            // Runtime draws only interaction light and the localized caption.
+            // V7 bakes the complete physical button shell into the texture.
+            // A restrained live tint lets each control follow the console's
+            // semantic palette without repainting the metal bezel.
             var bakedFace = new Rect(rect.x + 12f + offset,
                 rect.y + 12f + offset, rect.width - 24f,
                 rect.height - 25f);
-            if (hovered || pressed)
-            {
-                GUI.color = new Color(accentColor.r, accentColor.g,
-                    accentColor.b, pressed ? .20f : .10f);
-                GUI.DrawTexture(bakedFace, whiteTexture);
-            }
+            GUI.color = new Color(accentColor.r, accentColor.g,
+                accentColor.b, enabled
+                    ? pressed ? .22f : hovered ? .14f : .08f
+                    : .02f);
+            GUI.DrawTexture(bakedFace, whiteTexture);
             GUI.color = new Color(accentColor.r, accentColor.g,
                 accentColor.b, enabled ? hovered ? .92f : .52f : .10f);
             GUI.DrawTexture(new Rect(bakedFace.x + 5f, bakedFace.y + 4f,
@@ -2275,6 +2343,11 @@ public sealed partial class ShowMeTheRapDemo
             {
                 firstChapterTemplateInputs[0] = "";
                 firstChapterDetectedRhymeKeys[0] = "";
+                if (UsesFixedTaskOpeningChoice())
+                {
+                    ConfirmCurrentLyricLine();
+                    return;
+                }
                 SetLyricBuilderBossFeedback(SettingsText(
                     "开头定了。现在用你自己的词把第一句收住。这个结尾会成为后面的押韵目标。",
                     "STARTER LOCKED. WRITE YOUR OWN ENDING. THAT SOUND BECOMES THE RHYME TARGET FOR THE NEXT LINE."));
@@ -2536,7 +2609,8 @@ public sealed partial class ShowMeTheRapDemo
         InvalidateLyricBuilderPolish();
         SyncLyricsFromBuilder();
         var completedLine = lyricBuilderLineIndex;
-        if (UsesFirstChapterGuidedLyrics() && completedLine == 0)
+        if (UsesFirstChapterGuidedLyrics() && completedLine == 0 &&
+            !UsesFixedTaskOpeningChoice())
             PlayLyricFirstLineLockSfx();
         RegisterConfirmedLineRhyme(completedLine);
         for (var index = 1; index <= lyricBuilderLines.Length; index++)
@@ -2571,8 +2645,12 @@ public sealed partial class ShowMeTheRapDemo
     private bool CurrentLineHasAllPhrases()
     {
         if (UsesFirstChapterGuidedLyrics())
+        {
+            if (lyricBuilderLineIndex == 0 && UsesFixedTaskOpeningChoice())
+                return FirstChapterSelectedPhrase(0) != null;
             return !string.IsNullOrWhiteSpace(
                        firstChapterTemplateInputs[lyricBuilderLineIndex]);
+        }
         var line = lyricBuilderLines[lyricBuilderLineIndex];
         return line.openingIndex >= 0 && line.actionIndex >= 0 && line.endingIndex >= 0;
     }
@@ -2660,20 +2738,26 @@ public sealed partial class ShowMeTheRapDemo
     private IEnumerator PolishLyricBuilderLines(int generation)
     {
         var rawLines = RawLyricBuilderLines();
+        var writingContextEnglish = UsesProducerFeatContinuationLyrics()
+            ? "The player's first word is the theme. Preserve that theme word and the logical continuation from each line into the next. "
+            : "Theme: " + stillAliveLyricTheme.title + ". ";
+        var writingContextChinese = UsesProducerFeatContinuationLyrics()
+            ? "玩家输入的第一个词就是主题。保留主题词，并保持每一句对上一句的逻辑续写。"
+            : "主题：" + stillAliveLyricTheme.title + "。";
         var prompt = UsesEnglishContent()
             ? "/no_think\n" +
               "Polish these four original rap lines. Output exactly four lines and nothing else. " +
               "Preserve the player's chosen meaning, images, point of view, and key phrases. " +
               "Do not replace the verse, add a title, number the lines, translate them, or introduce a new story. " +
               "Only improve grammar, cadence, punctuation, and transitions. Keep each line concise.\n" +
-              "Theme: Still Alive. Direction: " + CurrentLyricDirection().displayName + ". " +
+              writingContextEnglish + "Direction: " + CurrentLyricDirection().displayName + ". " +
               "Beat: " + beatBpms[beatIndex] + " BPM, " + beatNames[beatIndex] + ".\n" +
               string.Join("\n", rawLines)
             : "/no_think\n" +
               "润色下面四句中文 Rap。只输出四行歌词，不要输出其他内容。" +
               "保留玩家选择的意思、画面、视角和关键短语，不要重写整段，不要加标题或编号，" +
               "不要翻译成英文，也不要引入新的故事。只调整语序、节奏、标点和句子衔接。\n" +
-              "主题：还活着。方向：" + CurrentLyricDirection().displayName + "。" +
+              writingContextChinese + "方向：" + CurrentLyricDirection().displayName + "。" +
               "Beat：" + beatBpms[beatIndex] + " BPM，" + beatNames[beatIndex] + "。\n" +
               string.Join("\n", rawLines);
         var requestData = new OllamaRequest
@@ -3440,7 +3524,11 @@ public sealed partial class ShowMeTheRapDemo
                 : SettingsText("我不敢说每一句都听懂了，但这里面有别人写不出来的东西。大家可能会记住。",
                     "I cannot say I understood every line, but nobody else would have written this. People may remember it.")
             : UsesFirstChapterGuidedLyrics()
-                ? lyricBuilderThemeBriefIndex == 0
+                ? UsesProducerFeatContinuationLyrics()
+                    ? SettingsText(
+                        "四句围绕你定下的主题词，一句接一句走到收尾。逻辑接住了，可以录。",
+                        "ALL FOUR LINES STAY WITH THE THEME WORD YOU SET AND MOVE ONE LINE AT A TIME. THE LOGIC HELD. READY TO RECORD.")
+                    : lyricBuilderThemeBriefIndex == 0
                     ? SettingsText(
                         "这四句已经把地点、行动、冲突和态度接起来了。听得出这是我们自己的开场。",
                         "The four lines now move through place, action, conflict, and attitude. This sounds like our opening statement.")

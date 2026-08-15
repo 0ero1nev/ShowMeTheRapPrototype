@@ -16,6 +16,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         beatIndex = index;
         if (beatSource == null) return;
+        beatSource.loop = true;
         if (beatClips[index] == null)
             beatClips[index] = CreateBeat(beatBpms[index], index, pattern);
         beatSource.clip = beatClips[index];
@@ -171,10 +172,11 @@ public sealed partial class ShowMeTheRapDemo
         {
             beatIndex = ProducerCollabBeatIndex;
             ApplyStylePattern(beatIndex);
-            RebuildBeat();
+            if (!ApplyProducerFeatBeat(true))
+                RebuildBeat();
             status = SettingsText(
-                $"制作人合作条款：本次只能使用 {beatNames[beatIndex]}",
-                $"PRODUCER COLLAB TERM: USE {beatNames[beatIndex]} FOR THIS TRACK");
+                "FEAT // BASEMENT CHROME · 制作人的 Beat 已从头播放",
+                "FEAT // BASEMENT CHROME · PRODUCER BEAT RESTARTED");
             return;
         }
         beatIndex = ThemeBeatIndex();
@@ -459,6 +461,7 @@ public sealed partial class ShowMeTheRapDemo
         bool playImmediately = true)
     {
         if (beatSource == null) return;
+        beatSource.loop = true;
         SyncMelodyRollFromPattern();
         var previousTime = beatSource.clip != null ? beatSource.time : 0f;
         beatClips[beatIndex] = CreateBeat(beatBpms[beatIndex], beatIndex, pattern);
@@ -486,6 +489,30 @@ public sealed partial class ShowMeTheRapDemo
             beatSource.Stop();
             beatSource.time = 0f;
         }
+    }
+
+    private bool ApplyProducerFeatBeat(bool playFromStart)
+    {
+        if (beatSource == null) return false;
+        if (producerFeatBeatClip == null)
+            producerFeatBeatClip = Resources.Load<AudioClip>(
+                "Audio/Feat/BasementChromeFeat60");
+        if (producerFeatBeatClip == null)
+        {
+            Debug.LogWarning(
+                "FEAT beat Audio/Feat/BasementChromeFeat60 was not found.");
+            return false;
+        }
+
+        beatSource.Stop();
+        beatSource.clip = producerFeatBeatClip;
+        // The producer file is the writing-room backing track. Keep it looping
+        // so the Lyrics page never falls silent after its first 60-second pass.
+        beatSource.loop = true;
+        beatSource.time = 0f;
+        if (playFromStart)
+            beatSource.Play();
+        return true;
     }
 
     private void SyncMelodyRollFromPattern()

@@ -803,7 +803,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool MicrophoneInputContextActive()
     {
-        return stage == Stage.Record || dissBattleOpen;
+        return stage == Stage.Record || stage == Stage.Freestyle ||
+               dissBattleOpen;
     }
 
     private IEnumerator PrepareMicrophoneInputRoutine(int generation)
@@ -2461,7 +2462,6 @@ public sealed partial class ShowMeTheRapDemo
     {
         var line = new RhymeLine();
         if (string.IsNullOrWhiteSpace(segment)) return line;
-        EnsureRhymeDataLoaded(ContainsCjk(segment));
 
         var endingIndex = segment.Length - 1;
         while (endingIndex >= 0 && !char.IsLetterOrDigit(segment[endingIndex]))
@@ -2471,7 +2471,15 @@ public sealed partial class ShowMeTheRapDemo
             endingIndex--;
         if (endingIndex < 0) return line;
 
-        if (segment[endingIndex] >= 0x3400 && segment[endingIndex] <= 0x9fff)
+        // Mixed-language lyrics are common (for example a Chinese sentence
+        // ending in "Verse" or an English word followed by 啊). Rhyme data
+        // must follow the actual final pronounceable token, not whether any
+        // CJK character exists somewhere earlier in the full line.
+        var endingIsCjk = segment[endingIndex] >= 0x3400 &&
+                          segment[endingIndex] <= 0x9fff;
+        EnsureRhymeDataLoaded(endingIsCjk);
+
+        if (endingIsCjk)
         {
             line.lastToken = segment[endingIndex].ToString();
             var display = new StringBuilder();
@@ -2502,7 +2510,8 @@ public sealed partial class ShowMeTheRapDemo
              index >= 0 && line.exactUnits.Count < 3; index--)
         {
             var word = matches[index].Value;
-            if (!englishRhymeReadings.TryGetValue(word, out var pronunciation))
+            if (englishRhymeReadings == null ||
+                !englishRhymeReadings.TryGetValue(word, out var pronunciation))
                 pronunciation = EnglishSpellingRhyme(word);
             if (string.IsNullOrWhiteSpace(pronunciation)) continue;
             endingWords.Insert(0, word);
@@ -2586,8 +2595,9 @@ public sealed partial class ShowMeTheRapDemo
             case "an": case "ian": case "uan": case "van": return "AN";
             case "en": case "in": case "uen": case "vn": return "EN";
             case "ang": case "iang": case "uang": return "ANG";
-            case "eng": case "ing": case "ueng": case "ong": case "iong":
-                return "ENG";
+            case "eng": case "ueng": return "ENG";
+            case "ing": return "ING";
+            case "ong": case "iong": return "ONG";
             default: return final.ToUpperInvariant();
         }
     }

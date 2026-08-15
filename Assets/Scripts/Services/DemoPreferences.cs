@@ -90,7 +90,7 @@ internal static class DemoPreferences
 
     public static void SelectUiLanguage(int language)
     {
-        PlayerPrefs.SetInt(UiLanguageKey, Mathf.Clamp(language, 0, 1));
+        PlayerPrefs.SetInt(UiLanguageKey, Mathf.Clamp(language, 0, 3));
         PlayerPrefs.Save();
     }
 
@@ -104,7 +104,7 @@ internal static class DemoPreferences
         int recognitionLanguage)
     {
         SetMasterVolume(volume);
-        PlayerPrefs.SetInt(UiLanguageKey, Mathf.Clamp(uiLanguage, 0, 1));
+        PlayerPrefs.SetInt(UiLanguageKey, Mathf.Clamp(uiLanguage, 0, 3));
         PlayerPrefs.SetInt(RecognitionLanguageKey,
             Mathf.Clamp(recognitionLanguage, 0, 4));
         PlayerPrefs.Save();

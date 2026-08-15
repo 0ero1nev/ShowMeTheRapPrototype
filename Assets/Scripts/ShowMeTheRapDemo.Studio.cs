@@ -15,6 +15,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     // the career HUD. Moving the texture down by this amount makes its visible
     // top edge begin at y=108, directly below the HUD reservation.
     private const float StudioBackgroundShiftY = 60f;
+    private const int InternetDistrictTrafficRequirement = 5000;
+    private static readonly int[] InternetPianoWhiteSemitones =
+        { 0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23 };
 
     private void DrawStudioLampFlicker()
     {
@@ -212,6 +215,195 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
+    private void DrawInternetStudioHubInteractables()
+    {
+        var blocked = phoneOpen || storeOpen || cityMapOpen;
+        var keybed = InternetStudioSourceToGuiRect(new Rect(650f, 570f,
+            280f, 52f));
+
+        if (!blocked)
+        {
+            UseHandCursor(keybed);
+            DrawWorldHotspot(keybed,
+                SettingsText("MIDI 键盘", "MIDI KEYBOARD"),
+                SettingsText("点击琴键 · 每个键都有音高",
+                    "CLICK A KEY · EACH KEY HAS ITS OWN PITCH"));
+
+            var pointer = Event.current.mousePosition;
+            var hoveredSemitone = keybed.Contains(pointer)
+                ? InternetPianoSemitoneAt(keybed, pointer)
+                : -1;
+            var highlightedSemitone = Time.unscaledTime < internetPianoKeyFlashUntil
+                ? internetPianoLastSemitone : hoveredSemitone;
+            if (highlightedSemitone >= 0 &&
+                TryGetInternetPianoKeyRect(keybed, highlightedSemitone,
+                    out var keyRect, out var blackKey))
+            {
+                var accentColor = blackKey ? beatRose : beatIce;
+                var alpha = highlightedSemitone == internetPianoLastSemitone &&
+                            Time.unscaledTime < internetPianoKeyFlashUntil
+                    ? .46f : .20f;
+                GUI.color = new Color(accentColor.r, accentColor.g,
+                    accentColor.b, alpha);
+                GUI.DrawTexture(keyRect, whiteTexture);
+                GUI.color = Color.white;
+            }
+
+            if (Event.current.type == EventType.MouseDown &&
+                Event.current.button == 0 && hoveredSemitone >= 0)
+            {
+                PlayInternetPianoKey(hoveredSemitone);
+                Event.current.Use();
+            }
+        }
+
+        if (!string.IsNullOrEmpty(studioToast) &&
+            Time.unscaledTime < studioToastUntil && !phoneOpen && !storeOpen)
+        {
+            var toast = new Rect(330f, 650f, 520f, 48f);
+            GUI.color = new Color(.035f, .025f, .052f, .94f);
+            GUI.DrawTexture(toast, whiteTexture);
+            GUI.color = beatIce;
+            GUI.DrawTexture(new Rect(toast.x, toast.y, 5f, toast.height),
+                whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(toast.x + 18f, toast.y + 10f,
+                toast.width - 30f, 30f), studioToast, smallStyle);
+        }
+    }
+
+    private int InternetPianoSemitoneAt(Rect keybed, Vector2 pointer)
+    {
+        var whiteWidth = keybed.width / InternetPianoWhiteSemitones.Length;
+        for (var index = 0; index < InternetPianoWhiteSemitones.Length - 1;
+             index++)
+        {
+            if (InternetPianoWhiteSemitones[index + 1] -
+                InternetPianoWhiteSemitones[index] != 2)
+                continue;
+            var blackRect = new Rect(keybed.x + (index + 1) * whiteWidth -
+                                     whiteWidth * .28f,
+                keybed.y, whiteWidth * .56f, keybed.height * .62f);
+            if (blackRect.Contains(pointer))
+                return InternetPianoWhiteSemitones[index] + 1;
+        }
+
+        var whiteIndex = Mathf.Clamp(Mathf.FloorToInt(
+            (pointer.x - keybed.x) / whiteWidth), 0,
+            InternetPianoWhiteSemitones.Length - 1);
+        return InternetPianoWhiteSemitones[whiteIndex];
+    }
+
+    private bool TryGetInternetPianoKeyRect(Rect keybed, int semitone,
+        out Rect keyRect, out bool blackKey)
+    {
+        var whiteWidth = keybed.width / InternetPianoWhiteSemitones.Length;
+        var whiteIndex = Array.IndexOf(InternetPianoWhiteSemitones, semitone);
+        if (whiteIndex >= 0)
+        {
+            keyRect = new Rect(keybed.x + whiteIndex * whiteWidth + 1f,
+                keybed.y + 1f, Mathf.Max(2f, whiteWidth - 2f),
+                keybed.height - 2f);
+            blackKey = false;
+            return true;
+        }
+
+        for (var index = 0; index < InternetPianoWhiteSemitones.Length - 1;
+             index++)
+        {
+            if (InternetPianoWhiteSemitones[index] + 1 != semitone ||
+                InternetPianoWhiteSemitones[index + 1] -
+                InternetPianoWhiteSemitones[index] != 2)
+                continue;
+            keyRect = new Rect(keybed.x + (index + 1) * whiteWidth -
+                               whiteWidth * .28f,
+                keybed.y, whiteWidth * .56f, keybed.height * .62f);
+            blackKey = true;
+            return true;
+        }
+
+        keyRect = Rect.zero;
+        blackKey = false;
+        return false;
+    }
+
+    private void PlayInternetPianoKey(int semitone)
+    {
+        semitone = Mathf.Clamp(semitone, 0, internetPianoKeyClips.Length - 1);
+        if (internetPianoKeyClips[semitone] == null)
+            internetPianoKeyClips[semitone] = BuildInternetPianoKeyClip(semitone);
+        var clip = internetPianoKeyClips[semitone];
+        if (clip == null) return;
+
+        if (padSource == null)
+        {
+            padSource = gameObject.AddComponent<AudioSource>();
+            padSource.playOnAwake = false;
+            padSource.volume = .82f;
+        }
+        padSource.enabled = true;
+        padSource.mute = false;
+        padSource.loop = false;
+        padSource.pitch = 1f;
+        padSource.spatialBlend = 0f;
+        padSource.PlayOneShot(clip, .88f);
+        internetPianoLastSemitone = semitone;
+        internetPianoKeyFlashUntil = Time.unscaledTime + .20f;
+    }
+
+    private AudioClip BuildInternetPianoKeyClip(int semitone)
+    {
+        const int rate = 44100;
+        const float duration = 1.18f;
+        var length = Mathf.RoundToInt(rate * duration);
+        var data = new float[length];
+        var frequency = 261.63f * Mathf.Pow(2f, semitone / 12f);
+        for (var sample = 0; sample < length; sample++)
+        {
+            var time = sample / (float)rate;
+            float voice;
+            if (HasSampleBank(uprightPianoSamples))
+            {
+                var body = ReadPitchedInstrumentSample(uprightPianoSamples,
+                    uprightPianoSampleFrequencies, frequency, time);
+                var brightness = ReadPitchedInstrumentSample(uprightPianoSamples,
+                    uprightPianoSampleFrequencies, frequency * 2f, time) * .10f;
+                var hammer = Mathf.Sin(2f * Mathf.PI * frequency * 4f * time) *
+                             Mathf.Exp(-time * 42f) * .07f;
+                voice = body * .96f + brightness + hammer;
+            }
+            else
+            {
+                var hammer = Mathf.Sin(2f * Mathf.PI * frequency * 4f * time) *
+                             Mathf.Exp(-time * 32f) * .20f;
+                voice = ReadWavetable(electricPianoWave, frequency, time) * .82f +
+                        ReadWavetable(electricPianoWave, frequency * .5f, time) *
+                        .14f + hammer;
+            }
+
+            var attack = Mathf.Clamp01(time * 90f);
+            var decay = Mathf.Exp(-time * 2.05f);
+            var tail = Mathf.Clamp01((duration - time) / .09f);
+            data[sample] = Mathf.Clamp(voice * attack * decay * tail * .86f,
+                -1f, 1f);
+        }
+
+        var clip = AudioClip.Create($"Internet Piano {semitone:00}",
+            length, 1, rate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    private Rect InternetStudioSourceToGuiRect(Rect source)
+    {
+        if (internetStudioTexture == null) return source;
+        var scale = 1180f / internetStudioTexture.width;
+        var top = (760f - internetStudioTexture.height * scale) * .5f +
+                  StudioBackgroundShiftY;
+        return new Rect(source.x * scale, top + source.y * scale,
+            source.width * scale, source.height * scale);
+    }
+
     private void DrawStudioCareerHud()
     {
         var usingFiveScreenPlate = EnsureStudioCareerHudPlateV2();
@@ -368,9 +560,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "City map | View the districts your label can enter.")), GUIStyle.none))
         {
             cityMapOpen = true;
-            cityMapMessage = SettingsText(
-                "当前据点：地下录音室",
-                "CURRENT BASE: UNDERGROUND STUDIO");
+            cityMapMessage = internetStudioActive
+                ? SettingsText("当前据点：互联网录音室",
+                    "CURRENT BASE: INTERNET STUDIO")
+                : SettingsText("当前据点：地下录音室",
+                    "CURRENT BASE: UNDERGROUND STUDIO");
         }
         GUI.enabled = wasEnabled;
     }
@@ -408,8 +602,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.DrawTexture(mapRect, whiteTexture);
         }
 
-        if (careerCityLockMaskTexture == null)
-            careerCityLockMaskTexture = BuildCareerCityLockMask();
+        var internetUnlocked = IsInternetDistrictUnlocked();
+        if (careerCityLockMaskTexture == null ||
+            careerCityLockMaskInternetUnlocked != internetUnlocked)
+        {
+            if (careerCityLockMaskTexture != null)
+                Destroy(careerCityLockMaskTexture);
+            careerCityLockMaskTexture = BuildCareerCityLockMask(internetUnlocked);
+            careerCityLockMaskInternetUnlocked = internetUnlocked;
+        }
         GUI.color = Color.white;
         GUI.DrawTexture(mapRect, careerCityLockMaskTexture,
             ScaleMode.StretchToFill, true);
@@ -438,9 +639,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawLockedMapDistrict(downtown,
             SettingsText("市中心", "DOWNTOWN"),
             SettingsText("未解锁 · 需要更多粉丝", "LOCKED · REQUIRES MORE FANS"));
-        DrawLockedMapDistrict(internet,
-            SettingsText("互联网流量区", "INTERNET DISTRICT"),
-            SettingsText("未解锁 · 需要互联网流量", "LOCKED · REQUIRES VIRAL REACH"));
+        if (internetUnlocked)
+            DrawUnlockedInternetDistrict(internet);
+        else
+            DrawLockedMapDistrict(internet,
+                SettingsText("互联网流量区", "INTERNET DISTRICT"),
+                SettingsText(
+                    $"需要互联网流量 {InternetDistrictTrafficRequirement:N0} · 当前 {internetTraffic:N0}",
+                    $"REQUIRES {InternetDistrictTrafficRequirement:N0} NET TRAFFIC · CURRENT {internetTraffic:N0}"));
         DrawLockedMapDistrict(industrial,
             SettingsText("工业区", "INDUSTRIAL ZONE"),
             SettingsText("未解锁 · 需要街头声望", "LOCKED · REQUIRES STREET CRED"));
@@ -474,7 +680,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             mapRect.width * width, mapRect.height * height);
     }
 
-    private static Texture2D BuildCareerCityLockMask()
+    private static Texture2D BuildCareerCityLockMask(bool internetUnlocked)
     {
         const int width = 256;
         const int height = 144;
@@ -512,7 +718,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var point = new Vector2(x / (float)(width - 1),
                 1f - y / (float)(height - 1));
             var locked = PointInsideMapPolygon(point, downtown) ||
-                         PointInsideMapPolygon(point, internet) ||
+                         !internetUnlocked && PointInsideMapPolygon(point, internet) ||
                          PointInsideMapPolygon(point, industrial);
             pixels[y * width + x] = locked
                 ? new Color32(1, 3, 12, 158)
@@ -572,17 +778,54 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         };
         stateStyle.normal.textColor = hovered ? Color.white : beatIce;
         GUI.Label(stateRect,
-            SettingsText("当前据点 · 已解锁", "CURRENT BASE · UNLOCKED"),
+            internetStudioActive
+                ? SettingsText("已解锁 · 地下录音室", "UNLOCKED · UNDERGROUND STUDIO")
+                : SettingsText("当前据点 · 已解锁", "CURRENT BASE · UNLOCKED"),
             stateStyle);
 
         UseHandCursor(hotspot);
         if (GUI.Button(hotspot, GUIContent.none, GUIStyle.none))
         {
+            internetStudioActive = false;
             cityMapOpen = false;
             studioToast = SettingsText("已返回地下录音室",
                 "RETURNED TO UNDERGROUND STUDIO");
             studioToastUntil = Time.unscaledTime + 2.4f;
         }
+    }
+
+    private bool IsInternetDistrictUnlocked()
+    {
+        return internetTraffic >= InternetDistrictTrafficRequirement;
+    }
+
+    private void DrawUnlockedInternetDistrict(Rect hotspot)
+    {
+        var hovered = hotspot.Contains(Event.current.mousePosition);
+        var stateRect = new Rect(hotspot.center.x - 116f,
+            hotspot.yMax - 34f, 232f, 24f);
+        var stateStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 12,
+            fontStyle = FontStyle.Bold
+        };
+        stateStyle.normal.textColor = hovered ? Color.white : acid;
+        GUI.Label(stateRect,
+            internetStudioActive
+                ? SettingsText("当前据点 · 互联网录音室",
+                    "CURRENT BASE · INTERNET STUDIO")
+                : SettingsText("已解锁 · 点击进入", "UNLOCKED · ENTER"),
+            stateStyle);
+
+        UseHandCursor(hotspot);
+        if (!GUI.Button(hotspot, GUIContent.none, GUIStyle.none)) return;
+        internetStudioActive = true;
+        cityMapOpen = false;
+        studioToast = SettingsText(
+            "互联网录音室已接入 · 点击 MIDI 键盘可以演奏",
+            "INTERNET STUDIO ONLINE · CLICK THE MIDI KEYS TO PLAY");
+        studioToastUntil = Time.unscaledTime + 3.2f;
     }
 
     private void DrawStudioHudModule(Rect rect, Color accentColor)
@@ -1103,10 +1346,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             {
                 beatIndex = ProducerCollabBeatIndex;
                 ApplyStylePattern(beatIndex);
-                RebuildBeat();
+                if (!ApplyProducerFeatBeat(true))
+                    RebuildBeat();
                 status = SettingsText(
-                    $"@808ARCHIVE 合作进行中 · Beat 已锁定为 {beatNames[beatIndex]}",
-                    $"@808ARCHIVE COLLAB ACTIVE · BEAT LOCKED TO {beatNames[beatIndex]}");
+                    "@808ARCHIVE 合作进行中 · 制作人的 Beat 已从头播放",
+                    "@808ARCHIVE COLLAB ACTIVE · PRODUCER BEAT RESTARTED");
             }
             else
                 status = SettingsText("Beat 草稿已恢复 · 继续调整，或重新录制鼓点",
@@ -1649,6 +1893,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? SettingsText("新合作消息", "NEW COLLAB MESSAGE")
                 : phoneMessagePopupContact == DissContactIndex
                     ? SettingsText("新入口解锁", "NEW ENTRANCE UNLOCKED")
+                : phoneMessagePopupContact == ListenerContactIndex
+                    ? SettingsText("来自听众的新消息", "NEW LISTENER MESSAGE")
                 : Loc(phoneMessagePopupContact == 0
                 ? "phone.contact.new_message"
                 : "phone.contact.new"), popupTagStyle);
@@ -1658,6 +1904,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? "@808ARCHIVE"
                 : phoneMessagePopupContact == DissContactIndex
                     ? Loc("contact.diss.name")
+                : phoneMessagePopupContact == ListenerContactIndex
+                    ? "@LASTSEEN_2AM"
                 : phoneMessagePopupContact == 1 ? "DJ MIKE" :
                   PublisherName(phoneMessagePopupContact), popupNameStyle);
         GUI.color = new Color(.88f, .85f, .91f, visible);
@@ -1668,6 +1916,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 : phoneMessagePopupContact == DissContactIndex
                     ? SettingsText("地下 DISS 战入口已开启。",
                         "UNDERGROUND DISS ENTRANCE IS NOW OPEN.")
+                : phoneMessagePopupContact == ListenerContactIndex
+                    ? SettingsText("你们接受点歌吗？",
+                        "YOU GUYS TAKE REQUESTS?")
                 : phoneMessagePopupContact == 0
                 ? completedTasks[1] && !DreamIntroComplete()
                     ? SettingsText("两首了。聊聊？",
@@ -1703,10 +1954,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         contactsUnread = false;
         if (phoneMessagePopupContact == 1)
             djMikeContactNew = false;
+        if (phoneMessagePopupContact == ListenerContactIndex)
+            listenerContactNew = false;
         if (phoneMessagePopupContact == ProducerContactIndex)
             producerContactUnread = false;
         if (phoneMessagePopupContact == DissContactIndex)
             dissContactNew = false;
+        taskUnread = listenerContactNew || dissContactNew ||
+                     producerContactUnread;
+        contactsUnread = taskUnread;
         phoneNotificationSoundActive = false;
         if (phoneNotificationSource != null)
             phoneNotificationSource.Stop();
@@ -1777,6 +2033,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawDesktopAppLabel(soundrein, "SOUNDREIN");
         DrawDesktopAppLabel(jobs, SettingsText("任务消息", "BRIEFS"));
         DrawDesktopAppLabel(archive, SettingsText("作品档案", "ARCHIVE"));
+        DrawPinnedFreestyleInvite(screen);
 
         if (GUI.Button(contacts,
                 new GUIContent("", Loc("phone.desktop.contacts.tooltip")), GUIStyle.none))
@@ -1814,6 +2071,58 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             phoneScroll = Vector2.zero;
             status = Loc("phone.desktop.archive.status");
         }
+    }
+
+    private void DrawPinnedFreestyleInvite(Rect screen)
+    {
+        var card = new Rect(screen.x + 14f, screen.yMax - 104f,
+            screen.width - 28f, 78f);
+        var hovered = card.Contains(Event.current.mousePosition);
+        GUI.color = new Color(.012f, .009f, .020f, .95f);
+        GUI.DrawTexture(card, whiteTexture);
+        GUI.color = hovered ? beatIce : new Color(beatRose.r, beatRose.g,
+            beatRose.b, .82f);
+        GUI.DrawTexture(new Rect(card.x, card.y, 4f, card.height),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(card.x, card.y, card.width, 2f),
+            whiteTexture);
+        GUI.color = new Color(.18f, .15f, .22f);
+        GUI.DrawTexture(new Rect(card.x, card.yMax - 2f, card.width, 2f),
+            whiteTexture);
+
+        GUI.color = beatIce;
+        GUI.Label(new Rect(card.x + 14f, card.y + 8f,
+            card.width - 116f, 18f),
+            SettingsText("置顶事件 · @B1MENT_RADIO",
+                "PINNED EVENT · @B1MENT_RADIO"), phoneNavStyle);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(card.x + 14f, card.y + 27f,
+            card.width - 112f, 30f),
+            SettingsText("地下电台 Freestyle 邀约",
+                "UNDERGROUND RADIO FREESTYLE"), phoneContactNameStyle);
+        GUI.color = hovered ? Color.white : beatRose;
+        GUI.Label(new Rect(card.xMax - 96f, card.y + 24f, 78f, 30f),
+            SettingsText("查看 >", "OPEN >"), phoneNavStyle);
+        GUI.color = Color.white;
+        if (hovered) UseHandCursor(card);
+        if (GUI.Button(card, GUIContent.none, GUIStyle.none))
+            OpenPinnedFreestyleInvite();
+    }
+
+    private void OpenPinnedFreestyleInvite()
+    {
+        careerEventIndex = 0;
+        careerEventPending = true;
+        careerEventResolved = false;
+        careerEventResult = "";
+        if (careerEventSeen != null && careerEventSeen.Length > 0)
+            careerEventSeen[0] = true;
+        phoneAppPage = 1;
+        phoneScroll = Vector2.zero;
+        taskUnread = false;
+        contactsUnread = false;
+        status = SettingsText("已打开置顶 Freestyle 邀约",
+            "PINNED FREESTYLE INVITE OPENED");
     }
 
     private void DrawContactsAppIcon(Rect contacts)
@@ -2091,7 +2400,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var nameRect = new Rect(drawnRow.x + 78f,
                 drawnRow.y + 8f, timeRect.x - drawnRow.x - 88f, 24f);
             GUI.Label(nameRect, PublisherName(i), contactNameStyle);
-            if (i == 1 && djMikeContactNew)
+            if ((i == 1 && djMikeContactNew) ||
+                (i == ListenerContactIndex && listenerContactNew))
             {
                 GUI.color = acid;
                 GUI.Label(new Rect(timeRect.x - 40f, timeRect.y,
@@ -2110,6 +2420,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 : i == 1 && !DjMikeIntroComplete()
                 ? SettingsText("新消息：刚听了你们的新歌。",
                     "NEW MESSAGE: HEARD YOUR NEW TRACK.")
+                : i == ListenerContactIndex && !HeartbreakIntroComplete()
+                ? SettingsText("新消息：你们接受点歌吗？",
+                    "NEW MESSAGE: YOU GUYS TAKE REQUESTS?")
                 : pendingTask >= 0
                 ? SettingsText($"新任务：《{BriefTitleAt(pendingTask)}》",
                     $"NEW JOB: {BriefTitleAt(pendingTask)}")
@@ -2126,6 +2439,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             {
                 if (i == 1)
                     djMikeContactNew = false;
+                if (i == ListenerContactIndex)
+                {
+                    listenerContactNew = false;
+                    taskUnread = dissContactNew || producerContactUnread;
+                    phoneNotificationWasPending = false;
+                }
                 selectedPublisher = i;
                 phoneAppPage = 4;
                 phoneScroll = Vector2.zero;
@@ -2346,6 +2665,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (selectedPublisher == 1)
         {
             DrawDjMikeInteractiveChat(phone, contentX, contentWidth);
+            return;
+        }
+
+        if (selectedPublisher == ListenerContactIndex)
+        {
+            DrawHeartbreakInteractiveChat(phone, contentX, contentWidth);
             return;
         }
 
@@ -2880,6 +3205,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void SelectDjMikeReply(int option, ProtagonistReplyTone tone)
     {
         if (djMikeDialogueStep < 0 || djMikeDialogueStep >= 3) return;
+        PlayDialogueChoiceConfirm();
         djMikeDialogueChoices[djMikeDialogueStep] = option;
         if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
         else if (tone == ProtagonistReplyTone.Weird) protagonistWeird++;
@@ -2888,7 +3214,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         djMikeResponseRevealCount = 0;
         djMikeNextRevealAt = Time.unscaledTime + .62f;
         phoneScroll = new Vector2(0f, 99999f);
-        PlayReleaseSfx(releaseTickClip, 1f + djMikeDialogueStep * .05f, .42f);
         status = SettingsText("DJ Mike 正在输入……", "DJ MIKE IS TYPING...");
     }
 
@@ -2920,6 +3245,390 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return djMikeResponseRevealCount <
                DjMikeResponseLines(djMikeDialogueStep - 1,
                    djMikeDialogueChoices[djMikeDialogueStep - 1]).Count;
+    }
+
+    private void DrawHeartbreakInteractiveChat(Rect phone, float contentX,
+        float contentWidth)
+    {
+        UpdateHeartbreakDialogueReveal();
+        var conversation = BuildHeartbreakConversation();
+        var waitingForReply = HeartbreakResponsePending();
+        var optionsVisible = heartbreakDialogueStep < 3 && !waitingForReply;
+        const float chatHeight = 292f;
+        var scrollArea = new Rect(contentX, phone.y + 187f,
+            contentWidth, chatHeight);
+        DrawPhoneInsetPanel(scrollArea, new Color(.012f, .012f, .022f),
+            false, false);
+        var viewport = new Rect(scrollArea.x + 5f, scrollArea.y + 5f,
+            scrollArea.width - 10f, scrollArea.height - 10f);
+        var viewWidth = contentWidth - 18f;
+        var bubbleWidth = viewWidth - 64f;
+        var style = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 13,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var heights = new float[conversation.Count];
+        var viewHeight = 4f;
+        for (var index = 0; index < conversation.Count; index++)
+        {
+            var textHeight = style.CalcHeight(
+                new GUIContent(conversation[index].text), bubbleWidth - 24f);
+            heights[index] = Mathf.Max(48f, textHeight + 21f);
+            viewHeight += heights[index] + 10f;
+        }
+        viewHeight = Mathf.Max(viewport.height, viewHeight + 4f);
+        phoneScroll = BeginFunctionalVerticalScrollView(viewport, phoneScroll,
+            new Rect(0f, 0f, viewWidth, viewHeight));
+        var messageY = 4f;
+        for (var index = 0; index < conversation.Count; index++)
+        {
+            var message = conversation[index];
+            var bubbleX = message.mine ? viewWidth - bubbleWidth - 5f : 42f;
+            var bubble = new Rect(bubbleX, messageY, bubbleWidth,
+                heights[index]);
+            if (!message.mine)
+                DrawContactAvatar(new Rect(3f, messageY + 5f, 34f, 34f),
+                    ListenerContactIndex, true);
+            GUI.color = message.mine ? new Color(.16f, .065f, .21f) :
+                new Color(.055f, .043f, .073f);
+            GUI.DrawTexture(bubble, whiteTexture);
+            GUI.color = message.mine ? beatRose : new Color(.43f, .23f, .54f);
+            GUI.DrawTexture(new Rect(bubble.x, bubble.y, bubble.width, 1f),
+                whiteTexture);
+            GUI.DrawTexture(new Rect(message.mine ? bubble.xMax - 3f : bubble.x,
+                bubble.y, 3f, bubble.height), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(bubble.x + 12f, bubble.y + 7f,
+                    bubble.width - 24f, bubble.height - 16f),
+                message.text, style);
+            messageY += bubble.height + 10f;
+        }
+        EndFunctionalVerticalScrollView(viewport, ref phoneScroll, viewHeight);
+
+        if (waitingForReply)
+        {
+            DrawPhoneTypingIndicator(new Rect(contentX, phone.y + 489f,
+                contentWidth, 42f), "@LASTSEEN_2AM");
+            return;
+        }
+
+        if (optionsVisible)
+        {
+            var options = HeartbreakReplyOptions(heartbreakDialogueStep);
+            var optionY = phone.y + 489f;
+            for (var option = 0; option < options.Length; option++)
+            {
+                var rect = new Rect(contentX, optionY + option * 42f,
+                    contentWidth, 38f);
+                if (!DrawDjMikeReplyButton(rect, options[option], option))
+                    continue;
+                SelectHeartbreakReply(option, options[option].tone);
+                return;
+            }
+            return;
+        }
+
+        if (HeartbreakIntroComplete())
+            DrawHeartbreakMissionCard(new Rect(contentX, phone.y + 489f,
+                contentWidth, 126f), NextAvailableTaskForPublisher(
+                    ListenerContactIndex));
+    }
+
+    private List<DjMikeChatLine> BuildHeartbreakConversation()
+    {
+        var result = new List<DjMikeChatLine>
+        {
+            new DjMikeChatLine { text = SettingsText(
+                "你们接受点歌吗？", "YOU GUYS TAKE REQUESTS?") }
+        };
+        if (heartbreakDialogueStep <= 0) return result;
+        AddHeartbreakChoice(result, 0);
+        var firstResponse = HeartbreakResponseLines(0,
+            heartbreakDialogueChoices[0]);
+        AddRevealedDjMikeLines(result, firstResponse,
+            heartbreakDialogueStep == 1
+                ? heartbreakDialogueRevealCount : firstResponse.Count);
+
+        if (heartbreakDialogueStep <= 1) return result;
+        AddHeartbreakChoice(result, 1);
+        var secondResponse = HeartbreakResponseLines(1,
+            heartbreakDialogueChoices[1]);
+        AddRevealedDjMikeLines(result, secondResponse,
+            heartbreakDialogueStep == 2
+                ? heartbreakDialogueRevealCount : secondResponse.Count);
+
+        if (heartbreakDialogueStep <= 2) return result;
+        AddHeartbreakChoice(result, 2);
+        AddRevealedDjMikeLines(result,
+            HeartbreakResponseLines(2, heartbreakDialogueChoices[2]),
+            heartbreakDialogueRevealCount);
+        return result;
+    }
+
+    private void AddHeartbreakChoice(List<DjMikeChatLine> lines, int step)
+    {
+        var choice = heartbreakDialogueChoices[step];
+        if (choice < 0) return;
+        lines.Add(new DjMikeChatLine
+        {
+            mine = true,
+            text = HeartbreakReplyOptions(step)[choice].text
+        });
+    }
+
+    private List<DjMikeChatLine> HeartbreakResponseLines(int step, int choice)
+    {
+        var lines = new List<DjMikeChatLine>();
+        if (step == 0)
+        {
+            if (choice == 0)
+            {
+                AddDjMikeLine(lines, false, "没什么钱。", "DON'T HAVE MUCH.");
+                AddDjMikeLine(lines, true, "那主要看故事。",
+                    "THEN I MAINLY CARE ABOUT THE STORY.");
+            }
+            else if (choice == 1)
+            {
+                AddDjMikeLine(lines, false, "……那可能找对人了。",
+                    "...THEN I MIGHT BE IN THE RIGHT PLACE.");
+            }
+            else
+            {
+                AddDjMikeLine(lines, false,
+                    "行。\n那我尽量说得值得已读。",
+                    "ALRIGHT.\nI'LL TRY TO MAKE IT WORTH READING.");
+            }
+            AddDjMikeLine(lines, false,
+                "我跟一个人在一起四年。\n上周分了。",
+                "I WAS WITH SOMEONE FOR FOUR YEARS.\nWE BROKE UP LAST WEEK.");
+            AddDjMikeLine(lines, false,
+                "她走的时候什么都带走了。",
+                "SHE TOOK EVERYTHING WHEN SHE LEFT.");
+            return lines;
+        }
+
+        if (step == 1)
+        {
+            if (choice == 0)
+            {
+                AddDjMikeLine(lines, false,
+                    "我本来也这么想。\n但她东西没了以后——\n房间反而到处都是她。",
+                    "THAT'S WHAT I THOUGHT.\nBUT AFTER ALL HER STUFF WAS GONE—\nSOMEHOW SHE WAS STILL EVERYWHERE.");
+                AddDjMikeLine(lines, true,
+                    "这句比你前面的强。",
+                    "THAT LINE'S BETTER THAN EVERYTHING YOU SAID BEFORE.");
+                AddDjMikeLine(lines, false,
+                    "……你现在是在挑歌词？",
+                    "...ARE YOU PICKING OUT LYRICS RIGHT NOW?");
+                AddDjMikeLine(lines, true, "职业病。",
+                    "OCCUPATIONAL HAZARD.");
+            }
+            else if (choice == 1)
+            {
+                AddDjMikeLine(lines, false,
+                    "不然呢？\n要我从第一次见面开始讲？",
+                    "WHAT ELSE DO YOU WANT?\nYOU WANT ME TO START FROM THE DAY WE MET?");
+                AddDjMikeLine(lines, true,
+                    "别。\n歌没那么长。",
+                    "DON'T.\nSONG AIN'T THAT LONG.");
+                AddDjMikeLine(lines, false,
+                    "你这人一直这样？", "YOU ALWAYS LIKE THIS?");
+                AddDjMikeLine(lines, true,
+                    "按字收费。", "I CHARGE BY THE WORD.");
+            }
+            else
+            {
+                AddDjMikeLine(lines, false,
+                    "……不知道。\n可能就剩一堆想删又没删的东西。",
+                    "...I DON'T KNOW.\nGUESS A BUNCH OF STUFF I KEEP MEANING TO DELETE.");
+                AddDjMikeLine(lines, true,
+                    "那就有东西写了。", "NOW WE GOT SOMETHING TO WRITE ABOUT.");
+            }
+            AddDjMikeLine(lines, false,
+                "其实我不是想让你写她。",
+                "I DON'T REALLY WANT YOU TO WRITE ABOUT HER.");
+            AddDjMikeLine(lines, false,
+                "我想写那种……\n\n人已经走了，\n但生活里到处还是她的感觉。",
+                "I WANT THAT FEELING WHEN...\n\nSOMEONE'S GONE,\nBUT SOMEHOW THEY'RE STILL EVERYWHERE.");
+            return lines;
+        }
+
+        if (choice == 0)
+        {
+            AddDjMikeLine(lines, false, "所以，能做？",
+                "SO, CAN YOU DO IT?");
+            AddDjMikeLine(lines, true, "发要求。", "SEND THE BRIEF.");
+        }
+        else if (choice == 1)
+        {
+            AddDjMikeLine(lines, false, "……我刚失恋。",
+                "...I JUST GOT DUMPED.");
+            AddDjMikeLine(lines, true, "所以我忍到现在。",
+                "THAT'S WHY I HELD BACK THIS LONG.");
+            AddDjMikeLine(lines, false, "所以，能做吗？",
+                "SO, CAN YOU DO IT?");
+            AddDjMikeLine(lines, true, "发要求。", "SEND THE BRIEF.");
+        }
+        else
+        {
+            AddDjMikeLine(lines, false,
+                "我刚才是在讲四年的人生。",
+                "I WAS TALKING ABOUT FOUR YEARS OF MY LIFE.");
+            AddDjMikeLine(lines, true, "现在是三行。",
+                "NOW IT'S THREE LINES.");
+            AddDjMikeLine(lines, false, "……能做吗？",
+                "...CAN YOU DO IT?");
+            AddDjMikeLine(lines, true, "发要求。", "SEND THE BRIEF.");
+        }
+        return lines;
+    }
+
+    private DjMikeReplyOption[] HeartbreakReplyOptions(int step)
+    {
+        if (step == 0)
+            return new[]
+            {
+                DjMikeReply(ProtagonistReplyTone.Deadpan,
+                    "看预算。", "DEPENDS ON THE BUDGET."),
+                DjMikeReply(ProtagonistReplyTone.Savage,
+                    "看病不接。", "WE DON'T DO THERAPY."),
+                DjMikeReply(ProtagonistReplyTone.Deadpan,
+                    "你先说，我再决定已不已读。",
+                    "TALK FIRST. I'LL DECIDE IF I SAW IT.")
+            };
+        if (step == 1)
+            return new[]
+            {
+                DjMikeReply(ProtagonistReplyTone.Deadpan,
+                    "挺彻底。", "CLEAN BREAK."),
+                DjMikeReply(ProtagonistReplyTone.Savage,
+                    "四年就剩这几句话？",
+                    "FOUR YEARS, AND THAT'S ALL YOU GOT?"),
+                DjMikeReply(ProtagonistReplyTone.Weird,
+                    "那你还剩什么？", "SO WHAT'D SHE LEAVE YOU WITH?")
+            };
+        return new[]
+        {
+            DjMikeReply(ProtagonistReplyTone.Weird,
+                "这个能写。", "I CAN WORK WITH THAT."),
+            DjMikeReply(ProtagonistReplyTone.Savage,
+                "终于说到重点了。", "FINALLY. THAT'S THE POINT."),
+            DjMikeReply(ProtagonistReplyTone.Deadpan,
+                "早这么说能省不少字。",
+                "COULD'VE SAVED US A LOT OF WORDS.")
+        };
+    }
+
+    private void SelectHeartbreakReply(int option, ProtagonistReplyTone tone)
+    {
+        if (heartbreakDialogueStep < 0 || heartbreakDialogueStep >= 3) return;
+        PlayDialogueChoiceConfirm();
+        heartbreakDialogueChoices[heartbreakDialogueStep] = option;
+        if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
+        else if (tone == ProtagonistReplyTone.Weird) protagonistWeird++;
+        else protagonistSavage++;
+        heartbreakDialogueStep++;
+        heartbreakDialogueRevealCount = 0;
+        heartbreakDialogueNextRevealAt = Time.unscaledTime + .62f;
+        phoneScroll = new Vector2(0f, 99999f);
+        status = SettingsText("@LASTSEEN_2AM 正在输入……",
+            "@LASTSEEN_2AM IS TYPING...");
+    }
+
+    private void UpdateHeartbreakDialogueReveal()
+    {
+        if (!HeartbreakResponsePending() ||
+            Time.unscaledTime < heartbreakDialogueNextRevealAt)
+            return;
+        heartbreakDialogueRevealCount++;
+        heartbreakDialogueNextRevealAt = Time.unscaledTime + .78f;
+        phoneScroll = new Vector2(0f, 99999f);
+        PlayReleaseSfx(releaseTickClip,
+            .94f + heartbreakDialogueRevealCount * .018f, .30f);
+        if (HeartbreakResponsePending()) return;
+        status = heartbreakDialogueStep >= 3
+            ? SettingsText("新点歌已送达：HEARTBREAK",
+                "NEW REQUEST RECEIVED: HEARTBREAK")
+            : SettingsText("@LASTSEEN_2AM 等你回答。",
+                "@LASTSEEN_2AM IS WAITING.");
+    }
+
+    private bool HeartbreakIntroComplete()
+    {
+        return heartbreakDialogueStep >= 3 && !HeartbreakResponsePending();
+    }
+
+    private bool HeartbreakResponsePending()
+    {
+        if (heartbreakDialogueStep <= 0) return false;
+        return heartbreakDialogueRevealCount <
+               HeartbreakResponseLines(heartbreakDialogueStep - 1,
+                   heartbreakDialogueChoices[heartbreakDialogueStep - 1]).Count;
+    }
+
+    private void ResetHeartbreakDialogue()
+    {
+        heartbreakDialogueStep = 0;
+        for (var index = 0; index < heartbreakDialogueChoices.Length; index++)
+            heartbreakDialogueChoices[index] = -1;
+        heartbreakDialogueRevealCount = 0;
+        heartbreakDialogueNextRevealAt = Time.unscaledTime + .34f;
+    }
+
+    private void DrawHeartbreakMissionCard(Rect card, int job)
+    {
+        var enabled = job == 3;
+        DrawPhoneInsetPanel(card,
+            enabled ? new Color(.065f, .035f, .072f) :
+                new Color(.025f, .023f, .032f), false, false);
+        GUI.color = enabled ? beatRose : new Color(.25f, .23f, .29f);
+        GUI.DrawTexture(new Rect(card.x + 4f, card.y + 4f, 3f,
+            card.height - 8f), whiteTexture);
+        var requestTitleStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 14,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var requestBodyStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.color = enabled ? beatRose : new Color(.38f, .36f, .42f);
+        GUI.Label(new Rect(card.x + 16f, card.y + 8f,
+                card.width - 32f, 22f),
+            SettingsText("NEW REQUEST // HEARTBREAK · 失恋",
+                "NEW REQUEST // HEARTBREAK"), requestTitleStyle);
+        GUI.color = enabled ? Color.white : new Color(.38f, .36f, .42f);
+        GUI.Label(new Rect(card.x + 16f, card.y + 31f,
+                card.width - 32f, 20f),
+            SettingsText("人走了。有些东西还留在原地。",
+                "SOMEONE LEFT. SOME THINGS STAYED BEHIND."),
+            requestBodyStyle);
+        GUI.color = enabled ? beatIce : new Color(.32f, .31f, .36f);
+        GUI.Label(new Rect(card.x + 16f, card.y + 52f,
+                card.width - 32f, 18f),
+            SettingsText("失去 // 回忆 // 放下",
+                "LOSS // MEMORY // LETTING GO"), requestBodyStyle);
+        GUI.color = Color.white;
+        GUI.enabled = enabled;
+        if (DrawPhoneActionButton(new Rect(card.x + 14f, card.y + 78f,
+                card.width - 28f, 38f),
+                SettingsText("开始制作 >", "START MAKING >"), true))
+        {
+            SelectPhoneJob(3);
+            EnterBeatWorkspace(true);
+        }
+        GUI.enabled = true;
     }
 
     private void DrawBossDreamInteractiveChat(Rect phone, float contentX,
@@ -3169,6 +3878,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void SelectDreamReply(int option, ProtagonistReplyTone tone)
     {
         if (dreamDialogueStep < 0 || dreamDialogueStep >= 2) return;
+        PlayDialogueChoiceConfirm();
         dreamDialogueChoices[dreamDialogueStep] = option;
         // The first reply contributes to the protagonist's conversational
         // personality. The second reply is stored separately as ambition and
@@ -3191,8 +3901,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dreamDialogueNextRevealAt = Time.unscaledTime +
             (dreamDialogueStep == 2 && option == 0 ? 1f : .62f);
         phoneScroll = new Vector2(0f, 99999f);
-        PlayReleaseSfx(releaseTickClip, 1f + dreamDialogueStep * .06f, .42f);
         status = SettingsText("老板正在输入……", "BOSS IS TYPING...");
+    }
+
+    private void PlayDialogueChoiceConfirm()
+    {
+        if (dialogueChoiceConfirmClip == null)
+            dialogueChoiceConfirmClip = Resources.Load<AudioClip>(
+                "Audio/UI/DialogueChoiceConfirm");
+        PlayReleaseSfx(dialogueChoiceConfirmClip, 1f, .78f);
     }
 
     private void UpdateDreamDialogueReveal()
@@ -5790,6 +6507,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawContactAvatar(Rect rect, int publisher, bool unlocked)
     {
+        if (publisher == ListenerContactIndex)
+        {
+            DrawReleaseCommentAvatar(rect, "@lastseen_2am", beatRose);
+            return;
+        }
         if (publisher == ProducerContactIndex)
         {
             DrawReleaseCommentAvatar(rect, "@808archive", beatLavender);
@@ -5821,6 +6543,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool IsPhoneContactUnlocked(int contact)
     {
+        // The debug FEAT offer can arrive before the opening contract. Keep
+        // its sender reachable after the popup is opened or dismissed.
+        if (DebugTriggerProducerFeatAtCareerStart &&
+            contact == ProducerContactIndex &&
+            careerEventSeen[ProducerInviteEventIndex])
+            return true;
+
         // The first contract is deliberately linear. Until Still Alive is
         // released, only its publisher (the label boss) can be contacted.
         if (!completedTasks[0])
@@ -5835,6 +6564,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             // A pending assignment must always make its sender reachable.
             return djMikeContactUnlocked ||
                    NextAvailableTaskForPublisher(contact) >= 0;
+        if (contact == ListenerContactIndex)
+            return completedTasks[2];
         if (contact == DissContactIndex)
             return completedTasks[2];
         if (contact == ProducerContactIndex)
@@ -5870,6 +6601,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             // bypassing the character-building conversation.
             if (task == 1 && !DjMikeIntroComplete()) continue;
             if (task == 2 && !DreamIntroComplete()) continue;
+            if (task == 3 && !HeartbreakIntroComplete()) continue;
             if (selectedPublisher >= 0 && briefPublishers[task] != selectedPublisher) continue;
             taskIds.Add(task);
         }
@@ -5956,6 +6688,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void SelectPhoneJob(int task)
     {
+        if (task == 3 && !HeartbreakIntroComplete())
+        {
+            selectedPublisher = ListenerContactIndex;
+            phoneAppPage = 4;
+            phoneScroll = Vector2.zero;
+            status = SettingsText("先回完 @LASTSEEN_2AM 的消息。",
+                "FINISH THE CONVERSATION WITH @LASTSEEN_2AM FIRST.");
+            return;
+        }
+
         if (task == 2 && !DreamIntroComplete())
         {
             selectedPublisher = 0;
@@ -6215,9 +6957,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int AvailableJobCount()
     {
         if (!completedTasks[0]) return 1;
-        var fixedStoryMinimum = completedTasks[1] ? 3 : 2;
-        return Mathf.Clamp(Mathf.Max(fixedStoryMinimum, 2 + fans / 6),
-            2, briefs.Length);
+        if (!completedTasks[1]) return 2;
+        if (!completedTasks[2]) return 3;
+        if (!completedTasks[3]) return 4;
+        return Mathf.Clamp(Mathf.Max(5, 2 + fans / 6), 5, briefs.Length);
     }
 
     private void DrawSoundrein(Rect phone)
@@ -6544,7 +7287,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             case 0: return CommentPersona.Fan;
             case 1: return CommentPersona.Hater;
             case 2: return CommentPersona.RapHead;
-            default: return CommentPersona.Hater;
+            default: return CommentPersona.Casual;
         }
     }
 
@@ -6579,7 +7322,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             case CommentPersona.Fan: return SettingsText("粉丝", "FAN");
             case CommentPersona.Hater: return SettingsText("黑粉", "HATER");
-            default: return SettingsText("说唱迷", "RAP HEAD");
+            case CommentPersona.Casual: return SettingsText("路人", "CASUAL");
+            default: return SettingsText("专业", "PRO");
         }
     }
 
@@ -6755,6 +7499,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawProducerContactChat(Rect phone)
     {
+        UpdateProducerFeatDialogueReveal();
         var contentX = phone.x + 30f;
         var contentWidth = phone.width - 60f;
         var identityPanel = new Rect(contentX, phone.y + 101f,
@@ -6801,101 +7546,390 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "LOCAL PRODUCER · ONLINE 03:17"), roleStyle);
         GUI.color = Color.white;
 
-        var conversation = new Rect(contentX, phone.y + 187f,
-            contentWidth, 322f);
-        DrawPhoneInsetPanel(conversation, new Color(.012f, .012f, .022f),
+        DrawProducerFeatConversation(phone, contentX, contentWidth);
+    }
+
+    private void DrawProducerFeatConversation(Rect phone, float contentX,
+        float contentWidth)
+    {
+        var lines = BuildProducerFeatConversation();
+        const float chatHeight = 292f;
+        var scrollArea = new Rect(contentX, phone.y + 187f,
+            contentWidth, chatHeight);
+        DrawPhoneInsetPanel(scrollArea, new Color(.012f, .012f, .022f),
             false, false);
-
-        var messageY = conversation.y + 10f;
-        DrawProducerChatBubble(new Rect(conversation.x + 48f, messageY,
-                conversation.width - 62f, 58f),
-            SettingsText(
-                "我听了你的发行。人声有点危险，幸好我这里有个 Beat 能看住它。",
-                "HEARD YOUR RELEASE. THE VOCAL IS DANGEROUS. I HAVE A BEAT THAT CAN HOLD IT."),
-            false);
-        messageY += 67f;
-        DrawProducerChatBubble(new Rect(conversation.x + 48f, messageY,
-                conversation.width - 62f, 52f),
-            SettingsText(
-                "下一首只用 Basement Chrome。做到 B 级以上，我结合作费。",
-                "NEXT TRACK USES BASEMENT CHROME. HIT B OR BETTER AND I PAY THE COLLAB FEE."),
-            false);
-        messageY += 61f;
-
-        var attachment = new Rect(conversation.x + 48f, messageY,
-            conversation.width - 62f, 64f);
-        var attachmentDrawn = DrawPhoneInsetPanel(attachment,
-            new Color(.050f, .036f, .072f), false, false);
-        GUI.color = acid;
-        GUI.DrawTexture(new Rect(attachmentDrawn.x + 3f,
-            attachmentDrawn.y + 3f, 3f,
-            attachmentDrawn.height - 6f), whiteTexture);
-        GUI.Label(new Rect(attachmentDrawn.x + 14f,
-                attachmentDrawn.y + 8f, attachmentDrawn.width - 28f, 20f),
-            "▤  BASEMENT_CHROME_FINAL_v17.wav", phoneNavStyle);
-        GUI.color = new Color(.68f, .64f, .74f);
-        GUI.Label(new Rect(attachmentDrawn.x + 14f,
-                attachmentDrawn.y + 30f, attachmentDrawn.width - 28f, 28f),
-            SettingsText("指定 Beat · B级以上\n合作费 ¥120 / 粉丝 +12",
-                "ASSIGNED BEAT · GRADE B+\n¥120 / FANS +12"), smallStyle);
-        GUI.color = Color.white;
-        messageY += 73f;
-
-        if (careerEventResolved || !careerEventPending)
+        var viewport = new Rect(scrollArea.x + 5f, scrollArea.y + 5f,
+            scrollArea.width - 10f, scrollArea.height - 10f);
+        var viewWidth = contentWidth - 18f;
+        var bubbleWidth = viewWidth - 64f;
+        var style = new GUIStyle(smallStyle)
         {
-            var accepted = producerContactAccepted;
-            DrawProducerChatBubble(new Rect(conversation.x + 72f, messageY,
-                    conversation.width - 86f, 42f),
-                accepted
-                    ? SettingsText("可以，工程发来。", "SEND THE PROJECT.")
-                    : SettingsText("这次不接。", "NOT THIS TIME."), true);
-            messageY += 50f;
-            DrawProducerChatBubble(new Rect(conversation.x + 48f, messageY,
-                    conversation.width - 62f, 43f),
-                accepted
-                    ? SettingsText("已发送。别把我的 Beat 唱成事故现场。",
-                        "SENT. DON'T TURN MY BEAT INTO A CRIME SCENE.")
-                    : SettingsText("收到。文件名已经改成‘给别人’。",
-                        "GOT IT. FILE RENAMED TO 'FOR SOMEONE ELSE'."),
-                false);
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 13,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var heights = new float[lines.Count];
+        var viewHeight = 4f;
+        for (var index = 0; index < lines.Count; index++)
+        {
+            var textHeight = style.CalcHeight(
+                new GUIContent(lines[index].text), bubbleWidth - 24f);
+            heights[index] = Mathf.Max(48f, textHeight + 21f);
+            viewHeight += heights[index] + 10f;
         }
-
-        if (careerEventPending && !careerEventResolved)
+        viewHeight = Mathf.Max(viewport.height, viewHeight + 4f);
+        phoneScroll = BeginFunctionalVerticalScrollView(viewport, phoneScroll,
+            new Rect(0f, 0f, viewWidth, viewHeight));
+        var messageY = 4f;
+        for (var index = 0; index < lines.Count; index++)
         {
-            var actionWidth = (contentWidth - 12f) * .5f;
-            if (DrawPhoneActionButton(new Rect(contentX, phone.y + 522f,
-                    actionWidth, 48f), SettingsText("婉拒", "DECLINE")))
-                ResolveCareerEvent(false);
-            if (DrawPhoneActionButton(new Rect(contentX + actionWidth + 12f,
-                    phone.y + 522f, actionWidth, 48f),
-                    SettingsText("接受合作 >", "ACCEPT >"), true))
-                ResolveCareerEvent(true);
-            GUI.color = new Color(.58f, .55f, .64f);
-            GUI.Label(new Rect(contentX, phone.y + 578f, contentWidth, 25f),
-                SettingsText("接受后，下一首正式委托将锁定指定 Beat。",
-                    "ACCEPTING LOCKS THE NEXT OFFICIAL TRACK TO THIS BEAT."),
-                smallStyle);
+            var line = lines[index];
+            var bubbleX = line.mine ? viewWidth - bubbleWidth - 5f : 42f;
+            var bubble = new Rect(bubbleX, messageY, bubbleWidth,
+                heights[index]);
+            if (!line.mine)
+                DrawContactAvatar(new Rect(3f, messageY + 5f, 34f, 34f),
+                    ProducerContactIndex, true);
+            GUI.color = line.mine ? new Color(.16f, .065f, .21f) :
+                new Color(.055f, .043f, .073f);
+            GUI.DrawTexture(bubble, whiteTexture);
+            GUI.color = line.mine ? beatRose : beatLavender;
+            GUI.DrawTexture(new Rect(bubble.x, bubble.y, bubble.width, 1f),
+                whiteTexture);
+            GUI.DrawTexture(new Rect(line.mine ? bubble.xMax - 3f : bubble.x,
+                bubble.y, 3f, bubble.height), whiteTexture);
             GUI.color = Color.white;
+            GUI.Label(new Rect(bubble.x + 12f, bubble.y + 7f,
+                    bubble.width - 24f, bubble.height - 16f),
+                line.text, style);
+            messageY += bubble.height + 10f;
         }
-        else if (careerEventPending && careerEventResolved)
+        EndFunctionalVerticalScrollView(viewport, ref phoneScroll, viewHeight);
+
+        var sequencePending = ProducerFeatDialogueSequencePending();
+        if (sequencePending)
         {
-            if (DrawPhoneActionButton(new Rect(contentX, phone.y + 522f,
-                    contentWidth, 48f),
-                    SettingsText("返回联系人 >", "BACK TO CONTACTS >"), true))
-                FinishProducerContactEvent();
+            DrawPhoneTypingIndicator(new Rect(contentX, phone.y + 489f,
+                contentWidth, 42f), "@808ARCHIVE");
+            return;
         }
+
+        if (producerFeatOpeningRevealCount >= 2 &&
+            producerFeatDialogueStep < 2)
+        {
+            var options = ProducerFeatReplyOptions(producerFeatDialogueStep);
+            var optionY = phone.y + 489f;
+            for (var option = 0; option < options.Length; option++)
+            {
+                var rect = new Rect(contentX, optionY + option * 42f,
+                    contentWidth, 38f);
+                var labelled = new DjMikeReplyOption
+                {
+                    tone = options[option].tone,
+                    text = options[option].text
+                };
+                if (!DrawDjMikeReplyButton(rect, labelled, option))
+                    continue;
+                SelectProducerFeatReply(option, options[option].tone);
+                return;
+            }
+            return;
+        }
+
+        if (producerFeatDialogueStep < 2)
+            return;
+        if (careerEventPending && !careerEventResolved)
+            DrawProducerFeatMissionCard(new Rect(contentX, phone.y + 489f,
+                contentWidth, 126f));
         else
         {
             GUI.color = producerContactAccepted ? acid : beatLavender;
             GUI.Label(new Rect(contentX, phone.y + 535f, contentWidth, 30f),
                 producerCollabActive
-                    ? SettingsText("合作状态：进行中", "COLLAB STATUS: ACTIVE")
-                    : producerContactAccepted
-                        ? SettingsText("合作状态：已处理", "COLLAB STATUS: COMPLETE")
-                        : SettingsText("合作状态：已婉拒", "COLLAB STATUS: DECLINED"),
+                    ? SettingsText("FEAT 进行中 // 客座 VERSE",
+                        "FEAT ACTIVE // FEATURE VERSE")
+                    : SettingsText("FEAT 消息已处理", "FEAT MESSAGE COMPLETE"),
                 phoneNavStyle);
             GUI.color = Color.white;
+            if (producerCollabActive &&
+                DrawPhoneActionButton(new Rect(contentX, phone.y + 573f,
+                        contentWidth, 38f),
+                    SettingsText("继续写 VERSE >", "CONTINUE VERSE >"), true))
+                ResumeProducerFeatVerse();
         }
+    }
+
+    private List<DjMikeChatLine> BuildProducerFeatConversation()
+    {
+        var result = new List<DjMikeChatLine>();
+        var opening = new List<DjMikeChatLine>();
+        AddDjMikeLine(opening, false, "我听了你最近那首。",
+            "HEARD YOUR LATEST TRACK.");
+        AddDjMikeLine(opening, false, "词还行，嘴也终于跟上 Beat 了。",
+            "BARS ARE SOLID. YOU FINALLY CAUGHT UP WITH THE BEAT.");
+        AddRevealedDjMikeLines(result, opening,
+            producerFeatOpeningRevealCount);
+        if (producerFeatDialogueStep <= 0) return result;
+
+        AddProducerFeatChoice(result, 0);
+        var first = ProducerFeatResponseLines(0,
+            producerFeatDialogueChoices[0]);
+        AddRevealedDjMikeLines(result, first,
+            producerFeatDialogueStep == 1
+                ? producerFeatResponseRevealCount : first.Count);
+        if (producerFeatDialogueStep <= 1) return result;
+
+        AddProducerFeatChoice(result, 1);
+        var second = ProducerFeatResponseLines(1,
+            producerFeatDialogueChoices[1]);
+        AddRevealedDjMikeLines(result, second,
+            producerFeatResponseRevealCount);
+        return result;
+    }
+
+    private void AddProducerFeatChoice(List<DjMikeChatLine> target, int step)
+    {
+        var choice = producerFeatDialogueChoices[step];
+        if (choice < 0) return;
+        target.Add(new DjMikeChatLine
+        {
+            mine = true,
+            text = ProducerFeatReplyOptions(step)[choice].text
+        });
+    }
+
+    private DjMikeReplyOption[] ProducerFeatReplyOptions(int step)
+    {
+        if (step == 0)
+            return new[]
+            {
+                DjMikeReply(ProtagonistReplyTone.Savage,
+                    "你夸人一直这么费劲？",
+                    "COMPLIMENTS ALWAYS THIS PAINFUL FOR YOU?"),
+                DjMikeReply(ProtagonistReplyTone.Deadpan,
+                    "所以你来找我了。", "AND YET, HERE YOU ARE."),
+                DjMikeReply(ProtagonistReplyTone.Weird,
+                    "Beat 跑慢了。", "BEAT SLOWED DOWN.")
+            };
+        return new[]
+        {
+            DjMikeReply(ProtagonistReplyTone.Deadpan,
+                "发来。", "SEND IT."),
+            DjMikeReply(ProtagonistReplyTone.Savage,
+                "他不行，所以想到我？",
+                "HE COULDN'T DO IT, SO YOU CALLED ME?"),
+            DjMikeReply(ProtagonistReplyTone.Weird,
+                "有工资吗？", "THIS COME WITH BENEFITS?")
+        };
+    }
+
+    private List<DjMikeChatLine> ProducerFeatResponseLines(int step,
+        int choice)
+    {
+        var lines = new List<DjMikeChatLine>();
+        if (step == 0)
+        {
+            if (choice == 0)
+            {
+                AddDjMikeLine(lines, false, "我还没开始夸。",
+                    "I HAVEN'T COMPLIMENTED YOU YET.");
+                AddDjMikeLine(lines, true, "那你继续憋着。",
+                    "KEEP HOLDING IT IN.");
+            }
+            else if (choice == 1)
+            {
+                AddDjMikeLine(lines, false, "别急着得意。",
+                    "DON'T GET EXCITED.");
+                AddDjMikeLine(lines, true, "晚了。", "TOO LATE.");
+            }
+            else
+            {
+                AddDjMikeLine(lines, false, "……你一直这样？",
+                    "...YOU ALWAYS LIKE THIS?");
+                AddDjMikeLine(lines, true, "状态好的时候更严重。",
+                    "WORSE ON A GOOD DAY.");
+            }
+            AddDjMikeLine(lines, false,
+                "我手里有个 Beat。\n本来给另一个 Rapper 留的。",
+                "GOT A BEAT SITTING AROUND.\nMADE IT FOR ANOTHER RAPPER.");
+            AddDjMikeLine(lines, false, "他没接住。",
+                "HE COULDN'T HANDLE IT.");
+            AddDjMikeLine(lines, false, "你要不要试试？",
+                "WANNA TAKE A SHOT?");
+            return lines;
+        }
+
+        if (choice == 0)
+        {
+            AddDjMikeLine(lines, false, "就喜欢这种不问难度的。",
+                "I LIKE PEOPLE WHO DON'T ASK HOW HARD IT IS.");
+            AddDjMikeLine(lines, true, "我也没问能不能反悔。",
+                "DIDN'T SAY I COULDN'T BACK OUT.");
+        }
+        else if (choice == 1)
+        {
+            AddDjMikeLine(lines, false,
+                "不。\n\n他不行。\n我觉得你可能行。",
+                "NAH.\n\nHE COULDN'T DO IT.\nI THINK YOU MIGHT.");
+            AddDjMikeLine(lines, true, "“可能”可以删掉。",
+                "DROP THE ‘MIGHT.’");
+        }
+        else
+        {
+            AddDjMikeLine(lines, false, "没有。", "NO.");
+            AddDjMikeLine(lines, true, "那看来是真正的艺术。",
+                "REAL ART, THEN.");
+        }
+        AddDjMikeLine(lines, false, "Beat 别动。\n只写你的 Verse。",
+            "DON'T TOUCH THE BEAT.\nJUST WRITE YOUR VERSE.");
+        AddDjMikeLine(lines, false,
+            "给我留下一段值得留着的 Verse。",
+            "GIVE ME A VERSE WORTH KEEPING.");
+        return lines;
+    }
+
+    private void SelectProducerFeatReply(int option,
+        ProtagonistReplyTone tone)
+    {
+        if (producerFeatDialogueStep < 0 ||
+            producerFeatDialogueStep >= 2) return;
+        PlayDialogueChoiceConfirm();
+        producerFeatDialogueChoices[producerFeatDialogueStep] = option;
+        if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
+        else if (tone == ProtagonistReplyTone.Weird) protagonistWeird++;
+        else protagonistSavage++;
+        producerFeatDialogueStep++;
+        producerFeatResponseRevealCount = 0;
+        producerFeatNextRevealAt = Time.unscaledTime + .62f;
+        phoneScroll = new Vector2(0f, 99999f);
+        status = SettingsText("@808ARCHIVE 正在输入……",
+            "@808ARCHIVE IS TYPING...");
+    }
+
+    private void UpdateProducerFeatDialogueReveal()
+    {
+        if (!ProducerFeatDialogueSequencePending() ||
+            Time.unscaledTime < producerFeatNextRevealAt)
+            return;
+        if (producerFeatOpeningRevealCount < 2)
+            producerFeatOpeningRevealCount++;
+        else
+            producerFeatResponseRevealCount++;
+        var firstResponsePause = producerFeatDialogueStep == 1 &&
+            producerFeatResponseRevealCount == 4;
+        producerFeatNextRevealAt = Time.unscaledTime +
+            (firstResponsePause ? .92f : .72f);
+        phoneScroll = new Vector2(0f, 99999f);
+        PlayReleaseSfx(releaseTickClip,
+            .93f + producerFeatResponseRevealCount * .02f, .30f);
+        if (ProducerFeatDialogueSequencePending()) return;
+        status = producerFeatDialogueStep >= 2
+            ? SettingsText("NEW COLLAB // FEAT // BASEMENT CHROME",
+                "NEW COLLAB // FEAT // BASEMENT CHROME")
+            : SettingsText("@808ARCHIVE 等你回答。",
+                "@808ARCHIVE IS WAITING.");
+    }
+
+    private bool ProducerFeatDialogueSequencePending()
+    {
+        if (producerFeatOpeningRevealCount < 2) return true;
+        if (producerFeatDialogueStep <= 0) return false;
+        var response = ProducerFeatResponseLines(
+            producerFeatDialogueStep - 1,
+            producerFeatDialogueChoices[producerFeatDialogueStep - 1]);
+        return producerFeatResponseRevealCount < response.Count;
+    }
+
+    private void DrawProducerFeatMissionCard(Rect card)
+    {
+        var drawn = DrawPhoneInsetPanel(card,
+            new Color(.050f, .036f, .066f), false, false);
+        GUI.color = acid;
+        GUI.DrawTexture(new Rect(drawn.x + 4f, drawn.y + 4f, 3f,
+            drawn.height - 8f), whiteTexture);
+        GUI.Label(new Rect(drawn.x + 15f, drawn.y + 7f,
+                drawn.width - 30f, 18f),
+            "▤  BASEMENT_CHROME_FINAL_v17.mp3", phoneNavStyle);
+        GUI.color = beatIce;
+        GUI.Label(new Rect(drawn.x + 15f, drawn.y + 27f,
+                drawn.width - 30f, 20f),
+            "NEW COLLAB // FEAT   ·   BASEMENT CHROME",
+            phoneNavStyle);
+        GUI.color = new Color(.82f, .79f, .87f);
+        var missionCopyStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 11,
+            alignment = TextAnchor.UpperLeft,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(drawn.x + 15f, drawn.y + 49f,
+                drawn.width - 30f, 31f),
+            SettingsText("第一次有人把位置留给你。\n写一段值得留下的 Verse。",
+                "SOMEONE SAVED YOU A SPOT.\nWRITE A VERSE WORTH KEEPING."),
+            missionCopyStyle);
+        GUI.color = Color.white;
+        if (DrawPhoneActionButton(new Rect(drawn.x + 14f,
+                drawn.yMax - 41f, drawn.width - 28f, 34f),
+                SettingsText("开始任务 >", "START FEAT >"), true))
+        {
+            ResolveCareerEvent(true);
+            StartProducerFeatVerse();
+        }
+    }
+
+    private void StartProducerFeatVerse()
+    {
+        PlayDialogueChoiceConfirm();
+        careerEventPending = false;
+        careerEventResolved = false;
+        producerContactUnread = false;
+        phoneOpen = false;
+        selectedPublisher = -1;
+        freeSessionMode = true;
+        tutorialRunActive = false;
+        briefIndex = 3;
+        beatIndex = ProducerCollabBeatIndex;
+        ApplyStylePattern(beatIndex);
+        if (!ApplyProducerFeatBeat(true))
+        {
+            RebuildBeat();
+            if (beatSource != null)
+            {
+                beatSource.time = 0f;
+                beatSource.Play();
+            }
+        }
+        ResetLyricBuilderSession();
+        lyrics = "";
+        stage = Stage.Lyrics;
+        status = SettingsText(
+            "FEAT // BASEMENT CHROME · 制作人的 Beat 正在播放 · 写下客座 Verse",
+            "FEAT // BASEMENT CHROME · PRODUCER BEAT PLAYING · WRITE YOUR VERSE");
+    }
+
+    private void ResumeProducerFeatVerse()
+    {
+        PlayDialogueChoiceConfirm();
+        phoneOpen = false;
+        selectedPublisher = -1;
+        stage = Stage.Lyrics;
+        beatIndex = ProducerCollabBeatIndex;
+        if (!ApplyProducerFeatBeat(true))
+        {
+            RebuildBeat();
+            if (beatSource != null)
+            {
+                beatSource.time = 0f;
+                beatSource.Play();
+            }
+        }
+        status = SettingsText(
+            "FEAT 草稿已恢复 · 制作人的 Beat 从头播放",
+            "FEAT DRAFT RESTORED · PRODUCER BEAT RESTARTED");
     }
 
     private void DrawProducerChatBubble(Rect bubble, string text, bool mine)
@@ -7020,6 +8054,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             StartDissProgram();
             return;
         }
+        if (accepted && careerEventIndex == 0)
+        {
+            StartFreestyleInvite();
+            return;
+        }
         careerEventResolved = true;
         if (!accepted)
         {
@@ -7043,11 +8082,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             producerCollabReleased = false;
             producerCollabSucceeded = false;
             careerEventResult =
-                "@808ARCHIVE 已发送工程文件：BASEMENT_CHROME_FINAL_v17_REALFINAL.wav\n\n" +
-                "下一首正式委托将锁定 Basement Chrome。你仍然可以编辑鼓点和旋律，但不能更换 Beat 风格。\n\n" +
-                "目标：综合等级 B 或以上。";
-            status = SettingsText("制作人合作已接受 · 下一首锁定 Basement Chrome",
-                "PRODUCER COLLAB ACCEPTED · NEXT TRACK LOCKED TO BASEMENT CHROME");
+                "FEAT RULE // 合作规则\n\n" +
+                "本次 Beat 已由制作人提供，无法更换。\n" +
+                "你只负责完成自己的 Verse。";
+            status = SettingsText("FEAT 已接受 · 查看合作规则",
+                "FEAT ACCEPTED · REVIEW THE COLLAB RULE");
             return;
         }
 
@@ -7220,10 +8259,84 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             producerContactUnread = true;
             producerContactAccepted = false;
+            ResetProducerFeatDialogue();
             phoneNotificationWasPending = false;
         }
         taskUnread = true;
         contactsUnread = true;
+    }
+
+    private bool TryTriggerProducerFeatDebugEvent()
+    {
+        if (!DebugTriggerProducerFeatAtCareerStart)
+            return false;
+
+        careerEventSeen[ProducerInviteEventIndex] = true;
+        careerEventIndex = ProducerInviteEventIndex;
+        careerEventPending = true;
+        careerEventResolved = false;
+        careerEventResult = "";
+        producerContactUnread = true;
+        producerContactAccepted = false;
+        producerCollabActive = false;
+        producerCollabReleased = false;
+        producerCollabSucceeded = false;
+        ResetProducerFeatDialogue();
+        taskUnread = true;
+        contactsUnread = true;
+        phoneNotificationWasPending = false;
+        ShowPhoneMessagePopup(ProducerContactIndex);
+        status = SettingsText(
+            "FEAT 调试事件已触发 · @808ARCHIVE 发来了指定 Beat",
+            "FEAT DEBUG EVENT TRIGGERED · @808ARCHIVE SENT AN ASSIGNED BEAT");
+        Debug.Log("[DEBUG] Producer FEAT event triggered at career start.");
+        return true;
+    }
+
+    private bool TryTriggerHeartbreakDebugEvent()
+    {
+        if (!DebugTriggerHeartbreakAtCareerStart)
+            return false;
+
+        // Recreate the exact progression state immediately after DREAM without
+        // producing fake archive scores or rewards. HEARTBREAK remains the
+        // first unfinished fixed song and its listener becomes the active
+        // incoming contact.
+        completedTasks[0] = true;
+        completedTasks[1] = true;
+        completedTasks[2] = true;
+        completedTasks[3] = false;
+        briefIndex = 3;
+        lyrics = SuggestedLyrics();
+        ResetHeartbreakDialogue();
+        listenerContactNew = true;
+        djMikeContactNew = false;
+        dissContactNew = false;
+        careerEventPending = false;
+        careerEventResolved = false;
+        careerEventIndex = -1;
+        producerContactUnread = false;
+        producerCollabActive = false;
+        taskUnread = true;
+        contactsUnread = true;
+        phoneNotificationWasPending = false;
+        selectedPublisher = ListenerContactIndex;
+        ShowPhoneMessagePopup(ListenerContactIndex);
+        status = SettingsText(
+            "HEARTBREAK 调试已触发 · 一位陌生听众发来了消息",
+            "HEARTBREAK DEBUG TRIGGERED · A LISTENER SENT A MESSAGE");
+        Debug.Log("[DEBUG] HEARTBREAK fixed job triggered at career start.");
+        return true;
+    }
+
+    private void ResetProducerFeatDialogue()
+    {
+        producerFeatDialogueStep = 0;
+        producerFeatDialogueChoices[0] = -1;
+        producerFeatDialogueChoices[1] = -1;
+        producerFeatOpeningRevealCount = 0;
+        producerFeatResponseRevealCount = 0;
+        producerFeatNextRevealAt = Time.unscaledTime + .34f;
     }
 
     private void DrawStore()

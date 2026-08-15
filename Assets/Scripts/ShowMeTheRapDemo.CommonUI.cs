@@ -41,7 +41,7 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect SettingsUiLanguageRect(Rect panel, int index)
     {
         const float gap = 10f;
-        var width = (panel.width - 90f - gap) * .5f;
+        var width = (panel.width - 90f - gap * 3f) * .25f;
         return new Rect(panel.x + 45f + index * (width + gap),
             panel.y + 388f, width, 45f);
     }
@@ -53,7 +53,7 @@ public sealed partial class ShowMeTheRapDemo
         var row = index / 3;
         var column = index % 3;
         return new Rect(panel.x + 45f + column * (width + gap),
-            panel.y + 475f + row * 52f, width, 44f);
+            panel.y + 485f + row * 52f, width, 44f);
     }
 
     private static Rect SettingsDisplayRect(Rect panel)
@@ -68,7 +68,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private string SettingsText(string chinese, string english)
     {
-        return uiLanguageIndex == 0 ? chinese : english;
+        return GameLocalization.GetLegacy(CurrentUiLanguage(), chinese,
+            english);
     }
 
     private int EffectiveContentLanguageIndex()
@@ -78,9 +79,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private GameUiLanguage CurrentUiLanguage()
     {
-        return EffectiveContentLanguageIndex() == 0
-            ? GameUiLanguage.Chinese
-            : GameUiLanguage.English;
+        switch (EffectiveContentLanguageIndex())
+        {
+            case 0: return GameUiLanguage.Chinese;
+            case 2: return GameUiLanguage.Japanese;
+            case 3: return GameUiLanguage.Korean;
+            default: return GameUiLanguage.English;
+        }
     }
 
     private string Loc(string key)
@@ -382,29 +387,119 @@ public sealed partial class ShowMeTheRapDemo
             index, 0, gameLanguageNames.Length - 1);
         DemoPreferences.SelectRecognitionLanguage(gameLanguageIndex);
         liveTranscriptionStatus = gameLanguageIndex == 4
-            ? SettingsText("自动识别语言已启用",
-                "AUTOMATIC LANGUAGE DETECTION ENABLED")
-            : SettingsText(
-                $"识别语言：{gameLanguageNames[gameLanguageIndex]}",
-                $"RECOGNITION LANGUAGE: {gameLanguageNames[gameLanguageIndex]}");
-        status = SettingsText(
-            $"录音识别语言：{gameLanguageNames[gameLanguageIndex]}",
-            $"TRANSCRIPT LANGUAGE: {gameLanguageNames[gameLanguageIndex]}");
+            ? Loc("settings.status.recognition_auto")
+            : LocFormat("settings.status.recognition_selected",
+                gameLanguageNames[gameLanguageIndex]);
+        status = LocFormat("settings.status.recognition",
+            gameLanguageNames[gameLanguageIndex]);
     }
 
     private void SetUiLanguage(int index)
     {
         var previousSuggestedLyrics = SuggestedLyrics();
-        uiLanguageIndex = Mathf.Clamp(index, 0, uiLanguageNames.Length - 1);
+        var nextLanguage = Mathf.Clamp(index, 0, uiLanguageNames.Length - 1);
+        if (uiLanguageIndex == nextLanguage) return;
+        uiLanguageIndex = nextLanguage;
         DemoPreferences.SelectUiLanguage(uiLanguageIndex);
+        RefreshLocalizedRuntimeState(previousSuggestedLyrics);
+    }
+
+    private void RefreshLocalizedRuntimeState(string previousSuggestedLyrics)
+    {
+        // A language switch is a runtime refresh, not only a saved setting.
+        // Invalidate requests that could otherwise write an old-language
+        // response back into the freshly redrawn page a few frames later.
+        if (lyricsAiGenerating)
+        {
+            lyricsGeneration++;
+            lyricsAiGenerating = false;
+        }
+        bossLyricReactionGeneration++;
+        bossLyricAiPending = false;
+        bossLyricAiPendingLine = -1;
+        bossLyricAiTrace = "AI // LANGUAGE CHANGED";
+        ResetBeatBossReactionState();
+        var rebuildReleaseComments = stage == Stage.Release &&
+                                     liveComments.Count > 0;
+        if (aiGenerating || rebuildReleaseComments)
+        {
+            releaseGeneration++;
+            aiGenerating = false;
+        }
+
         if (string.IsNullOrWhiteSpace(lyrics) ||
             string.Equals(lyrics, previousSuggestedLyrics,
                 StringComparison.Ordinal))
             lyrics = SuggestedLyrics();
         RefreshLyricBuilderLanguage();
-        status = SettingsText(
-            $"界面语言：{uiLanguageNames[uiLanguageIndex]}",
-            $"UI LANGUAGE: {uiLanguageNames[uiLanguageIndex]}");
+
+        if (stage == Stage.Beat)
+        {
+            var beat = AnalyzeBeat();
+            SetBeatBossFeedback(Loc(beatboxMode
+                ? "beat.boss.refresh.recording"
+                : beat.kickCount + beat.snareCount + beat.hatCount == 0
+                    ? "beat.boss.refresh.empty"
+                    : "beat.boss.refresh.pattern"));
+        }
+        else if (stage == Stage.Lyrics && lyricBuilderInitialized)
+        {
+            // Chinese/English authored prompts are rebuilt above. Japanese
+            // and Korean use a localized live prompt until every campaign
+            // line has been migrated to a key.
+            if (CurrentUiLanguage() == GameUiLanguage.Japanese ||
+                CurrentUiLanguage() == GameUiLanguage.Korean)
+                SetLyricBuilderBossFeedback(LocFormat(
+                    "lyrics.boss.refresh", lyricBuilderLineIndex + 1));
+        }
+        else if (stage == Stage.Record)
+        {
+            if (isTranscribing)
+            {
+                liveTranscriptionStatus = Loc("record.status.processing");
+                transcriptionStatus = Loc("record.status.processing");
+            }
+            else if (!isRecording)
+            {
+                liveTranscriptionStatus = transcriptionUsesLyricGuide
+                    ? Loc("lyrics.record.guide_on")
+                    : Loc("lyrics.record.freestyle_on");
+                transcriptionStatus = Loc("record.status.pending");
+            }
+        }
+
+        // Offline/AI comments are content snapshots rather than labels. When
+        // the release page is already open, rebuild that snapshot so an old
+        // request cannot keep appending comments in the previous language.
+        if (rebuildReleaseComments)
+            BeginReleaseComments();
+
+        switch (stage)
+        {
+            case Stage.Brief:
+                status = Loc("app.status.stage.brief");
+                break;
+            case Stage.Beat:
+                status = Loc("app.status.stage.beat");
+                break;
+            case Stage.Lyrics:
+                status = Loc("app.status.stage.lyrics");
+                break;
+            case Stage.Record:
+                status = Loc("app.status.stage.record");
+                break;
+            case Stage.Mix:
+                status = Loc("app.status.stage.mix");
+                break;
+            case Stage.Release:
+                status = Loc("app.status.stage.release");
+                break;
+            case Stage.Freestyle:
+                status = Loc("app.status.stage.freestyle");
+                break;
+        }
+
+        GUI.FocusControl("");
     }
 
     private void SaveSettings()
@@ -574,18 +669,18 @@ public sealed partial class ShowMeTheRapDemo
         DrawSettingsHardwareSection(uiSection, beatLavender);
         DrawPinnedLabel(new Rect(uiSection.x + 22f,
                 uiSection.y + 7f, 300f, 27f),
-            SettingsText("界面语言", "UI LANGUAGE"),
+            Loc("settings.ui_language"),
             phoneContactNameStyle, beatLavender);
         for (var index = 0; index < uiLanguageNames.Length; index++)
             DrawSettingsChoice(SettingsUiLanguageRect(panel, index),
                 uiLanguageNames[index], uiLanguageIndex == index, false);
 
         var recognitionSection = new Rect(panel.x + 22f, panel.y + 448f,
-            panel.width - 44f, 126f);
+            panel.width - 44f, 136f);
         DrawSettingsHardwareSection(recognitionSection, beatLavender);
         DrawPinnedLabel(new Rect(recognitionSection.x + 22f,
-                recognitionSection.y + 7f, 360f, 27f),
-            SettingsText("录音识别语言", "LOCAL TRANSCRIPT LANGUAGE"),
+                recognitionSection.y + 7f, 360f, 22f),
+            Loc("settings.transcript_language"),
             phoneContactNameStyle, beatLavender);
         var languageLocked = isRecording || isTranscribing ||
                              lyricsAiGenerating || aiGenerating;
@@ -594,8 +689,8 @@ public sealed partial class ShowMeTheRapDemo
                 gameLanguageNames[index], gameLanguageIndex == index,
                 languageLocked);
 
-        var saveInfo = new Rect(panel.x + 34f, panel.y + 581f,
-            panel.width - 68f, 36f);
+        var saveInfo = new Rect(panel.x + 34f, panel.y + 587f,
+            panel.width - 68f, 34f);
         DrawSettingsInsetWell(saveInfo, languageLocked ? beatRose : acid,
             false);
         DrawSettingsLed(new Rect(saveInfo.x + 16f,
@@ -604,10 +699,8 @@ public sealed partial class ShowMeTheRapDemo
         DrawPinnedLabel(new Rect(saveInfo.x + 35f, saveInfo.y + 3f,
                 saveInfo.width - 45f, 31f),
             languageLocked
-                ? SettingsText("录音识别结束后才能切换语言",
-                    "LANGUAGE IS LOCKED WHILE TRANSCRIBING")
-                : SettingsText("设置保存在本机，不需要联网",
-                    "SAVED LOCALLY // NO NETWORK REQUIRED"),
+                ? Loc("settings.language_locked")
+                : Loc("settings.saved_local"),
             releaseSmallStyle, new Color(.55f, .55f, .66f));
 
         var quitRect = SettingsQuitRect(panel);
@@ -752,9 +845,27 @@ public sealed partial class ShowMeTheRapDemo
         GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
             rect.width - 6f, rect.height - 6f), whiteTexture);
         GUI.color = hovered ? Color.white : beatRose;
-        DrawPinnedLabel(rect, label,
-            compact ? phoneContactNameStyle : phoneNavStyle,
-            hovered ? Color.white : beatRose);
+        if (compact)
+        {
+            // phoneContactNameStyle is upper-left aligned for contact cards.
+            // Reusing it for the square close control pinned the glyph into the
+            // button's top-left corner. Give this control its own zero-padding,
+            // optically centred label without changing any phone typography.
+            var closeLabelStyle = new GUIStyle(phoneContactNameStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 20,
+                padding = new RectOffset(0, 0, 0, 0),
+                margin = new RectOffset(0, 0, 0, 0)
+            };
+            DrawPinnedLabel(rect, label, closeLabelStyle,
+                hovered ? Color.white : beatRose);
+        }
+        else
+        {
+            DrawPinnedLabel(rect, label, phoneNavStyle,
+                hovered ? Color.white : beatRose);
+        }
         if (!compact)
         {
             DrawSettingsLed(new Rect(rect.x + 16f,
@@ -832,8 +943,10 @@ public sealed partial class ShowMeTheRapDemo
         if (studioHub && recordingDeskTexture != null)
         {
             GUI.color = Color.white;
+            var hubTexture = internetStudioActive && internetStudioTexture != null
+                ? internetStudioTexture : recordingDeskTexture;
             GUI.DrawTexture(new Rect(0, StudioBackgroundShiftY, 1180, 760),
-                recordingDeskTexture, ScaleMode.ScaleToFit);
+                hubTexture, ScaleMode.ScaleToFit);
             GUI.color = new Color(.02f, .008f, .035f, .08f);
             GUI.DrawTexture(new Rect(0, 108f, 1180, 652f), whiteTexture);
             GUI.color = new Color(0f, 0f, 0f, .11f);
@@ -1061,9 +1174,23 @@ public sealed partial class ShowMeTheRapDemo
                 break;
             case Stage.Lyrics:
                 beatSource.Stop();
-                stage = Stage.Beat;
-                status = SettingsText("已返回编曲 · 歌词草稿仍然保留",
-                    "BACK TO BEAT · LYRIC DRAFT KEPT");
+                if (producerCollabActive)
+                {
+                    stage = Stage.Brief;
+                    phoneOpen = true;
+                    phoneAppPage = 4;
+                    selectedPublisher = ProducerContactIndex;
+                    phoneScroll = Vector2.zero;
+                    status = SettingsText(
+                        "已返回 FEAT 消息 · 制作人的 Beat 仍然锁定",
+                        "BACK TO FEAT CHAT · THE PRODUCER BEAT IS STILL LOCKED");
+                }
+                else
+                {
+                    stage = Stage.Beat;
+                    status = SettingsText("已返回编曲 · 歌词草稿仍然保留",
+                        "BACK TO BEAT · LYRIC DRAFT KEPT");
+                }
                 break;
             case Stage.Record:
                 CancelRecordingForNavigation();
@@ -1506,10 +1633,14 @@ public sealed partial class ShowMeTheRapDemo
         taskUnread = true;
         contactsUnread = true;
         phoneNotificationWasPending = false;
-        ShowPhoneMessagePopup(0);
-        status = SettingsText(
-            $"{playerId} 已进入录音室 · 《Still Alive / 还活着》教学任务已送达",
-            $"{playerId} ENTERED THE STUDIO · STILL ALIVE JOB RECEIVED");
+        if (!TryTriggerHeartbreakDebugEvent() &&
+            !TryTriggerProducerFeatDebugEvent())
+        {
+            ShowPhoneMessagePopup(0);
+            status = SettingsText(
+                $"{playerId} 已进入录音室 · 《Still Alive / 还活着》教学任务已送达",
+                $"{playerId} ENTERED THE STUDIO · STILL ALIVE JOB RECEIVED");
+        }
     }
 
     private static Rect OpeningPanelRect(int index)
