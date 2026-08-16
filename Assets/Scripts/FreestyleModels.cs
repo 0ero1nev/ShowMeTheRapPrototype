@@ -69,7 +69,7 @@ public sealed class FreestyleScoreConfig
     public float maximumWordUse = 10f;
     public float maximumBarQuality = 20f;
     public float maximumWordplay = 20f;
-    public float maximumRhymeBonus = 15f;
+    public float maximumRhymeBonus = 3f;
     public float maximumDifficultyBoost = 1.35f;
     public float wordCraftWeight = .35f;
     public float rhymeWeight = .20f;

@@ -525,7 +525,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int dissPreviewDamage;
     private int dissPreviewWeakHits;
     private int dissPreviewRhymeHits;
-    private int dissPreviewOnBeat;
+    private int dissPreviewWordplay;
     private DissVerseAnalysis dissPreviewAnalysis;
     private int dissSemanticAnalysisGeneration;
     private bool dissTranscriptReady;
@@ -770,6 +770,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource beatSource;
     private AudioSource vocalSource;
     private AudioSource padSource;
+    private AudioSource melodyPadSource;
     private AudioSource lobbyBgmSource;
     private AudioSource dialogueSource;
     private AudioSource phoneNotificationSource;
@@ -1021,6 +1022,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D beatHardwarePlateTexture;
     private Texture2D beatTrackIconsTexture;
     private Texture2D beatDrumCutInTexture;
+    private Texture2D beatMelodyCutInTexture;
     private Texture2D lyricHardwarePlateTexture;
     private Texture2D lyricPhraseRushPlateTexture;
     private Texture2D lyricPhraseRushFullPageV2Texture;
@@ -1028,6 +1030,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D lyricStudioConsoleFullPageV5Texture;
     private Texture2D lyricStudioConsoleFullPageV6Texture;
     private Texture2D lyricStudioConsoleFullPageV7Texture;
+    private Texture2D lyricStudioConsoleFullPageV8Texture;
     private Texture2D lyricPhraseRushCardTexture;
     private Texture2D recordHardwarePlateTexture;
     private Texture2D mixHardwarePlateTexture;
@@ -1115,6 +1118,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         beatSource = gameObject.AddComponent<AudioSource>();
         vocalSource = gameObject.AddComponent<AudioSource>();
         padSource = gameObject.AddComponent<AudioSource>();
+        melodyPadSource = gameObject.AddComponent<AudioSource>();
         lobbyBgmSource = gameObject.AddComponent<AudioSource>();
         dialogueSource = gameObject.AddComponent<AudioSource>();
         var dissVoiceObject = new GameObject("Diss Opponent Voice");
@@ -1137,6 +1141,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         beatSource.volume = 0.55f;
         vocalSource.volume = 1f;
         padSource.volume = .82f;
+        melodyPadSource.playOnAwake = false;
+        melodyPadSource.loop = false;
+        melodyPadSource.volume = .92f;
+        melodyPadSource.spatialBlend = 0f;
+        melodyPadSource.priority = 0;
+        melodyPadSource.ignoreListenerPause = true;
         dialogueSource.playOnAwake = false;
         dialogueSource.volume = .26f;
         dissOpponentVoiceSource.playOnAwake = false;
@@ -1199,6 +1209,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             Destroy(handCursorTexture);
         if (dialogueBlipClip != null)
             Destroy(dialogueBlipClip);
+        if (freestyleTypingBlipClip != null)
+            Destroy(freestyleTypingBlipClip);
         if (phoneNotificationClip != null)
             Destroy(phoneNotificationClip);
         // dialogueChoiceConfirmClip is a Resources asset owned by Unity; do

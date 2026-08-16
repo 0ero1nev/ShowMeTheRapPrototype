@@ -1144,9 +1144,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return VocalTakeKind.Silent;
         if (vocalClip.length < 1.4f || activeRatio < .10f)
             return VocalTakeKind.Fragmented;
-        var verifiedVoiceRatio = flowDetectedVoiceSeconds /
-                                 Mathf.Max(.1f, vocalClip.length);
-        if (verifiedVoiceRatio < .025f)
+        var amplitudeActiveSeconds = activeRatio * vocalClip.length;
+        var verifiedVoiceRatio = VerifiedVoiceRatioForScoring(
+            vocalClip.length, amplitudeActiveSeconds);
+        var minimumVerifiedRatio = UsesFreestyleVocalCalibration() ? .08f : .025f;
+        if (verifiedVoiceRatio < minimumVerifiedRatio)
             return VocalTakeKind.Fragmented;
         if (string.IsNullOrWhiteSpace(lyrics) || lyrics.Trim().Length < 8)
             return VocalTakeKind.Unscripted;
@@ -1195,10 +1197,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var amplitudeActivityScore = Mathf.Clamp(Mathf.RoundToInt(
             Mathf.InverseLerp(.05f, .38f, activeRatio) * 100f), 0, 100);
-        var verifiedVoiceRatio = Mathf.Clamp01(flowDetectedVoiceSeconds /
-                                                Mathf.Max(.1f, vocalClip.length));
+        var amplitudeActiveSeconds = activeRatio * vocalClip.length;
+        var verifiedVoiceRatio = VerifiedVoiceRatioForScoring(
+            vocalClip.length, amplitudeActiveSeconds);
         var verifiedActivityScore = Mathf.RoundToInt(
-            Mathf.InverseLerp(.025f, .34f, verifiedVoiceRatio) * 100f);
+            Mathf.InverseLerp(UsesFreestyleVocalCalibration() ? .08f : .025f,
+                UsesFreestyleVocalCalibration() ? .52f : .34f,
+                verifiedVoiceRatio) * 100f);
         vocalActivityScore = Mathf.Min(amplitudeActivityScore,
             verifiedActivityScore);
 

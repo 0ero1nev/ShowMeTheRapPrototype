@@ -1123,6 +1123,13 @@ public sealed partial class ShowMeTheRapDemo
                                              (noteDuration - melodyAgeSeconds) * 14f);
                     }
                 }
+                // Ease out over the final part of the visible note instead of
+                // hard-cutting the voice exactly on a grid boundary. This keeps
+                // recorded keyboard performances as fluid as their one-shot
+                // preview while the next note can still take over cleanly.
+                var gridRelease = Mathf.SmoothStep(0f, 1f,
+                    Mathf.Clamp01((melodyNoteLength - melodyAgeSteps) * 2.5f));
+                melodyEnvelope *= gridRelease;
                 var chordThird = note * (style == 1 || style == 4 ? 1.25992f : 1.18921f);
                 var chordFifth = note * 1.49831f;
                 var chord = Mathf.Sin(2f * Mathf.PI * chordThird * t) * .09f +
@@ -1262,14 +1269,26 @@ public sealed partial class ShowMeTheRapDemo
 
     private static float ReadWavetable(float[] wavetable, float frequency, float time)
     {
+        if (float.IsNaN(frequency) || float.IsInfinity(frequency) ||
+            float.IsNaN(time) || float.IsInfinity(time))
+            return 0f;
         if (wavetable == null || wavetable.Length == 0)
             return Mathf.Sin(2f * Mathf.PI * frequency * time);
-        var phase = time * frequency;
-        phase -= Mathf.Floor(phase);
+
+        // Audio samples may be several million frames long. Multiplying their
+        // length by a float phase can round up to Length (or wrap negative for
+        // a negative time), which used to throw here and abort preview-clip
+        // generation. Double precision plus explicit wrapping guarantees both
+        // lookup indices remain valid for every caller.
+        var phase = (double)time * frequency;
+        phase -= Math.Floor(phase);
         var position = phase * wavetable.Length;
-        var first = Mathf.FloorToInt(position) % wavetable.Length;
-        var second = (first + 1) % wavetable.Length;
-        return Mathf.Lerp(wavetable[first], wavetable[second], position - Mathf.Floor(position));
+        var first = Math.Max(0, Math.Min(wavetable.Length - 1,
+            (int)Math.Floor(position)));
+        var second = first + 1;
+        if (second >= wavetable.Length) second = 0;
+        var blend = (float)(position - Math.Floor(position));
+        return Mathf.Lerp(wavetable[first], wavetable[second], blend);
     }
 
 }

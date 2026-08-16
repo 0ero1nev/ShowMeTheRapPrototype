@@ -64,9 +64,10 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref contactAvatars, "UI/ContactAvatars");
         LoadTextureIfMissing(ref contactsAppIcon, "UI/ContactsAppIcon");
         LoadTextureIfMissing(ref beatHardwarePlateTexture,
-            "UI/BeatHardwarePlateBaked");
+            "UI/BeatHardwarePlateBakedV4");
         LoadTextureIfMissing(ref beatTrackIconsTexture, "UI/BeatTrackIcons");
         LoadTextureIfMissing(ref beatDrumCutInTexture, "UI/BeatDrumCutIn");
+        LoadTextureIfMissing(ref beatMelodyCutInTexture, "UI/BeatMelodyCutIn");
         LoadTextureIfMissing(ref lyricHardwarePlateTexture,
             "UI/LyricHardwarePlate");
         LoadTextureIfMissing(ref lyricPhraseRushPlateTexture,
@@ -81,6 +82,8 @@ public sealed partial class ShowMeTheRapDemo
             "UI/LyricStudioConsoleFullPageV6");
         LoadTextureIfMissing(ref lyricStudioConsoleFullPageV7Texture,
             "UI/LyricStudioConsoleFullPageV7");
+        LoadTextureIfMissing(ref lyricStudioConsoleFullPageV8Texture,
+            "UI/LyricStudioConsoleFullPageV8");
         LoadTextureIfMissing(ref lyricPhraseRushCardTexture,
             "UI/LyricPhraseRushCard");
         LoadTextureIfMissing(ref recordHardwarePlateTexture,
@@ -173,7 +176,9 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureBundledTexture(lyricStudioConsoleFullPageV5Texture);
         ConfigureBundledTexture(lyricStudioConsoleFullPageV6Texture);
         ConfigureBundledTexture(lyricStudioConsoleFullPageV7Texture);
+        ConfigureBundledTexture(lyricStudioConsoleFullPageV8Texture);
         ConfigureBundledTexture(beatDrumCutInTexture);
+        ConfigureBundledTexture(beatMelodyCutInTexture);
         ConfigureBundledTexture(releaseCommentAvatarsTexture);
         ConfigureBundledTexture(oldSchoolKitRevealFramesTexture);
         ConfigureBundledTexture(careerCityMapTexture);
@@ -230,7 +235,7 @@ public sealed partial class ShowMeTheRapDemo
                phoneHomeScreenTexture != null && hubLauncherIcons != null &&
                contactAvatars != null && contactsAppIcon != null &&
                beatHardwarePlateTexture != null && beatTrackIconsTexture != null &&
-               beatDrumCutInTexture != null &&
+               beatDrumCutInTexture != null && beatMelodyCutInTexture != null &&
                lyricHardwarePlateTexture != null &&
                lyricPhraseRushPlateTexture != null &&
                lyricPhraseRushFullPageV2Texture != null &&
@@ -238,6 +243,7 @@ public sealed partial class ShowMeTheRapDemo
                lyricStudioConsoleFullPageV5Texture != null &&
                lyricStudioConsoleFullPageV6Texture != null &&
                lyricStudioConsoleFullPageV7Texture != null &&
+               lyricStudioConsoleFullPageV8Texture != null &&
                lyricPhraseRushCardTexture != null &&
                recordHardwarePlateTexture != null && mixHardwarePlateTexture != null &&
                mixEngineerFramesTexture != null && releaseForumPlateTexture != null &&

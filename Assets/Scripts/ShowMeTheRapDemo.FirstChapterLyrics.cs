@@ -1405,7 +1405,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         var template = CurrentFirstChapterLyricTemplate();
         if (template == null) return;
-        var chute = LyricPlateRect(60f, 270f, 880f, 520f);
+        var chute = LyricPlateRect(35f, 270f, 820f, 500f);
         tutorialLyricsTextRect = TutorialContentRect(chute);
 
         var settingFirstRhyme = lyricBuilderLineIndex == 0;
@@ -1435,7 +1435,7 @@ public sealed partial class ShowMeTheRapDemo
         var targetRhymeKey = FirstChapterExpectedRhymeKey(
             lyricBuilderLineIndex);
 
-        var previousRect = LyricPlateRect(106f, 318f, 558f, 66f);
+        var previousRect = LyricPlateRect(50f, 290f, 580f, 90f);
         DrawLyricBakedScreenContent(previousRect, lyricConsolePurple);
         var previousHeaderStyle = BuilderStyle(13,
             TextAnchor.MiddleLeft, false);
@@ -1490,7 +1490,7 @@ public sealed partial class ShowMeTheRapDemo
             previousRect.x + 32f, previousRect.xMax - 32f);
         var previousEndingAnchorY = previousRect.y + 52f;
 
-        var endingChip = LyricPlateRect(704f, 318f, 151f, 66f);
+        var endingChip = LyricPlateRect(645f, 299f, 188f, 108f);
         DrawLyricBakedScreenContent(endingChip, lyricConsolePurple);
         GUI.color = new Color(lyricConsolePurple.r, lyricConsolePurple.g,
             lyricConsolePurple.b, .38f);
@@ -1527,7 +1527,7 @@ public sealed partial class ShowMeTheRapDemo
                     : previousEnding,
             endingStyle, new Color(.86f, .75f, 1f));
 
-        var templateRect = LyricPlateRect(111f, 400f, 544f, 31f);
+        var templateRect = LyricPlateRect(50f, 383f, 580f, 45f);
         DrawLyricBakedScreenContent(templateRect, lyricConsolePurple);
         var templateText = settingFirstRhyme
             ? producerSeedLine
@@ -1549,9 +1549,9 @@ public sealed partial class ShowMeTheRapDemo
                 templateRect.width - 28f, templateRect.height - 4f), templateText,
             templateStyle, new Color(.89f, .82f, 1f));
 
-        var inputPanel = LyricPlateRect(106f, 450f, 558f, 210f);
+        var inputPanel = LyricPlateRect(50f, 443f, 580f, 287f);
         DrawLyricBakedScreenContent(inputPanel, beatIce);
-        var rhymePanel = LyricPlateRect(704f, 417f, 151f, 170f);
+        var rhymePanel = LyricPlateRect(645f, 443f, 188f, 160f);
         // Give the Chinese pixel font a full line box. The previous 18 px
         // source-height became too short after the page scale and clipped the
         // lower strokes of characters such as “最” and “句”.
@@ -1574,8 +1574,8 @@ public sealed partial class ShowMeTheRapDemo
         // player a clear place to type and restores the layered console detail
         // from the visual design.
         var fullLineInput = template.blankType == "full_line";
-        var inputWell = new Rect(inputPanel.x + 14f, inputPanel.y + 34f,
-            inputPanel.width - 28f, fullLineInput ? 88f : 72f);
+        var inputWell = new Rect(inputPanel.x + 26f, inputPanel.y + 58f,
+            inputPanel.width - 52f, fullLineInput ? 112f : 100f);
         var inputFocused = GUI.GetNameOfFocusedControl() ==
                            "FIRST_CHAPTER_LYRIC_INPUT";
         DrawFirstChapterInputWell(inputWell, inputFocused, false);
@@ -1680,7 +1680,7 @@ public sealed partial class ShowMeTheRapDemo
                     : new Color(.46f, .40f, .50f));
         }
 
-        var endingCompareY = inputWell.yMax + 5f;
+        var endingCompareY = inputWell.yMax + 10f;
         var compareLabelStyle = BuilderStyle(13,
             TextAnchor.MiddleCenter, false);
         var compareHalfWidth = inputWell.width * .32f;
@@ -1797,10 +1797,10 @@ public sealed partial class ShowMeTheRapDemo
             liveHit ? new Color(.96f, .55f, .76f)
                 : new Color(.68f, .61f, .70f));
 
-        var endingWell = LyricPlateRect(111f, 668f, 544f, 24f);
+        var endingWell = LyricPlateRect(50f, 671f, 580f, 45f);
         DrawLyricBakedScreenContent(endingWell, lyricConsolePurple);
 
-        var chainWell = LyricPlateRect(708f, 603f, 145f, 55f);
+        var chainWell = LyricPlateRect(645f, 617f, 188f, 55f);
         DrawLyricBakedScreenContent(chainWell,
             lyricRhymeChain >= 2 ? beatRose : lyricConsolePurple);
         // The full-page artwork still contains an obsolete prompt inside this
@@ -1834,22 +1834,6 @@ public sealed partial class ShowMeTheRapDemo
                     "RHYME CHAIN  × 1"),
                 rhymeStatusStyle,
                 new Color(.55f, .43f, .55f));
-
-        var inlineClear = LyricPlateRect(125f, 698f, 278f, 58f);
-        if (DrawLyricPlateButton(inlineClear,
-                SettingsText("清空重写", "CLEAR + REWRITE"), beatRose,
-                false, !string.IsNullOrWhiteSpace(typedValue) &&
-                       !bossLyricAiPending,
-                SettingsText("清空当前输入", "Clear the current input"), 11))
-            ClearCurrentLyricLine();
-        var inlineConfirm = LyricPlateRect(459f, 698f, 280f, 58f);
-        tutorialLyricsGenerateRect = TutorialContentRect(inlineConfirm);
-        if (DrawLyricPlateButton(inlineConfirm,
-                SettingsText("确认这一句  ▶", "CONFIRM LINE  ▶"), beatIce,
-                false, CurrentLineHasAllPhrases() && !bossLyricAiPending,
-                SettingsText("保存歌词并进入下一句",
-                    "Save the line and continue"), 12))
-            ConfirmCurrentLyricLine();
 
         ClearLyricRhymePopupAnchor();
         GUI.BeginGroup(chute);
@@ -1976,23 +1960,22 @@ public sealed partial class ShowMeTheRapDemo
         previewTitleStyle.padding = new RectOffset(0, 0, 0, 0);
         // Keep the cap height below the baked metal lip. The old 26 px label
         // began too close to that lip, so uppercase glyphs were visibly cut.
-        DrawPinnedLabel(LyricPlateRect(970f, 282f, 430f, 28f),
+        DrawPinnedLabel(LyricPlateRect(914f, 298f, 500f, 28f),
             SettingsText("歌词预览 // 四句", "VERSE PREVIEW // 4 LINES"),
             previewTitleStyle,
             lyricConsolePurpleBright);
 
-        var panel = LyricPlateRect(970f, 270f, 620f, 500f);
-        var routeX = LyricPlateRect(1568f, 0f, 1f, 1f).x;
+        var panel = LyricPlateRect(890f, 286f, 700f, 474f);
+        var routeX = LyricPlateRect(1582f, 0f, 1f, 1f).x;
         GUI.color = new Color(lyricConsolePurple.r, lyricConsolePurple.g,
             lyricConsolePurple.b, .52f);
         GUI.DrawTexture(new Rect(routeX, panel.y + 35f, 2f,
             panel.height - 70f), whiteTexture);
-        var rowHeight = LyricPlateRect(0f, 0f, 0f, 104f).height;
         for (var lineIndex = 0; lineIndex < lyricBuilderLines.Length;
              lineIndex++)
         {
-            var row = LyricPlateRect(965f,
-                317f + lineIndex * 108f, 565f, 88f);
+            var row = LyricPlateRect(895f,
+                340f + lineIndex * 96f, 650f, 83f);
             var confirmed = lyricBuilderLines[lineIndex].confirmed;
             var active = lineIndex == lyricBuilderLineIndex && !confirmed;
             var level = confirmed

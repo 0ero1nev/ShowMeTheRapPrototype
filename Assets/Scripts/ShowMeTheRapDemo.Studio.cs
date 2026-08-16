@@ -16,6 +16,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     // top edge begin at y=108, directly below the HUD reservation.
     private const float StudioBackgroundShiftY = 60f;
     private const int InternetDistrictTrafficRequirement = 5000;
+    private int cachedPhoneClockHour = -1;
+    private int cachedPhoneClockMinute = -1;
+    private string cachedPhoneClock = "00:00";
     private static readonly int[] InternetPianoWhiteSemitones =
         { 0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23 };
 
@@ -1693,6 +1696,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         DrawPhoneFrame(phone);
+        var phoneClock = CurrentPhoneClock();
 
         if (showingDesktop)
         {
@@ -1706,7 +1710,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = new Color(.01f, .008f, .018f, .78f);
             GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 26), whiteTexture);
             GUI.color = Color.white;
-            GUI.Label(new Rect(screen.x + 12, screen.y + 3, 150, 20), "03:17　● Wi-Fi", smallStyle);
+            GUI.Label(new Rect(screen.x + 12, screen.y + 3, 150, 20),
+                phoneClock + "　● Wi-Fi", smallStyle);
         }
         else
         {
@@ -1744,7 +1749,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(new Rect(appScreen.x + 38f, appScreen.y + 15f,
                 appScreen.width - 124f, 28f), PhoneHeaderTitle(), phoneHeaderStyle);
             GUI.Label(new Rect(appScreen.xMax - 72f, appScreen.y + 15f, 58f, 28f),
-                "03:17", phoneNavStyle);
+                phoneClock, phoneNavStyle);
         }
         if (showingDesktop)
         {
@@ -1780,6 +1785,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.black;
         GUI.DrawTexture(new Rect(phone.center.x - 42, phone.yMax - 16, 84, 5), whiteTexture);
         GUI.color = Color.white;
+    }
+
+    private string CurrentPhoneClock()
+    {
+        var now = DateTime.Now;
+        if (now.Hour == cachedPhoneClockHour &&
+            now.Minute == cachedPhoneClockMinute)
+            return cachedPhoneClock;
+        cachedPhoneClockHour = now.Hour;
+        cachedPhoneClockMinute = now.Minute;
+        cachedPhoneClock = $"{now.Hour:00}:{now.Minute:00}";
+        return cachedPhoneClock;
     }
 
     private void ShowPhoneMessagePopup(int contact)
@@ -2090,16 +2107,39 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(new Rect(card.x, card.yMax - 2f, card.width, 2f),
             whiteTexture);
 
+        const float rightActionWidth = 94f;
+        var leftTextWidth = card.width - 14f - rightActionWidth - 10f;
+        var pinnedLabel = Loc("career.event.freestyle.pinned");
+        var pinnedStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        while (pinnedStyle.fontSize > 8 &&
+               pinnedStyle.CalcSize(new GUIContent(pinnedLabel)).x >
+               leftTextWidth)
+            pinnedStyle.fontSize--;
         GUI.color = beatIce;
         GUI.Label(new Rect(card.x + 14f, card.y + 8f,
-            card.width - 116f, 18f),
-            Loc("career.event.freestyle.pinned"), phoneNavStyle);
+            leftTextWidth, 18f), pinnedLabel, pinnedStyle);
         GUI.color = Color.white;
+        var inviteTitle = Loc("career.event.freestyle.title");
+        var inviteTitleStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 16,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        while (inviteTitleStyle.fontSize > 12 &&
+               inviteTitleStyle.CalcSize(new GUIContent(inviteTitle)).x >
+               leftTextWidth)
+            inviteTitleStyle.fontSize--;
         GUI.Label(new Rect(card.x + 14f, card.y + 27f,
-            card.width - 112f, 30f),
-            Loc("career.event.freestyle.title"), phoneContactNameStyle);
+            leftTextWidth, 30f), inviteTitle, inviteTitleStyle);
         GUI.color = hovered ? Color.white : beatRose;
-        GUI.Label(new Rect(card.xMax - 96f, card.y + 24f, 78f, 30f),
+        GUI.Label(new Rect(card.xMax - rightActionWidth, card.y + 24f,
+                rightActionWidth - 14f, 30f),
             Loc("career.event.freestyle.open"), phoneNavStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(card);
@@ -2261,7 +2301,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var contentX = phone.x + 30;
         var contentWidth = phone.width - 60;
         GUI.Label(new Rect(contentX, phone.y + 100, contentWidth, 24),
-            LocFormat("phone.home.signal", fans), smallStyle);
+            LocFormat("phone.home.signal", CurrentPhoneClock(), fans),
+            smallStyle);
         GUI.Label(new Rect(contentX, phone.y + 130, contentWidth, 34),
             LocFormat("phone.home.greeting", DisplayPlayerId()), subtitleStyle);
 
@@ -4078,7 +4119,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var dossierStyle = new GUIStyle(smallStyle)
         {
             fontSize = UsesEnglishContent() ? 11 : 12,
-            wordWrap = true,
+            wordWrap = false,
             clipping = TextClipping.Clip,
             alignment = TextAnchor.MiddleLeft,
             padding = new RectOffset(0, 0, 0, 0)
@@ -4104,14 +4145,96 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     27f, dossier.height - 10f), $"0{i + 1}",
                 dossierIndexStyle);
             GUI.color = Color.white;
-            GUI.Label(new Rect(dossier.x + 54f, dossier.y + 6f,
-                    dossier.width - 68f, dossier.height - 12f),
+            DrawDissDossierCopy(new Rect(dossier.x + 54f, dossier.y + 5f,
+                    dossier.width - 68f, dossier.height - 10f),
                 dissWeakPointLabels[i], dossierStyle);
         }
 
         if (DrawPhoneActionButton(new Rect(contentX, phone.y + 514f, contentWidth, 48f),
                 Loc("contact.diss.accept"), true))
             StartDissBattle();
+    }
+
+    private void DrawDissDossierCopy(Rect rect, string text, GUIStyle style)
+    {
+        // Unity measures a wrapped line using the primary pixel font, while
+        // Chinese glyphs come from a taller fallback font. Drawing the entire
+        // paragraph in one label therefore lets the fallback glyphs collide.
+        // Lay out and draw each visual line separately with an explicit pitch.
+        var maxLines = 3;
+        var lines = WrapDissDossierCopy(text, style, rect.width);
+        while (lines.Count > maxLines && style.fontSize > 9)
+        {
+            style.fontSize--;
+            lines = WrapDissDossierCopy(text, style, rect.width);
+        }
+
+        if (lines.Count > maxLines)
+        {
+            lines.RemoveRange(maxLines, lines.Count - maxLines);
+            lines[maxLines - 1] = FitDissDossierEllipsis(
+                lines[maxLines - 1], style, rect.width);
+        }
+
+        var linePitch = UsesEnglishContent()
+            ? Mathf.Max(14f, style.fontSize + 3f)
+            : Mathf.Max(17f, style.fontSize + 5f);
+        var totalHeight = lines.Count * linePitch;
+        var y = rect.y + Mathf.Max(0f, (rect.height - totalHeight) * .5f);
+        for (var index = 0; index < lines.Count; index++)
+        {
+            GUI.Label(new Rect(rect.x, y + index * linePitch,
+                rect.width, linePitch), lines[index], style);
+        }
+    }
+
+    private static List<string> WrapDissDossierCopy(string text,
+        GUIStyle style, float width)
+    {
+        var lines = new List<string>();
+        var remaining = (text ?? string.Empty).Trim();
+        while (remaining.Length > 0)
+        {
+            if (style.CalcSize(new GUIContent(remaining)).x <= width)
+            {
+                lines.Add(remaining);
+                break;
+            }
+
+            var low = 1;
+            var high = remaining.Length;
+            while (low < high)
+            {
+                var middle = (low + high + 1) / 2;
+                var candidate = remaining.Substring(0, middle);
+                if (style.CalcSize(new GUIContent(candidate)).x <= width)
+                    low = middle;
+                else
+                    high = middle - 1;
+            }
+
+            var take = Mathf.Max(1, low);
+            if (take < remaining.Length)
+            {
+                var lastSpace = remaining.LastIndexOf(' ', take - 1, take);
+                if (lastSpace >= Mathf.Max(1, take / 2)) take = lastSpace;
+            }
+            lines.Add(remaining.Substring(0, take).TrimEnd());
+            remaining = remaining.Substring(take).TrimStart();
+        }
+        if (lines.Count == 0) lines.Add(string.Empty);
+        return lines;
+    }
+
+    private static string FitDissDossierEllipsis(string text,
+        GUIStyle style, float width)
+    {
+        const string ellipsis = "…";
+        var fitted = (text ?? string.Empty).TrimEnd();
+        while (fitted.Length > 0 &&
+               style.CalcSize(new GUIContent(fitted + ellipsis)).x > width)
+            fitted = fitted.Substring(0, fitted.Length - 1).TrimEnd();
+        return fitted + ellipsis;
     }
 
     private void DrawDissAvatar(Rect rect, bool player)
@@ -4194,7 +4317,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewDamage = 0;
         dissPreviewWeakHits = 0;
         dissPreviewRhymeHits = 0;
-        dissPreviewOnBeat = 0;
+        dissPreviewWordplay = 0;
         dissPreviewAnalysis = null;
         dissSemanticAnalysisGeneration++;
         dissTranscriptReady = false;
@@ -4203,7 +4326,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         transcriptionUsesLyricGuide = false;
         dissRewardClaimed = false;
         StartDissBattleMusic();
-        BeginMicrophoneWarmup();
+        // Diss battles are text-only. Do not reserve or warm up the microphone.
         status = SettingsText("地下 DISS 战已开始 · 本场输赢不影响主线任务",
             "UNDERGROUND DISS STARTED · THIS MATCH DOES NOT BLOCK THE MAIN STORY");
     }
@@ -4542,71 +4665,99 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawDissStageRecordingDeck()
     {
-        var elapsed = isRecording
-            ? Mathf.Clamp(Time.time - recordStartedAt, 0f, MaximumRecordingSeconds)
-            : vocalClip != null ? Mathf.Min(vocalClip.length, MaximumRecordingSeconds) : 0f;
-        var timerStyle = new GUIStyle(subtitleStyle)
-        {
-            fontSize = 14,
-            alignment = TextAnchor.MiddleCenter,
-            wordWrap = false,
-            normal = { textColor = beatIce }
-        };
-        var timer = DissPlateRect(83f, 873f, 180f, 43f);
-        GUI.color = new Color(.002f, .013f, .022f, .94f);
-        GUI.DrawTexture(timer, whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(timer,
-            $"{Mathf.FloorToInt(elapsed / 60f):00}:{Mathf.FloorToInt(elapsed % 60f):00} / 01:00",
-            timerStyle);
-        // The clean plate contains real unlit glass. Runtime draws only LEDs
-        // that are currently receiving a verified voice signal.
-        DrawDissVerticalInputMeter(DissPlateRect(298f, 744f, 34f, 68f));
-
-        var recordButton = DissPlateRect(67f, 720f, 203f, 151f);
-        var stopButton = DissPlateRect(270f, 837f, 102f, 91f);
+        var editorPanel = DissPlateRect(67f, 706f, 959f, 218f);
         var submitButton = DissPlateRect(1065f, 822f, 508f, 102f);
 
-        var recordEnabled = !isTranscribing && !isRecording;
-        GUI.enabled = recordEnabled;
-        UseHandCursor(recordButton);
-        if (GUI.Button(recordButton, new GUIContent("", isRecording
-                ? SettingsText("录音中，按 STOP 结束", "RECORDING — PRESS STOP")
-                : SettingsText("开始录音", "START RECORDING")), GUIStyle.none))
+        GUI.color = new Color(.002f, .010f, .018f, .98f);
+        GUI.DrawTexture(editorPanel, whiteTexture);
+        GUI.color = beatIce;
+        DrawOutline(editorPanel, 2f);
+        GUI.color = Color.white;
+
+        var titleStyle = new GUIStyle(phoneContactNameStyle)
         {
-            dissRecordPressedUntil = Time.unscaledTime + .10f;
-            if (isArmingRecording) CancelRecordingCountIn();
-            else if (!isRecording)
+            fontSize = 12,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            normal = { textColor = beatIce }
+        };
+        GUI.Label(new Rect(editorPanel.x + 12f, editorPanel.y + 6f,
+                editorPanel.width - 24f, 22f),
+            SettingsText("写下攻击词 // 直接输入，不需要演唱",
+                "WRITE YOUR DISS // TYPE ONLY — NO VOCALS"), titleStyle);
+
+        var inputRect = new Rect(editorPanel.x + 11f, editorPanel.y + 31f,
+            editorPanel.width - 22f, editorPanel.height - 73f);
+        GUI.color = new Color(.001f, .006f, .010f, 1f);
+        GUI.DrawTexture(inputRect, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .55f);
+        DrawOutline(inputRect, 1f);
+        GUI.color = Color.white;
+        var inputStyle = new GUIStyle(GUI.skin.textArea)
+        {
+            fontSize = UsesEnglishContent() ? 13 : 14,
+            alignment = TextAnchor.UpperLeft,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(10, 10, 8, 8),
+            normal =
             {
-                if (dissTranscriptReady) ResetDissTake();
-                BeginDissRecording();
+                background = null,
+                textColor = new Color(.90f, .94f, .96f)
+            },
+            focused =
+            {
+                background = null,
+                textColor = Color.white
             }
-        }
+        };
+        GUI.SetNextControlName("DissTextInput");
+        var editedBars = GUI.TextArea(inputRect, dissBattleBars ?? string.Empty,
+            320, inputStyle);
+        if (!string.Equals(editedBars, dissBattleBars, StringComparison.Ordinal))
+            UpdateDissTextDraft(editedBars);
 
-        var stopEnabled = isRecording || isArmingRecording ||
-                          (!isTranscribing && dissTranscriptReady);
-        GUI.enabled = stopEnabled;
-        UseHandCursor(stopButton);
-        if (GUI.Button(stopButton, GUIContent.none, GUIStyle.none))
+        if (string.IsNullOrWhiteSpace(dissBattleBars) &&
+            GUI.GetNameOfFocusedControl() != "DissTextInput")
         {
-            dissStopPressedUntil = Time.unscaledTime + .14f;
-            if (isArmingRecording) CancelRecordingCountIn();
-            else if (isRecording) StopRecording();
-            else ResetDissTake();
-        }
-        if (!isRecording && !isArmingRecording && dissTranscriptReady)
-        {
-            var retakeStyle = new GUIStyle(phoneNavStyle)
+            var hintStyle = new GUIStyle(smallStyle)
             {
-                fontSize = 9,
-                fontStyle = FontStyle.Bold,
-                normal = { textColor = beatIce }
+                fontSize = 11,
+                alignment = TextAnchor.UpperLeft,
+                normal = { textColor = new Color(.40f, .46f, .54f) }
             };
-            GUI.Label(stopButton, SettingsText("重录", "RETAKE"), retakeStyle);
+            GUI.Label(new Rect(inputRect.x + 10f, inputRect.y + 8f,
+                    inputRect.width - 20f, 24f),
+                SettingsText("结合对手情报写一句攻击词……",
+                    "USE THE DOSSIER TO WRITE AN ATTACK BAR..."), hintStyle);
         }
 
-        var submitEnabled = dissTranscriptReady && !isRecording &&
-                            !isArmingRecording && !isTranscribing;
+        var clearButton = new Rect(editorPanel.x + 11f,
+            editorPanel.yMax - 34f, 118f, 25f);
+        if (DrawPhoneActionButton(clearButton,
+                SettingsText("清空", "CLEAR")))
+        {
+            UpdateDissTextDraft(string.Empty);
+            GUI.FocusControl("DissTextInput");
+        }
+        GUI.Label(new Rect(clearButton.xMax + 12f, clearButton.y,
+                editorPanel.width - clearButton.width - 34f, 25f),
+            SettingsText("弱点命中、押韵和文字表达会提高伤害",
+                "WEAKNESS HITS, RHYMES AND WORDPLAY INCREASE DAMAGE"),
+            phoneNavStyle);
+
+        var submitEnabled = dissTranscriptReady &&
+                            !string.IsNullOrWhiteSpace(dissBattleBars);
+        var submitFace = new Rect(submitButton.x + 7f, submitButton.y + 7f,
+            submitButton.width - 14f, submitButton.height - 14f);
+        GUI.color = submitEnabled
+            ? new Color(.16f, .018f, .045f, .94f)
+            : new Color(.018f, .010f, .020f, .90f);
+        GUI.DrawTexture(submitFace, whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(submitButton,
+            SettingsText("提交攻击词 ▶", "SUBMIT ATTACK BAR ▶"),
+            phoneButtonLabelStyle);
         GUI.enabled = submitEnabled;
         UseHandCursor(submitButton);
         if (GUI.Button(submitButton, GUIContent.none, GUIStyle.none))
@@ -4616,12 +4767,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         GUI.enabled = true;
 
-        DrawDissRecordButtonFeedback(recordButton, recordEnabled);
-        DrawDissDeckButtonFeedback(stopButton, submitButton,
-            stopEnabled, submitEnabled);
-
-        DrawDissStageRecordingState(timer);
-        DrawDissStageTranscript();
         DrawDissStageTargets();
     }
 
@@ -4722,7 +4867,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             normal = { textColor = beatIce }
         };
         GUI.Label(score,
-            $"DISS ×{dissPreviewWeakHits}     RHYME ×{dissPreviewRhymeHits}     ON BEAT {dissPreviewOnBeat}%     DMG {dissPreviewDamage:00}",
+            $"DISS ×{dissPreviewWeakHits}     RHYME ×{dissPreviewRhymeHits}     WORDPLAY {dissPreviewWordplay}%     DMG {dissPreviewDamage:00}",
             scoreStyle);
     }
 
@@ -5273,7 +5418,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawDissRuntimeScore(DissPlateRect(1151f, 728f, 145f, 68f),
             $"RHYME ×{dissPreviewRhymeHits}", new Color(.78f, .58f, 1f));
         DrawDissRuntimeScore(DissPlateRect(1303f, 728f, 145f, 68f),
-            $"ON BEAT {dissPreviewOnBeat}%", beatIce);
+            $"WORDPLAY {dissPreviewWordplay}%", beatIce);
         DrawDissRuntimeScore(DissPlateRect(1454f, 728f, 100f, 68f),
             $"DMG {dissPreviewDamage:00}", warning);
     }
@@ -5753,7 +5898,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawDissScoreCell(new Rect(scorePanel.x + 140f, scorePanel.y + 78f, 122f, 39f),
             $"RHYME ×{dissPreviewRhymeHits}", new Color(.72f, .48f, 1f));
         DrawDissScoreCell(new Rect(scorePanel.x + 10f, scorePanel.y + 124f, 122f, 39f),
-            $"ON BEAT {dissPreviewOnBeat}%", beatIce);
+            $"WORDPLAY {dissPreviewWordplay}%", beatIce);
         DrawDissScoreCell(new Rect(scorePanel.x + 140f, scorePanel.y + 124f, 122f, 39f),
             $"DMG {dissPreviewDamage:00}", warning);
 
@@ -5803,6 +5948,29 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         StartRecording();
     }
 
+    private void UpdateDissTextDraft(string draft)
+    {
+        dissBattleBars = draft ?? string.Empty;
+        dissTranscriptScroll = Vector2.zero;
+        dissPreviewAnalysis = null;
+        dissSemanticAnalysisGeneration++;
+        if (string.IsNullOrWhiteSpace(dissBattleBars))
+        {
+            dissTranscriptReady = false;
+            dissPreviewDamage = 0;
+            dissPreviewWeakHits = 0;
+            dissPreviewRhymeHits = 0;
+            dissPreviewWordplay = 0;
+            return;
+        }
+        PrepareDissDamagePreview(false);
+        dissBattleLog = dissPreviewWeakHits > 0
+            ? SettingsText($"攻击词已命中 {dissPreviewWeakHits} 个对手弱点，可以提交。",
+                $"ATTACK BAR HITS {dissPreviewWeakHits} WEAKNESSES — READY TO SUBMIT.")
+            : SettingsText("继续结合档案完善攻击；押韵和文字表达也会增加伤害。",
+                "USE THE DOSSIER TO SHARPEN THE ATTACK. RHYMES AND WORDPLAY ALSO ADD DAMAGE.");
+    }
+
     private void ResetDissTake(bool restartMicrophone = true)
     {
         CancelDissRecording();
@@ -5812,7 +5980,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewDamage = 0;
         dissPreviewWeakHits = 0;
         dissPreviewRhymeHits = 0;
-        dissPreviewOnBeat = 0;
+        dissPreviewWordplay = 0;
         dissPreviewAnalysis = null;
         dissSemanticAnalysisGeneration++;
         dissTranscriptScroll = Vector2.zero;
@@ -5873,14 +6041,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "TRANSCRIPT LOCKED. A TOPIC MENTION IS NOT A WEAKNESS HIT; RHYME AND TIMING STILL DEAL DAMAGE.");
     }
 
-    private void PrepareDissDamagePreview()
+    private void PrepareDissDamagePreview(bool refineWithLocalAi = true)
     {
         dissPreviewAnalysis = DissWeaknessAnalyzer.Analyze(dissBattleBars,
             dissOpponentProfileIndex);
         ApplyDissPreviewAnalysis(dissPreviewAnalysis);
         LogDissAnalysis(dissPreviewAnalysis, "Rules");
         var semanticGeneration = ++dissSemanticAnalysisGeneration;
-        if (localAiEnabled)
+        if (refineWithLocalAi && localAiEnabled)
             StartCoroutine(RefineDissSemanticAnalysisRoutine(
                 semanticGeneration, dissPreviewAnalysis));
         dissTranscriptReady = true;
@@ -5891,14 +6059,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewWeakHits = analysis != null ? analysis.HitCount : 0;
         dissPreviewRhymeHits = Mathf.Clamp(
             FindLikelyRhymeEndings(dissBattleBars).Count / 2, 0, 6);
-        var secondsPerSubdivision = 30f / Mathf.Max(1f, CurrentPerformanceBpm());
-        var expectedHits = Mathf.Max(1f,
-            (vocalClip != null ? vocalClip.length : 8f) / secondsPerSubdivision);
-        dissPreviewOnBeat = Mathf.Clamp(
-            Mathf.RoundToInt(flowRhythmHits / expectedHits * 100f), 0, 100);
+        var compactLength = 0;
+        var creativeLines = 0;
+        if (analysis != null)
+            for (var index = 0; index < analysis.lines.Count; index++)
+            {
+                var line = analysis.lines[index];
+                if (line.creativeBonus) creativeLines++;
+                var source = line.line ?? string.Empty;
+                for (var character = 0; character < source.Length; character++)
+                    if (char.IsLetterOrDigit(source[character])) compactLength++;
+            }
+        dissPreviewWordplay = Mathf.Clamp(compactLength * 2 +
+            dissPreviewRhymeHits * 12 + creativeLines * 10, 0, 100);
         dissPreviewDamage = Mathf.Clamp(
-            6 + dissPreviewWeakHits * 8 + dissPreviewRhymeHits * 4 +
-            Mathf.RoundToInt(dissPreviewOnBeat * .08f), 6, 62);
+            8 + dissPreviewWeakHits * 12 + dissPreviewRhymeHits * 5 +
+            Mathf.RoundToInt(dissPreviewWordplay * .08f), 8, 62);
     }
 
     private bool DissWeakPointHit(string bars, int index)
@@ -6182,49 +6358,82 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewDamage = 0;
         dissPreviewWeakHits = 0;
         dissPreviewRhymeHits = 0;
-        dissPreviewOnBeat = 0;
+        dissPreviewWordplay = 0;
         dissBattlePhase = 0;
         dissBattleLog = SettingsText(
             $"ROUND {dissBattleRound + 1}：上一轮已经被剪成短视频。继续把场子抢回来。",
             $"ROUND {dissBattleRound + 1}: THE LAST ROUND IS ALREADY A CLIP. TAKE THE ROOM BACK.");
-        BeginMicrophoneWarmup();
+        // The next Diss turn remains text-only; no microphone warmup is needed.
     }
 
     private void BuildOpponentDiss(out string opponentBar, out int damage,
         out string voiceKey)
     {
-        if (fans < 15)
+        var opponentKey = dissOpponentProfileIndex == 1 ? "vanta" :
+            dissOpponentProfileIndex == 2 ? "static" : "rusty";
+
+        // The first counter in every match carries the same required story
+        // fact: KAYO was the old label's remembered name. Each opponent says
+        // it in their own voice, but the information can never be skipped.
+        if (dissBattleRound == 0)
         {
-            voiceKey = "fans";
-            opponentBar = SettingsText(
-                "你笑我链子网上批？\n你那点粉丝，一辆车都坐不齐。",
-                "You call my chain wholesale stock?\nYour whole fanbase couldn't fill one bus stop.");
-            damage = 32;
+            voiceKey = opponentKey + "_kayo";
+            opponentBar = Loc("diss.opponent." + opponentKey + ".kayo");
+            damage = dissOpponentProfileIndex == 2 ? 33 : 32;
+            return;
         }
-        else if (cash < 250)
+
+        var triggers = new List<string>();
+        if (dissOpponentProfileIndex == 0)
         {
-            voiceKey = "cash";
-            opponentBar = SettingsText(
-                "数我直播卖了几双？\n先看看你厂牌账上，还剩几张。",
-                "Counting every pair I sold online?\nCount what's left in your label account this time.");
-            damage = 34;
+            if (fans < 25) triggers.Add("fans");
+            if (cash < 250) triggers.Add("cash");
+            if (plays < 2500) triggers.Add("plays");
+            if (streetReputation < 25) triggers.Add("street");
         }
-        else if (daysLeft <= 3)
+        else if (dissOpponentProfileIndex == 1)
         {
-            voiceKey = "days";
-            opponentBar = SettingsText(
-                "你查我到底住南区还是北区？\n你厂牌只剩三天，还跟我装硬气。",
-                "You care which side of town I claim?\nYour label has three days left to its name.");
-            damage = 36;
+            if (flowScore < 55) triggers.Add("flow");
+            if (CurrentLyricDraftScore() < 55) triggers.Add("lyrics");
+            if (plays < 2500) triggers.Add("plays");
+            if (fans < 25) triggers.Add("fans");
+            var melodyAverage = (melodyGrooveScore + melodyEmotionScore +
+                                 melodyCatchyScore) / 3f;
+            if (melodyAverage < 50f) triggers.Add("beat");
         }
         else
         {
-            voiceKey = "default";
-            opponentBar = SettingsText(
-                "你把那支旧麦克风当传家宝？\n买家就在门口，等你唱完来拿走。",
-                "You worship that old mic like a shrine?\nIts buyer's at the door, waiting till you finish this line.");
-            damage = 30;
+            if (fans < 25) triggers.Add("fans");
+            if (plays < 2500) triggers.Add("plays");
+            if (cash < 250) triggers.Add("cash");
+            if (labelHealth < 30 || daysLeft <= 3) triggers.Add("crisis");
+            if (HasConsecutiveLowDissRatings()) triggers.Add("ratings");
         }
+
+        var trigger = triggers.Count == 0
+            ? "generic"
+            : triggers[(dissBattleRound - 1) % triggers.Count];
+        voiceKey = opponentKey + "_" + trigger;
+        opponentBar = Loc("diss.opponent." + opponentKey + "." + trigger);
+        damage = OpponentDissDamage(opponentKey, trigger);
+    }
+
+    private bool HasConsecutiveLowDissRatings()
+    {
+        var count = recentReleaseRatings.Count;
+        return count >= 2 && recentReleaseRatings[count - 1] < 58 &&
+               recentReleaseRatings[count - 2] < 58;
+    }
+
+    private static int OpponentDissDamage(string opponentKey, string trigger)
+    {
+        if (trigger == "generic") return opponentKey == "static" ? 31 : 30;
+        if (trigger == "crisis" || trigger == "beat") return 36;
+        if (trigger == "street" || trigger == "flow" || trigger == "ratings")
+            return 35;
+        if (trigger == "cash" || trigger == "lyrics") return 34;
+        if (trigger == "plays") return 33;
+        return 32;
     }
 
     private string VisibleOpponentDissBar()

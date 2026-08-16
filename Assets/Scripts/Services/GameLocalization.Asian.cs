@@ -21,7 +21,7 @@ internal static partial class GameLocalization
     private static readonly Dictionary<string, AsianEntry> asianEntries =
         new Dictionary<string, AsianEntry>(StringComparer.Ordinal)
         {
-            { "phone.home.signal", new AsianEntry("03:17　Wi-Fi借用成功　ファン {0}", "03:17　Wi-Fi 연결 성공　팬 {0}") },
+            { "phone.home.signal", new AsianEntry("{0}　Wi-Fi借用成功　ファン {1}", "{0}　Wi-Fi 연결 성공　팬 {1}") },
             { "phone.home.greeting", new AsianEntry("こんばんは、{0}", "좋은 저녁이야, {0}") },
             { "phone.app.contacts", new AsianEntry("連絡先", "연락처") },
             { "phone.app.jobs", new AsianEntry("依頼", "의뢰") },

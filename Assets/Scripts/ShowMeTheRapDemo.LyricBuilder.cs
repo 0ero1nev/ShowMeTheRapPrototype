@@ -794,7 +794,7 @@ public sealed partial class ShowMeTheRapDemo
         var plate = LyricPlateLocalRect();
         GUI.color = Color.white;
         var pageTexture = UsesStudioConsoleLyricLayout()
-            ? lyricStudioConsoleFullPageV7Texture
+            ? lyricStudioConsoleFullPageV8Texture
             : lyricPhraseRushFullPageV2Texture != null
                 ? lyricPhraseRushFullPageV2Texture
                 : lyricPhraseRushPlateTexture;
@@ -837,7 +837,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool UsesStudioConsoleLyricLayout()
     {
         return UsesFirstChapterGuidedLyrics() &&
-               lyricStudioConsoleFullPageV7Texture != null;
+               lyricStudioConsoleFullPageV8Texture != null;
     }
 
     private void DrawStudioLyricHeaderStrip()
@@ -927,16 +927,13 @@ public sealed partial class ShowMeTheRapDemo
             ? LyricPlateRect(49f, 108f, 105f, 105f)
             : LyricPlateRect(113f, 68f, 154f, 145f);
         DrawBeatBossPortrait(portraitImage);
-        DrawPinnedLabel(studioLayout
-                ? LyricPlateRect(34f, 91f, 143f, 18f)
-                : LyricPlateRect(101f, 48f, 178f, 22f),
-            SettingsText("老板 // 在线", "BOSS // LIVE"),
-            studioLayout ? beatHardwareSmallLabelStyle
-                : BuilderStyle(9, TextAnchor.MiddleCenter, false),
-            beatIce);
+        if (!studioLayout)
+            DrawPinnedLabel(LyricPlateRect(101f, 48f, 178f, 22f),
+                SettingsText("老板 // 在线", "BOSS // LIVE"),
+                BuilderStyle(9, TextAnchor.MiddleCenter, false), beatIce);
 
         var feedback = studioLayout
-            ? LyricPlateRect(213f, 96f, 640f, 89f)
+            ? LyricPlateRect(208f, 102f, 650f, 105f)
             : LyricPlateRect(386f, 48f, 632f, 132f);
         if (studioLayout)
             DrawLyricBakedScreenContent(feedback, beatIce);
@@ -1013,13 +1010,13 @@ public sealed partial class ShowMeTheRapDemo
             studioLayout ? Color.white : new Color(.76f, .94f, .96f));
 
         var bpm = studioLayout
-            ? LyricPlateRect(925f, 101f, 78f, 55f)
+            ? LyricPlateRect(890f, 102f, 102f, 79f)
             : LyricPlateRect(1119f, 52f, 141f, 51f);
         var style = studioLayout
-            ? LyricPlateRect(1026f, 101f, 79f, 55f)
+            ? LyricPlateRect(1007f, 102f, 102f, 79f)
             : LyricPlateRect(1282f, 52f, 139f, 51f);
         var mood = studioLayout
-            ? LyricPlateRect(1125f, 101f, 78f, 55f)
+            ? LyricPlateRect(1124f, 102f, 102f, 79f)
             : LyricPlateRect(1445f, 52f, 136f, 51f);
         DrawIntegratedLyricReadout(bpm, beatBpms[beatIndex] + " BPM");
         DrawIntegratedLyricReadout(style, LyricBeatStyleReadout());
@@ -1027,11 +1024,11 @@ public sealed partial class ShowMeTheRapDemo
             CurrentLyricDirection().mood.ToUpperInvariant());
 
         var waveform = studioLayout
-            ? LyricPlateRect(1267f, 98f, 292f, 112f)
+            ? LyricPlateRect(1253f, 102f, 292f, 106f)
             : LyricPlateRect(1119f, 137f, 282f, 82f);
         DrawIntegratedLyricWaveform(waveform);
         var line = studioLayout
-            ? LyricPlateRect(1460f, 184f, 90f, 24f)
+            ? LyricPlateRect(1454f, 211f, 91f, 24f)
             : LyricPlateRect(1447f, 139f, 131f, 79f);
         if (!studioLayout)
             DrawIntegratedLyricScreen(line,
@@ -1065,8 +1062,8 @@ public sealed partial class ShowMeTheRapDemo
             for (var index = 0; index < stageLabels.Length; index++)
             {
                 var stageRect = studioLayout
-                    ? LyricPlateRect(224f + index * 156f,
-                        192f, 145f, 32f)
+                    ? LyricPlateRect(210f + index * 160f,
+                        210f, 158f, 44f)
                     : LyricPlateRect(415f + index * 143f,
                         211f, 130f, 38f);
                 DrawIntegratedLyricDirectionTab(stageRect,
@@ -1666,6 +1663,11 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawLyricBuilderControls()
     {
         var studioLayout = UsesStudioConsoleLyricLayout();
+        if (studioLayout)
+        {
+            DrawStudioLyricBuilderControls();
+            return;
+        }
         var backRect = studioLayout
             ? LyricPlateRect(15f, 806f, 240f, 125f)
             : LyricPlateRect(67f, 815f, 204f, 104f);
@@ -1743,6 +1745,74 @@ public sealed partial class ShowMeTheRapDemo
                 SettingsText("不带歌词引导录音，当前草稿会保留。",
                     "Record without a lyric guide. Your Phrase Rush draft stays saved."),
                 13))
+            EnterFreestyleFromLyricBuilder();
+        GUI.color = Color.white;
+    }
+
+    private void DrawStudioLyricBuilderControls()
+    {
+        // V8 follows the approved six-key footer. Confirmation is a primary
+        // hardware action here—not a small duplicate button inside the writing
+        // screen—so every stage keeps the same bottom navigation rhythm.
+        var backRect = LyricPlateRect(16f, 776f, 199f, 132f);
+        if (DrawLyricPlateButton(backRect,
+                SettingsText("<  返回", "<  BACK"), beatLavender,
+                false, true,
+                SettingsText("返回 Beat 页面", "Return to the Beat page"), 11))
+        {
+            NavigateBack();
+            return;
+        }
+
+        var line = lyricBuilderLines[lyricBuilderLineIndex];
+        var canClearLine = UsesFirstChapterGuidedLyrics()
+            ? !string.IsNullOrWhiteSpace(
+                firstChapterTemplateInputs[lyricBuilderLineIndex])
+            : line.openingIndex >= 0 || line.actionIndex >= 0 ||
+              line.endingIndex >= 0;
+        var clearRect = LyricPlateRect(218f, 776f, 229f, 132f);
+        if (DrawLyricPlateButton(clearRect,
+                SettingsText("清空这句", "CLEAR LINE"), beatRose,
+                false, canClearLine && !bossLyricAiPending,
+                SettingsText("清空当前句并重新填写",
+                    "Clear the current line and rewrite it"), 11))
+            ClearCurrentLyricLine();
+
+        var confirmRect = LyricPlateRect(450f, 776f, 258f, 132f);
+        tutorialLyricsGenerateRect = TutorialContentRect(confirmRect);
+        if (DrawLyricPlateButton(confirmRect,
+                SettingsText("确认这一句  ▶", "CONFIRM LINE  ▶"), beatIce,
+                false, CurrentLineHasAllPhrases() && !bossLyricAiPending,
+                SettingsText("保存歌词并进入下一句",
+                    "Save the line and continue"), 11))
+            ConfirmCurrentLyricLine();
+
+        var progressRect = LyricPlateRect(711f, 776f, 222f, 132f);
+        DrawLyricPlateButton(progressRect,
+            SettingsText("完成 ", "COMPLETED ") +
+            ConfirmedLyricLineCount() + " / 4", beatLavender,
+            false, false,
+            SettingsText("已完成的歌词数量",
+                "Number of completed lyric lines"), 11);
+
+        var recordRect = LyricPlateRect(936f, 776f, 279f, 132f);
+        tutorialLyricsContinueRect = TutorialContentRect(recordRect);
+        if (DrawLyricPlateButton(recordRect,
+                LyricBuilderAllLinesConfirmed()
+                    ? SettingsText("进入录音", "TO RECORD")
+                    : SettingsText("歌词未完成", "VERSE NOT READY"),
+                acid, false, LyricBuilderAllLinesConfirmed(),
+                SettingsText("带着完成的四句歌词进入录音",
+                    "Record with the completed four-line guide"), 11))
+            EnterGuidedRecordingFromLyricBuilder();
+
+        var freestyleRect = LyricPlateRect(1218f, 776f, 278f, 132f);
+        if (DrawLyricPlateButton(freestyleRect,
+                SettingsText("即兴录音", "FREESTYLE RECORD"),
+                lyricConsolePurpleBright, false, true,
+                SettingsText("不带歌词引导录音，当前草稿会保留。",
+                    "Record without a lyric guide. Your draft stays saved."),
+                12))
             EnterFreestyleFromLyricBuilder();
         GUI.color = Color.white;
     }

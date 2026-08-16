@@ -28,26 +28,16 @@ public sealed partial class ShowMeTheRapDemo
 
         DrawBeatBossHeader();
 
-        // DrawBeatSectionTitle(165f, 188f, 282f, "DRUMS", null);
-        DrawBeatSectionTitle(1112f, 1136f, 282f,
-            null, "HIGHER = BRIGHTER");
-        if (!tutorialRunActive)
-        {
-            DrawMelodyVolumeControl();
-            var sampleButton = BeatPlateRect(1192f, 252f, 178f, 55f);
-            if (DrawCustomSamplerLauncher(sampleButton))
-                OpenCustomMelodyRecorder();
-        }
-
-        tutorialMelodyTabRect = TutorialContentRect(BeatPlateRect(1090f, 244f, 505f, 92f));
-        DrawBeatKeyboardLegend();
-        DrawBeatDrumRack(BeatPlateRect(120f, 335f, 955f, 375f));
+        tutorialMelodyTabRect = TutorialContentRect(
+            BeatPlateRect(1026f, 294f, 632f, 456f));
+        DrawBeatDrumRack(BeatPlateRect(14f, 294f, 999f, 456f));
         DrawBeatDrumCutIn();
-        DrawMelodyRoll(BeatPlateRect(1090f, 335f, 505f, 375f));
+        DrawMelodyRoll(BeatPlateRect(1026f, 294f, 632f, 456f));
+        DrawBeatMelodyCutIn();
 
         DrawBeatPadButton();
 
-        var playRect = BeatPlateRect(372f, 790f, 143f, 128f);
+        var playRect = BeatPlateRect(386f, 780f, 158f, 116f);
         if (tutorialRunActive)
             tutorialBeatPlayRect = TutorialContentRect(playRect);
         if (DrawPlateTransportControl(playRect, beatSource.isPlaying, beatIce))
@@ -64,14 +54,13 @@ public sealed partial class ShowMeTheRapDemo
                 smallStyle);
             return;
         }
-        var pauseRect = BeatPlateRect(525f, 790f, 126f, 128f);
+        var pauseRect = BeatPlateRect(554f, 780f, 158f, 116f);
         if (DrawPlateTransportControl(pauseRect, !beatSource.isPlaying, beatLavender))
         {
             beatSource.Pause();
             status = Loc("beat.status.pause");
         }
 
-        DrawBeatSelectorReadouts();
         DrawMelodyPadRecordControl();
         var kitTooltip = oldSchoolDrumKitUnlocked
             ? SettingsText(
@@ -80,7 +69,7 @@ public sealed partial class ShowMeTheRapDemo
             : SettingsText(
                 "KIT // 鼓组音色\n当前：初始鼓组\n完成第一首歌后可以找到新的旧鼓组音色。",
                 "KIT // DRUM SOUND\nCURRENT: STARTER KIT\nFinish the first song to discover another drum sound.");
-        if (DrawPlateKnobControl(BeatPlateRect(852f, 785f, 178f, 133f),
+        if (DrawPlateKnobControl(BeatPlateRect(976f, 766f, 195f, 145f),
                 oldSchoolDrumKitEquipped ? beatRose : beatIce, kitTooltip))
             CycleDrumKit();
         var melodyTooltip = SettingsText(
@@ -88,7 +77,7 @@ public sealed partial class ShowMeTheRapDemo
             "点击只更换演奏旋律的乐器，不会改变你已经放好的音符。",
             $"MELODY // Instrument sound\nCurrent: {MelodyInstrumentPanelName()}\n" +
             "Click to change the instrument playing your melody. Your placed notes stay where they are.");
-        if (DrawPlateKnobControl(BeatPlateRect(1032f, 785f, 178f, 133f),
+        if (DrawPlateKnobControl(BeatPlateRect(1173f, 766f, 195f, 145f),
                 beatIce, melodyTooltip))
         {
             CycleMelodyInstrument();
@@ -98,25 +87,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawBeatSelectorReadouts()
     {
-        DrawBeatSelectorReadout(694f,
-            melodyPadMode ? SettingsText("录制中", "REC MELODY") : "1–5 MELODY");
-        DrawBeatSelectorReadout(874f, ActiveDrumKitName());
-        DrawBeatSelectorReadout(1054f, MelodyInstrumentPanelName());
+        DrawBeatSelectorReadout(934f, ActiveDrumKitName());
+        DrawBeatSelectorReadout(1092f, MelodyInstrumentPanelName());
     }
 
     private void DrawMelodyPadRecordControl()
     {
-        var rect = BeatPlateRect(672f, 785f, 178f, 133f);
-        // Cover the baked legacy MOOD caption with a small recessed hardware
-        // readout. The knob itself stays part of the original plate, while its
-        // new recording purpose is unambiguous.
-        var title = new Rect(rect.x + 20f, rect.y + 3f,
-            rect.width - 40f, 20f);
-        GUI.color = new Color(.006f, .008f, .016f, .96f);
-        GUI.DrawTexture(title, whiteTexture);
-        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .42f);
-        GUI.DrawTexture(new Rect(title.x + 2f, title.y + 2f,
-            title.width - 4f, 1f), whiteTexture);
+        var rect = BeatPlateRect(716f, 780f, 246f, 116f);
         var tooltip = SettingsText(
             melodyPadMode
                 ? "停止录制，并把数字键演奏写入 16 格旋律面板。"
@@ -124,7 +101,7 @@ public sealed partial class ShowMeTheRapDemo
             melodyPadMode
                 ? "Stop recording and write the number-key performance to the 16-step melody panel."
                 : "Record melody: 1 is the lowest note and 5 is the highest. The drum loop plays while recording.");
-        if (DrawPlateKnobControl(rect,
+        if (DrawPlateTransportControl(rect, melodyPadMode,
                 melodyPadMode ? beatRose : beatIce, tooltip))
         {
             GUIUtility.keyboardControl = 0;
@@ -132,21 +109,16 @@ public sealed partial class ShowMeTheRapDemo
             else StartMelodyPadRecording();
         }
 
-        var labelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            fontStyle = FontStyle.Bold,
-            fontSize = 9
-        };
-        GUI.color = melodyPadMode ? beatRose : beatIce;
-        GUI.Label(title, melodyPadMode ? "STOP MELODY" : "RECORD MELODY",
-            labelStyle);
         if (melodyPadMode)
         {
             var pulse = .55f + Mathf.Sin(Time.unscaledTime * 8f) * .25f;
             GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
-            GUI.DrawTexture(new Rect(rect.center.x - 29f, rect.center.y - 29f,
-                58f, 2f), whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x + rect.width * .12f,
+                rect.y + rect.height * .10f, rect.width * .76f, 2f),
+                whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x + rect.width * .12f,
+                rect.yMax - rect.height * .10f, rect.width * .76f, 2f),
+                whiteTexture);
         }
         GUI.color = Color.white;
     }
@@ -215,20 +187,23 @@ public sealed partial class ShowMeTheRapDemo
         {
             alignment = TextAnchor.MiddleLeft,
             fontSize = 10,
-            fontStyle = FontStyle.Bold
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
         };
         var directionStyle = new GUIStyle(headerStyle)
         {
-            alignment = TextAnchor.MiddleRight,
-            fontSize = 9
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 8,
+            clipping = TextClipping.Clip
         };
-        var headerWidth = Mathf.Min(92f, rect.width * .40f);
         GUI.color = beatIce;
-        GUI.Label(new Rect(rect.x + 11f, rect.y + 7f, headerWidth, 17f),
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 6f,
+                rect.width - 22f, 15f),
             "MELODY DNA", headerStyle);
         GUI.color = beatLavender;
-        GUI.Label(new Rect(rect.x + 11f + headerWidth, rect.y + 7f,
-                rect.width - headerWidth - 22f, 17f),
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 20f,
+                rect.width - 22f, 14f),
             MelodyDirectionHeader(), directionStyle);
         GUI.color = Color.white;
 
@@ -260,14 +235,16 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawMelodyDnaRow(Rect panel, int row, string label,
         int score, int delta, Color accentColor)
     {
-        var y = panel.y + 31f + row * 31f;
+        var y = panel.y + 37f + row * 23f;
         var flashing = Time.unscaledTime < melodyAttributeFeedbackUntil &&
                        delta != 0;
         var labelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             alignment = TextAnchor.MiddleLeft,
             fontSize = 9,
-            fontStyle = FontStyle.Bold
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
         };
         var scoreStyle = new GUIStyle(labelStyle)
         {
@@ -282,10 +259,10 @@ public sealed partial class ShowMeTheRapDemo
         var barX = panel.x + 11f + labelWidth;
         var barWidth = Mathf.Max(54f,
             panel.width - 22f - labelWidth - valueWidth - 7f);
-        GUI.Label(new Rect(panel.x + 11f, y, labelWidth, 21f), label,
+        GUI.Label(new Rect(panel.x + 11f, y, labelWidth, 18f), label,
             labelStyle);
 
-        var bar = new Rect(barX, y + 6f, barWidth, 10f);
+        var bar = new Rect(barX, y + 5f, barWidth, 8f);
         GUI.color = new Color(.05f, .055f, .09f, .98f);
         GUI.DrawTexture(bar, whiteTexture);
         for (var segment = 0; segment < 10; segment++)
@@ -306,7 +283,7 @@ public sealed partial class ShowMeTheRapDemo
         var value = flashing
             ? $"{score:00}  {SignedMelodyDelta(delta)}"
             : $"{score:00}";
-        GUI.Label(new Rect(bar.xMax + 7f, y, valueWidth, 21f), value,
+        GUI.Label(new Rect(bar.xMax + 7f, y, valueWidth, 18f), value,
             scoreStyle);
         GUI.color = Color.white;
     }
@@ -863,12 +840,18 @@ public sealed partial class ShowMeTheRapDemo
             SetTrackVolumePercent(track,
                 Mathf.RoundToInt(trackVolumes[track] * 100f) + 10);
 
+        // V3's concept art includes example values. Clear the LCD face before
+        // drawing the actual track volume so stale baked digits never show
+        // through after the player changes it.
+        GUI.color = new Color(.003f, .009f, .014f, .96f);
+        GUI.DrawTexture(new Rect(fieldRect.x + 3f, fieldRect.y + 3f,
+            fieldRect.width - 6f, fieldRect.height - 6f), whiteTexture);
         if (focused || fieldRect.Contains(Event.current.mousePosition))
         {
             GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b,
                 focused ? .18f : .08f);
-            GUI.DrawTexture(new Rect(fieldRect.x + 2f, fieldRect.y + 2f,
-                fieldRect.width - 4f, fieldRect.height - 4f), whiteTexture);
+            GUI.DrawTexture(new Rect(fieldRect.x + 3f, fieldRect.y + 3f,
+                fieldRect.width - 6f, fieldRect.height - 6f), whiteTexture);
         }
 
         // Keep the real text field invisible and paint its value separately.
@@ -1022,8 +1005,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Rect BeatPlateLocalRect()
     {
-        // Leave a dedicated strip above the untouched machine artwork.
-        return new Rect(0f, 44f, 1180f, 664f);
+        // V3 includes an empty top rack for the localized runtime progress
+        // rail, so the artwork now owns the complete production canvas.
+        return new Rect(0f, 0f, 1180f, 708f);
     }
 
     // Unlike the lyric and vocal plates, the generated beat plate contains
@@ -1031,11 +1015,11 @@ public sealed partial class ShowMeTheRapDemo
     // Crop to the physical device bounds so all three screens have the same
     // apparent size, then use the same crop for every dynamic/control rect.
     private const float BeatPlateSourceWidth = 1672f;
-    private const float BeatPlateSourceHeight = 940f;
-    private const float BeatPlateCropX = 64f;
-    private const float BeatPlateCropY = 51f;
-    private const float BeatPlateCropWidth = 1577f;
-    private const float BeatPlateCropHeight = 887f;
+    private const float BeatPlateSourceHeight = 941f;
+    private const float BeatPlateCropX = 0f;
+    private const float BeatPlateCropY = 0f;
+    private const float BeatPlateCropWidth = 1672f;
+    private const float BeatPlateCropHeight = 941f;
 
     private static Rect BeatPlateTextureUvRect()
     {
@@ -1173,7 +1157,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawBeatAdvanceButton()
     {
-        var back = BeatPlateScreenRect(106f, 780f, 102f, 138f);
+        var back = BeatPlateScreenRect(44f, 778f, 146f, 120f);
         if (DrawPlateTransportControl(back, false, beatRose))
         {
             beatSource.Stop();
@@ -1185,7 +1169,7 @@ public sealed partial class ShowMeTheRapDemo
         // Match the actual generated metal frame instead of the wider placeholder
         // bounds. The face is centered around source X=1337, so both caption lines
         // share that same optical center.
-        var advance = BeatPlateScreenRect(1234f, 768f, 210f, 150f);
+        var advance = BeatPlateScreenRect(1391f, 778f, 235f, 120f);
         if (tutorialRunActive)
             tutorialBeatSaveRect = advance;
         var wasEnabled = GUI.enabled;
@@ -1196,8 +1180,8 @@ public sealed partial class ShowMeTheRapDemo
         var saveLineOne = tutorialLocked ? "FINISH" : "SAVE BEAT /";
         var saveLineTwo = tutorialLocked ? "TUTORIAL" : "RECORD";
         if (DrawPlateCaptionControl(advance,
-                BeatPlateScreenRect(1248f, 810f, 178f, 30f), saveLineOne,
-                BeatPlateScreenRect(1248f, 846f, 178f, 30f), saveLineTwo,
+                BeatPlateScreenRect(1411f, 806f, 194f, 30f), saveLineOne,
+                BeatPlateScreenRect(1411f, 839f, 194f, 30f), saveLineTwo,
                 true, beatRose))
         {
             if (beatboxMode) StopBeatboxRecording();
@@ -1210,7 +1194,8 @@ public sealed partial class ShowMeTheRapDemo
         GUI.enabled = wasEnabled;
     }
 
-    private bool DrawPlateTransportControl(Rect rect, bool selected, Color accent)
+    private bool DrawPlateTransportControl(Rect rect, bool selected,
+        Color accent, string tooltip = null)
     {
         var interactive = GUI.enabled;
         var hovered = interactive && rect.Contains(Event.current.mousePosition);
@@ -1235,7 +1220,10 @@ public sealed partial class ShowMeTheRapDemo
         // pixel-identical to the lyric editor at every resolution.
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return GUI.Button(rect,
+            string.IsNullOrEmpty(tooltip)
+                ? GUIContent.none
+                : new GUIContent("", tooltip), GUIStyle.none);
     }
 
     private bool DrawPlateCaptionControl(Rect rect, Rect firstLineRect, string firstLine,
@@ -1363,60 +1351,68 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawBeatDrumRack(Rect rack)
     {
         var visibleTracks = new[] { 0, 1, 2 };
-        const float padStartSourceX = 278f;
-        const float padPitchSource = 43f;
-        const float padWidthSource = 38f;
-        const float padHeightSource = 62f;
+        const float padStartSourceX = 99f;
+        const float padPitchSource = 52.8f;
+        const float padWidthSource = 44f;
+        const float padHeightSource = 61f;
         var gridX = BeatPlateRect(padStartSourceX, 0f, 0f, 0f).x;
         var stepPitch = BeatPlateRect(0f, 0f, padPitchSource, 0f).width;
         var stepWidth = BeatPlateRect(0f, 0f, padWidthSource, 0f).width;
-        var rowCenters = new[] { 398f, 511f, 625f };
+        var rowCenters = new[] { 451f, 562f, 675f };
 
-        // 生成底板误画成了 15 格。用底板自己的材质重铺严格的 16 格，
-        // 视觉按钮、灯光、播放头和点击判定从此共用同一组坐标。
+        // The approved concept contains a sample pattern. Repaint every pad
+        // from one inactive key before applying the real runtime state so the
+        // background can never imply a note the player did not place.
         for (var shownRow = 0; shownRow < visibleTracks.Length; shownRow++)
         {
             var rowCenterSource = rowCenters[shownRow];
-            var tray = BeatPlateRect(270f, rowCenterSource - 40f, 693f, 80f);
-            DrawBeatPlateCrop(tray, new Rect(334f, 302f, 410f, 37f));
-            GUI.color = new Color(.42f, .30f, .51f, .42f);
-            GUI.DrawTexture(new Rect(tray.x, tray.y, tray.width, 1f), whiteTexture);
-            GUI.color = new Color(0f, 0f, 0f, .58f);
-            GUI.DrawTexture(new Rect(tray.x, tray.yMax - 2f, tray.width, 2f), whiteTexture);
-            GUI.color = Color.white;
 
+            // The baked active keys cast colored light several pixels outside
+            // their own key faces. Clear the complete row first; repainting
+            // only each 44 px key left purple/cyan remnants in the gaps.
+            var rowBand = BeatPlateRect(
+                padStartSourceX - 5f,
+                rowCenterSource - padHeightSource * .5f - 6f,
+                padPitchSource * 15f + padWidthSource + 10f,
+                padHeightSource + 12f);
+            GUI.color = new Color(.006f, .010f, .016f, .99f);
+            GUI.DrawTexture(rowBand, whiteTexture);
+            GUI.color = Color.white;
+        }
+
+        // Draw one continuous transport cursor behind the physical keys. It
+        // remains visible in the row gaps, while the keys themselves mask it
+        // so cyan never appears to bleed through active notes.
+        var playheadX = gridX + currentBeatStep * stepPitch + stepWidth * .5f;
+        var playheadTop = BeatPlateRect(0f,
+            rowCenters[0] - padHeightSource * .5f - 12f, 0f, 0f).y;
+        var playheadBottom = BeatPlateRect(0f,
+            rowCenters[2] + padHeightSource * .5f + 12f, 0f, 0f).y;
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .66f);
+        GUI.DrawTexture(new Rect(Mathf.Round(playheadX) - 1f, playheadTop,
+            2f, playheadBottom - playheadTop), whiteTexture);
+        GUI.DrawTexture(new Rect(Mathf.Round(playheadX) - 5f,
+            playheadTop - 2f, 10f, 3f), whiteTexture);
+        GUI.color = Color.white;
+
+        for (var shownRow = 0; shownRow < visibleTracks.Length; shownRow++)
+        {
+            var rowCenterSource = rowCenters[shownRow];
             for (var step = 0; step < 16; step++)
             {
                 var physicalPad = BeatPlateRect(
                     padStartSourceX + step * padPitchSource,
                     rowCenterSource - padHeightSource * .5f,
                     padWidthSource, padHeightSource);
-                DrawBeatPlateCrop(physicalPad, new Rect(279f, 365f, 48f, 61f));
+                DrawBeatPlateCrop(physicalPad,
+                    new Rect(153f, 421f, 44f, 61f));
             }
         }
-
-        for (var step = 0; step < 16; step++)
-        {
-            var marker = (step + 1).ToString();
-            GUI.color = step == currentBeatStep ? beatIce :
-                step % 4 == 0 ? new Color(.86f, .79f, .91f) : new Color(.48f, .45f, .56f);
-            GUI.Label(new Rect(gridX + step * stepPitch,
-                    BeatPlateRect(0f, 320f, 0f, 24f).y, stepWidth, 18f),
-                marker, phoneNavStyle);
-        }
-        GUI.color = Color.white;
 
         for (var shownRow = 0; shownRow < visibleTracks.Length; shownRow++)
         {
             var track = visibleTracks[shownRow];
-            var rowCenter = BeatPlateRect(0f, rowCenters[shownRow], 0f, 0f).y;
-            var flashed = Time.unscaledTime < padFlashUntil[track];
-            GUI.color = flashed ? beatIce : new Color(.90f, .86f, .94f);
-            // The title and icon share the same x=199 source-pixel axis.
-            GUI.Label(BeatPlateRect(132f, rowCenters[shownRow] - 39f, 134f, 25f),
-                trackNames[track], beatTrackTitleStyle);
-            GUI.color = Color.white;
-            DrawBeatTrackIcon(BeatPlateRect(159f, rowCenters[shownRow] - 7f, 80f, 48f), shownRow);
+            var accent = track == 2 ? beatIce : beatRose;
 
             for (var step = 0; step < 16; step++)
             {
@@ -1426,7 +1422,7 @@ public sealed partial class ShowMeTheRapDemo
                 if (tutorialRunActive && track == 0 && step == 1)
                     tutorialBeatKickRect = TutorialContentRect(cell);
                 if (!DrawPlateStepButton(cell, pattern[track, step],
-                        step == currentBeatStep,
+                        step == currentBeatStep, accent,
                         $"{trackNames[track]} · 第 {step / 4 + 1} 拍第 {step % 4 + 1} 格"))
                     continue;
                 pattern[track, step] = !pattern[track, step];
@@ -1495,6 +1491,15 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawBeatDrumCutIn()
     {
+        // Asset imports can finish after Play Mode has already initialized.
+        // Retry here so a temporarily missing Resources entry cannot disable
+        // J/K/L cut-ins for the remainder of the session.
+        if (beatDrumCutInTexture == null)
+        {
+            beatDrumCutInTexture = LoadBundledTexture("UI/BeatDrumCutIn");
+            if (beatDrumCutInTexture != null)
+                ConfigureBundledTexture(beatDrumCutInTexture);
+        }
         if (beatDrumCutInTexture == null ||
             float.IsNegativeInfinity(beatDrumCutInLastHitAt))
             return;
@@ -1581,9 +1586,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Rect BeatDrumPadSourceRect(int track)
     {
-        if (track == 1) return new Rect(135f, 165f, 525f, 355f);
-        if (track == 2) return new Rect(935f, 245f, 455f, 370f);
-        return new Rect(380f, 415f, 720f, 455f);
+        // BeatDrumCutInV2 uses a flatter, front-facing pixel hardware layout.
+        // Keep each crop around its complete physical pad so the impact press
+        // reads as a mechanical hit without moving neighboring controls.
+        if (track == 1) return new Rect(188f, 205f, 430f, 350f);
+        if (track == 2) return new Rect(1080f, 245f, 305f, 430f);
+        return new Rect(480f, 385f, 600f, 525f);
     }
 
     private Rect BeatDrumSourceToPanelRect(Rect panel, Rect source)
@@ -1636,12 +1644,52 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (beatDrumCutInLastTrack < 0) return;
         var age = now - beatDrumImpactStartedAt[beatDrumCutInLastTrack];
-        if (age < 0f || age >= BeatDrumImpactSeconds) return;
+        var strength = age >= 0f && age < BeatDrumImpactSeconds
+            ? 1f - age / BeatDrumImpactSeconds
+            : 0f;
 
-        var strength = 1f - age / BeatDrumImpactSeconds;
-        var meterArea = new Rect(panel.x + panel.width * .461f,
-            panel.y + panel.height * .184f,
-            panel.width * .052f, panel.height * .153f);
+        // Give the live level display its own recessed hardware module. The
+        // previous loose LED strips read like a decal pasted onto a drum pad.
+        var module = new Rect(panel.x + panel.width * .448f,
+            panel.y + panel.height * .142f,
+            panel.width * .079f, panel.height * .213f);
+        GUI.color = new Color(0f, 0f, 0f, visibility * .72f);
+        GUI.DrawTexture(new Rect(module.x + 3f, module.y + 4f,
+            module.width, module.height), whiteTexture);
+        GUI.color = new Color(.075f, .065f, .115f, visibility);
+        GUI.DrawTexture(module, whiteTexture);
+        GUI.color = new Color(.010f, .014f, .026f, visibility);
+        GUI.DrawTexture(new Rect(module.x + 3f, module.y + 3f,
+            module.width - 6f, module.height - 6f), whiteTexture);
+        GUI.color = new Color(beatLavender.r, beatLavender.g,
+            beatLavender.b, visibility * .56f);
+        DrawOutline(module, 1f);
+
+        var screwSize = Mathf.Max(2f, panel.width * .003f);
+        GUI.color = new Color(.30f, .27f, .38f, visibility);
+        GUI.DrawTexture(new Rect(module.x + 4f, module.y + 4f,
+            screwSize, screwSize), whiteTexture);
+        GUI.DrawTexture(new Rect(module.xMax - 4f - screwSize,
+            module.y + 4f, screwSize, screwSize), whiteTexture);
+        GUI.DrawTexture(new Rect(module.x + 4f,
+            module.yMax - 4f - screwSize, screwSize, screwSize), whiteTexture);
+        GUI.DrawTexture(new Rect(module.xMax - 4f - screwSize,
+            module.yMax - 4f - screwSize, screwSize, screwSize), whiteTexture);
+
+        var meterTitleStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 7,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        GUI.color = new Color(.66f, .84f, .90f, visibility * .78f);
+        GUI.Label(new Rect(module.x + 5f, module.y + 5f,
+            module.width - 10f, 13f), "LEVEL", meterTitleStyle);
+
+        var meterArea = new Rect(module.x + module.width * .22f,
+            module.y + module.height * .25f,
+            module.width * .56f, module.height * .60f);
         var columns = 2;
         var segments = 7;
         var gap = Mathf.Max(1f, meterArea.height * .018f);
@@ -1649,19 +1697,219 @@ public sealed partial class ShowMeTheRapDemo
         var columnWidth = meterArea.width * .32f;
         for (var column = 0; column < columns; column++)
         {
-            var lit = Mathf.Clamp(Mathf.CeilToInt(
-                (strength * .76f + .22f + column * .08f) * segments), 1, segments);
-            for (var segment = 0; segment < lit; segment++)
+            var lit = strength > 0f
+                ? Mathf.Clamp(Mathf.CeilToInt(
+                    (strength * .76f + .14f + column * .06f) * segments),
+                    1, segments)
+                : 0;
+            for (var segment = 0; segment < segments; segment++)
             {
-                var color = segment >= 5 ? beatRose : segment >= 3 ? acid : beatIce;
-                GUI.color = new Color(color.r, color.g, color.b,
-                    visibility * (.28f + strength * .55f));
-                GUI.DrawTexture(new Rect(
-                    meterArea.x + column * meterArea.width * .53f,
+                var segmentRect = new Rect(
+                    meterArea.x + column * meterArea.width * .56f,
                     meterArea.yMax - (segment + 1) * segmentHeight - segment * gap,
-                    columnWidth, segmentHeight), whiteTexture);
+                    columnWidth, segmentHeight);
+                GUI.color = segment < lit
+                    ? new Color(
+                        segment >= 5 ? beatRose.r : segment >= 3 ? acid.r : beatIce.r,
+                        segment >= 5 ? beatRose.g : segment >= 3 ? acid.g : beatIce.g,
+                        segment >= 5 ? beatRose.b : segment >= 3 ? acid.b : beatIce.b,
+                        visibility * (.42f + strength * .52f))
+                    : new Color(.11f, .10f, .17f, visibility * .72f);
+                GUI.DrawTexture(segmentRect, whiteTexture);
             }
         }
+        GUI.color = Color.white;
+    }
+
+    private void DrawBeatMelodyCutIn()
+    {
+        if (beatMelodyCutInTexture == null)
+        {
+            beatMelodyCutInTexture = LoadBundledTexture("UI/BeatMelodyCutIn");
+            if (beatMelodyCutInTexture != null)
+                ConfigureBundledTexture(beatMelodyCutInTexture);
+        }
+        if (beatMelodyCutInTexture == null ||
+            float.IsNegativeInfinity(beatMelodyCutInLastHitAt))
+            return;
+
+        var now = Time.unscaledTime;
+        var idleAge = now - beatMelodyCutInLastHitAt;
+        if (idleAge >= BeatMelodyCutInHoldSeconds +
+            BeatMelodyCutInFadeSeconds)
+            return;
+
+        var fadeIn = Mathf.Clamp01((now - beatMelodyCutInShownAt) / .11f);
+        var fadeOut = idleAge <= BeatMelodyCutInHoldSeconds
+            ? 1f
+            : 1f - Mathf.Clamp01((idleAge - BeatMelodyCutInHoldSeconds) /
+                                 BeatMelodyCutInFadeSeconds);
+        var visibility = Mathf.SmoothStep(0f, 1f, fadeIn) *
+                         Mathf.SmoothStep(0f, 1f, fadeOut);
+        if (visibility <= .001f) return;
+
+        var panel = BeatPlateRect(1015f, 360f, 640f, 366f);
+        var entrance = 1f - Mathf.SmoothStep(0f, 1f, fadeIn);
+        panel.x += entrance * 24f;
+        var lastAge = beatMelodyCutInLastPitch >= 0
+            ? now - beatMelodyImpactStartedAt[beatMelodyCutInLastPitch]
+            : BeatMelodyImpactSeconds;
+        if (lastAge >= 0f && lastAge < BeatMelodyImpactSeconds)
+        {
+            var shake = 1f - lastAge / BeatMelodyImpactSeconds;
+            panel.x += Mathf.Sin(lastAge * 92f) * 1.25f * shake;
+            panel.y += Mathf.Cos(lastAge * 79f) * .8f * shake;
+        }
+
+        GUI.color = new Color(1f, 1f, 1f, visibility);
+        GUI.DrawTexture(panel, beatMelodyCutInTexture,
+            ScaleMode.StretchToFill, true);
+
+        for (var pitch = 0; pitch < 5; pitch++)
+            DrawBeatMelodyPadImpact(panel, pitch, visibility, now);
+        DrawBeatMelodyCutInDisplay(panel, visibility, now);
+        GUI.color = Color.white;
+    }
+
+    private void DrawBeatMelodyPadImpact(Rect panel, int pitch,
+        float visibility, float now)
+    {
+        var age = now - beatMelodyImpactStartedAt[pitch];
+        if (age < 0f || age >= BeatMelodyImpactSeconds) return;
+
+        var progress = Mathf.Clamp01(age / BeatMelodyImpactSeconds);
+        var press = Mathf.Sin(progress * Mathf.PI);
+        var strength = 1f - progress;
+        var source = BeatMelodyPadSourceRect(pitch);
+        var destination = BeatMelodySourceToPanelRect(panel, source);
+        var pressed = new Rect(
+            destination.x + destination.width * .012f * press,
+            destination.y + destination.height * .032f * press,
+            destination.width * (1f - .024f * press),
+            destination.height * (1f - .048f * press));
+        var uv = BeatMelodySourceUv(source);
+
+        GUI.color = new Color(1f, 1f, 1f, visibility);
+        GUI.DrawTextureWithTexCoords(pressed, beatMelodyCutInTexture, uv, true);
+
+        var color = BeatMelodyPadAccent(pitch);
+        if (studioLampGlowTexture != null)
+        {
+            GUI.color = new Color(color.r, color.g, color.b,
+                visibility * strength * .30f);
+            GUI.DrawTexture(new Rect(
+                    pressed.x + pressed.width * .10f,
+                    pressed.y + pressed.height * .10f,
+                    pressed.width * .80f, pressed.height * .80f),
+                studioLampGlowTexture, ScaleMode.StretchToFill, true);
+        }
+        GUI.color = new Color(color.r, color.g, color.b,
+            visibility * (.45f + strength * .42f));
+        GUI.DrawTexture(new Rect(pressed.x + pressed.width * .16f,
+            pressed.y + pressed.height * .16f,
+            pressed.width * .68f, 2f), whiteTexture);
+        GUI.DrawTexture(new Rect(pressed.x + pressed.width * .16f,
+            pressed.yMax - pressed.height * .15f,
+            pressed.width * .68f, 2f), whiteTexture);
+    }
+
+    private static Rect BeatMelodyPadSourceRect(int pitch)
+    {
+        return new Rect(164f + Mathf.Clamp(pitch, 0, 4) * 266f,
+            524f, 260f, 270f);
+    }
+
+    private Rect BeatMelodySourceToPanelRect(Rect panel, Rect source)
+    {
+        return new Rect(
+            panel.x + source.x / beatMelodyCutInTexture.width * panel.width,
+            panel.y + source.y / beatMelodyCutInTexture.height * panel.height,
+            source.width / beatMelodyCutInTexture.width * panel.width,
+            source.height / beatMelodyCutInTexture.height * panel.height);
+    }
+
+    private Rect BeatMelodySourceUv(Rect source)
+    {
+        return new Rect(
+            source.x / beatMelodyCutInTexture.width,
+            1f - (source.y + source.height) / beatMelodyCutInTexture.height,
+            source.width / beatMelodyCutInTexture.width,
+            source.height / beatMelodyCutInTexture.height);
+    }
+
+    private Color BeatMelodyPadAccent(int pitch)
+    {
+        switch (Mathf.Clamp(pitch, 0, 4))
+        {
+            case 0: return new Color(.68f, .18f, .92f);
+            case 1: return beatLavender;
+            case 2: return beatRose;
+            case 3: return new Color(.28f, .62f, 1f);
+            default: return beatIce;
+        }
+    }
+
+    private void DrawBeatMelodyCutInDisplay(Rect panel, float visibility,
+        float now)
+    {
+        var screen = BeatMelodySourceToPanelRect(panel,
+            new Rect(585f, 132f, 485f, 258f));
+        var face = new Rect(screen.x + screen.width * .08f,
+            screen.y + screen.height * .12f,
+            screen.width * .84f, screen.height * .76f);
+        GUI.color = new Color(.003f, .008f, .014f, visibility * .88f);
+        GUI.DrawTexture(face, whiteTexture);
+
+        var headerStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 8,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero,
+            clipping = TextClipping.Clip
+        };
+        var instrumentStyle = new GUIStyle(headerStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 12,
+            fontStyle = FontStyle.Bold
+        };
+        var padStyle = new GUIStyle(headerStyle)
+        {
+            alignment = TextAnchor.MiddleRight
+        };
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b,
+            visibility * .84f);
+        GUI.Label(new Rect(face.x + 8f, face.y + 3f,
+            face.width * .48f, 15f), "MELODY // LIVE", headerStyle);
+        GUI.Label(new Rect(face.x + face.width * .45f, face.y + 3f,
+            face.width * .55f - 8f, 15f),
+            $"PAD {beatMelodyCutInLastPitch + 1} // " +
+            BeatMelodyPitchName(beatMelodyCutInLastPitch), padStyle);
+        GUI.color = new Color(.93f, .88f, .97f, visibility);
+        GUI.Label(new Rect(face.x + 8f, face.y + 18f,
+            face.width - 16f, 22f), MelodyInstrumentPanelName(),
+            instrumentStyle);
+
+        var waveform = new Rect(face.x + 10f, face.yMax - 22f,
+            face.width - 20f, 13f);
+        var bars = 19;
+        var barWidth = Mathf.Max(1f, waveform.width / bars - 2f);
+        var color = BeatMelodyPadAccent(
+            Mathf.Clamp(beatMelodyCutInLastPitch, 0, 4));
+        for (var bar = 0; bar < bars; bar++)
+        {
+            var wave = .24f + .76f * Mathf.Abs(Mathf.Sin(
+                now * 9f + bar * .72f + beatMelodyCutInLastPitch));
+            var height = Mathf.Max(1f, waveform.height * wave *
+                Mathf.Clamp01(.28f + melodyPadInputLevel));
+            GUI.color = new Color(color.r, color.g, color.b,
+                visibility * (.38f + wave * .48f));
+            GUI.DrawTexture(new Rect(waveform.x + bar * waveform.width / bars,
+                waveform.center.y - height * .5f, barWidth, height),
+                whiteTexture);
+        }
+        GUI.color = Color.white;
     }
 
     private void DrawBeatTrackIcon(Rect destination, int iconIndex)
@@ -1702,7 +1950,8 @@ public sealed partial class ShowMeTheRapDemo
         GUI.DrawTextureWithTexCoords(destination, beatHardwarePlateTexture, uv, true);
     }
 
-    private bool DrawPlateStepButton(Rect rect, bool active, bool playhead, string tooltip)
+    private bool DrawPlateStepButton(Rect rect, bool active, bool playhead,
+        Color accent, string tooltip)
     {
         var interactive = GUI.enabled;
         var hovered = interactive && rect.Contains(Event.current.mousePosition);
@@ -1712,30 +1961,34 @@ public sealed partial class ShowMeTheRapDemo
 
         if (hovered && !active)
         {
-            GUI.color = new Color(beatLavender.r, beatLavender.g, beatLavender.b, .14f);
+            GUI.color = new Color(accent.r, accent.g, accent.b, .14f);
             GUI.DrawTexture(inset, whiteTexture);
         }
         if (active)
         {
             if (studioLampGlowTexture != null)
             {
-                GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .34f);
+                GUI.color = new Color(accent.r, accent.g, accent.b, .34f);
                 GUI.DrawTexture(new Rect(inset.center.x - rect.width * .66f,
                     inset.center.y - rect.width * .66f, rect.width * 1.32f, rect.width * 1.32f),
                     studioLampGlowTexture);
             }
-            GUI.color = new Color(.25f, .72f, .82f, .10f);
+            GUI.color = new Color(accent.r, accent.g, accent.b, .10f);
             GUI.DrawTexture(new Rect(inset.x + 2f, inset.y + 2f, inset.width - 4f, inset.height - 4f),
                 whiteTexture);
-            GUI.color = new Color(.30f, .78f, .88f, .52f);
+            GUI.color = new Color(accent.r, accent.g, accent.b, .70f);
             GUI.DrawTexture(new Rect(inset.center.x - 5f, inset.center.y - 7f, 10f, 14f), whiteTexture);
-            GUI.color = new Color(.82f, 1f, 1f);
+            GUI.color = Color.Lerp(accent, Color.white, .72f);
             GUI.DrawTexture(new Rect(inset.center.x - 2f, inset.center.y - 5f, 4f, 8f), whiteTexture);
         }
         if (playhead)
         {
-            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .72f);
-            GUI.DrawTexture(new Rect(rect.center.x, rect.y - 13f, 1f, rect.height + 26f), whiteTexture);
+            // Keep the playback cursor contained inside the physical key.
+            // A full-height line read as cyan leaking through the chassis and
+            // continued across the gaps between drum rows.
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .78f);
+            GUI.DrawTexture(new Rect(inset.center.x - 5f, inset.yMax - 2f,
+                10f, 2f), whiteTexture);
         }
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
@@ -1748,15 +2001,15 @@ public sealed partial class ShowMeTheRapDemo
         // pitch. Address every LCD and button by its measured source pixels;
         // deriving them from the former knob centers caused a different
         // vertical error on every row.
-        var moduleY = new[] { 318f, 451f, 572f };
-        var fieldY = new[] { 342f, 475f, 596f };
-        var buttonY = new[] { 396f, 529f, 649f };
+        var moduleY = new[] { 379f, 496f, 613f };
+        var fieldY = new[] { 407f, 524f, 641f };
+        var buttonY = new[] { 448f, 565f, 682f };
         shownRow = Mathf.Clamp(shownRow, 0, 2);
         DrawBakedVolumeInputControl(
-            BeatPlateRect(964f, moduleY[shownRow], 86f, 113f),
-            BeatPlateRect(977f, fieldY[shownRow], 62f, 45f),
-            BeatPlateRect(974f, buttonY[shownRow], 35f, 32f),
-            BeatPlateRect(1010f, buttonY[shownRow], 35f, 32f),
+            BeatPlateRect(925f, moduleY[shownRow], 78f, 105f),
+            BeatPlateRect(934f, fieldY[shownRow], 61f, 38f),
+            BeatPlateRect(928f, buttonY[shownRow], 33f, 31f),
+            BeatPlateRect(970f, buttonY[shownRow], 33f, 31f),
             track);
     }
 
@@ -1908,30 +2161,50 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawMelodyRoll(Rect panel)
     {
-        var grid = BeatPlateRect(1166f, 349f, 420f, 355f);
+        var grid = BeatPlateRect(1128f, 343f, 499f, 367f);
         if (tutorialRunActive)
             tutorialMelodyGridRect = TutorialContentRect(grid);
 
         var cellWidth = grid.width / 16f;
         var rowHeight = grid.height / 5f;
-        var pitchLabels = new[]
-            { "5 AIRY", "4 BRIGHT", "3 STEADY", "2 DARK", "1 DEEP" };
-        var pitchTooltips = new[]
-        {
-            Loc("beat.pitch.airy"),
-            Loc("beat.pitch.bright"),
-            Loc("beat.pitch.steady"),
-            Loc("beat.pitch.dark"),
-            Loc("beat.pitch.deep")
-        };
         // The label column occupies the narrow framed strip immediately left of
         // the note grid (source X 1098..1166). Keep the label bounds identical
         // to that strip so longer words such as BRIGHT stay inside the frame.
-        var labelColumn = BeatPlateRect(1098f, 349f, 68f, 355f);
+        var labelColumn = BeatPlateRect(1040f, 343f, 88f, 367f);
+        var pitchLabels = new[]
+        {
+            "5 AIRY", "4 BRIGHT", "3 STEADY", "2 DARK", "1 DEEP"
+        };
+        var pitchLabelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 9,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip
+        };
+
+        // The generated concept contains a purple example note in the first
+        // melody cell. Clear the baked demo state before drawing the runtime
+        // grid so only notes actually entered by the player are visible.
+        GUI.color = new Color(.004f, .010f, .016f, .98f);
+        GUI.DrawTexture(grid, whiteTexture);
+        GUI.color = Color.white;
+
         for (var row = 0; row < 5; row++)
         {
             var rowRect = new Rect(labelColumn.x, labelColumn.y + row * rowHeight,
                 grid.xMax - labelColumn.x, rowHeight);
+            var labelRect = new Rect(labelColumn.x + 2f,
+                labelColumn.y + row * rowHeight + 2f,
+                labelColumn.width - 4f, rowHeight - 4f);
+
+            // V4's baked concept omitted the 4 and 3 on two pitch labels.
+            // Clear only the label face and redraw all five rows from runtime
+            // data so the numbering can never be clipped or inconsistent.
+            GUI.color = new Color(.012f, .014f, .026f, .98f);
+            GUI.DrawTexture(labelRect, whiteTexture);
+            GUI.color = new Color(.78f, .56f, .92f, .96f);
+            GUI.Label(labelRect, pitchLabels[row], pitchLabelStyle);
             var hovered = rowRect.Contains(Event.current.mousePosition);
             if (hovered)
             {
@@ -1941,11 +2214,27 @@ public sealed partial class ShowMeTheRapDemo
                 GUI.DrawTexture(new Rect(rowRect.x, rowRect.y, rowRect.width, 1f), whiteTexture);
                 GUI.DrawTexture(new Rect(rowRect.x, rowRect.yMax - 1f, rowRect.width, 1f), whiteTexture);
             }
-            GUI.color = row == 2 ? new Color(.90f, .82f, .94f) : beatLavender;
-            GUI.Label(new Rect(labelColumn.x, rowRect.y, labelColumn.width, rowHeight),
-                pitchLabels[row], phoneNavStyle);
-            GUI.Label(rowRect, new GUIContent("", pitchTooltips[row]), GUIStyle.none);
+            GUI.color = Color.white;
         }
+
+        // The concept background groups the melody cells broadly. Paint the
+        // real 16-step timing grid on top so note placement and hit testing
+        // stay as precise as the drum sequencer.
+        GUI.color = new Color(beatLavender.r, beatLavender.g,
+            beatLavender.b, .20f);
+        for (var step = 0; step <= 16; step++)
+        {
+            var x = Mathf.Round(grid.x + step * cellWidth);
+            GUI.DrawTexture(new Rect(x, grid.y, 1f, grid.height),
+                whiteTexture);
+        }
+        for (var row = 0; row <= 5; row++)
+        {
+            var y = Mathf.Round(grid.y + row * rowHeight);
+            GUI.DrawTexture(new Rect(grid.x, y, grid.width, 1f),
+                whiteTexture);
+        }
+        GUI.color = Color.white;
 
         DrawMelodyComputerNoise(grid, false);
 
@@ -1997,7 +2286,9 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(new Rect(playheadX, grid.y - 5f, 1f, grid.height + 10f), whiteTexture);
         }
         DrawMelodyComputerNoise(grid, true);
-        DrawMelodyAttributeBurst(grid, cellWidth, rowHeight);
+        // Attribute deltas are shown exclusively in the header's Melody DNA
+        // panel. Grid-local score banners blocked the cells the player was
+        // trying to edit, especially when placing several notes quickly.
         GUI.color = Color.white;
 
         var currentEvent = Event.current;
@@ -2355,7 +2646,11 @@ public sealed partial class ShowMeTheRapDemo
         const int rate = 44100;
         pitchLane = Mathf.Clamp(pitchLane, 0, safeMelodyDegrees.Length - 1);
         var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
-        var wave = customSlot >= 0 && customSlot < CustomMelodySlotCount
+        var hasCustomSample = customSlot >= 0 &&
+                              customSlot < CustomMelodySlotCount &&
+                              customMelodySamples[customSlot] != null &&
+                              customMelodySamples[customSlot].Length > 1;
+        var wave = hasCustomSample
             ? customMelodySamples[customSlot]
             : melodyInstrument == 1 ? electricPianoWave :
             melodyInstrument == 2 ? hulusiWave :
@@ -2367,12 +2662,10 @@ public sealed partial class ShowMeTheRapDemo
                 : neonDustWave;
         var frequency = melodyRoots[beatIndex] * 2f *
                         Mathf.Pow(2f, safeMelodyDegrees[pitchLane] / 12f);
-        var customPlaybackRate = customSlot >= 0 &&
-                                 customSlot < CustomMelodySlotCount
+        var customPlaybackRate = hasCustomSample
             ? frequency / Mathf.Max(20f, customMelodySampleRoots[customSlot])
             : 1f;
-        var length = customSlot >= 0 && customSlot < CustomMelodySlotCount &&
-                     wave != null
+        var length = hasCustomSample
             ? Mathf.Clamp(Mathf.CeilToInt(wave.Length /
                 Mathf.Max(.08f, customPlaybackRate)),
                 Mathf.RoundToInt(rate * .12f),
@@ -2382,7 +2675,7 @@ public sealed partial class ShowMeTheRapDemo
         for (var sample = 0; sample < length; sample++)
         {
             var t = sample / (float)rate;
-            if (customSlot >= 0 && customSlot < CustomMelodySlotCount)
+            if (hasCustomSample)
             {
                 var envelope = Mathf.Clamp01(t * 90f) *
                                Mathf.Clamp01((length - sample) / (rate * .035f));
@@ -2448,10 +2741,31 @@ public sealed partial class ShowMeTheRapDemo
                       envelope * .72f;
             }
         }
+        EnsureAudibleMelodyPreview(data, frequency, rate);
         var clip = AudioClip.Create($"Pad {melodyInstrumentNames[melodyInstrument]}",
             length, 1, rate, false);
         clip.SetData(data, 0);
         return clip;
+    }
+
+    private static void EnsureAudibleMelodyPreview(float[] data,
+        float frequency, int sampleRate)
+    {
+        if (data == null || data.Length == 0) return;
+        var peak = 0f;
+        for (var sample = 0; sample < data.Length; sample += 64)
+            peak = Mathf.Max(peak, Mathf.Abs(data[sample]));
+        if (peak >= .004f) return;
+
+        for (var sample = 0; sample < data.Length; sample++)
+        {
+            var time = sample / (float)sampleRate;
+            var attack = Mathf.Clamp01(time * 70f);
+            var release = Mathf.Exp(-time * 4.4f);
+            var fundamental = Mathf.Sin(2f * Mathf.PI * frequency * time);
+            var overtone = Mathf.Sin(2f * Mathf.PI * frequency * 2.01f * time) * .18f;
+            data[sample] = (fundamental + overtone) * attack * release * .62f;
+        }
     }
 
     private static float ReadPitchedCustomMelodySample(float[] sample,
@@ -2501,6 +2815,11 @@ public sealed partial class ShowMeTheRapDemo
         beatDrumCutInLastTrack = -1;
         for (var track = 0; track < beatDrumImpactStartedAt.Length; track++)
             beatDrumImpactStartedAt[track] = float.NegativeInfinity;
+        beatMelodyCutInShownAt = float.NegativeInfinity;
+        beatMelodyCutInLastHitAt = float.NegativeInfinity;
+        beatMelodyCutInLastPitch = -1;
+        for (var pitch = 0; pitch < beatMelodyImpactStartedAt.Length; pitch++)
+            beatMelodyImpactStartedAt[pitch] = float.NegativeInfinity;
         arrangementEditCount = 0;
         SetArrangementResponse("BEAT ↔ MELODY", "— LISTENING",
             "EDIT EITHER SIDE", 0);

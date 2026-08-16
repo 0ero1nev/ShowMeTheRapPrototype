@@ -141,6 +141,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int beatDrumCutInLastTrack = -1;
     private readonly float[] beatDrumImpactStartedAt =
         { float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity };
+    private const float BeatMelodyCutInHoldSeconds = 2.4f;
+    private const float BeatMelodyCutInFadeSeconds = .32f;
+    private const float BeatMelodyImpactSeconds = .34f;
+    private float beatMelodyCutInShownAt = float.NegativeInfinity;
+    private float beatMelodyCutInLastHitAt = float.NegativeInfinity;
+    private int beatMelodyCutInLastPitch = -1;
+    private readonly float[] beatMelodyImpactStartedAt =
+    {
+        float.NegativeInfinity, float.NegativeInfinity,
+        float.NegativeInfinity, float.NegativeInfinity,
+        float.NegativeInfinity
+    };
 
     private void StartBeatboxRecording()
     {
@@ -377,6 +389,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         melodyPadHandledFrame[pitch] = Time.frameCount;
 
+        TriggerBeatMelodyCutIn(pitch);
         PlayMelodyPadOneShot(pitch);
         melodyFeedbackPitch = pitch;
         melodyNoteFlashUntil = Time.unscaledTime + .16f;
@@ -407,10 +420,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         melodyPadRecordedStepCount = Mathf.Max(melodyPadRecordedStepCount,
             absoluteStep + 1);
         var previewStep = absoluteStep % 16;
-        melodyLaneLengths[pitch, previewStep] = 1;
+        melodyLaneLengths[pitch, previewStep] = RecordedMelodyLengthSteps();
         RefreshPrimaryMelodyNote(previewStep, pitch);
         melodyFeedbackStep = previewStep;
         tutorialMelodyAdded = true;
+    }
+
+    private void TriggerBeatMelodyCutIn(int pitch)
+    {
+        var now = Time.unscaledTime;
+        if (now - beatMelodyCutInLastHitAt >=
+            BeatMelodyCutInHoldSeconds + BeatMelodyCutInFadeSeconds)
+            beatMelodyCutInShownAt = now;
+        beatMelodyCutInLastHitAt = now;
+        beatMelodyCutInLastPitch = Mathf.Clamp(pitch, 0, 4);
+        beatMelodyImpactStartedAt[beatMelodyCutInLastPitch] = now;
     }
 
     private int ResolveMelodyPadRecordedStep(int pitch, int requestedStep)
@@ -468,41 +492,68 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             selectedBar = bar;
         }
 
+        var firstRecordedStep = 16;
         foreach (var note in melodyPadEvents)
         {
             if (note.absoluteStep / 16 != selectedBar) continue;
-            var step = note.absoluteStep % 16;
-            melodyLaneLengths[Mathf.Clamp(note.pitch, 0, 4), step] = 1;
+            firstRecordedStep = Mathf.Min(firstRecordedStep,
+                note.absoluteStep % 16);
+        }
+        if (firstRecordedStep >= 16) return;
+
+        foreach (var note in melodyPadEvents)
+        {
+            if (note.absoluteStep / 16 != selectedBar) continue;
+            // Align the first performed note to the loop downbeat while
+            // preserving every following interval from the performance.
+            var step = note.absoluteStep % 16 - firstRecordedStep;
+            var pitch = Mathf.Clamp(note.pitch, 0, 4);
+            melodyLaneLengths[pitch, step] = Mathf.Max(
+                melodyLaneLengths[pitch, step], RecordedMelodyLengthSteps());
         }
         for (var step = 0; step < 16; step++)
             RefreshPrimaryMelodyNote(step);
     }
 
+    private int RecordedMelodyLengthSteps()
+    {
+        // Keyboard preview clips have a natural tail of roughly half a second.
+        // One grid cell is only 0.1-0.17s at the available tempos, so a single
+        // cell made the converted performance sound clipped. Airy/sample-based
+        // instruments need one extra cell to preserve their slower release.
+        return melodyInstrument == 2 || melodyInstrument == 4 ||
+               melodyInstrument >= CustomMelodyInstrumentStart
+            ? 4
+            : 3;
+    }
+
     private void PlayMelodyPadOneShot(int pitch)
     {
-        if (padSource == null)
+        if (melodyPadSource == null)
         {
-            padSource = gameObject.AddComponent<AudioSource>();
-            padSource.playOnAwake = false;
+            melodyPadSource = gameObject.AddComponent<AudioSource>();
+            melodyPadSource.playOnAwake = false;
         }
-        padSource.enabled = true;
-        padSource.mute = false;
-        padSource.volume = .82f;
-        padSource.spatialBlend = 0f;
-        padSource.priority = 0;
-        padSource.ignoreListenerPause = true;
+        melodyPadSource.enabled = true;
+        melodyPadSource.mute = false;
+        melodyPadSource.loop = false;
+        melodyPadSource.pitch = 1f;
+        melodyPadSource.volume = .92f;
+        melodyPadSource.spatialBlend = 0f;
+        melodyPadSource.priority = 0;
+        melodyPadSource.ignoreListenerPause = true;
         AudioListener.pause = false;
         BuildMelodyPadPreviewClips();
         if (melodyPadPreviewClips == null ||
             pitch >= melodyPadPreviewClips.Length ||
             melodyPadPreviewClips[pitch] == null) return;
-        padSource.PlayOneShot(melodyPadPreviewClips[pitch],
+        melodyPadSource.PlayOneShot(melodyPadPreviewClips[pitch],
             Mathf.Clamp(trackVolumes[3], .75f, 1.2f));
     }
 
     private void BuildMelodyPadPreviewClips()
     {
-        if (melodyPadPreviewClips != null &&
+        if (MelodyPadPreviewClipsReady() &&
             melodyPadPreviewStyle == beatIndex &&
             melodyPadPreviewInstrument == melodyInstrument) return;
         DisposeMelodyPadPreviewClips();
@@ -511,6 +562,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             melodyPadPreviewClips[pitch] = CreateInstrumentPreviewClip(pitch);
         melodyPadPreviewStyle = beatIndex;
         melodyPadPreviewInstrument = melodyInstrument;
+    }
+
+    private bool MelodyPadPreviewClipsReady()
+    {
+        if (melodyPadPreviewClips == null ||
+            melodyPadPreviewClips.Length != 5)
+            return false;
+        for (var pitch = 0; pitch < melodyPadPreviewClips.Length; pitch++)
+        {
+            var clip = melodyPadPreviewClips[pitch];
+            // Runtime-created clips can become destroyed Unity references after
+            // a script hot reload while their containing array survives.
+            if (clip == null || clip.samples <= 0 || clip.channels <= 0)
+                return false;
+        }
+        return true;
     }
 
     private void DisposeMelodyPadPreviewClips()
@@ -2540,10 +2607,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // The strip is intentionally taller than the first pass and gives the
         // portrait a square frame. The old 184x87 image slot stretched the
         // boss horizontally and left the actual feedback feeling cramped.
-        var portrait = BeatPlateRect(86f, 96f, 148f, 134f);
-        var feedback = BeatPlateRect(242f, 96f, 746f, 134f);
-        var bpm = BeatPlateRect(996f, 96f, 260f, 134f);
-        var patternReadout = BeatPlateRect(1264f, 96f, 308f, 134f);
+        var portrait = BeatPlateRect(49f, 123f, 146f, 148f);
+        var feedback = BeatPlateRect(207f, 123f, 625f, 148f);
+        var bpm = BeatPlateRect(851f, 123f, 333f, 148f);
+        var patternReadout = BeatPlateRect(1209f, 123f, 406f, 148f);
 
         var recordingActive = beatboxMode || melodyPadMode;
         DrawBeatBossModule(portrait, recordingActive ? beatRose : beatIce);
@@ -2828,8 +2895,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // The physical RECORD DRUMS key is baked into BeatHardwarePlateBaked.
         // Runtime drawing is limited to interaction/recording feedback so the
         // control remains part of the machine instead of looking like an overlay.
-        var rect = BeatPlateRect(208f, 784f, 156f, 138f);
-        var face = BeatPlateRect(226f, 806f, 126f, 82f);
+        var rect = BeatPlateRect(206f, 780f, 168f, 116f);
+        var face = BeatPlateRect(218f, 790f, 144f, 94f);
         var hovered = GUI.enabled && rect.Contains(Event.current.mousePosition);
         var pressed = hovered && Event.current.type == EventType.MouseDown &&
                       Event.current.button == 0;

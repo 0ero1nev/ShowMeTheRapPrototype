@@ -95,6 +95,18 @@ public sealed class FreestyleBarAnalyzerTests
     }
 
     [Test]
+    public void ShortCoherentChineseStreetBarCountsAsAValidHit()
+    {
+        var word = Word("street");
+        var result = FreestyleBarAnalyzer.Analyze(word,
+            "街头是我的展览");
+
+        Assert.That(result.wordPresent, Is.True);
+        Assert.That(result.meaningfulUse, Is.True);
+        Assert.That(result.feedbackType, Is.EqualTo("WORD_HIT"));
+    }
+
+    [Test]
     public void ReplacementPreservesDifficultyAndDoesNotRepeat()
     {
         var current = Word("microwave");

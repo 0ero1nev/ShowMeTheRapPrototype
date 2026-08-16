@@ -18,6 +18,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         recordingLyricsAccuracyAvailable = false;
     }
 
+    private bool UsesFreestyleVocalCalibration()
+    {
+        return stage == Stage.Freestyle;
+    }
+
+    private float VerifiedVoiceRatioForScoring(float clipSeconds,
+        float amplitudeActiveSeconds)
+    {
+        // A Freestyle take naturally contains pauses between four short bars.
+        // Compare verified speech with the section that actually contains
+        // sustained audio instead of treating every silent second as a miss.
+        var evidenceDuration = UsesFreestyleVocalCalibration()
+            ? Mathf.Max(.1f, amplitudeActiveSeconds)
+            : Mathf.Max(.1f, clipSeconds);
+        return Mathf.Clamp01(flowDetectedVoiceSeconds / evidenceDuration);
+    }
+
     private void UpdateRecordingDnaLive()
     {
         recordingRhythmScore = vocalRhythmStabilityScore;
@@ -166,11 +183,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Final score confidence comes from voice-like audio verified during
         // capture, not merely amplitude. This sharply reduces scores from
         // repeated knocks while leaving sustained rap delivery unchanged.
-        var verifiedVoiceRatio = Mathf.Clamp01(flowDetectedVoiceSeconds /
-                                                Mathf.Max(.1f, vocalClip.length));
-        var voiceEvidence = Mathf.InverseLerp(.025f, .28f,
-            verifiedVoiceRatio);
-        var evidenceScale = Mathf.Lerp(.18f, 1f, voiceEvidence);
+        var amplitudeActiveSeconds = active.Count /
+                                     (float)Mathf.Max(1, envelope.Count) *
+                                     vocalClip.length;
+        var verifiedVoiceRatio = VerifiedVoiceRatioForScoring(
+            vocalClip.length, amplitudeActiveSeconds);
+        var voiceEvidence = UsesFreestyleVocalCalibration()
+            ? Mathf.InverseLerp(.08f, .42f, verifiedVoiceRatio)
+            : Mathf.InverseLerp(.025f, .28f, verifiedVoiceRatio);
+        var evidenceScale = UsesFreestyleVocalCalibration()
+            ? Mathf.Lerp(.55f, 1f, voiceEvidence)
+            : Mathf.Lerp(.18f, 1f, voiceEvidence);
         recordingTimingScore = Mathf.RoundToInt(recordingTimingScore * evidenceScale);
         recordingRhythmScore = Mathf.RoundToInt(recordingRhythmScore * evidenceScale);
         recordingFlowScore = Mathf.RoundToInt(recordingFlowScore * evidenceScale);

@@ -47,6 +47,8 @@ public sealed partial class ShowMeTheRapDemo
     private float freestyleRoundEndsAt;
     private float freestyleFeedbackStartedAt;
     private float freestyleIntroStartedAt;
+    private int freestyleHostLastVisibleCount;
+    private float freestyleResultStartedAt;
     private string freestyleFeedbackHeadline = "";
     private string freestyleFeedbackDetail = "";
     private bool freestyleInputFocusPending;
@@ -65,6 +67,8 @@ public sealed partial class ShowMeTheRapDemo
     private Texture2D freestyleHostReactionsTexture;
     private AudioClip freestyleRadioBgmClip;
     private AudioSource freestyleRadioBgmSource;
+    private AudioSource freestyleTypingSfxSource;
+    private AudioClip freestyleTypingBlipClip;
     private AudioSource freestyleReactionSfxSource;
     private AudioClip freestyleSuccessSparkClip;
     private AudioClip freestyleSuccessFireClip;
@@ -93,6 +97,7 @@ public sealed partial class ShowMeTheRapDemo
         stage = Stage.Freestyle;
         freestylePhase = FreestylePhase.Intro;
         freestyleIntroStartedAt = Time.unscaledTime;
+        freestyleHostLastVisibleCount = 0;
         freestyleWords = FreestyleWordCatalog.BuildRound(Environment.TickCount);
         freestyleAnalyses.Clear();
         freestyleCrowdReactions.Clear();
@@ -115,6 +120,7 @@ public sealed partial class ShowMeTheRapDemo
         ApplyStylePattern(beatIndex);
         RebuildBeat();
         beatSource.Stop();
+        EnsureFreestyleTypingAudio();
         PlayFreestyleRadioBgm(true);
         status = Loc("freestyle.status.invite");
     }
@@ -208,10 +214,9 @@ public sealed partial class ShowMeTheRapDemo
         if (freestyleRound > 0 && !string.IsNullOrWhiteSpace(line) &&
             !string.IsNullOrWhiteSpace(freestyleBars[freestyleRound - 1]))
         {
-            var rhyme = AnalyzeRecordedRhymes(
-                freestyleBars[freestyleRound - 1] + "\n" + line);
-            analysis.rhymeBonus = Mathf.Clamp(rhyme.bonus * 3f, 0f,
-                freestyleScoreConfig.maximumRhymeBonus);
+            analysis.rhymeBonus = FreestyleLinesRhyme(
+                freestyleBars[freestyleRound - 1], line)
+                ? freestyleScoreConfig.maximumRhymeBonus : 0f;
             FreestyleBarAnalyzer.RecalculateTotal(analysis, word,
                 freestyleScoreConfig);
         }
@@ -253,8 +258,8 @@ public sealed partial class ShowMeTheRapDemo
             freestyleHostReaction = FreestyleHostReaction.MissedWord;
             PlayFreestyleReactionSfx(freestyleHostReaction);
             freestyleFeedbackHeadline = Loc("freestyle.feedback.word_missed");
-            freestyleFeedbackDetail = Loc(
-                "freestyle.feedback.word_missed_detail");
+            freestyleFeedbackDetail = FreestyleFeedbackWithRhyme(
+                Loc("freestyle.feedback.word_missed_detail"), analysis);
             return;
         }
 
@@ -263,9 +268,10 @@ public sealed partial class ShowMeTheRapDemo
             freestyleHostReaction = FreestyleHostReaction.MissedWord;
             PlayFreestyleReactionSfx(freestyleHostReaction);
             freestyleFeedbackHeadline = Loc("freestyle.feedback.no_bar");
-            freestyleFeedbackDetail = analysis.repetitiveSpam
+            freestyleFeedbackDetail = FreestyleFeedbackWithRhyme(
+                analysis.repetitiveSpam
                 ? Loc("freestyle.feedback.spam")
-                : Loc("freestyle.feedback.incoherent");
+                : Loc("freestyle.feedback.incoherent"), analysis);
             return;
         }
 
@@ -396,8 +402,14 @@ public sealed partial class ShowMeTheRapDemo
         freestyleRhymeScore = Mathf.Clamp(Mathf.RoundToInt(
             rhymeTotal / (Mathf.Max(1, barCount - 1) *
                           freestyleScoreConfig.maximumRhymeBonus) * 100f), 0, 100);
+        // A four-bar one-take may contain smooth phrases with too few sharp
+        // onsets for the generic timing detector. Keep timing meaningful, but
+        // do not let a missing onset sample cut an otherwise valid Flow in half.
+        var timingEvidence = flowRhythmAttempts > 0
+            ? recordingTimingScore : recordingRhythmScore;
         freestyleFlowResult = Mathf.Clamp(Mathf.RoundToInt(
-            (recordingFlowScore + recordingTimingScore) * .5f), 0, 100);
+            recordingFlowScore * .55f + recordingRhythmScore * .25f +
+            timingEvidence * .20f), 0, 100);
         freestyleDeliveryResult = Mathf.Clamp(recordingPerformanceScore, 0, 100);
 
         var weighted = freestyleWordCraftScore *
@@ -415,6 +427,7 @@ public sealed partial class ShowMeTheRapDemo
             freestyleFinalScore >= 48 ? "C" : "D";
         BuildFreestyleCrowdReactions();
         freestylePhase = FreestylePhase.Result;
+        freestyleResultStartedAt = Time.unscaledTime;
         beatSource.Stop();
         PlayFreestyleRadioBgm(true);
         PlayFreestyleResultSfx();
@@ -423,7 +436,8 @@ public sealed partial class ShowMeTheRapDemo
         Debug.Log($"[FREESTYLE RESULT] Score={freestyleFinalScore} Grade={freestyleGrade} " +
                   $"WordCraft={freestyleWordCraftScore} Rhyme={freestyleRhymeScore} " +
                   $"Flow={freestyleFlowResult} Delivery={freestyleDeliveryResult} " +
-                  $"Recovery={freestyleTakeRecovered}");
+                  $"Voice={flowDetectedVoiceSeconds:0.00}s/{vocalClip.length:0.00}s " +
+                  $"RhythmAttempts={flowRhythmAttempts} Recovery={freestyleTakeRecovered}");
     }
 
     private void BuildFreestyleCrowdReactions()
@@ -551,7 +565,13 @@ public sealed partial class ShowMeTheRapDemo
             freestyleReactionSfxSource.playOnAwake = false;
             freestyleReactionSfxSource.loop = false;
             freestyleReactionSfxSource.spatialBlend = 0f;
-            freestyleReactionSfxSource.volume = .72f;
+            // These are short UI-like radio stingers. Keep them in front of
+            // the continuous radio bed and let them survive a paused listener.
+            freestyleReactionSfxSource.volume = 1f;
+            freestyleReactionSfxSource.pitch = 1f;
+            freestyleReactionSfxSource.priority = 16;
+            freestyleReactionSfxSource.ignoreListenerPause = true;
+            freestyleReactionSfxSource.mute = false;
         }
         if (freestyleSuccessSparkClip == null)
             freestyleSuccessSparkClip = Resources.Load<AudioClip>(
@@ -595,8 +615,14 @@ public sealed partial class ShowMeTheRapDemo
                 clip = freestyleFailMissedClip;
                 break;
         }
-        if (clip != null)
-            freestyleReactionSfxSource.PlayOneShot(clip);
+        if (clip == null)
+        {
+            Debug.LogWarning("[FREESTYLE] Reaction SFX was not loaded for " +
+                             reaction + ".");
+            return;
+        }
+
+        freestyleReactionSfxSource.PlayOneShot(clip, 1f);
     }
 
     private void PlayFreestyleResultSfx()
@@ -607,8 +633,13 @@ public sealed partial class ShowMeTheRapDemo
             : freestyleFinalScore >= 55
                 ? freestyleSuccessSparkClip
                 : freestyleFailWeakClip;
-        if (clip != null)
-            freestyleReactionSfxSource.PlayOneShot(clip);
+        if (clip == null)
+        {
+            Debug.LogWarning("[FREESTYLE] Result reaction SFX was not loaded.");
+            return;
+        }
+
+        freestyleReactionSfxSource.PlayOneShot(clip, 1f);
     }
 
     private void DrawFreestyle()
@@ -673,7 +704,7 @@ public sealed partial class ShowMeTheRapDemo
         freestyleInputStyle = new GUIStyle(bodyStyle)
         {
             fontSize = 18,
-            alignment = TextAnchor.MiddleLeft,
+            alignment = TextAnchor.UpperLeft,
             wordWrap = true,
             clipping = TextClipping.Clip,
             padding = new RectOffset(18, 18, 10, 10),
@@ -839,6 +870,8 @@ public sealed partial class ShowMeTheRapDemo
             DisplayPlayerId());
         var visibleCharacters = Mathf.Clamp(
             Mathf.FloorToInt(introElapsed * 28f), 0, fullWelcome.Length);
+        UpdatePixelDialogueBlip(fullWelcome, visibleCharacters,
+            ref freestyleHostLastVisibleCount);
         var visibleWelcome = fullWelcome.Substring(0, visibleCharacters);
         if (visibleCharacters < fullWelcome.Length &&
             Mathf.FloorToInt(introElapsed * 4f) % 2 == 0)
@@ -941,6 +974,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawFreestyleWriting()
     {
+        var currentRhymeHit = FreestyleCurrentBarRhymes();
         var host = new Rect(18f, 72f, 716f, 326f);
         DrawFreestyleMetalPanel(host, beatRose, true);
         var reactionFrame = freestylePhase == FreestylePhase.Feedback
@@ -1000,6 +1034,7 @@ public sealed partial class ShowMeTheRapDemo
             $"{FreestyleDifficultyLabel(word.difficulty)}  ×{word.scoreMultiplier:0.0}\n" +
             Loc("freestyle.ui.word_prompt"),
             freestyleBodyStyle);
+        DrawFreestylePreviousEnding(wordPanel, currentRhymeHit);
         GUI.color = Color.white;
 
         DrawFreestyleCueSlots(new Rect(18f, 410f, 1144f, 78f));
@@ -1011,14 +1046,21 @@ public sealed partial class ShowMeTheRapDemo
             freestylePanelTitleStyle);
         GUI.color = Color.white;
         var inputRect = new Rect(40f, 544f, 770f, 116f);
-        DrawFreestyleInset(inputRect, beatIce);
+        DrawFreestyleInset(inputRect, currentRhymeHit ? beatRose : beatIce);
         if (freestylePhase == FreestylePhase.Writing)
         {
             GUI.SetNextControlName("FreestyleBarInput");
+            var inputEventType = Event.current.type;
+            var inputEventCharacter = Event.current.character;
+            var previousInput = freestyleInput;
+            var liveInputStyle = currentRhymeHit
+                ? FreestyleRhymeInputStyle() : freestyleInputStyle;
             freestyleInput = GUI.TextArea(new Rect(inputRect.x + 6f,
                 inputRect.y + 6f, inputRect.width - 12f,
                 inputRect.height - 12f), freestyleInput, 120,
-                freestyleInputStyle);
+                liveInputStyle);
+            PlayFreestyleInputCharacter(previousInput, freestyleInput,
+                inputEventType, inputEventCharacter);
             if (freestyleInputFocusPending && Event.current.type == EventType.Repaint)
             {
                 GUI.FocusControl("FreestyleBarInput");
@@ -1027,9 +1069,17 @@ public sealed partial class ShowMeTheRapDemo
         }
         else
         {
+            var lockedStyle = new GUIStyle(freestyleInputStyle);
+            if (currentRhymeHit)
+            {
+                lockedStyle.normal.textColor = beatRose;
+                lockedStyle.hover.textColor = beatRose;
+                lockedStyle.active.textColor = beatRose;
+                lockedStyle.focused.textColor = beatRose;
+            }
             GUI.Label(new Rect(inputRect.x + 18f, inputRect.y + 10f,
                 inputRect.width - 36f, inputRect.height - 20f),
-                freestyleBars[freestyleRound], freestyleInputStyle);
+                freestyleBars[freestyleRound], lockedStyle);
         }
 
         GUI.enabled = freestylePhase == FreestylePhase.Writing &&
@@ -1044,6 +1094,170 @@ public sealed partial class ShowMeTheRapDemo
                 Loc("freestyle.ui.lock_bar"), beatIce, true))
             LockFreestyleBar(false);
         GUI.enabled = true;
+    }
+
+    private void DrawFreestylePreviousEnding(Rect wordPanel, bool rhymeHit)
+    {
+        if (freestyleRound <= 0) return;
+        var previousBar = freestyleBars[freestyleRound - 1];
+        var endingLine = BuildRhymeLine(previousBar);
+        var ending = string.IsNullOrWhiteSpace(endingLine.highlightToken)
+            ? "—" : endingLine.highlightToken;
+        var panel = new Rect(wordPanel.x + 22f, wordPanel.y + 264f,
+            wordPanel.width - 44f, 42f);
+        var accent = rhymeHit ? beatRose : beatLavender;
+        DrawFreestyleInset(panel, accent);
+        GUI.color = accent;
+        GUI.Label(new Rect(panel.x + 12f, panel.y + 7f, 138f,
+                panel.height - 14f),
+            SettingsText("上一句末尾", "LAST ENDING"),
+            freestyleActionMetaStyle);
+        var endingStyle = new GUIStyle(freestylePanelTitleStyle)
+        {
+            fontSize = 17,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            clipping = TextClipping.Clip
+        };
+        GUI.Label(new Rect(panel.x + 150f, panel.y + 4f,
+            rhymeHit ? 96f : panel.width - 162f, panel.height - 8f),
+            ending, endingStyle);
+        if (rhymeHit)
+        {
+            var hitStyle = new GUIStyle(freestyleActionMetaStyle)
+            {
+                alignment = TextAnchor.MiddleRight,
+                fontStyle = FontStyle.Bold
+            };
+            GUI.Label(new Rect(panel.x + 244f, panel.y + 6f,
+                    panel.width - 256f, panel.height - 12f),
+                SettingsText("押韵命中", "RHYME LINK"), hitStyle);
+        }
+        GUI.color = Color.white;
+    }
+
+    private bool FreestyleCurrentBarRhymes()
+    {
+        if (freestyleRound <= 0) return false;
+        if (freestylePhase == FreestylePhase.Feedback)
+            return freestyleRound < freestyleAnalyses.Count &&
+                   freestyleAnalyses[freestyleRound].rhymeBonus > 0f;
+        return freestylePhase == FreestylePhase.Writing &&
+               FreestyleLinesRhyme(freestyleBars[freestyleRound - 1],
+                   freestyleInput);
+    }
+
+    private bool FreestyleLinesRhyme(string previousLine, string currentLine)
+    {
+        if (string.IsNullOrWhiteSpace(previousLine) ||
+            string.IsNullOrWhiteSpace(currentLine)) return false;
+        var previous = BuildRhymeLine(previousLine);
+        var current = BuildRhymeLine(currentLine);
+        if (previous.exactUnits.Count == 0 || current.exactUnits.Count == 0)
+            return false;
+        return CompareRhymeLines(previous, current, out _) >= .45f;
+    }
+
+    private GUIStyle FreestyleRhymeInputStyle()
+    {
+        var style = new GUIStyle(freestyleInputStyle);
+        style.normal.textColor = beatRose;
+        style.hover.textColor = beatRose;
+        style.active.textColor = beatRose;
+        style.focused.textColor = beatRose;
+        return style;
+    }
+
+    private string FreestyleFeedbackWithRhyme(string detail,
+        FreestyleBarAnalysis analysis)
+    {
+        if (analysis == null || analysis.rhymeBonus <= 0f) return detail;
+        return detail + "\n" + SettingsText(
+            $"押韵命中  +{Mathf.RoundToInt(analysis.rhymeBonus)}",
+            $"RHYME LINK  +{Mathf.RoundToInt(analysis.rhymeBonus)}");
+    }
+
+    private void EnsureFreestyleTypingAudio()
+    {
+        if (freestyleTypingSfxSource == null)
+        {
+            freestyleTypingSfxSource = gameObject.AddComponent<AudioSource>();
+            freestyleTypingSfxSource.playOnAwake = false;
+            freestyleTypingSfxSource.loop = false;
+            freestyleTypingSfxSource.spatialBlend = 0f;
+            freestyleTypingSfxSource.volume = .9f;
+            freestyleTypingSfxSource.pitch = 1f;
+            freestyleTypingSfxSource.priority = 8;
+            freestyleTypingSfxSource.ignoreListenerPause = true;
+            freestyleTypingSfxSource.mute = false;
+        }
+
+        if (freestyleTypingBlipClip == null)
+            freestyleTypingBlipClip = BuildFreestyleTypingBlipClip();
+    }
+
+    private static AudioClip BuildFreestyleTypingBlipClip()
+    {
+        const int sampleRate = 22050;
+        var sampleCount = Mathf.RoundToInt(sampleRate * .038f);
+        var samples = new float[sampleCount];
+        var held = 0f;
+        for (var sample = 0; sample < sampleCount; sample++)
+        {
+            if (sample % 2 == 0)
+            {
+                var phase = sample * 940f / sampleRate;
+                var overtonePhase = sample * 1410f / sampleRate;
+                var square = Mathf.Sin(phase * Mathf.PI * 2f) >= 0f
+                    ? 1f : -1f;
+                var overtone = Mathf.Sin(overtonePhase * Mathf.PI * 2f) >= 0f
+                    ? 1f : -1f;
+                held = square * .72f + overtone * .28f;
+            }
+
+            var progress = sample / (float)sampleCount;
+            var attack = Mathf.Clamp01(progress / .055f);
+            var decay = Mathf.Pow(1f - progress, 2.8f);
+            samples[sample] = held * attack * decay * .38f;
+        }
+
+        var clip = AudioClip.Create("Freestyle Pixel Key Blip",
+            sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private void PlayFreestyleInputCharacter(string previousValue,
+        string currentValue, EventType inputEventType, char inputEventCharacter)
+    {
+        previousValue = previousValue ?? "";
+        currentValue = currentValue ?? "";
+        var textChanged = !string.Equals(previousValue, currentValue,
+            StringComparison.Ordinal);
+        var insertedText = currentValue.Length > previousValue.Length;
+        var typedPrintableKey = inputEventType == EventType.KeyDown &&
+                                inputEventCharacter != '\0' &&
+                                !char.IsControl(inputEventCharacter);
+        if (!insertedText && !(textChanged && typedPrintableKey))
+            return;
+
+        EnsureFreestyleTypingAudio();
+        var character = inputEventCharacter;
+        if (character == '\0' || char.IsControl(character))
+        {
+            var changedAt = 0;
+            var shared = Mathf.Min(previousValue.Length, currentValue.Length);
+            while (changedAt < shared &&
+                   previousValue[changedAt] == currentValue[changedAt])
+                changedAt++;
+            character = currentValue[Mathf.Clamp(changedAt, 0,
+                currentValue.Length - 1)];
+        }
+
+        // A dedicated, brighter channel keeps key presses clear over the
+        // continuous radio bed and avoids dialogue playback muting them.
+        freestyleTypingSfxSource.pitch = .98f + character % 7 * .025f;
+        freestyleTypingSfxSource.PlayOneShot(freestyleTypingBlipClip, .82f);
     }
 
     private void DrawFreestyleCueSlots(Rect rect)
@@ -1103,11 +1317,17 @@ public sealed partial class ShowMeTheRapDemo
         for (var index = 0; index < 4; index++)
         {
             var row = new Rect(44f, 178f + index * 78f, 1092f, 64f);
-            DrawFreestyleInset(row, index == 3 ? beatRose : beatIce);
-            GUI.color = index == 3 ? beatRose : beatIce;
+            var analysis = index < freestyleAnalyses.Count
+                ? freestyleAnalyses[index] : null;
+            var validBar = analysis != null && analysis.wordPresent &&
+                           analysis.meaningfulUse;
+            var rowAccent = validBar ? beatIce : warning;
+            DrawFreestyleInset(row, rowAccent);
+            GUI.color = validBar ? acid : warning;
             GUI.Label(new Rect(row.x + 14f, row.y + 12f, 44f, 38f),
                 (index + 1).ToString("00"), freestylePanelTitleStyle);
-            GUI.color = Color.white;
+            GUI.color = validBar ? Color.white :
+                new Color(1f, .62f, .68f);
             GUI.Label(new Rect(row.x + 68f, row.y + 10f,
                 row.width - 84f, 42f),
                 string.IsNullOrWhiteSpace(freestyleBars[index])
@@ -1227,67 +1447,166 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawFreestyleResult()
     {
-        var score = new Rect(18f, 76f, 330f, 470f);
-        DrawFreestyleMetalPanel(score, beatRose, true);
-        GUI.color = beatRose;
-        GUI.Label(new Rect(score.x + 24f, score.y + 28f,
-            score.width - 48f, 30f), Loc("freestyle.ui.score_title"),
-            freestylePanelTitleStyle);
-        GUI.color = beatIce;
-        var scoreStyle = new GUIStyle(freestyleWordStyle)
-        {
-            fontSize = 78,
-            alignment = TextAnchor.MiddleCenter
-        };
-        GUI.Label(new Rect(score.x + 20f, score.y + 76f,
-            score.width - 40f, 110f), freestyleFinalScore.ToString("00"),
-            scoreStyle);
-        GUI.color = beatRose;
-        var gradeStyle = new GUIStyle(scoreStyle) { fontSize = 66 };
-        GUI.Label(new Rect(score.x + 20f, score.y + 188f,
-            score.width - 40f, 84f), freestyleGrade, gradeStyle);
-        GUI.color = Color.white;
-        DrawFreestyleMetric(score, 296f, Loc("freestyle.ui.metric.wordplay"),
-            freestyleWordCraftScore,
-            beatRose);
-        DrawFreestyleMetric(score, 338f, Loc("freestyle.ui.metric.rhyme"),
-            freestyleRhymeScore, beatIce);
-        DrawFreestyleMetric(score, 380f, Loc("freestyle.ui.metric.flow"),
-            freestyleFlowResult, beatIce);
-        DrawFreestyleMetric(score, 422f, Loc("freestyle.ui.metric.delivery"),
-            freestyleDeliveryResult, beatLavender);
+        var elapsed = Mathf.Max(0f,
+            Time.unscaledTime - freestyleResultStartedAt);
+        var panel = new Rect(190f, 84f, 800f, 492f);
 
-        var crowd = new Rect(360f, 76f, 802f, 470f);
-        DrawFreestyleMetalPanel(crowd, beatIce, true);
-        GUI.color = beatIce;
-        GUI.Label(new Rect(crowd.x + 24f, crowd.y + 22f,
-            crowd.width - 48f, 30f), Loc("freestyle.ui.crowd_title"),
-            freestylePanelTitleStyle);
+        // Match the established recording-result card instead of presenting
+        // Freestyle as a separate dashboard UI.
+        GUI.color = new Color(.005f, .009f, .018f, .97f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(beatLavender.r, beatLavender.g,
+            beatLavender.b, .75f);
+        DrawOutline(panel, 2f);
         GUI.color = Color.white;
-        for (var index = 0; index < freestyleCrowdReactions.Count; index++)
-        {
-            var row = new Rect(crowd.x + 24f, crowd.y + 66f + index * 62f,
-                crowd.width - 48f, 50f);
-            DrawFreestyleInset(row, index % 2 == 0 ? beatRose : beatIce);
-            GUI.Label(new Rect(row.x + 15f, row.y + 7f,
-                row.width - 30f, row.height - 14f),
-                freestyleCrowdReactions[index], freestyleBodyStyle);
-        }
+        GUI.Label(new Rect(panel.x + 26f, panel.y + 16f,
+                panel.width - 52f, 36f),
+            Loc("freestyle.ui.result_title"), releaseHeaderStyle);
 
-        if (freestyleTakeRecovered)
+        if (elapsed >= .18f)
         {
-            GUI.color = new Color(.92f, .84f, .37f);
-            GUI.Label(new Rect(40f, 566f, 470f, 28f),
-                Loc("freestyle.ui.recovery_bonus"), freestylePanelTitleStyle);
+            GUI.color = beatIce;
+            GUI.Label(new Rect(panel.x + 70f, panel.y + 62f,
+                    190f, 54f),
+                Loc("freestyle.ui.result_grade"), releaseHeaderStyle);
+            var gradeStyle = new GUIStyle(releaseBadgeStyle)
+            {
+                fontSize = 62,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = freestyleGrade == "S" ? acid : beatIce;
+            GUI.Label(new Rect(panel.x + 270f, panel.y + 48f,
+                    panel.width - 340f, 86f),
+                freestyleGrade, gradeStyle);
             GUI.color = Color.white;
         }
-        GUI.Label(new Rect(40f, 604f, 470f, 50f),
-            Loc("freestyle.ui.reward"),
-            freestyleBodyStyle);
-        if (DrawFreestyleButton(new Rect(760f, 566f, 402f, 122f),
+
+        if (elapsed >= .48f)
+        {
+            GUI.color = beatIce;
+            GUI.Label(new Rect(panel.x + 30f, panel.y + 136f,
+                    panel.width - 60f, 24f),
+                Loc("freestyle.ui.performance"), releaseSmallStyle);
+            GUI.color = Color.white;
+
+            const float gap = 8f;
+            var metricWidth = (panel.width - 60f - gap * 3f) / 4f;
+            DrawFreestyleResultMetric(new Rect(panel.x + 30f,
+                    panel.y + 164f, metricWidth, 62f),
+                Loc("freestyle.ui.metric.wordplay"),
+                freestyleWordCraftScore, beatRose, elapsed >= .48f);
+            DrawFreestyleResultMetric(new Rect(panel.x + 30f +
+                    (metricWidth + gap), panel.y + 164f, metricWidth, 62f),
+                Loc("freestyle.ui.metric.rhyme"),
+                freestyleRhymeScore, beatIce, elapsed >= .63f);
+            DrawFreestyleResultMetric(new Rect(panel.x + 30f +
+                    (metricWidth + gap) * 2f, panel.y + 164f,
+                    metricWidth, 62f),
+                Loc("freestyle.ui.metric.flow"),
+                freestyleFlowResult, acid, elapsed >= .78f);
+            DrawFreestyleResultMetric(new Rect(panel.x + 30f +
+                    (metricWidth + gap) * 3f, panel.y + 164f,
+                    metricWidth, 62f),
+                Loc("freestyle.ui.metric.delivery"),
+                freestyleDeliveryResult, beatLavender, elapsed >= .93f);
+        }
+
+        if (elapsed >= 1.08f)
+        {
+            var progress = Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(1.08f, 1.86f, elapsed));
+            var currentScore = Mathf.RoundToInt(freestyleFinalScore * progress);
+            GUI.Label(new Rect(panel.x + 58f, panel.y + 246f,
+                    260f, 42f),
+                Loc("freestyle.ui.overall"), releaseLabelStyle);
+            var numberStyle = new GUIStyle(releaseBadgeStyle)
+            {
+                alignment = TextAnchor.MiddleRight,
+                fontSize = 34
+            };
+            GUI.color = beatRose;
+            GUI.Label(new Rect(panel.x + panel.width - 285f,
+                    panel.y + 238f, 220f, 56f),
+                $"{currentScore:000} / 100", numberStyle);
+            GUI.color = Color.white;
+            DrawReleaseScoreMeter(new Rect(panel.x + 58f,
+                panel.y + 294f, panel.width - 116f, 15f),
+                currentScore, beatRose);
+        }
+
+        if (elapsed >= 1.94f)
+        {
+            GUI.color = beatIce;
+            GUI.Label(new Rect(panel.x + 30f, panel.y + 326f,
+                    panel.width - 60f, 24f),
+                Loc("freestyle.ui.live_feedback"), releaseSmallStyle);
+            GUI.color = new Color(.025f, .045f, .06f, .95f);
+            var feedbackRect = new Rect(panel.x + 30f, panel.y + 354f,
+                panel.width - 60f, 52f);
+            GUI.DrawTexture(feedbackRect, whiteTexture);
+            GUI.color = beatIce;
+            DrawOutline(feedbackRect, 1f);
+            GUI.color = Color.white;
+            var feedback = freestyleCrowdReactions.Count > 0
+                ? freestyleCrowdReactions[0]
+                : Loc("freestyle.ui.crowd_title");
+            GUI.Label(new Rect(feedbackRect.x + 16f, feedbackRect.y + 8f,
+                    feedbackRect.width - 32f, feedbackRect.height - 16f),
+                feedback, releaseCommentStyle);
+        }
+
+        if (elapsed >= 2.18f)
+        {
+            var rewardRect = new Rect(panel.x + 30f, panel.yMax - 64f,
+                panel.width - 60f, 44f);
+            GUI.color = new Color(.025f, .045f, .06f, .95f);
+            GUI.DrawTexture(rewardRect, whiteTexture);
+            GUI.color = acid;
+            GUI.Label(new Rect(rewardRect.x + 18f, rewardRect.y + 4f,
+                    rewardRect.width - 36f, rewardRect.height - 8f),
+                Loc("freestyle.ui.reward") +
+                (freestyleTakeRecovered
+                    ? "  ·  " + Loc("freestyle.ui.recovery_bonus")
+                    : ""), releaseLabelStyle);
+            GUI.color = Color.white;
+        }
+
+        GUI.enabled = elapsed >= 2.18f;
+        if (DrawFreestyleButton(new Rect(760f, 596f, 402f, 92f),
                 Loc("freestyle.ui.claim"),
                 beatIce, true))
             FinishFreestyleChallenge();
+        GUI.enabled = true;
+    }
+
+    private void DrawFreestyleResultMetric(Rect rect, string label,
+        int value, Color accentColor, bool visible)
+    {
+        if (!visible) return;
+        GUI.color = new Color(.025f, .045f, .065f, .94f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = accentColor;
+        DrawOutline(rect, 1f);
+
+        var labelStyle = new GUIStyle(releaseSmallStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.UpperLeft,
+            padding = new RectOffset(7, 0, 4, 0)
+        };
+        var gradeStyle = new GUIStyle(releaseHeaderStyle)
+        {
+            fontSize = 21,
+            alignment = TextAnchor.MiddleRight,
+            padding = new RectOffset(0, 9, 13, 0)
+        };
+        GUI.Label(rect, label, labelStyle);
+        GUI.Label(rect, RecordingDnaGrade(value), gradeStyle);
+        GUI.color = new Color(.66f, .68f, .77f);
+        GUI.Label(new Rect(rect.x + 7f, rect.y + 35f,
+            rect.width - 58f, 20f), value.ToString("000"),
+            releaseSmallStyle);
+        GUI.color = Color.white;
     }
 
     private void DrawFreestyleMetric(Rect panel, float localY, string label,
