@@ -1165,9 +1165,10 @@ public sealed partial class ShowMeTheRapDemo
         switch (stage)
         {
             case Stage.Beat:
+                StopBeatboxRecording();
+                StopMelodyPadRecording();
                 beatSource.Stop();
                 padSource.Stop();
-                StopBeatboxRecording();
                 stage = Stage.Brief;
                 status = SettingsText("已回到录音室 · 当前 Beat 草稿仍然保留",
                     "BACK IN THE STUDIO · CURRENT BEAT DRAFT KEPT");
@@ -1611,13 +1612,23 @@ public sealed partial class ShowMeTheRapDemo
         var actionStyle = new GUIStyle(beatHardwareLabelStyle)
         {
             alignment = TextAnchor.MiddleCenter,
-            fontSize = 21
+            fontSize = 21,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
         };
         actionStyle.normal.textColor = hasName
             ? new Color(.94f, .90f, .96f, reveal)
             : new Color(.44f, .41f, .49f, reveal);
-        GUI.Label(actionRect,
-            SettingsText("开启地下说唱生涯  →", "START UNDERGROUND RAP CAREER  →"),
+        var actionLabel = SettingsText("开启地下说唱生涯  →",
+            "START UNDERGROUND RAP CAREER  →");
+        var availableLabelWidth = actionRect.width - 48f;
+        while (actionStyle.fontSize > 13 &&
+               actionStyle.CalcSize(new GUIContent(actionLabel)).x >
+               availableLabelWidth)
+            actionStyle.fontSize--;
+        GUI.Label(new Rect(actionRect.x + 24f, actionRect.y,
+                availableLabelWidth, actionRect.height), actionLabel,
             actionStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(actionRect);

@@ -16,6 +16,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         public int absoluteStep;
     }
 
+    private struct MelodyPadEvent
+    {
+        public int pitch; // 0=deep ... 4=airy
+        public float time;
+        public int absoluteStep;
+    }
+
     private sealed class BeatboxPatternCandidate
     {
         public int barIndex;
@@ -114,6 +121,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int beatboxExtractedHitCount;
     private float beatboxExtractionAccuracy;
     private readonly int[] beatPadHandledFrame = { -1, -1, -1 };
+    private bool melodyPadMode;
+    private float melodyPadStartTime;
+    private int melodyPadBpm = 90;
+    private int melodyPadRecordedStepCount;
+    private readonly List<MelodyPadEvent> melodyPadEvents =
+        new List<MelodyPadEvent>();
+    private readonly int[] melodyPadHandledFrame = { -1, -1, -1, -1, -1 };
+    private AudioClip[] melodyPadPreviewClips;
+    private int melodyPadPreviewStyle = -1;
+    private int melodyPadPreviewInstrument = -1;
+    private float melodyPadInputLevel;
+    private int melodyPadPreviewHitCount;
     private const float BeatDrumCutInHoldSeconds = 3f;
     private const float BeatDrumCutInFadeSeconds = .36f;
     private const float BeatDrumImpactSeconds = .30f;
@@ -125,6 +144,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void StartBeatboxRecording()
     {
+        if (melodyPadMode) StopMelodyPadRecording();
         beatSource.Stop();
         beatSource.clip = null;
         // Re-record only the drums. Melody and bass must survive so the new
@@ -194,16 +214,27 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         beatPadInputLevel = Mathf.MoveTowards(beatPadInputLevel, 0f,
             Time.unscaledDeltaTime * 2.8f);
+        melodyPadInputLevel = Mathf.MoveTowards(melodyPadInputLevel, 0f,
+            Time.unscaledDeltaTime * 3.2f);
         if (showingPrologue || stage != Stage.Beat || phoneOpen || storeOpen ||
             settingsOpen || customMelodyRecorderOpen)
             return;
+        if (GUIUtility.keyboardControl != 0) return;
 
         HandleBeatPadKey(KeyCode.J, 0);
         HandleBeatPadKey(KeyCode.K, 1);
         HandleBeatPadKey(KeyCode.L, 2);
+        HandleMelodyPadKey(KeyCode.Alpha1, KeyCode.Keypad1, 0);
+        HandleMelodyPadKey(KeyCode.Alpha2, KeyCode.Keypad2, 1);
+        HandleMelodyPadKey(KeyCode.Alpha3, KeyCode.Keypad3, 2);
+        HandleMelodyPadKey(KeyCode.Alpha4, KeyCode.Keypad4, 3);
+        HandleMelodyPadKey(KeyCode.Alpha5, KeyCode.Keypad5, 4);
         if (beatboxMode)
             beatPadRecordedStepCount = Mathf.Max(beatPadRecordedStepCount,
                 CurrentBeatboxAbsoluteStep() + 1);
+        if (melodyPadMode)
+            melodyPadRecordedStepCount = Mathf.Max(melodyPadRecordedStepCount,
+                CurrentMelodyPadAbsoluteStep() + 1);
     }
 
     private void HandleBeatPadKey(KeyCode key, int track)
@@ -212,10 +243,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         TriggerBeatPad(track);
     }
 
+    private void HandleMelodyPadKey(KeyCode mainKey, KeyCode keypadKey,
+        int pitch)
+    {
+        if (!Input.GetKeyDown(mainKey) && !Input.GetKeyDown(keypadKey)) return;
+        TriggerMelodyPad(pitch);
+    }
+
     private void HandleBeatPadGuiInput()
     {
         if (showingPrologue || stage != Stage.Beat || phoneOpen || storeOpen ||
             settingsOpen || customMelodyRecorderOpen ||
+            GUIUtility.keyboardControl != 0 ||
             Event.current.type != EventType.KeyDown)
             return;
 
@@ -226,10 +265,262 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             typed == 'k' || typed == 'K' ? 1 :
             Event.current.keyCode == KeyCode.L ||
             typed == 'l' || typed == 'L' ? 2 : -1;
-        if (track < 0) return;
+        var pitch = Event.current.keyCode == KeyCode.Alpha1 ||
+                    Event.current.keyCode == KeyCode.Keypad1 || typed == '1' ? 0 :
+            Event.current.keyCode == KeyCode.Alpha2 ||
+            Event.current.keyCode == KeyCode.Keypad2 || typed == '2' ? 1 :
+            Event.current.keyCode == KeyCode.Alpha3 ||
+            Event.current.keyCode == KeyCode.Keypad3 || typed == '3' ? 2 :
+            Event.current.keyCode == KeyCode.Alpha4 ||
+            Event.current.keyCode == KeyCode.Keypad4 || typed == '4' ? 3 :
+            Event.current.keyCode == KeyCode.Alpha5 ||
+            Event.current.keyCode == KeyCode.Keypad5 || typed == '5' ? 4 : -1;
+        if (track < 0 && pitch < 0) return;
 
-        TriggerBeatPad(track);
+        if (track >= 0) TriggerBeatPad(track);
+        else TriggerMelodyPad(pitch);
         Event.current.Use();
+    }
+
+    private void StartMelodyPadRecording()
+    {
+        if (beatboxMode) StopBeatboxRecording();
+        beatSource.Stop();
+        beatSource.clip = null;
+        ClearRecordedMelodyTrack();
+        RebuildBeat();
+
+        melodyPadBpm = Mathf.Clamp(beatBpms[beatIndex], 60, 200);
+        melodyPadMode = true;
+        melodyPadEvents.Clear();
+        melodyPadRecordedStepCount = 0;
+        melodyPadInputLevel = 0f;
+        melodyPadStartTime = Time.unscaledTime;
+        beatSource.time = 0f;
+        beatSource.Play();
+        SetBeatBossFeedback(SettingsText(
+            "鼓点在走。用 1 到 5 弹几个音，别急着填满。",
+            "THE DRUMS ARE ROLLING. PLAY NOTES 1 THROUGH 5 AND LEAVE SOME SPACE."));
+        SetArrangementResponse("MELODY RECORDING", "● LISTENING",
+            "1 DEEP  →  5 AIRY", 0);
+        status = SettingsText("● 正在录制旋律", "● RECORDING MELODY");
+    }
+
+    private void StopMelodyPadRecording()
+    {
+        if (!melodyPadMode) return;
+        melodyPadRecordedStepCount = Mathf.Max(melodyPadRecordedStepCount,
+            CurrentMelodyPadAbsoluteStep() + 1);
+        melodyPadMode = false;
+        melodyPadInputLevel = 0f;
+        beatSource.Stop();
+
+        ConvertMelodyPadEventsToPattern();
+        RebuildBeat();
+        SyncMelodyAttributeScores();
+        beatSource.time = 0f;
+        beatSource.Play();
+
+        var firstStep = -1;
+        var firstPitch = -1;
+        for (var step = 0; step < 16 && firstStep < 0; step++)
+        for (var pitch = 0; pitch < 5; pitch++)
+        {
+            if (melodyLaneLengths[pitch, step] <= 0) continue;
+            firstStep = step;
+            firstPitch = pitch;
+            break;
+        }
+
+        if (firstStep >= 0)
+        {
+            ApplyMelodyAttributeEditFeedback(firstStep, firstPitch);
+            RequestBeatBossMelodyReaction(firstStep, firstPitch, false);
+        }
+        else
+        {
+            SetBeatBossFeedback(SettingsText(
+                "我没听见能留下来的音。再录一次，至少给我一个开头。",
+                "NOTHING LANDED IN THE LOOP. RECORD AGAIN AND GIVE ME AT LEAST AN OPENING NOTE."));
+            SetArrangementResponse("MELODY RECORDING", "— EMPTY",
+                "TRY 1 THROUGH 5 AGAIN", -1);
+        }
+
+        status = SettingsText(
+            $"旋律已写入 16 格 · 录到 {melodyPadEvents.Count} 个音",
+            $"MELODY WRITTEN TO 16 STEPS · {melodyPadEvents.Count} NOTES RECORDED");
+    }
+
+    private void ClearRecordedMelodyTrack()
+    {
+        for (var step = 0; step < 16; step++)
+        {
+            pattern[3, step] = false;
+            melodyPitches[step] = -1;
+            melodyLengths[step] = 0;
+            for (var pitch = 0; pitch < 5; pitch++)
+                melodyLaneLengths[pitch, step] = 0;
+        }
+    }
+
+    private int CurrentMelodyPadAbsoluteStep()
+    {
+        var secondsPerStep = 60f / Mathf.Max(1f, melodyPadBpm) / 4f;
+        return Mathf.Max(0, Mathf.RoundToInt(
+            (Time.unscaledTime - melodyPadStartTime) / secondsPerStep));
+    }
+
+    private void TriggerMelodyPad(int pitch)
+    {
+        if (pitch < 0 || pitch >= melodyPadHandledFrame.Length ||
+            melodyPadHandledFrame[pitch] == Time.frameCount)
+            return;
+        melodyPadHandledFrame[pitch] = Time.frameCount;
+
+        PlayMelodyPadOneShot(pitch);
+        melodyFeedbackPitch = pitch;
+        melodyNoteFlashUntil = Time.unscaledTime + .16f;
+        melodyPadInputLevel = .42f + pitch * .13f;
+
+        if (!melodyPadMode)
+        {
+            melodyPadPreviewHitCount++;
+            if (melodyPadPreviewHitCount == 1)
+                SetBeatBossFeedback(SettingsText(
+                    "对。1 最低，5 最高。先找几个顺耳的音。",
+                    "RIGHT. 1 IS THE LOWEST AND 5 IS THE HIGHEST. FIND A FEW NOTES THAT FEEL GOOD."));
+            else if (melodyPadPreviewHitCount == 4)
+                SetBeatBossFeedback(SettingsText(
+                    "有方向了就按 RECORD MELODY，我会把你弹的整理进 16 格。",
+                    "WHEN YOU HAVE A DIRECTION, PRESS RECORD MELODY. I'LL FIT YOUR PERFORMANCE INTO 16 STEPS."));
+            return;
+        }
+
+        var absoluteStep = ResolveMelodyPadRecordedStep(pitch,
+            CurrentMelodyPadAbsoluteStep());
+        melodyPadEvents.Add(new MelodyPadEvent
+        {
+            pitch = pitch,
+            time = Time.unscaledTime - melodyPadStartTime,
+            absoluteStep = absoluteStep
+        });
+        melodyPadRecordedStepCount = Mathf.Max(melodyPadRecordedStepCount,
+            absoluteStep + 1);
+        var previewStep = absoluteStep % 16;
+        melodyLaneLengths[pitch, previewStep] = 1;
+        RefreshPrimaryMelodyNote(previewStep, pitch);
+        melodyFeedbackStep = previewStep;
+        tutorialMelodyAdded = true;
+    }
+
+    private int ResolveMelodyPadRecordedStep(int pitch, int requestedStep)
+    {
+        var resolved = Mathf.Max(0, requestedStep);
+        while (MelodyPadPitchAlreadyRecordedAt(pitch, resolved)) resolved++;
+        return resolved;
+    }
+
+    private bool MelodyPadPitchAlreadyRecordedAt(int pitch, int absoluteStep)
+    {
+        for (var index = melodyPadEvents.Count - 1; index >= 0; index--)
+        {
+            var note = melodyPadEvents[index];
+            if (note.pitch == pitch && note.absoluteStep == absoluteStep)
+                return true;
+        }
+        return false;
+    }
+
+    private void ConvertMelodyPadEventsToPattern()
+    {
+        ClearRecordedMelodyTrack();
+        if (melodyPadEvents.Count == 0) return;
+
+        var barCount = Mathf.Max(1,
+            Mathf.CeilToInt(Mathf.Max(1, melodyPadRecordedStepCount) / 16f));
+        var selectedBar = 0;
+        var selectedScore = float.NegativeInfinity;
+        for (var bar = 0; bar < barCount; bar++)
+        {
+            var count = 0;
+            var support = 0;
+            foreach (var note in melodyPadEvents)
+            {
+                if (note.absoluteStep / 16 != bar) continue;
+                count++;
+                var localStep = note.absoluteStep % 16;
+                foreach (var other in melodyPadEvents)
+                {
+                    if (other.absoluteStep / 16 == bar ||
+                        other.pitch != note.pitch) continue;
+                    var otherStep = other.absoluteStep % 16;
+                    if (Mathf.Abs(otherStep - localStep) <= 1)
+                    {
+                        support++;
+                        break;
+                    }
+                }
+            }
+            if (count == 0) continue;
+            var score = count * 10f + support * 3f + bar * .01f;
+            if (score <= selectedScore) continue;
+            selectedScore = score;
+            selectedBar = bar;
+        }
+
+        foreach (var note in melodyPadEvents)
+        {
+            if (note.absoluteStep / 16 != selectedBar) continue;
+            var step = note.absoluteStep % 16;
+            melodyLaneLengths[Mathf.Clamp(note.pitch, 0, 4), step] = 1;
+        }
+        for (var step = 0; step < 16; step++)
+            RefreshPrimaryMelodyNote(step);
+    }
+
+    private void PlayMelodyPadOneShot(int pitch)
+    {
+        if (padSource == null)
+        {
+            padSource = gameObject.AddComponent<AudioSource>();
+            padSource.playOnAwake = false;
+        }
+        padSource.enabled = true;
+        padSource.mute = false;
+        padSource.volume = .82f;
+        padSource.spatialBlend = 0f;
+        padSource.priority = 0;
+        padSource.ignoreListenerPause = true;
+        AudioListener.pause = false;
+        BuildMelodyPadPreviewClips();
+        if (melodyPadPreviewClips == null ||
+            pitch >= melodyPadPreviewClips.Length ||
+            melodyPadPreviewClips[pitch] == null) return;
+        padSource.PlayOneShot(melodyPadPreviewClips[pitch],
+            Mathf.Clamp(trackVolumes[3], .75f, 1.2f));
+    }
+
+    private void BuildMelodyPadPreviewClips()
+    {
+        if (melodyPadPreviewClips != null &&
+            melodyPadPreviewStyle == beatIndex &&
+            melodyPadPreviewInstrument == melodyInstrument) return;
+        DisposeMelodyPadPreviewClips();
+        melodyPadPreviewClips = new AudioClip[5];
+        for (var pitch = 0; pitch < melodyPadPreviewClips.Length; pitch++)
+            melodyPadPreviewClips[pitch] = CreateInstrumentPreviewClip(pitch);
+        melodyPadPreviewStyle = beatIndex;
+        melodyPadPreviewInstrument = melodyInstrument;
+    }
+
+    private void DisposeMelodyPadPreviewClips()
+    {
+        if (melodyPadPreviewClips != null)
+            foreach (var clip in melodyPadPreviewClips)
+                if (clip != null) Destroy(clip);
+        melodyPadPreviewClips = null;
+        melodyPadPreviewStyle = -1;
+        melodyPadPreviewInstrument = -1;
     }
 
     private void TriggerBeatPad(int track)
@@ -1533,7 +1824,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void OnBeatPatternEdited(int track = -1, int step = -1,
         bool added = false)
     {
-        if (beatboxMode) return;
+        if (beatboxMode || melodyPadMode) return;
         arrangementEditCount++;
         // Drum edits can change how tightly existing melody starts lock to
         // the pocket, so keep Melody Groove evidence current as well.
@@ -1548,7 +1839,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnMelodyPatternEdited(int step, int pitch, bool removed)
     {
-        if (beatboxMode) return;
+        if (beatboxMode || melodyPadMode) return;
         arrangementEditCount++;
         var milestone = ApplyMelodyAttributeEditFeedback(step, pitch);
         var melody = AnalyzeMelody();
@@ -2254,7 +2545,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var bpm = BeatPlateRect(996f, 96f, 260f, 134f);
         var patternReadout = BeatPlateRect(1264f, 96f, 308f, 134f);
 
-        DrawBeatBossModule(portrait, beatboxMode ? beatRose : beatIce);
+        var recordingActive = beatboxMode || melodyPadMode;
+        DrawBeatBossModule(portrait, recordingActive ? beatRose : beatIce);
         DrawBeatBossModule(feedback, beatIce);
         DrawBeatBossModule(bpm, beatLavender);
         // The rightmost header screen is the dedicated Melody DNA instrument.
@@ -2270,7 +2562,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             portraitSize,
             portraitSize);
         DrawBeatBossPortrait(portraitImage);
-        GUI.color = beatboxMode ? beatRose : beatIce;
+        GUI.color = recordingActive ? beatRose : beatIce;
         GUI.Label(new Rect(portrait.x + 8f, portrait.y + 2f,
             portrait.width - 16f, 18f), "BOSS // LIVE",
             beatHardwareSmallLabelStyle);
@@ -2279,7 +2571,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(feedback.x + 14f, feedback.y + 7f,
             feedback.width - 150f, 20f), "UNDERGO // BEAT LAB",
             beatHardwareSmallLabelStyle);
-        if (beatboxMode)
+        if (recordingActive)
         {
             DrawBeatRecordingInput(new Rect(feedback.xMax - 178f,
                 feedback.y + 4f, 166f, 22f));
@@ -2402,17 +2694,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawBeatRecordingInput(Rect rect)
     {
-        var labelWidth = 64f;
+        var labelWidth = 72f;
         GUI.color = beatRose;
         GUI.Label(new Rect(rect.x, rect.y, labelWidth, rect.height),
-            $"REC {beatEvents.Count:000}", beatHardwareSmallLabelStyle);
+            melodyPadMode ? $"MELODY {melodyPadEvents.Count:00}" :
+            $"DRUMS {beatEvents.Count:00}", beatHardwareSmallLabelStyle);
 
         const int segmentCount = 8;
         const float gap = 2f;
         var meterX = rect.x + labelWidth;
         var segmentWidth = (rect.xMax - meterX - gap * (segmentCount - 1)) /
                            segmentCount;
-        var activeSegments = Mathf.CeilToInt(beatPadInputLevel * segmentCount);
+        var inputLevel = melodyPadMode ? melodyPadInputLevel : beatPadInputLevel;
+        var activeSegments = Mathf.CeilToInt(inputLevel * segmentCount);
         for (var index = 0; index < segmentCount; index++)
         {
             var active = index < activeSegments;
@@ -2432,7 +2726,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var value = new Rect(minus.xMax + 5f, rect.y + 23f,
             plus.x - minus.xMax - 10f, rect.height - 40f);
         var wasEnabled = GUI.enabled;
-        GUI.enabled = wasEnabled && !beatboxMode;
+        GUI.enabled = wasEnabled && !beatboxMode && !melodyPadMode;
         if (DrawBeatHeaderStepButton(minus, "-"))
             ChangeBeatBpm(-5);
         if (DrawBeatHeaderStepButton(plus, "+"))

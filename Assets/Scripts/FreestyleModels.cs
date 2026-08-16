@@ -76,7 +76,7 @@ public sealed class FreestyleScoreConfig
     public float flowWeight = .30f;
     public float deliveryWeight = .15f;
     public float recoveryBonus = 10f;
-    public float secondsPerBar = 8f;
+    public float secondsPerBar = 60f;
     public int barsPerSession = 4;
 }
 

@@ -72,11 +72,7 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         DrawBeatSelectorReadouts();
-        var manualBeatTooltip = SettingsText(
-            "鼓点由玩家手动敲击，MOOD 不会自动改变 Pattern。",
-            "The player performs the drums manually; MOOD does not alter the pattern.");
-        DrawDisabledPlateKnobControl(
-            BeatPlateRect(672f, 785f, 178f, 133f), manualBeatTooltip);
+        DrawMelodyPadRecordControl();
         var kitTooltip = oldSchoolDrumKitUnlocked
             ? SettingsText(
                 $"KIT // 鼓组音色\n当前：{ActiveDrumKitName()}\n点击切换 STARTER KIT / OLD SCHOOL KIT。Pattern 不会改变。",
@@ -102,8 +98,57 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawBeatSelectorReadouts()
     {
+        DrawBeatSelectorReadout(694f,
+            melodyPadMode ? SettingsText("录制中", "REC MELODY") : "1–5 MELODY");
         DrawBeatSelectorReadout(874f, ActiveDrumKitName());
         DrawBeatSelectorReadout(1054f, MelodyInstrumentPanelName());
+    }
+
+    private void DrawMelodyPadRecordControl()
+    {
+        var rect = BeatPlateRect(672f, 785f, 178f, 133f);
+        // Cover the baked legacy MOOD caption with a small recessed hardware
+        // readout. The knob itself stays part of the original plate, while its
+        // new recording purpose is unambiguous.
+        var title = new Rect(rect.x + 20f, rect.y + 3f,
+            rect.width - 40f, 20f);
+        GUI.color = new Color(.006f, .008f, .016f, .96f);
+        GUI.DrawTexture(title, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .42f);
+        GUI.DrawTexture(new Rect(title.x + 2f, title.y + 2f,
+            title.width - 4f, 1f), whiteTexture);
+        var tooltip = SettingsText(
+            melodyPadMode
+                ? "停止录制，并把数字键演奏写入 16 格旋律面板。"
+                : "录制旋律：1 是最低音，5 是最高音。录制时鼓点会同步播放。",
+            melodyPadMode
+                ? "Stop recording and write the number-key performance to the 16-step melody panel."
+                : "Record melody: 1 is the lowest note and 5 is the highest. The drum loop plays while recording.");
+        if (DrawPlateKnobControl(rect,
+                melodyPadMode ? beatRose : beatIce, tooltip))
+        {
+            GUIUtility.keyboardControl = 0;
+            if (melodyPadMode) StopMelodyPadRecording();
+            else StartMelodyPadRecording();
+        }
+
+        var labelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontStyle = FontStyle.Bold,
+            fontSize = 9
+        };
+        GUI.color = melodyPadMode ? beatRose : beatIce;
+        GUI.Label(title, melodyPadMode ? "STOP MELODY" : "RECORD MELODY",
+            labelStyle);
+        if (melodyPadMode)
+        {
+            var pulse = .55f + Mathf.Sin(Time.unscaledTime * 8f) * .25f;
+            GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
+            GUI.DrawTexture(new Rect(rect.center.x - 29f, rect.center.y - 29f,
+                58f, 2f), whiteTexture);
+        }
+        GUI.color = Color.white;
     }
 
     private void DrawDisabledPlateKnobControl(Rect rect, string tooltip)
@@ -1155,6 +1200,8 @@ public sealed partial class ShowMeTheRapDemo
                 BeatPlateScreenRect(1248f, 846f, 178f, 30f), saveLineTwo,
                 true, beatRose))
         {
+            if (beatboxMode) StopBeatboxRecording();
+            if (melodyPadMode) StopMelodyPadRecording();
             beatSource.Stop();
             beatSource.time = 0f;
             stage = Stage.Lyrics;
@@ -1867,7 +1914,8 @@ public sealed partial class ShowMeTheRapDemo
 
         var cellWidth = grid.width / 16f;
         var rowHeight = grid.height / 5f;
-        var pitchLabels = new[] { "AIRY", "BRIGHT", "STEADY", "DARK", "DEEP" };
+        var pitchLabels = new[]
+            { "5 AIRY", "4 BRIGHT", "3 STEADY", "2 DARK", "1 DEEP" };
         var pitchTooltips = new[]
         {
             Loc("beat.pitch.airy"),
@@ -1953,7 +2001,8 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
 
         var currentEvent = Event.current;
-        if (GUI.enabled && grid.Contains(currentEvent.mousePosition) &&
+        if (GUI.enabled && !melodyPadMode &&
+            grid.Contains(currentEvent.mousePosition) &&
             (currentEvent.type == EventType.MouseDown || currentEvent.type == EventType.MouseDrag))
         {
             var pointedStep = Mathf.Clamp(Mathf.FloorToInt(
@@ -2298,14 +2347,26 @@ public sealed partial class ShowMeTheRapDemo
 
     private AudioClip CreateInstrumentPreviewClip()
     {
+        return CreateInstrumentPreviewClip(0);
+    }
+
+    private AudioClip CreateInstrumentPreviewClip(int pitchLane)
+    {
         const int rate = 44100;
+        pitchLane = Mathf.Clamp(pitchLane, 0, safeMelodyDegrees.Length - 1);
         var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
         var wave = customSlot >= 0 && customSlot < CustomMelodySlotCount
             ? customMelodySamples[customSlot]
             : melodyInstrument == 1 ? electricPianoWave :
             melodyInstrument == 2 ? hulusiWave :
-            melodyInstrument == 3 ? acousticGuitarWave : neonDustWave;
-        var frequency = melodyRoots[beatIndex] * 2f;
+            melodyInstrument == 3 ? acousticGuitarWave :
+            melodyInstrument == 4 && neonDustPitchLoops != null &&
+            pitchLane < neonDustPitchLoops.Length &&
+            neonDustPitchLoops[pitchLane] != null
+                ? neonDustPitchLoops[pitchLane]
+                : neonDustWave;
+        var frequency = melodyRoots[beatIndex] * 2f *
+                        Mathf.Pow(2f, safeMelodyDegrees[pitchLane] / 12f);
         var customPlaybackRate = customSlot >= 0 &&
                                  customSlot < CustomMelodySlotCount
             ? frequency / Mathf.Max(20f, customMelodySampleRoots[customSlot])
@@ -2421,6 +2482,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ResetRhythmSession()
     {
+        beatboxMode = false;
+        melodyPadMode = false;
+        beatEvents.Clear();
+        melodyPadEvents.Clear();
+        beatPadInputLevel = 0f;
+        melodyPadInputLevel = 0f;
         currentBeatStep = -1;
         rhythmCombo = 0;
         rhythmBestCombo = 0;

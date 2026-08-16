@@ -1211,6 +1211,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (lyricFirstLineLockClip != null) Destroy(lyricFirstLineLockClip);
         if (lyricRhymeHitClip != null) Destroy(lyricRhymeHitClip);
         if (lyricRhymeBonusClip != null) Destroy(lyricRhymeBonusClip);
+        DisposeMelodyPadPreviewClips();
         foreach (var clip in internetPianoKeyClips)
             if (clip != null) Destroy(clip);
         for (var task = 0; task < completedTaskBeatClips.Length; task++)

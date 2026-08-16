@@ -2093,16 +2093,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = beatIce;
         GUI.Label(new Rect(card.x + 14f, card.y + 8f,
             card.width - 116f, 18f),
-            SettingsText("置顶事件 · @B1MENT_RADIO",
-                "PINNED EVENT · @B1MENT_RADIO"), phoneNavStyle);
+            Loc("career.event.freestyle.pinned"), phoneNavStyle);
         GUI.color = Color.white;
         GUI.Label(new Rect(card.x + 14f, card.y + 27f,
             card.width - 112f, 30f),
-            SettingsText("地下电台 Freestyle 邀约",
-                "UNDERGROUND RADIO FREESTYLE"), phoneContactNameStyle);
+            Loc("career.event.freestyle.title"), phoneContactNameStyle);
         GUI.color = hovered ? Color.white : beatRose;
         GUI.Label(new Rect(card.xMax - 96f, card.y + 24f, 78f, 30f),
-            SettingsText("查看 >", "OPEN >"), phoneNavStyle);
+            Loc("career.event.freestyle.open"), phoneNavStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(card);
         if (GUI.Button(card, GUIContent.none, GUIStyle.none))
@@ -2121,8 +2119,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         phoneScroll = Vector2.zero;
         taskUnread = false;
         contactsUnread = false;
-        status = SettingsText("已打开置顶 Freestyle 邀约",
-            "PINNED FREESTYLE INVITE OPENED");
+        status = Loc("career.event.freestyle.opened");
     }
 
     private void DrawContactsAppIcon(Rect contacts)
@@ -2397,16 +2394,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = Color.white;
             var timeRect = new Rect(drawnRow.xMax - 69f,
                 drawnRow.y + 9f, 56f, 22f);
+            var contactIsNew = (i == 1 && djMikeContactNew) ||
+                               (i == ListenerContactIndex && listenerContactNew);
+            var statusRect = contactIsNew
+                ? new Rect(timeRect.x - 40f, timeRect.y,
+                    timeRect.width + 40f, timeRect.height)
+                : timeRect;
             var nameRect = new Rect(drawnRow.x + 78f,
-                drawnRow.y + 8f, timeRect.x - drawnRow.x - 88f, 24f);
-            GUI.Label(nameRect, PublisherName(i), contactNameStyle);
-            if ((i == 1 && djMikeContactNew) ||
-                (i == ListenerContactIndex && listenerContactNew))
+                drawnRow.y + 8f,
+                Mathf.Max(24f, statusRect.x - drawnRow.x - 86f), 24f);
+            var publisherName = PublisherName(i);
+            GUI.Label(nameRect, publisherName,
+                FitPhoneContactSingleLineStyle(contactNameStyle,
+                    publisherName, nameRect.width));
+            if (contactIsNew)
             {
                 GUI.color = acid;
-                GUI.Label(new Rect(timeRect.x - 40f, timeRect.y,
-                        timeRect.width + 40f, timeRect.height),
-                    Loc("phone.contact.new"), contactTimeStyle);
+                GUI.Label(statusRect, Loc("phone.contact.new"),
+                    contactTimeStyle);
                 GUI.color = Color.white;
             }
             else
@@ -2475,15 +2480,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = Color.white;
             var producerTime = new Rect(drawnProducerRow.xMax - 69f,
                 drawnProducerRow.y + 9f, 56f, 22f);
-            GUI.Label(new Rect(drawnProducerRow.x + 78f,
-                    drawnProducerRow.y + 8f,
-                    producerTime.x - drawnProducerRow.x - 88f, 24f),
-                "@808ARCHIVE", contactNameStyle);
+            var producerStatusRect = producerContactUnread
+                ? new Rect(producerTime.x - 40f, producerTime.y,
+                    producerTime.width + 40f, producerTime.height)
+                : producerTime;
+            var producerNameRect = new Rect(drawnProducerRow.x + 78f,
+                drawnProducerRow.y + 8f,
+                Mathf.Max(24f, producerStatusRect.x -
+                    drawnProducerRow.x - 86f), 24f);
+            GUI.Label(producerNameRect, "@808ARCHIVE",
+                FitPhoneContactSingleLineStyle(contactNameStyle,
+                    "@808ARCHIVE", producerNameRect.width));
             if (producerContactUnread)
             {
                 GUI.color = acid;
-                GUI.Label(new Rect(producerTime.x - 40f, producerTime.y,
-                        producerTime.width + 40f, producerTime.height),
+                GUI.Label(producerStatusRect,
                     Loc("phone.contact.new"), contactTimeStyle);
             }
             else
@@ -2543,10 +2554,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.color = Color.white;
             var dissTimeRect = new Rect(drawnDissRow.xMax - 69f,
                 drawnDissRow.y + 9f, 56f, 22f);
-            GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 8f,
-                    dissTimeRect.x - drawnDissRow.x - 88f, 24f),
-                Loc("contact.diss.name"), contactNameStyle);
-            GUI.Label(dissTimeRect, dissContactNew
+            var dissStatusRect = dissContactNew
+                ? new Rect(dissTimeRect.x - 40f, dissTimeRect.y,
+                    dissTimeRect.width + 40f, dissTimeRect.height)
+                : dissTimeRect;
+            var dissNameRect = new Rect(drawnDissRow.x + 78f,
+                drawnDissRow.y + 8f,
+                Mathf.Max(24f, dissStatusRect.x - drawnDissRow.x - 86f), 24f);
+            var dissName = Loc("contact.diss.name");
+            GUI.Label(dissNameRect, dissName,
+                FitPhoneContactSingleLineStyle(contactNameStyle,
+                    dissName, dissNameRect.width));
+            GUI.Label(dissStatusRect, dissContactNew
                 ? Loc("phone.contact.new")
                 : Loc("contact.diss.time"), contactTimeStyle);
             GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 38f,
@@ -2572,6 +2591,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         // GUI.Label(new Rect(contentX, phone.y + 574, contentWidth, 38),
         //     "联系人会随着名气增加。对方红了以后也可能装作不认识你。", smallStyle);
+    }
+
+    private GUIStyle FitPhoneContactSingleLineStyle(GUIStyle source,
+        string text, float availableWidth)
+    {
+        var fitted = new GUIStyle(source);
+        var content = new GUIContent(text ?? "");
+        while (fitted.fontSize > 10 &&
+               fitted.CalcSize(content).x > availableWidth)
+            fitted.fontSize--;
+        return fitted;
     }
 
     private void DrawPhoneContactChat(Rect phone)
@@ -4015,6 +4045,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             Loc("contact.diss.name"), phoneContactNameStyle);
         var contactMetaStyle = new GUIStyle(smallStyle)
         {
+            fontSize = UsesEnglishContent() ? 10 : 11,
             alignment = TextAnchor.UpperLeft,
             clipping = TextClipping.Clip,
             wordWrap = true,
@@ -4029,40 +4060,58 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(new Rect(messagePanel.x + 3f, messagePanel.y + 3f, 3f,
             messagePanel.height - 6f), whiteTexture);
         GUI.color = Color.white;
+        var dissRulesStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 11,
+            alignment = TextAnchor.UpperLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
         GUI.Label(new Rect(messagePanel.x + 18f, messagePanel.y + 10f,
                 messagePanel.width - 36f, messagePanel.height - 20f),
-            SettingsText(
-                $"系统：今晚匹配到 {DissOpponent}。双方轮流出招，直到一方支持度归零。理解档案里的漏洞并自己写 Punchline；不需要照抄黑料。",
-                $"SYSTEM: MATCHED WITH {DissOpponent}. TAKE TURNS UNTIL ONE SIDE LOSES ALL SUPPORT. UNDERSTAND THE DOSSIER AND WRITE YOUR OWN PUNCHLINE—DO NOT COPY ITS WORDING."),
-            smallStyle);
+            LocFormat("contact.diss.rules", DissOpponent),
+            dissRulesStyle);
 
         GUI.Label(new Rect(contentX, phone.y + 294f, contentWidth, 24f),
             Loc("contact.diss.dossier"), subtitleStyle);
         var dossierStyle = new GUIStyle(smallStyle)
         {
-            fontSize = UsesEnglishContent() ? 9 : 10,
+            fontSize = UsesEnglishContent() ? 11 : 12,
             wordWrap = true,
             clipping = TextClipping.Clip,
             alignment = TextAnchor.MiddleLeft,
             padding = new RectOffset(0, 0, 0, 0)
         };
+        var dossierIndexStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
         for (var i = 0; i < dissWeakPointLabels.Length; i++)
         {
-            var dossier = new Rect(contentX, phone.y + 326f + i * 57f, contentWidth, 48f);
+            var dossier = new Rect(contentX, phone.y + 322f + i * 61f,
+                contentWidth, 56f);
             DrawPhoneInsetPanel(dossier, new Color(.035f, .027f, .044f), false, false);
             GUI.color = warning;
-            GUI.DrawTexture(new Rect(dossier.x + 12f, dossier.center.y - 3f, 6f, 6f), whiteTexture);
+            GUI.DrawTexture(new Rect(dossier.x + 11f,
+                dossier.center.y - 3f, 6f, 6f), whiteTexture);
+            GUI.Label(new Rect(dossier.x + 23f, dossier.y + 5f,
+                    27f, dossier.height - 10f), $"0{i + 1}",
+                dossierIndexStyle);
             GUI.color = Color.white;
-            GUI.Label(new Rect(dossier.x + 28f, dossier.y + 7f,
-                dossier.width - 40f, dossier.height - 12f),
-                $"0{i + 1}　{dissWeakPointLabels[i]}", dossierStyle);
+            GUI.Label(new Rect(dossier.x + 54f, dossier.y + 6f,
+                    dossier.width - 68f, dossier.height - 12f),
+                dissWeakPointLabels[i], dossierStyle);
         }
 
         if (DrawPhoneActionButton(new Rect(contentX, phone.y + 514f, contentWidth, 48f),
                 Loc("contact.diss.accept"), true))
             StartDissBattle();
-        GUI.Label(new Rect(contentX, phone.y + 570f, contentWidth, 36f),
-            Loc("contact.diss.prototype_note"), smallStyle);
     }
 
     private void DrawDissAvatar(Rect rect, bool player)
@@ -7978,36 +8027,38 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var eventTitles = new[]
         {
-            "地下电台 Freestyle 邀约",
-            "DISS 战：对面先发了一段",
-            "《不要停拍》节目试录",
-            "制作人合作：指定 Beat"
+            Loc("career.event.freestyle.title"),
+            Loc("career.event.diss.title"),
+            Loc("career.event.audition.title"),
+            Loc("career.event.producer.title")
         };
         var eventSenders = new[]
         {
-            "@B1MENT_RADIO", "未知号码（头像戴头巾）",
-            "节目导演 · 已读不回你三次", "@808ARCHIVE · 本地制作人"
+            Loc("career.event.freestyle.sender"),
+            Loc("career.event.diss.sender"),
+            Loc("career.event.audition.sender"),
+            Loc("career.event.producer.sender")
         };
         var eventBodies = new[]
         {
-            "今晚地下室直播。没有台本，没有提词器，麦克风上可能还有上一位选手的口红。敢来吗？",
-            "有人在新歌里用了十一秒评价你的发型，并宣布你不敢回应。厂牌老板已经把链接转发了八次。",
-            "网络 Freestyle 节目缺一位选手。导演说看中了你的临场能力，财务说看中了通告费。",
-            "我听了你的发行。人声有点危险，幸好我这里有个 Beat 能看住它。下一首只能用 Basement Chrome，做到 B 级以上我就把合作费也结给你。"
+            Loc("career.event.freestyle.body"),
+            Loc("career.event.diss.body"),
+            Loc("career.event.audition.body"),
+            Loc("career.event.producer.body")
         };
         var eventRewards = new[]
         {
-            "可能获得：¥80 / 粉丝 / 一段模糊录像",
-            "可能获得：热度 / 黑粉 / 永久搜索联想",
-            "可能获得：¥260 / 大量曝光 / 被做成表情包",
-            "合作条件：锁定 Basement Chrome\nB 级以上：合作费 ¥120 / 粉丝 +12"
+            Loc("career.event.freestyle.reward"),
+            Loc("career.event.diss.reward"),
+            Loc("career.event.audition.reward"),
+            Loc("career.event.producer.reward")
         };
 
         var index = Mathf.Clamp(careerEventIndex, 0, eventTitles.Length - 1);
         var contentX = phone.x + 30;
         var contentWidth = phone.width - 60;
         GUI.Label(new Rect(contentX, phone.y + 100, contentWidth, 24),
-            eventSenders[index] + "　● 刚刚", smallStyle);
+            eventSenders[index] + "　● " + Loc("career.event.time"), smallStyle);
         GUI.Label(new Rect(contentX, phone.y + 134, contentWidth, 44), eventTitles[index], subtitleStyle);
 
         if (careerEventResolved)
@@ -8018,33 +8069,71 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(new Rect(contentX + 20, phone.y + 214, contentWidth - 40, 188),
                 careerEventResult, bodyStyle);
             if (DrawPhoneActionButton(new Rect(contentX, phone.y + 450, contentWidth, 52),
-                    "收起战报，继续做歌 >", true))
+                    Loc("career.event.report.close"), true))
             {
                 careerEventPending = false;
                 careerEventResolved = false;
                 phoneOpen = false;
                 taskUnread = true;
                 contactsUnread = true;
-                status = SettingsText("活动结束 · 新的创作委托已进入收件箱",
-                    "EVENT COMPLETE · A NEW CREATIVE JOB IS IN YOUR INBOX");
+                status = Loc("career.event.report.closed");
             }
             return;
         }
 
-        GUI.Label(new Rect(contentX, phone.y + 190, contentWidth, 94), eventBodies[index], bodyStyle);
+        var freestyleInvite = index == 0;
+        var eventBodyStyle = freestyleInvite
+            ? new GUIStyle(bodyStyle)
+            {
+                fontSize = 17,
+                wordWrap = true,
+                clipping = TextClipping.Clip,
+                padding = new RectOffset(8, 8, 4, 4)
+            }
+            : bodyStyle;
+        var bodyHeight = freestyleInvite
+            ? Mathf.Ceil(eventBodyStyle.CalcHeight(
+                new GUIContent(eventBodies[index]), contentWidth))
+            : 94f;
+        if (freestyleInvite)
+        {
+            const float maxInviteBodyHeight = 244f;
+            while (bodyHeight > maxInviteBodyHeight &&
+                   eventBodyStyle.fontSize > 13)
+            {
+                eventBodyStyle.fontSize--;
+                bodyHeight = Mathf.Ceil(eventBodyStyle.CalcHeight(
+                    new GUIContent(eventBodies[index]), contentWidth));
+            }
+            bodyHeight = Mathf.Min(bodyHeight, maxInviteBodyHeight);
+        }
+        var rewardY = freestyleInvite
+            ? phone.y + 190f + bodyHeight + 12f
+            : phone.y + 300f;
+        var actionY = freestyleInvite ? rewardY + 90f : phone.y + 430f;
+        GUI.Label(new Rect(contentX, phone.y + 190, contentWidth, bodyHeight),
+            eventBodies[index], eventBodyStyle);
         GUI.color = new Color(.16f, .10f, .24f);
-        GUI.DrawTexture(new Rect(contentX, phone.y + 300, contentWidth, index == 1 ? 112 : 76), whiteTexture);
+        GUI.DrawTexture(new Rect(contentX, rewardY, contentWidth,
+            index == 1 ? 112 : 76), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(contentX + 18, phone.y + 312, contentWidth - 36, index == 1 ? 88 : 52),
-            index == 1 ? "节目规则：Beat 由节目组提供\n对手档案将在接受后解锁\n你需要自己寻找攻击点\n对方也会调查你的过去" : eventRewards[index], smallStyle);
+        GUI.Label(new Rect(contentX + 18, rewardY + 12f,
+                contentWidth - 36, index == 1 ? 88 : 52),
+            index == 1 ? Loc("career.event.diss.rules") : eventRewards[index],
+            smallStyle);
         var actionWidth = (contentWidth - 14) / 2f;
-        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 430, actionWidth, 52), "婉拒"))
+        if (DrawPhoneActionButton(new Rect(contentX, actionY, actionWidth, 52),
+                freestyleInvite ? Loc("career.event.freestyle.decline") :
+                Loc("career.event.decline")))
             ResolveCareerEvent(false);
-        if (DrawPhoneActionButton(new Rect(contentX + actionWidth + 14, phone.y + 430,
-                actionWidth, 52), "参加 >", true))
+        if (DrawPhoneActionButton(new Rect(contentX + actionWidth + 14, actionY,
+                actionWidth, 52), freestyleInvite
+                ? Loc("career.event.freestyle.accept")
+                : Loc("career.event.accept"), true))
             ResolveCareerEvent(true);
-        GUI.Label(new Rect(contentX, phone.y + 496, contentWidth, 34),
-            "活动会改变现金、粉丝或厂牌声誉", smallStyle);
+        if (!freestyleInvite)
+            GUI.Label(new Rect(contentX, phone.y + 496, contentWidth, 34),
+                Loc("career.event.footer"), smallStyle);
     }
 
     private void ResolveCareerEvent(bool accepted)
@@ -8065,13 +8154,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (careerEventIndex == ProducerInviteEventIndex)
                 producerContactAccepted = false;
             careerEventResult = careerEventIndex == 1
-                ? "你决定保持沉默。\n\n对方宣布自己获胜，评论区宣布双方都输了。\n\n粉丝 -2　厂牌尊严 +0"
+                ? Loc("career.event.diss.declined_result")
                 : careerEventIndex == ProducerInviteEventIndex
-                    ? "你拒绝了制作人的 Beat。\n\n@808ARCHIVE 回复了一个“收到”，然后把文件名改成了“给别人”。\n\n没有损失。"
-                    : "你拒绝了邀请。\n\n财务把“档期冲突”翻译成了“他当时在睡觉”。\n\n没有损失，也没有人记住这一天。";
+                    ? Loc("career.event.producer.declined_result")
+                    : careerEventIndex == 0
+                        ? Loc("career.event.freestyle.declined_result")
+                        : Loc("career.event.audition.declined_result");
             if (careerEventIndex == 1) fans = Mathf.Max(0, fans - 2);
-            status = SettingsText("活动已婉拒 · 经纪人正在编造档期冲突",
-                "EVENT DECLINED · MANAGEMENT IS INVENTING A SCHEDULING CONFLICT");
+            status = Loc("career.event.status.declined");
             return;
         }
 
@@ -8081,12 +8171,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             producerCollabActive = true;
             producerCollabReleased = false;
             producerCollabSucceeded = false;
-            careerEventResult =
-                "FEAT RULE // 合作规则\n\n" +
-                "本次 Beat 已由制作人提供，无法更换。\n" +
-                "你只负责完成自己的 Verse。";
-            status = SettingsText("FEAT 已接受 · 查看合作规则",
-                "FEAT ACCEPTED · REVIEW THE COLLAB RULE");
+            careerEventResult = Loc("career.event.producer.accepted_result");
+            status = Loc("career.event.producer.accepted_status");
             return;
         }
 
@@ -8095,9 +8181,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             cash += 80;
             fans += 7;
             labelHealth = Mathf.Clamp(labelHealth + 3, 0, 100);
-            careerEventResult =
-                "你连续 Freestyle 了四十五秒，其中十二秒在寻找下一个韵脚。\n\n" +
-                "模糊录像意外传播。\n\n现金 +¥80　粉丝 +7　厂牌生命 +3";
+            careerEventResult = Loc("career.event.freestyle.legacy_result");
         }
         else if (careerEventIndex == 1)
         {
@@ -8105,20 +8189,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             fans += won ? 16 : 6;
             labelHealth = Mathf.Clamp(labelHealth + (won ? 5 : -2), 0, 100);
             careerEventResult = won
-                ? "你的回应在二十四小时内完成。\n\n对方说“不回应了”，随后连续发了六条动态。\n\n粉丝 +16　厂牌生命 +5"
-                : "第三句 Punchline 没有人听懂，包括你自己。\n\n好消息是争议仍然带来了流量。\n\n粉丝 +6　厂牌生命 -2";
+                ? Loc("career.event.diss.won_result")
+                : Loc("career.event.diss.lost_result");
         }
         else
         {
             cash += 260;
             fans += 24;
             labelHealth = Mathf.Clamp(labelHealth + 8, 0, 100);
-            careerEventResult =
-                "节目播出后，你的忘词片段比完整表演多了三倍播放。\n\n" +
-                "厂牌决定把它称为病毒营销。\n\n现金 +¥260　粉丝 +24　厂牌生命 +8";
+            careerEventResult = Loc("career.event.audition.completed_result");
         }
-        status = SettingsText("活动完成 · 职业生涯新增一段无法删除的互联网记录",
-            "EVENT COMPLETE · YOUR CAREER NOW HAS AN UNDELETABLE INTERNET RECORD");
+        status = Loc("career.event.status.completed");
     }
 
     private void SelectDissOpponentProfile()
@@ -8545,6 +8626,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             !melodyInstrumentUnlocked[instrumentIndex]) return;
         melodyInstrument = instrumentIndex;
         padPreviewStyle = -1;
+        DisposeMelodyPadPreviewClips();
         if (stage == Stage.Beat)
         {
             RebuildBeat();
