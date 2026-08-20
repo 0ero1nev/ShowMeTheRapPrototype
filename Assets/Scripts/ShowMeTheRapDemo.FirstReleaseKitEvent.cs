@@ -11,6 +11,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool oldSchoolKitCleanBlingPlayed;
     private bool oldSchoolDrumKitUnlocked;
     private bool oldSchoolDrumKitEquipped;
+    private int beatIndexBeforeBackboard = -1;
     private bool djMikeContactUnlocked;
     private bool djMikeContactNew;
     private float[] oldSchoolKick;
@@ -71,14 +72,68 @@ public sealed partial class ShowMeTheRapDemo
 
     private string ActiveDrumKitName()
     {
+        if (BackboardBeatArrangementLocked)
+            return "BACKBOARD BEAT";
         return oldSchoolDrumKitEquipped
             ? "OLD SCHOOL" : SettingsText("初始鼓组", "STARTER KIT");
     }
 
+    private bool BackboardBeatOwned =>
+        StoreBackboardBeatIndex >= 0 &&
+        StoreBackboardBeatIndex < storePurchased.Length &&
+        storePurchased[StoreBackboardBeatIndex];
+
+    private bool BackboardBeatArrangementLocked =>
+        beatIndex == BackboardBeatIndex && BackboardBeatOwned;
+
+    private void EquipBackboardBeat(bool playImmediately)
+    {
+        if (!BackboardBeatOwned) return;
+        if (beatIndex != BackboardBeatIndex)
+            beatIndexBeforeBackboard = beatIndex;
+        if (beatboxMode) StopBeatboxRecording();
+        if (melodyPadMode) StopMelodyPadRecording();
+        oldSchoolDrumKitEquipped = false;
+        beatIndex = BackboardBeatIndex;
+        RebuildBeat(playImmediately: playImmediately);
+    }
+
+    private void LeaveBackboardBeat(bool playImmediately)
+    {
+        if (beatIndex != BackboardBeatIndex) return;
+        beatIndex = beatIndexBeforeBackboard >= 0 &&
+                    beatIndexBeforeBackboard < BackboardBeatIndex
+            ? beatIndexBeforeBackboard
+            : 0;
+        beatIndexBeforeBackboard = -1;
+        oldSchoolDrumKitEquipped = false;
+        RebuildBeat(playImmediately: playImmediately);
+    }
+
     private void CycleDrumKit()
     {
+        var wasPlaying = beatSource != null && beatSource.isPlaying;
+        if (BackboardBeatArrangementLocked)
+        {
+            LeaveBackboardBeat(wasPlaying);
+            padPreviewStyle = -1;
+            BuildPadPreviewClips();
+            status = SettingsText(
+                $"KIT 已切回：{ActiveDrumKitName()} · 鼓点与 Melody 编排已恢复",
+                $"KIT: {ActiveDrumKitName()} · DRUM AND MELODY EDITING RESTORED");
+            return;
+        }
+
         if (!oldSchoolDrumKitUnlocked)
         {
+            if (BackboardBeatOwned)
+            {
+                EquipBackboardBeat(wasPlaying);
+                status = SettingsText(
+                    "KIT 已切换：BACKBOARD BEAT · 固定伴奏，鼓点与 Melody 编排已锁定",
+                    "KIT: BACKBOARD BEAT · FIXED INSTRUMENTAL, DRUM AND MELODY EDITING LOCKED");
+                return;
+            }
             status = SettingsText(
                 "OLD SCHOOL KIT 尚未解锁 · 完成第一首歌后留意地下室里的旧箱子",
                 "OLD SCHOOL KIT LOCKED · FINISH THE FIRST SONG AND CHECK THE OLD CRATE");
@@ -89,7 +144,16 @@ public sealed partial class ShowMeTheRapDemo
         if (oldSchoolKick == null || oldSchoolSnare == null || oldSchoolHat == null)
             LoadOldSchoolDrumKitSounds();
 
-        var wasPlaying = beatSource != null && beatSource.isPlaying;
+        if (oldSchoolDrumKitEquipped && BackboardBeatOwned)
+        {
+            EquipBackboardBeat(wasPlaying);
+            padPreviewStyle = -1;
+            status = SettingsText(
+                "KIT 已切换：BACKBOARD BEAT · 固定伴奏，鼓点与 Melody 编排已锁定",
+                "KIT: BACKBOARD BEAT · FIXED INSTRUMENTAL, DRUM AND MELODY EDITING LOCKED");
+            return;
+        }
+
         oldSchoolDrumKitEquipped = !oldSchoolDrumKitEquipped;
         padPreviewStyle = -1;
         RebuildBeat(playImmediately: wasPlaying);
@@ -144,8 +208,11 @@ public sealed partial class ShowMeTheRapDemo
             AdvanceFirstReleaseKitEvent();
             return;
         }
-        if (returnToStudio) ReturnToStudioAfterRelease();
-        else ResetRun();
+        if (ChapterOneStoryPolicy.ShouldCommitCareerCheckpointAfterRelease(
+                returnToStudio, freeSessionMode, producerCollabReleased))
+            ReturnToStudioAfterRelease();
+        else
+            ResetRun();
     }
 
     private void AdvanceFirstReleaseKitEvent()
@@ -154,12 +221,14 @@ public sealed partial class ShowMeTheRapDemo
         if (Time.unscaledTime - firstReleaseKitEventPhaseAt <
             FirstReleaseKitPhaseLockDuration())
             return;
-        if (firstReleaseKitEventPhase < 5)
+        if (firstReleaseKitEventPhase <
+            ChapterOnePresentationPolicy.OldSchoolKitFinalPhase)
         {
             firstReleaseKitEventPhase++;
             firstReleaseKitEventPhaseAt = Time.unscaledTime;
             ResetFirstReleaseKitDialogueReveal();
-            if (firstReleaseKitEventPhase == 5)
+            if (firstReleaseKitEventPhase ==
+                ChapterOnePresentationPolicy.OldSchoolKitFinalPhase)
             {
                 UnlockAndEquipOldSchoolKit();
             }
@@ -176,6 +245,7 @@ public sealed partial class ShowMeTheRapDemo
         UnlockDjMikeContact();
         status = SettingsText("获得 OLD SCHOOL KIT · 已自动装备",
             "OLD SCHOOL KIT UNLOCKED · EQUIPPED");
+        SaveCareerProgress();
     }
 
     private void UnlockDjMikeContact()
@@ -248,8 +318,6 @@ public sealed partial class ShowMeTheRapDemo
             ? fullDialogue.Length
             : Mathf.Clamp(Mathf.FloorToInt(dialogueElapsed *
                 dialogueCharactersPerSecond), 0, fullDialogue.Length);
-        UpdatePixelDialogueBlip(fullDialogue, dialogueVisibleCount,
-            ref firstReleaseKitDialogueLastVisibleCount);
         var dialogueComplete = dialogueVisibleCount >= fullDialogue.Length;
         GUI.color = new Color(.84f, .90f, .96f);
         GUI.Label(ReleasePlateRect(320f, 692f, 795f, 78f),
@@ -286,6 +354,22 @@ public sealed partial class ShowMeTheRapDemo
         firstReleaseKitDialogueRevealed = false;
     }
 
+    private void UpdateFirstReleaseKitDialogueVoice()
+    {
+        if (!firstReleaseKitEventActive) return;
+
+        var dialogue = FirstReleaseKitDialogue();
+        var elapsed = Mathf.Max(0f,
+            Time.unscaledTime - firstReleaseKitEventPhaseAt);
+        var visibleCount = firstReleaseKitDialogueRevealed
+            ? dialogue.Length
+            : Mathf.Clamp(Mathf.FloorToInt(elapsed * 18f),
+                0, dialogue.Length);
+        UpdatePixelDialogueBlip(dialogue, visibleCount,
+            ref firstReleaseKitDialogueLastVisibleCount,
+            .76f, .022f, .90f);
+    }
+
     private string FirstReleaseKitDialogue()
     {
         switch (firstReleaseKitEventPhase)
@@ -319,10 +403,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private float FirstReleaseKitPhaseLockDuration()
     {
-        if (firstReleaseKitEventPhase == 1) return 1.35f;
-        if (firstReleaseKitEventPhase == 3) return 1.10f;
-        if (firstReleaseKitEventPhase == 4) return .90f;
-        return 0f;
+        return ChapterOnePresentationPolicy.OldSchoolKitPhaseLockDuration(
+            firstReleaseKitEventPhase);
     }
 
     private void DrawReleaseEventPanel(Rect rect, Color edge)
@@ -416,26 +498,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         // Discovery, dust clearing, and power-on each get their own visible
         // beat while the fixed boss subtitle remains on screen below.
-        if (firstReleaseKitEventPhase <= 0) return 0;
-        if (firstReleaseKitEventPhase == 1)
-        {
-            var progress = Mathf.Clamp01((Time.unscaledTime -
-                firstReleaseKitEventPhaseAt) / 1.35f);
-            return Mathf.Clamp(Mathf.FloorToInt(progress * 3f), 0, 2);
-        }
-        if (firstReleaseKitEventPhase == 2) return 2;
-        if (firstReleaseKitEventPhase == 3)
-        {
-            var progress = Mathf.Clamp01((Time.unscaledTime -
-                firstReleaseKitEventPhaseAt) / 1.10f);
-            return Mathf.Clamp(2 + Mathf.FloorToInt(progress * 3f), 2, 4);
-        }
-        if (firstReleaseKitEventPhase == 4)
-        {
-            var progress = Mathf.Clamp01((Time.unscaledTime -
-                firstReleaseKitEventPhaseAt) / .90f);
-            return Mathf.Clamp(4 + Mathf.FloorToInt(progress * 2f), 4, 5);
-        }
-        return 5;
+        return ChapterOnePresentationPolicy.OldSchoolKitRevealFrame(
+            firstReleaseKitEventPhase,
+            Time.unscaledTime - firstReleaseKitEventPhaseAt);
     }
 }

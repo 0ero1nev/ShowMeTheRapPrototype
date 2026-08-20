@@ -18,7 +18,7 @@ public sealed partial class ShowMeTheRapDemo
         if (beatSource == null) return;
         beatSource.loop = true;
         if (beatClips[index] == null)
-            beatClips[index] = CreateBeat(beatBpms[index], index, pattern);
+            beatClips[index] = LoadBeatClip(index, false);
         beatSource.clip = beatClips[index];
         if (playPreview)
         {
@@ -31,6 +31,23 @@ public sealed partial class ShowMeTheRapDemo
             beatSource.Stop();
             beatSource.time = 0f;
         }
+    }
+
+    private AudioClip LoadBeatClip(int index, bool rebuildProcedural)
+    {
+        if (index == BackboardBeatIndex)
+        {
+            var importedLoop = beatClips[index] ??
+                               LoadBundledAudioClip("Audio/Beats/BackboardBeatLoop1");
+            if (importedLoop != null) return importedLoop;
+
+            // Keep the item usable if the bundled asset is missing from a local build.
+            return CreateBeat(beatBpms[index], 1, pattern);
+        }
+
+        if (!rebuildProcedural && beatClips[index] != null)
+            return beatClips[index];
+        return CreateBeat(beatBpms[index], index, pattern);
     }
 
     private void LoadRealDrumKit()
@@ -76,7 +93,66 @@ public sealed partial class ShowMeTheRapDemo
         neonDustPitchLoops = new float[5][];
         for (var pitch = 0; pitch < neonDustPitchLoops.Length; pitch++)
             neonDustPitchLoops[pitch] = LoadMonoSample($"Audio/Kits/UserAI/NeonDustPitch{pitch}");
+        // Use the trimmed vocal phrase from the supplied source recording.
+        // Keep the synthesized chop only as a safe missing-asset fallback.
+        oiiaCatWave = LoadMonoSample("Audio/Instruments/OiiaCatVocalChop") ??
+                       BuildOiiaCatVocalChop();
         realKitLoaded = kitKick != null && kitSnare != null && kitHat != null && kit808 != null;
+    }
+
+    private static float[] BuildOiiaCatVocalChop()
+    {
+        const int rate = MicrophoneSampleRate;
+        const float duration = .82f;
+        var samples = new float[Mathf.RoundToInt(rate * duration)];
+        var starts = new[] { 0f, .19f, .36f, .54f };
+        var ends = new[] { .19f, .36f, .54f, duration };
+        var fundamentals = new[] { 190f, 238f, 238f, 205f };
+        // O / I / I / A formant centers. This is an original synthesized
+        // vocal chop, not audio copied from the referenced track.
+        var firstFormants = new[] { 480f, 300f, 300f, 760f };
+        var secondFormants = new[] { 920f, 2280f, 2280f, 1220f };
+        var phase = 0f;
+
+        for (var sample = 0; sample < samples.Length; sample++)
+        {
+            var time = sample / (float)rate;
+            var syllable = time < ends[0] ? 0 : time < ends[1] ? 1 :
+                time < ends[2] ? 2 : 3;
+            var localTime = time - starts[syllable];
+            var localDuration = ends[syllable] - starts[syllable];
+            var attack = Mathf.Clamp01(localTime * 90f);
+            var release = Mathf.Clamp01((localDuration - localTime) * 26f);
+            var syllableEnvelope = attack * release;
+            var pitchScoop = 1f + Mathf.Sin(
+                Mathf.Clamp01(localTime / localDuration) * Mathf.PI) * .025f;
+            var fundamental = fundamentals[syllable] * pitchScoop;
+            phase += fundamental / rate;
+            phase -= Mathf.Floor(phase);
+
+            var voiced = 0f;
+            var weightTotal = 0f;
+            for (var harmonic = 1; harmonic <= 14; harmonic++)
+            {
+                var harmonicFrequency = fundamental * harmonic;
+                var firstResonance = Mathf.Exp(-Mathf.Pow(
+                    (harmonicFrequency - firstFormants[syllable]) / 270f, 2f));
+                var secondResonance = Mathf.Exp(-Mathf.Pow(
+                    (harmonicFrequency - secondFormants[syllable]) / 430f, 2f));
+                var weight = (.18f + firstResonance + secondResonance * .72f) /
+                             harmonic;
+                voiced += Mathf.Sin(phase * Mathf.PI * 2f * harmonic) * weight;
+                weightTotal += weight;
+            }
+            voiced /= Mathf.Max(.001f, weightTotal);
+            var nasalBuzz = Mathf.Sin(phase * Mathf.PI * 6f) * .09f;
+            var air = Mathf.Sin(time * 19317f + syllable * 1.7f) * .018f;
+            samples[sample] = (float)Math.Tanh(
+                (voiced + nasalBuzz + air) * 1.55f) *
+                syllableEnvelope * .82f;
+        }
+
+        return samples;
     }
 
     private float[][] LoadStyleSamples(string[] names)
@@ -313,7 +389,7 @@ public sealed partial class ShowMeTheRapDemo
             pattern[2, 11] = pattern[2, 15] = true;
             pattern[3, 0] = pattern[3, 6] = pattern[3, 11] = true;
         }
-        else // Y2K Cyber
+        else if (style == 6) // Y2K Cyber
         {
             pattern[0, 0] = pattern[0, 6] = pattern[0, 10] = pattern[0, 15] = true;
             pattern[1, 4] = pattern[1, 12] = true;
@@ -321,6 +397,14 @@ public sealed partial class ShowMeTheRapDemo
                 pattern[2, 8] = pattern[2, 10] = pattern[2, 12] = pattern[2, 14] = true;
             pattern[3, 0] = pattern[3, 3] = pattern[3, 7] =
                 pattern[3, 10] = pattern[3, 14] = true;
+        }
+        else // Backboard Beat: simple bounce matching the imported loop
+        {
+            pattern[0, 0] = pattern[0, 7] = pattern[0, 10] = true;
+            pattern[1, 4] = pattern[1, 12] = true;
+            for (var step = 0; step < 16; step += 2) pattern[2, step] = true;
+            pattern[2, 14] = pattern[2, 15] = true;
+            pattern[3, 0] = pattern[3, 8] = true;
         }
         ApplyCuratedMelodyPattern(style);
         if (bassTrackUnlocked)
@@ -393,13 +477,18 @@ public sealed partial class ShowMeTheRapDemo
             SetCuratedMelodyNote(8, 3, 3);
             SetCuratedMelodyNote(13, 2, 3);
         }
-        else // Y2K: short digital hook
+        else if (style == 6) // Y2K: short digital hook
         {
             SetCuratedMelodyNote(0, 3, 2);
             SetCuratedMelodyNote(3, 4, 2);
             SetCuratedMelodyNote(7, 2, 2);
             SetCuratedMelodyNote(10, 3, 2);
             SetCuratedMelodyNote(14, 1, 2);
+        }
+        else // Backboard Beat: two restrained phrases
+        {
+            SetCuratedMelodyNote(0, 2, 4);
+            SetCuratedMelodyNote(8, 1, 4);
         }
     }
 
@@ -464,7 +553,7 @@ public sealed partial class ShowMeTheRapDemo
         beatSource.loop = true;
         SyncMelodyRollFromPattern();
         var previousTime = beatSource.clip != null ? beatSource.time : 0f;
-        beatClips[beatIndex] = CreateBeat(beatBpms[beatIndex], beatIndex, pattern);
+        beatClips[beatIndex] = LoadBeatClip(beatIndex, true);
         beatSource.clip = beatClips[beatIndex];
         if (auditionStep >= 0)
         {
@@ -841,6 +930,202 @@ public sealed partial class ShowMeTheRapDemo
         return 440f * Mathf.Pow(2f, (bestMidi - 69f) / 12f);
     }
 
+    private float RenderPrimaryMelodySample(int style, int pitchLane,
+        float melodyAgeSteps, float melodyNoteLength, float melodyAgeSeconds)
+    {
+        if (melodyAgeSteps >= melodyNoteLength) return 0f;
+
+        pitchLane = Mathf.Clamp(pitchLane, 0, safeMelodyDegrees.Length - 1);
+        var activeNeonLoop = neonDustPitchLoops != null &&
+                             pitchLane < neonDustPitchLoops.Length &&
+                             neonDustPitchLoops[pitchLane] != null
+            ? neonDustPitchLoops[pitchLane]
+            : neonDustLoop;
+        if (melodyInstrument == 4 && activeNeonLoop != null)
+        {
+            var sourceIndex = Mathf.Clamp(
+                Mathf.FloorToInt(melodyAgeSeconds * 44100f),
+                0, activeNeonLoop.Length - 1);
+            var sliceAttack = Mathf.Clamp01(melodyAgeSteps * 9f);
+            var sliceRelease = Mathf.Clamp01(
+                (melodyNoteLength - melodyAgeSteps) * 3.8f);
+            return ReadSample(activeNeonLoop, sourceIndex) *
+                   sliceAttack * sliceRelease * .52f;
+        }
+        if (melodyInstrument == 4) return 0f;
+
+        var semitones = safeMelodyDegrees[pitchLane];
+        var note = melodyRoots[style] * Mathf.Pow(2f, semitones / 12f);
+        if (melodyInstrument == OiiaCatMelodyInstrument)
+        {
+            if (oiiaCatWave == null || oiiaCatWave.Length < 2)
+                oiiaCatWave = BuildOiiaCatVocalChop();
+            var vocal = ReadPitchedCustomMelodySample(oiiaCatWave,
+                OiiaCatSampleRoot, note * 2f, melodyAgeSeconds);
+            var noteDuration = melodyNoteLength *
+                               (60f / beatBpms[style] / 4f);
+            var envelope = Mathf.Clamp01(melodyAgeSeconds * 90f) *
+                           Mathf.Clamp01(
+                               (noteDuration - melodyAgeSeconds) * 18f);
+            return vocal * envelope * .34f;
+        }
+        var attack = Mathf.Clamp01(melodyAgeSeconds *
+                                   (style == 1 || style == 5 ? 5f : 18f));
+        var decay = Mathf.Exp(-melodyAgeSteps *
+                              (style == 1 || style == 5 ? .17f :
+                                  style == 6 ? .58f : .32f));
+        var melodyEnvelope = attack * decay;
+
+        // Use note-local time so the keyboard preview and every grid trigger
+        // start from the same waveform phase.
+        var phaseTime = melodyAgeSeconds;
+        var fundamental = Mathf.Sin(2f * Mathf.PI * note * phaseTime);
+        var lead = fundamental;
+        if (style == 0)
+            lead = fundamental * .72f +
+                   Mathf.Sin(2f * Mathf.PI * note * 2.01f * phaseTime) * .20f +
+                   Mathf.Sin(2f * Mathf.PI * note * 3.99f * phaseTime) * .08f;
+        else if (style == 1)
+            lead = fundamental * .55f +
+                   Mathf.Sin(2f * Mathf.PI * note * 1.003f * phaseTime) * .22f +
+                   Mathf.Sin(2f * Mathf.PI * note * 2f * phaseTime) * .14f;
+        else if (style == 2)
+            lead = fundamental * .48f +
+                   Mathf.Sin(2f * Mathf.PI * note * 2.01f * phaseTime) * .34f +
+                   Mathf.Sin(2f * Mathf.PI * note * .5f * phaseTime) * .18f;
+        else if (style == 3)
+            lead = fundamental * .62f +
+                   Mathf.Sin(2f * Mathf.PI * note * 2.67f * phaseTime) * .25f;
+        else if (style == 4)
+            lead = fundamental * .82f +
+                   Mathf.Sin(2f * Mathf.PI * note * 2f * phaseTime) * .10f;
+        else if (style == 5)
+            lead = Mathf.Sign(fundamental) * .42f +
+                   Mathf.Sin(2f * Mathf.PI * note * .501f * phaseTime) * .30f;
+        else
+            lead = fundamental * .42f +
+                   Mathf.Sin(2f * Mathf.PI * note * 1.007f * phaseTime) * .30f +
+                   Mathf.Sin(2f * Mathf.PI * note * 2f * phaseTime) * .18f;
+
+        if (melodyInstrument == 1)
+        {
+            var pianoNote = note < 130f ? note * 2f : note;
+            if (HasSampleBank(uprightPianoSamples))
+            {
+                var pianoBody = ReadPitchedInstrumentSample(
+                    uprightPianoSamples, uprightPianoSampleFrequencies,
+                    pianoNote, melodyAgeSeconds);
+                var pianoBrightness = ReadPitchedInstrumentSample(
+                    uprightPianoSamples, uprightPianoSampleFrequencies,
+                    pianoNote * 2f, melodyAgeSeconds) * .13f;
+                var feltAttack = Mathf.Sin(2f * Mathf.PI * pianoNote * 5f *
+                                           melodyAgeSeconds) *
+                                 Mathf.Exp(-melodyAgeSeconds * 38f) * .08f;
+                lead = pianoBody * .94f + pianoBrightness + feltAttack;
+                var noteDuration = melodyNoteLength *
+                                   (60f / beatBpms[style] / 4f);
+                melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 70f) *
+                                 Mathf.Clamp01(
+                                     (noteDuration - melodyAgeSeconds) * 12f);
+            }
+            else
+            {
+                var pianoAttack = Mathf.Clamp01(melodyAgeSeconds * 55f);
+                var pianoDecay = Mathf.Exp(-melodyAgeSeconds * 2.15f);
+                var hammer = Mathf.Sin(2f * Mathf.PI * note * 4f *
+                                       melodyAgeSeconds) *
+                             Mathf.Exp(-melodyAgeSeconds * 30f) * .30f;
+                lead = ReadWavetable(electricPianoWave, note,
+                           melodyAgeSeconds) * .78f +
+                       ReadWavetable(electricPianoWave, note * .5f,
+                           melodyAgeSeconds) * .18f + hammer;
+                melodyEnvelope = pianoAttack * pianoDecay;
+            }
+        }
+        else if (melodyInstrument == 2)
+        {
+            var breathVibrato = 1f + Mathf.Sin(
+                2f * Mathf.PI * 5.2f * melodyAgeSeconds) * .008f;
+            lead = ReadWavetable(hulusiWave, note * breathVibrato,
+                       melodyAgeSeconds) * .82f +
+                   Mathf.Sin(2f * Mathf.PI * note * .5f *
+                             melodyAgeSeconds) * .12f;
+            melodyEnvelope *= Mathf.Clamp01(melodyAgeSeconds * 4f);
+        }
+        else if (melodyInstrument == 3)
+        {
+            var guitarNote = note * 2f;
+            if (HasSampleBank(greenGuitarSamples))
+            {
+                lead = ReadPitchedInstrumentSample(
+                    greenGuitarSamples, greenGuitarSampleFrequencies,
+                    guitarNote, melodyAgeSeconds);
+                melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 90f);
+            }
+            else
+            {
+                var guitarAttack = Mathf.Clamp01(melodyAgeSeconds * 80f);
+                var guitarDecay = Mathf.Exp(-melodyAgeSeconds * 4.8f);
+                var pick = Mathf.Sin(2f * Mathf.PI * guitarNote * 3.01f *
+                                     melodyAgeSeconds) *
+                           Mathf.Exp(-melodyAgeSeconds * 36f) * .42f;
+                lead = ReadWavetable(acousticGuitarWave, guitarNote,
+                           melodyAgeSeconds) * .82f +
+                       ReadWavetable(acousticGuitarWave, guitarNote * 2.01f,
+                           melodyAgeSeconds) * .16f + pick;
+                melodyEnvelope = guitarAttack * guitarDecay;
+            }
+        }
+        else if (melodyInstrument >= CustomMelodyInstrumentStart)
+        {
+            var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
+            if (customSlot >= 0 && customSlot < CustomMelodySlotCount)
+            {
+                lead = ReadPitchedCustomMelodySample(
+                    customMelodySamples[customSlot],
+                    customMelodySampleRoots[customSlot], note * 2f,
+                    melodyAgeSeconds);
+                var noteDuration = melodyNoteLength *
+                                   (60f / beatBpms[style] / 4f);
+                melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 90f) *
+                                 Mathf.Clamp01(
+                                     (noteDuration - melodyAgeSeconds) * 14f);
+            }
+        }
+
+        var gridRelease = Mathf.SmoothStep(0f, 1f,
+            Mathf.Clamp01((melodyNoteLength - melodyAgeSteps) * 2.5f));
+        melodyEnvelope *= gridRelease;
+        var chordThird = note *
+                         (style == 1 || style == 4 ? 1.25992f : 1.18921f);
+        var chordFifth = note * 1.49831f;
+        var chord = Mathf.Sin(2f * Mathf.PI * chordThird * phaseTime) * .09f +
+                    Mathf.Sin(2f * Mathf.PI * chordFifth * phaseTime) * .06f;
+        var echo = melodyAgeSteps > 2f
+            ? Mathf.Sin(2f * Mathf.PI * note * phaseTime) *
+              Mathf.Exp(-(melodyAgeSteps - 2f) * .7f) * .16f
+            : 0f;
+        var melodyGain = style == 3 ? .085f : style == 5 ? .075f : .105f;
+        var instrumentGain = melodyInstrument == 1 ? 1.34f :
+            melodyInstrument == 3 ? 1.46f :
+            melodyInstrument >= CustomMelodyInstrumentStart ? 1.28f : 1f;
+        var sharedLayerGain = melodyInstrument == 0 ? 1f :
+            melodyInstrument == 3 ? .12f :
+            melodyInstrument >= CustomMelodyInstrumentStart ? .08f : .34f;
+        var voice = (lead * instrumentGain +
+                     (chord + echo) * sharedLayerGain) *
+                    melodyEnvelope * melodyGain;
+
+        if (melodyInstrument != 1 && melodyInstrument != 3 &&
+            melodyInstrument < CustomMelodyInstrumentStart)
+        {
+            var bassFrequency = note / (style == 4 ? 2f : 4f);
+            voice += Mathf.Sin(2f * Mathf.PI * bassFrequency * phaseTime) *
+                     melodyEnvelope * (style == 1 ? .012f : .018f);
+        }
+        return voice;
+    }
+
     private AudioClip CreateBeat(int bpm, int style, bool[,] sequence)
     {
         const int rate = 44100;
@@ -939,14 +1224,12 @@ public sealed partial class ShowMeTheRapDemo
             // every visible 16-step pass sonically identical.
             var melodyAgeSteps = 99f;
             var melodyTriggerStep = step;
-            var melodyBackSteps = 0;
             for (var back = 0; back < 16; back++)
             {
                 var candidate = (step - back + 16) % 16;
                 if (!sequence[3, candidate]) continue;
                 melodyAgeSteps = back + stepPhase;
                 melodyTriggerStep = candidate;
-                melodyBackSteps = back;
                 break;
             }
             var melodyNoteLength = melodyTriggerStep >= 0 && melodyTriggerStep < melodyLengths.Length &&
@@ -978,184 +1261,23 @@ public sealed partial class ShowMeTheRapDemo
                     melodyNoteLength = Mathf.Max(melodyNoteLength, sampleSteps);
                 }
             }
-            var activeNeonLoop = neonDustPitchLoops != null &&
-                                activePitchLane < neonDustPitchLoops.Length &&
-                                neonDustPitchLoops[activePitchLane] != null
-                ? neonDustPitchLoops[activePitchLane]
-                : neonDustLoop;
-            if (melodyInstrument == 4 && melodyAgeSteps < melodyNoteLength && activeNeonLoop != null)
+            else if (melodyInstrument == OiiaCatMelodyInstrument &&
+                     oiiaCatWave != null && oiiaCatWave.Length > 1)
             {
-                // Restart the selected one-shot at each visible trigger. Using
-                // absolute song time here made each repeat play a different slice.
-                var melodyAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
-                var sourceIndex = Mathf.Clamp(
-                    Mathf.FloorToInt(melodyAgeSeconds * rate),
-                    0, activeNeonLoop.Length - 1);
-                var sliceAttack = Mathf.Clamp01(melodyAgeSteps * 9f);
-                var sliceRelease = Mathf.Clamp01((melodyNoteLength - melodyAgeSteps) * 3.8f);
-                value += ReadSample(activeNeonLoop, sourceIndex) *
-                         sliceAttack * sliceRelease * .52f;
+                var semitones = safeMelodyDegrees[activePitchLane];
+                var targetFrequency = melodyRoots[style] *
+                                      Mathf.Pow(2f, semitones / 12f) * 2f;
+                var playbackRate = targetFrequency / OiiaCatSampleRoot;
+                var sampleSeconds = oiiaCatWave.Length /
+                                    (MicrophoneSampleRate *
+                                     Mathf.Max(.08f, playbackRate));
+                var sampleSteps = Mathf.CeilToInt(sampleSeconds /
+                    Mathf.Max(.01f, secondsPerBeat / 4f));
+                melodyNoteLength = Mathf.Max(melodyNoteLength, sampleSteps);
             }
-            if (melodyInstrument != 4 && melodyAgeSteps < melodyNoteLength)
-            {
-                var pitchLane = melodyPitches[melodyTriggerStep] >= 0
-                    ? Mathf.Clamp(melodyPitches[melodyTriggerStep], 0, safeMelodyDegrees.Length - 1)
-                    : (melodyTriggerStep / 2) % safeMelodyDegrees.Length;
-                var semitones = safeMelodyDegrees[pitchLane];
-                var note = melodyRoots[style] * Mathf.Pow(2f, semitones / 12f);
-                var melodyAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
-                var attack = Mathf.Clamp01(melodyAgeSeconds * (style == 1 || style == 5 ? 5f : 18f));
-                var decay = Mathf.Exp(-melodyAgeSteps *
-                                      (style == 1 || style == 5 ? .17f : style == 6 ? .58f : .32f));
-                var melodyEnvelope = attack * decay;
-
-                var fundamental = Mathf.Sin(2f * Mathf.PI * note * t);
-                var lead = fundamental;
-                if (style == 0)
-                    lead = fundamental * .72f +
-                           Mathf.Sin(2f * Mathf.PI * note * 2.01f * t) * .20f +
-                           Mathf.Sin(2f * Mathf.PI * note * 3.99f * t) * .08f;
-                else if (style == 1)
-                    lead = fundamental * .55f +
-                           Mathf.Sin(2f * Mathf.PI * note * 1.003f * t) * .22f +
-                           Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .14f;
-                else if (style == 2)
-                    lead = fundamental * .48f +
-                           Mathf.Sin(2f * Mathf.PI * note * 2.01f * t) * .34f +
-                           Mathf.Sin(2f * Mathf.PI * note * .5f * t) * .18f;
-                else if (style == 3)
-                    lead = fundamental * .62f +
-                           Mathf.Sin(2f * Mathf.PI * note * 2.67f * t) * .25f;
-                else if (style == 4)
-                    lead = fundamental * .82f +
-                           Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .10f;
-                else if (style == 5)
-                    lead = Mathf.Sign(fundamental) * .42f +
-                           Mathf.Sin(2f * Mathf.PI * note * .501f * t) * .30f;
-                else
-                    lead = fundamental * .42f +
-                           Mathf.Sin(2f * Mathf.PI * note * 1.007f * t) * .30f +
-                           Mathf.Sin(2f * Mathf.PI * note * 2f * t) * .18f;
-
-                if (melodyInstrument == 1)
-                {
-                    // The piano sample bank starts around C#3. Pitching it far
-                    // below that range stretches the attack until it no longer
-                    // reads as a piano, so fold very low notes up one octave.
-                    var pianoNote = note < 130f ? note * 2f : note;
-                    if (HasSampleBank(uprightPianoSamples))
-                    {
-                        var pianoBody = ReadPitchedInstrumentSample(
-                            uprightPianoSamples, uprightPianoSampleFrequencies,
-                            pianoNote, melodyAgeSeconds);
-                        var pianoBrightness = ReadPitchedInstrumentSample(
-                            uprightPianoSamples, uprightPianoSampleFrequencies,
-                            pianoNote * 2f, melodyAgeSeconds) * .13f;
-                        var feltAttack = Mathf.Sin(2f * Mathf.PI * pianoNote * 5f *
-                                                   melodyAgeSeconds) *
-                                         Mathf.Exp(-melodyAgeSeconds * 38f) * .08f;
-                        lead = pianoBody * .94f + pianoBrightness + feltAttack;
-                        var noteDuration = melodyNoteLength * secondsPerBeat / 4f;
-                        melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 70f) *
-                                         Mathf.Clamp01((noteDuration - melodyAgeSeconds) * 12f);
-                    }
-                    else
-                    {
-                        var pianoAttack = Mathf.Clamp01(melodyAgeSeconds * 55f);
-                        var pianoDecay = Mathf.Exp(-melodyAgeSeconds * 2.15f);
-                        var hammer = Mathf.Sin(2f * Mathf.PI * note * 4f *
-                                               melodyAgeSeconds) *
-                                     Mathf.Exp(-melodyAgeSeconds * 30f) * .30f;
-                        lead = ReadWavetable(electricPianoWave, note,
-                                   melodyAgeSeconds) * .78f +
-                               ReadWavetable(electricPianoWave, note * .5f,
-                                   melodyAgeSeconds) * .18f +
-                               hammer;
-                        melodyEnvelope = pianoAttack * pianoDecay;
-                    }
-                }
-                else if (melodyInstrument == 2)
-                {
-                    var breathVibrato = 1f + Mathf.Sin(2f * Mathf.PI * 5.2f * t) * .008f;
-                    lead = ReadWavetable(hulusiWave, note * breathVibrato, t) * .82f +
-                           Mathf.Sin(2f * Mathf.PI * note * .5f * t) * .12f;
-                    melodyEnvelope *= Mathf.Clamp01(melodyAgeSeconds * 4f);
-                }
-                else if (melodyInstrument == 3)
-                {
-                    // Keep the guitar in its natural mid register. Previously
-                    // E3 samples were often slowed into the bass register.
-                    var guitarNote = note * 2f;
-                    if (HasSampleBank(greenGuitarSamples))
-                    {
-                        lead = ReadPitchedInstrumentSample(
-                            greenGuitarSamples, greenGuitarSampleFrequencies,
-                            guitarNote, melodyAgeSeconds);
-                        melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 90f);
-                    }
-                    else
-                    {
-                        var guitarAttack = Mathf.Clamp01(melodyAgeSeconds * 80f);
-                        var guitarDecay = Mathf.Exp(-melodyAgeSeconds * 4.8f);
-                        var pick = Mathf.Sin(2f * Mathf.PI * guitarNote * 3.01f *
-                                             melodyAgeSeconds) *
-                                   Mathf.Exp(-melodyAgeSeconds * 36f) * .42f;
-                        lead = ReadWavetable(acousticGuitarWave, guitarNote,
-                                   melodyAgeSeconds) * .82f +
-                               ReadWavetable(acousticGuitarWave, guitarNote * 2.01f,
-                                   melodyAgeSeconds) * .16f +
-                               pick;
-                        melodyEnvelope = guitarAttack * guitarDecay;
-                    }
-                }
-                else if (melodyInstrument >= CustomMelodyInstrumentStart)
-                {
-                    var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
-                    if (customSlot >= 0 && customSlot < CustomMelodySlotCount)
-                    {
-                        lead = ReadPitchedCustomMelodySample(
-                            customMelodySamples[customSlot],
-                            customMelodySampleRoots[customSlot], note * 2f,
-                            melodyAgeSeconds);
-                        var noteDuration = melodyNoteLength * secondsPerBeat / 4f;
-                        melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 90f) *
-                                         Mathf.Clamp01(
-                                             (noteDuration - melodyAgeSeconds) * 14f);
-                    }
-                }
-                // Ease out over the final part of the visible note instead of
-                // hard-cutting the voice exactly on a grid boundary. This keeps
-                // recorded keyboard performances as fluid as their one-shot
-                // preview while the next note can still take over cleanly.
-                var gridRelease = Mathf.SmoothStep(0f, 1f,
-                    Mathf.Clamp01((melodyNoteLength - melodyAgeSteps) * 2.5f));
-                melodyEnvelope *= gridRelease;
-                var chordThird = note * (style == 1 || style == 4 ? 1.25992f : 1.18921f);
-                var chordFifth = note * 1.49831f;
-                var chord = Mathf.Sin(2f * Mathf.PI * chordThird * t) * .09f +
-                            Mathf.Sin(2f * Mathf.PI * chordFifth * t) * .06f;
-                var echo = melodyAgeSteps > 2f
-                    ? Mathf.Sin(2f * Mathf.PI * note * t) *
-                      Mathf.Exp(-(melodyAgeSteps - 2f) * .7f) * .16f
-                    : 0f;
-                var melodyGain = style == 3 ? .085f : style == 5 ? .075f : .105f;
-                var instrumentGain = melodyInstrument == 1 ? 1.34f :
-                    melodyInstrument == 3 ? 1.46f :
-                    melodyInstrument >= CustomMelodyInstrumentStart ? 1.28f : 1f;
-                var sharedLayerGain = melodyInstrument == 0 ? 1f :
-                    melodyInstrument == 3 ? .12f :
-                    melodyInstrument >= CustomMelodyInstrumentStart ? .08f : .34f;
-                value += (lead * instrumentGain +
-                          (chord + echo) * sharedLayerGain) *
-                         melodyEnvelope * melodyGain;
-
-                // A melody row should not secretly add another bass instrument.
-                var bassFrequency = note / (style == 4 ? 2f : 4f);
-                if (melodyInstrument != 1 && melodyInstrument != 3 &&
-                    melodyInstrument < CustomMelodyInstrumentStart)
-                    value += Mathf.Sin(2f * Mathf.PI * bassFrequency * t) *
-                             melodyEnvelope * (style == 1 ? .012f : .018f);
-            }
+            var melodyAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
+            value += RenderPrimaryMelodySample(style, activePitchLane,
+                melodyAgeSteps, melodyNoteLength, melodyAgeSeconds);
 
             // Preserve additional notes placed on the same timeline step.
             // The original synth voice remains the loud primary note; extra

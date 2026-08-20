@@ -1,0 +1,71 @@
+using System.Linq;
+using NUnit.Framework;
+
+public sealed class EnglishStoryLocalizationTests
+{
+    [Test]
+    public void ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback()
+    {
+        var keys = new[]
+        {
+            "beat.boss.opening_guidance",
+            "contact.unknown.opening.0", "contact.unknown.merge.3",
+            "contact.unknown.heartbreak.opening",
+            "contact.unknown.heartbreak.merge.7",
+            "contact.unknown.track05.opening.0",
+            "contact.unknown.track05.merge.0",
+            "contact.unknown.track05.merge.1",
+            "contact.unknown.track05.merge.2",
+            "contact.unknown.track05.merge.3",
+            "contact.unknown.track05.return.0",
+            "contact.unknown.track05.return.1",
+            "contact.unknown.track05.return.2",
+            "contact.unknown.track05.return.3",
+            "story.feya.arrival.next_day",
+            "story.feya.arrival.choice.0",
+            "story.feya.arrival.choice.1",
+            "story.feya.arrival.response.0",
+            "story.feya.arrival.response.1"
+        };
+        foreach (var key in keys)
+        {
+            var line = GameLocalization.Get(GameUiLanguage.English, key);
+            Assert.That(line, Does.Not.StartWith("["), key);
+            Assert.That(line.Any(character =>
+                character >= 0x3400 && character <= 0x9fff), Is.False, key);
+        }
+    }
+
+    [Test]
+    public void Track05EnglishReviewsMatchTheirProductionFailure()
+    {
+        var success = GameLocalization.Get(GameUiLanguage.English,
+            "contact.unknown.track05.review.0.0");
+        var melody = GameLocalization.Get(GameUiLanguage.English,
+            "contact.unknown.track05.review.1.2");
+        var drums = GameLocalization.Get(GameUiLanguage.English,
+            "contact.unknown.track05.review.2.2");
+        Assert.That(success.ToLowerInvariant(), Does.Contain("got it"));
+        Assert.That(melody.ToLowerInvariant(), Does.Contain("notes"));
+        Assert.That(drums.ToLowerInvariant(), Does.Contain("vocal"));
+    }
+
+    [Test]
+    public void FeyaArrivalEnglishDialogueHasAllExpectedStages()
+    {
+        for (var index = 0; index <= 8; index++)
+            AssertEnglishKey("story.feya.arrival.line." + index);
+        AssertEnglishKey("story.feya.arrival.choice.0");
+        AssertEnglishKey("story.feya.arrival.choice.1");
+        AssertEnglishKey("story.feya.arrival.response.0");
+        AssertEnglishKey("story.feya.arrival.response.1");
+    }
+
+    private static void AssertEnglishKey(string key)
+    {
+        var value = GameLocalization.Get(GameUiLanguage.English, key);
+        Assert.That(value, Does.Not.StartWith("["), key);
+        Assert.That(value.Any(character =>
+            character >= 0x3400 && character <= 0x9fff), Is.False, key);
+    }
+}

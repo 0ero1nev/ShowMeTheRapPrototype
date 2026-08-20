@@ -1,0 +1,627 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="94" result="Passed" total="94" passed="94" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.1805681">
+  <test-suite type="TestSuite" id="1000" name="Show Me The Rap" fullname="Show Me The Rap" runstate="Runnable" testcasecount="94" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.180568" total="94" passed="94" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1110" name="Assembly-CSharp-Editor.dll" fullname="/private/tmp/undergo-regression.JAdUEO/Library/ScriptAssemblies/Assembly-CSharp-Editor.dll" runstate="Runnable" testcasecount="94" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.177102" total="94" passed="94" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="57531" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestFixture" id="1001" name="BossBeatReactionPolicyTests" fullname="BossBeatReactionPolicyTests" classname="BossBeatReactionPolicyTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.017083" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1007" name="DenseLoopBeatsStylePraise" fullname="BossBeatReactionPolicyTests.DenseLoopBeatsStylePraise" methodname="DenseLoopBeatsStylePraise" classname="BossBeatReactionPolicyTests" runstate="Runnable" seed="1037138721" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.007444" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1002" name="EmptyLoopCannotReceiveAHealthyGrooveReaction" fullname="BossBeatReactionPolicyTests.EmptyLoopCannotReceiveAHealthyGrooveReaction" methodname="EmptyLoopCannotReceiveAHealthyGrooveReaction" classname="BossBeatReactionPolicyTests" runstate="Runnable" seed="1252615749" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000230" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1005" name="MissingHatBeatsGenericPatternPraise" fullname="BossBeatReactionPolicyTests.MissingHatBeatsGenericPatternPraise" methodname="MissingHatBeatsGenericPatternPraise" classname="BossBeatReactionPolicyTests" runstate="Runnable" seed="902981602" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000053" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1003" name="MissingKickBeatsGenericPatternPraise" fullname="BossBeatReactionPolicyTests.MissingKickBeatsGenericPatternPraise" methodname="MissingKickBeatsGenericPatternPraise" classname="BossBeatReactionPolicyTests" runstate="Runnable" seed="2146813788" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000318" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1004" name="MissingSnareBeatsGenericPatternPraise" fullname="BossBeatReactionPolicyTests.MissingSnareBeatsGenericPatternPraise" methodname="MissingSnareBeatsGenericPatternPraise" classname="BossBeatReactionPolicyTests" runstate="Runnable" seed="542905803" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000458" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1008" name="SyncopatedKickGetsItsOwnReactionInsteadOfBalancedPraise" fullname="BossBeatReactionPolicyTests.SyncopatedKickGetsItsOwnReactionInsteadOfBalancedPraise" methodname="SyncopatedKickGetsItsOwnReactionInsteadOfBalancedPraise" classname="BossBeatReactionPolicyTests" runstate="Runnable" seed="499326758" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000232" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1006" name="TwoAndFourSelectsSpecificBackbeatReaction" fullname="BossBeatReactionPolicyTests.TwoAndFourSelectsSpecificBackbeatReaction" methodname="TwoAndFourSelectsSpecificBackbeatReaction" classname="BossBeatReactionPolicyTests" runstate="Runnable" seed="360402179" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000112" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1009" name="BossLyricsAnalyzerTests" fullname="BossLyricsAnalyzerTests" classname="BossLyricsAnalyzerTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.031422" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1014" name="CuratedPoolsContainEnoughTemplatesToProtectRecentTen" fullname="BossLyricsAnalyzerTests.CuratedPoolsContainEnoughTemplatesToProtectRecentTen" methodname="CuratedPoolsContainEnoughTemplatesToProtectRecentTen" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="801455516" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.005113" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1016" name="DetectsClicheGrandioseAbstractAndNoRhymeAsDifferentEvents" fullname="BossLyricsAnalyzerTests.DetectsClicheGrandioseAbstractAndNoRhymeAsDifferentEvents" methodname="DetectsClicheGrandioseAbstractAndNoRhymeAsDifferentEvents" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="1802169904" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.011146" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1011" name="FourAhLinesDetectLowEffortAndRepetition" fullname="BossLyricsAnalyzerTests.FourAhLinesDetectLowEffortAndRepetition" methodname="FourAhLinesDetectLowEffortAndRepetition" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="1734282764" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.002841" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1013" name="OffTopicProduceUsedForMatchingEndingDetectsForcedRhyme" fullname="BossLyricsAnalyzerTests.OffTopicProduceUsedForMatchingEndingDetectsForcedRhyme" methodname="OffTopicProduceUsedForMatchingEndingDetectsForcedRhyme" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="1176762982" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000658" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1018" name="PerLineReactionDoesNotReuseAnOlderLinesAnomaly" fullname="BossLyricsAnalyzerTests.PerLineReactionDoesNotReuseAnOlderLinesAnomaly" methodname="PerLineReactionDoesNotReuseAnOlderLinesAnomaly" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="213331772" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.001465" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1015" name="RecentlyUsedTemplateIdsAreNeverSelectedAgainWithinTenUses" fullname="BossLyricsAnalyzerTests.RecentlyUsedTemplateIdsAreNeverSelectedAgainWithinTenUses" methodname="RecentlyUsedTemplateIdsAreNeverSelectedAgainWithinTenUses" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="644674135" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.001638" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1012" name="StrongRhymeQuotesConcreteEndings" fullname="BossLyricsAnalyzerTests.StrongRhymeQuotesConcreteEndings" methodname="StrongRhymeQuotesConcreteEndings" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="350976723" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.001428" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1017" name="VeryLongLineGetsBreathAndRecordingReaction" fullname="BossLyricsAnalyzerTests.VeryLongLineGetsBreathAndRecordingReaction" methodname="VeryLongLineGetsBreathAndRecordingReaction" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="750076751" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000879" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1010" name="WeirdNumberAlwaysBeatsComebackTheme" fullname="BossLyricsAnalyzerTests.WeirdNumberAlwaysBeatsComebackTheme" methodname="WeirdNumberAlwaysBeatsComebackTheme" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="1024512513" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.001519" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1019" name="ChapterOnePresentationPolicyTests" fullname="ChapterOnePresentationPolicyTests" classname="ChapterOnePresentationPolicyTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.002830" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1021" name="AnimatedKitPhasesHavePositiveLockDurations" fullname="ChapterOnePresentationPolicyTests.AnimatedKitPhasesHavePositiveLockDurations" methodname="AnimatedKitPhasesHavePositiveLockDurations" classname="ChapterOnePresentationPolicyTests" runstate="Runnable" seed="302750084" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000486" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1022" name="FeyaArrivalPreservesPauseSpeakersAndHiddenChoiceTiming" fullname="ChapterOnePresentationPolicyTests.FeyaArrivalPreservesPauseSpeakersAndHiddenChoiceTiming" methodname="FeyaArrivalPreservesPauseSpeakersAndHiddenChoiceTiming" classname="ChapterOnePresentationPolicyTests" runstate="Runnable" seed="25353108" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000448" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1020" name="OldSchoolKitAnimationUsesSixOrderedPhases" fullname="ChapterOnePresentationPolicyTests.OldSchoolKitAnimationUsesSixOrderedPhases" methodname="OldSchoolKitAnimationUsesSixOrderedPhases" classname="ChapterOnePresentationPolicyTests" runstate="Runnable" seed="82192573" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000476" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1023" name="ChapterOneStoryPolicyTests" fullname="ChapterOneStoryPolicyTests" classname="ChapterOneStoryPolicyTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.002390" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1024" name="ChapterOneAdvancesInTheAuthoredOrder" fullname="ChapterOneStoryPolicyTests.ChapterOneAdvancesInTheAuthoredOrder" methodname="ChapterOneAdvancesInTheAuthoredOrder" classname="ChapterOneStoryPolicyTests" runstate="Runnable" seed="119501860" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000424" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1026" name="CompletingHeartbreakDoesNotSkipFreestyleOrSecondUnknownChat" fullname="ChapterOneStoryPolicyTests.CompletingHeartbreakDoesNotSkipFreestyleOrSecondUnknownChat" methodname="CompletingHeartbreakDoesNotSkipFreestyleOrSecondUnknownChat" classname="ChapterOneStoryPolicyTests" runstate="Runnable" seed="1208049214" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000211" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1025" name="FreestyleRequiresEveryEarlierMilestone" fullname="ChapterOneStoryPolicyTests.FreestyleRequiresEveryEarlierMilestone" methodname="FreestyleRequiresEveryEarlierMilestone" classname="ChapterOneStoryPolicyTests" runstate="Runnable" seed="429119672" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000308" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1027" name="DissWeaknessAnalyzerTests" fullname="DissWeaknessAnalyzerTests" classname="DissWeaknessAnalyzerTests" runstate="Runnable" testcasecount="25" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.100050" total="25" passed="25" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1028" name="CatalogContainsExactlyThreeOpponentsAndNineWeaknesses" fullname="DissWeaknessAnalyzerTests.CatalogContainsExactlyThreeOpponentsAndNineWeaknesses" methodname="CatalogContainsExactlyThreeOpponentsAndNineWeaknesses" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1622704982" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.006456" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1038" name="ChineseSemanticExamplesHitTheirIntendedWeakness" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.011572" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1029" name="ChineseSemanticExamplesHitTheirIntendedWeakness(0,&quot;rusty_fake_chain&quot;,&quot;脖子上的黄金怎么一股塑料味&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(0,&quot;rusty_fake_chain&quot;,&quot;脖子上的黄金怎么一股塑料味&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1063059913" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.004441" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1030" name="ChineseSemanticExamplesHitTheirIntendedWeakness(0,&quot;rusty_fake_street&quot;,&quot;你不是来自街头，你只是路过&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(0,&quot;rusty_fake_street&quot;,&quot;你不是来自街头，你只是路过&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1769147168" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000906" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1031" name="ChineseSemanticExamplesHitTheirIntendedWeakness(0,&quot;rusty_sellout&quot;,&quot;你的原则多少钱一条&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(0,&quot;rusty_sellout&quot;,&quot;你的原则多少钱一条&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1452131067" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000598" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1032" name="ChineseSemanticExamplesHitTheirIntendedWeakness(1,&quot;vanta_fake_freestyle&quot;,&quot;别人即兴靠脑子，你即兴靠屏幕&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(1,&quot;vanta_fake_freestyle&quot;,&quot;别人即兴靠脑子，你即兴靠屏幕&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="451190779" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.001146" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1033" name="ChineseSemanticExamplesHitTheirIntendedWeakness(1,&quot;vanta_stolen_flow&quot;,&quot;你唯一原创的部分就是你的艺名&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(1,&quot;vanta_stolen_flow&quot;,&quot;你唯一原创的部分就是你的艺名&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="268141907" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000389" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1034" name="ChineseSemanticExamplesHitTheirIntendedWeakness(1,&quot;vanta_bought_fame&quot;,&quot;榜单不是爬上去的，是你买上去的&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(1,&quot;vanta_bought_fame&quot;,&quot;榜单不是爬上去的，是你买上去的&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1647819405" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000165" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1035" name="ChineseSemanticExamplesHitTheirIntendedWeakness(2,&quot;static_afraid_face&quot;,&quot;摘了面罩你还剩下什么&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(2,&quot;static_afraid_face&quot;,&quot;摘了面罩你还剩下什么&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1598260900" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000137" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1036" name="ChineseSemanticExamplesHitTheirIntendedWeakness(2,&quot;static_fake_tough&quot;,&quot;你的胆子跟滤镜一起关了&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(2,&quot;static_fake_tough&quot;,&quot;你的胆子跟滤镜一起关了&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1281013062" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000271" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1037" name="ChineseSemanticExamplesHitTheirIntendedWeakness(2,&quot;static_fake_mystery&quot;,&quot;天天说没人找得到你，外卖小哥第一个不同意&quot;)" fullname="DissWeaknessAnalyzerTests.ChineseSemanticExamplesHitTheirIntendedWeakness(2,&quot;static_fake_mystery&quot;,&quot;天天说没人找得到你，外卖小哥第一个不同意&quot;)" methodname="ChineseSemanticExamplesHitTheirIntendedWeakness" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="903721500" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000150" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1050" name="CoreTopicWithoutAttackDoesNotHit" fullname="DissWeaknessAnalyzerTests.CoreTopicWithoutAttackDoesNotHit" methodname="CoreTopicWithoutAttackDoesNotHit" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="730225336" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000517" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1052" name="CreativeDeliveryDriverPunchlineHitsWithoutCoreKeyword" fullname="DissWeaknessAnalyzerTests.CreativeDeliveryDriverPunchlineHitsWithoutCoreKeyword" methodname="CreativeDeliveryDriverPunchlineHitsWithoutCoreKeyword" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="646623522" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000412" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1048" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.004640" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1039" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(0,&quot;rusty_fake_chain&quot;,&quot;Plastic on your neck and you call it gold&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(0,&quot;rusty_fake_chain&quot;,&quot;Plastic on your neck and you call it gold&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="911866262" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000408" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1040" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(0,&quot;rusty_fake_street&quot;,&quot;You claim the block, but the block don't claim you&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(0,&quot;rusty_fake_street&quot;,&quot;You claim the block, but the block don't claim you&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="161977477" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000250" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1041" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(0,&quot;rusty_sellout&quot;,&quot;Your principles disappear when the sponsor pays&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(0,&quot;rusty_sellout&quot;,&quot;Your principles disappear when the sponsor pays&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="2142064213" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000315" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1042" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(1,&quot;vanta_fake_freestyle&quot;,&quot;Your freestyle comes with a script&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(1,&quot;vanta_fake_freestyle&quot;,&quot;Your freestyle comes with a script&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1121357300" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000366" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1043" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(1,&quot;vanta_stolen_flow&quot;,&quot;Every flow you got sounds borrowed&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(1,&quot;vanta_stolen_flow&quot;,&quot;Every flow you got sounds borrowed&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1369232274" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000180" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1044" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(1,&quot;vanta_bought_fame&quot;,&quot;Half your fans are bots&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(1,&quot;vanta_bought_fame&quot;,&quot;Half your fans are bots&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="643537670" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000244" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1045" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(2,&quot;static_afraid_face&quot;,&quot;Take off the mask, what you got left&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(2,&quot;static_afraid_face&quot;,&quot;Take off the mask, what you got left&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1794188109" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000234" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1046" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(2,&quot;static_fake_tough&quot;,&quot;Gangster online, silent in person&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(2,&quot;static_fake_tough&quot;,&quot;Gangster online, silent in person&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="209846886" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000474" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1047" name="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(2,&quot;static_fake_mystery&quot;,&quot;Nobody can find you? Your delivery guy can&quot;)" fullname="DissWeaknessAnalyzerTests.EnglishSemanticExamplesHitTheSameLanguageIndependentConcept(2,&quot;static_fake_mystery&quot;,&quot;Nobody can find you? Your delivery guy can&quot;)" methodname="EnglishSemanticExamplesHitTheSameLanguageIndependentConcept" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="505225438" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000424" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1049" name="EveryCuratedHitAndMissExampleObeysItsContract" fullname="DissWeaknessAnalyzerTests.EveryCuratedHitAndMissExampleObeysItsContract" methodname="EveryCuratedHitAndMissExampleObeysItsContract" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1150646403" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.071775" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1051" name="GenericAttackWithoutWeaknessAnchorDoesNotHit" fullname="DissWeaknessAnalyzerTests.GenericAttackWithoutWeaknessAnchorDoesNotHit" methodname="GenericAttackWithoutWeaknessAnchorDoesNotHit" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1290932653" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000180" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1053" name="MixedChineseAndEnglishStillMapsToOneConceptId" fullname="DissWeaknessAnalyzerTests.MixedChineseAndEnglishStillMapsToOneConceptId" methodname="MixedChineseAndEnglishStillMapsToOneConceptId" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="678208612" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000142" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1054" name="VerseCanHitAllThreeOpponentWeaknessesOnce" fullname="DissWeaknessAnalyzerTests.VerseCanHitAllThreeOpponentWeaknessesOnce" methodname="VerseCanHitAllThreeOpponentWeaknessesOnce" classname="DissWeaknessAnalyzerTests" runstate="Runnable" seed="1261139928" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000756" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1055" name="EnglishReleaseReviewPolicyTests" fullname="EnglishReleaseReviewPolicyTests" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" testcasecount="28" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.004700" total="28" passed="28" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="ParameterizedMethod" id="1087" name="ContextReviewRespondsToTheMeasuredWeakness" fullname="EnglishReleaseReviewPolicyTests.ContextReviewRespondsToTheMeasuredWeakness" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.001106" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1080" name="ContextReviewRespondsToTheMeasuredWeakness(False,80,80,2,&quot;vocal&quot;)" fullname="EnglishReleaseReviewPolicyTests.ContextReviewRespondsToTheMeasuredWeakness(False,80,80,2,&quot;vocal&quot;)" methodname="ContextReviewRespondsToTheMeasuredWeakness" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="2048002453" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000332" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1081" name="ContextReviewRespondsToTheMeasuredWeakness(True,82,82,2,&quot;flow&quot;)" fullname="EnglishReleaseReviewPolicyTests.ContextReviewRespondsToTheMeasuredWeakness(True,82,82,2,&quot;flow&quot;)" methodname="ContextReviewRespondsToTheMeasuredWeakness" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1775116216" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000035" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1082" name="ContextReviewRespondsToTheMeasuredWeakness(True,40,82,2,&quot;pocket&quot;)" fullname="EnglishReleaseReviewPolicyTests.ContextReviewRespondsToTheMeasuredWeakness(True,40,82,2,&quot;pocket&quot;)" methodname="ContextReviewRespondsToTheMeasuredWeakness" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="2033542983" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000029" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1083" name="ContextReviewRespondsToTheMeasuredWeakness(True,70,40,2,&quot;drums&quot;)" fullname="EnglishReleaseReviewPolicyTests.ContextReviewRespondsToTheMeasuredWeakness(True,70,40,2,&quot;drums&quot;)" methodname="ContextReviewRespondsToTheMeasuredWeakness" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1308322633" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000033" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1084" name="ContextReviewRespondsToTheMeasuredWeakness(True,70,70,0,&quot;payoff&quot;)" fullname="EnglishReleaseReviewPolicyTests.ContextReviewRespondsToTheMeasuredWeakness(True,70,70,0,&quot;payoff&quot;)" methodname="ContextReviewRespondsToTheMeasuredWeakness" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="240614206" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000033" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1085" name="ContextReviewRespondsToTheMeasuredWeakness(True,75,70,2,&quot;rhyme&quot;)" fullname="EnglishReleaseReviewPolicyTests.ContextReviewRespondsToTheMeasuredWeakness(True,75,70,2,&quot;rhyme&quot;)" methodname="ContextReviewRespondsToTheMeasuredWeakness" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="802862039" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000042" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1086" name="ContextReviewRespondsToTheMeasuredWeakness(True,65,70,2,&quot;address&quot;)" fullname="EnglishReleaseReviewPolicyTests.ContextReviewRespondsToTheMeasuredWeakness(True,65,70,2,&quot;address&quot;)" methodname="ContextReviewRespondsToTheMeasuredWeakness" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="2051493161" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000030" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="1072" name="EveryGradeHasEnglishBossToneReferences" fullname="EnglishReleaseReviewPolicyTests.EveryGradeHasEnglishBossToneReferences" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000917" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1067" name="EveryGradeHasEnglishBossToneReferences(&quot;S&quot;)" fullname="EnglishReleaseReviewPolicyTests.EveryGradeHasEnglishBossToneReferences(&quot;S&quot;)" methodname="EveryGradeHasEnglishBossToneReferences" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1729172663" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000405" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1068" name="EveryGradeHasEnglishBossToneReferences(&quot;A&quot;)" fullname="EnglishReleaseReviewPolicyTests.EveryGradeHasEnglishBossToneReferences(&quot;A&quot;)" methodname="EveryGradeHasEnglishBossToneReferences" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="434707347" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000032" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1069" name="EveryGradeHasEnglishBossToneReferences(&quot;B&quot;)" fullname="EnglishReleaseReviewPolicyTests.EveryGradeHasEnglishBossToneReferences(&quot;B&quot;)" methodname="EveryGradeHasEnglishBossToneReferences" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="280866575" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000031" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1070" name="EveryGradeHasEnglishBossToneReferences(&quot;C&quot;)" fullname="EnglishReleaseReviewPolicyTests.EveryGradeHasEnglishBossToneReferences(&quot;C&quot;)" methodname="EveryGradeHasEnglishBossToneReferences" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1280560989" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000033" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1071" name="EveryGradeHasEnglishBossToneReferences(&quot;D&quot;)" fullname="EnglishReleaseReviewPolicyTests.EveryGradeHasEnglishBossToneReferences(&quot;D&quot;)" methodname="EveryGradeHasEnglishBossToneReferences" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="2079325878" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000033" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1073" name="HighAndLowGradePoolsHaveAppropriatelyDifferentTone" fullname="EnglishReleaseReviewPolicyTests.HighAndLowGradePoolsHaveAppropriatelyDifferentTone" methodname="HighAndLowGradePoolsHaveAppropriatelyDifferentTone" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1244888333" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000301" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1079" name="IncompleteVocalReviewsNameTheActualProblem" fullname="EnglishReleaseReviewPolicyTests.IncompleteVocalReviewsNameTheActualProblem" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000632" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1074" name="IncompleteVocalReviewsNameTheActualProblem(Missing,&quot;zero vocals&quot;)" fullname="EnglishReleaseReviewPolicyTests.IncompleteVocalReviewsNameTheActualProblem(Missing,&quot;zero vocals&quot;)" methodname="IncompleteVocalReviewsNameTheActualProblem" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1299377715" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000118" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1075" name="IncompleteVocalReviewsNameTheActualProblem(Silent,&quot;silence&quot;)" fullname="EnglishReleaseReviewPolicyTests.IncompleteVocalReviewsNameTheActualProblem(Silent,&quot;silence&quot;)" methodname="IncompleteVocalReviewsNameTheActualProblem" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1074949501" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000036" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1076" name="IncompleteVocalReviewsNameTheActualProblem(Fragmented,&quot;fragments&quot;)" fullname="EnglishReleaseReviewPolicyTests.IncompleteVocalReviewsNameTheActualProblem(Fragmented,&quot;fragments&quot;)" methodname="IncompleteVocalReviewsNameTheActualProblem" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="822949333" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000032" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1077" name="IncompleteVocalReviewsNameTheActualProblem(Simulated,&quot;placeholder&quot;)" fullname="EnglishReleaseReviewPolicyTests.IncompleteVocalReviewsNameTheActualProblem(Simulated,&quot;placeholder&quot;)" methodname="IncompleteVocalReviewsNameTheActualProblem" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="96113362" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000033" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1078" name="IncompleteVocalReviewsNameTheActualProblem(Quiet,&quot;no real performance&quot;)" fullname="EnglishReleaseReviewPolicyTests.IncompleteVocalReviewsNameTheActualProblem(Quiet,&quot;no real performance&quot;)" methodname="IncompleteVocalReviewsNameTheActualProblem" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="965542687" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000035" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="1066" name="RatingBoundariesReturnTheExpectedGrade" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000969" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1056" name="RatingBoundariesReturnTheExpectedGrade(100,&quot;S&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(100,&quot;S&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1837280211" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000072" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1057" name="RatingBoundariesReturnTheExpectedGrade(88,&quot;S&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(88,&quot;S&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="217188734" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000030" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1058" name="RatingBoundariesReturnTheExpectedGrade(87,&quot;A&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(87,&quot;A&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="2119063339" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000025" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1059" name="RatingBoundariesReturnTheExpectedGrade(75,&quot;A&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(75,&quot;A&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1646287460" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000022" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1060" name="RatingBoundariesReturnTheExpectedGrade(74,&quot;B&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(74,&quot;B&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="2066666925" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000024" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1061" name="RatingBoundariesReturnTheExpectedGrade(58,&quot;B&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(58,&quot;B&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="117275122" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000027" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1062" name="RatingBoundariesReturnTheExpectedGrade(57,&quot;C&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(57,&quot;C&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="479833102" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000033" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1063" name="RatingBoundariesReturnTheExpectedGrade(35,&quot;C&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(35,&quot;C&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="824969995" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000024" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1064" name="RatingBoundariesReturnTheExpectedGrade(34,&quot;D&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(34,&quot;D&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1744631645" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000023" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1065" name="RatingBoundariesReturnTheExpectedGrade(0,&quot;D&quot;)" fullname="EnglishReleaseReviewPolicyTests.RatingBoundariesReturnTheExpectedGrade(0,&quot;D&quot;)" methodname="RatingBoundariesReturnTheExpectedGrade" classname="EnglishReleaseReviewPolicyTests" runstate="Runnable" seed="1357509112" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000030" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+      </test-suite>
+      <test-suite type="TestFixture" id="1088" name="EnglishStoryLocalizationTests" fullname="EnglishStoryLocalizationTests" classname="EnglishStoryLocalizationTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.008623" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1089" name="ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" fullname="EnglishStoryLocalizationTests.ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" methodname="ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="2072632148" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.007769" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1091" name="FeyaArrivalEnglishDialogueHasAllExpectedStages" fullname="EnglishStoryLocalizationTests.FeyaArrivalEnglishDialogueHasAllExpectedStages" methodname="FeyaArrivalEnglishDialogueHasAllExpectedStages" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="848709956" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000243" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1090" name="Track05EnglishReviewsMatchTheirProductionFailure" fullname="EnglishStoryLocalizationTests.Track05EnglishReviewsMatchTheirProductionFailure" methodname="Track05EnglishReviewsMatchTheirProductionFailure" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="585769430" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000096" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1092" name="FreestyleBarAnalyzerTests" fullname="FreestyleBarAnalyzerTests" classname="FreestyleBarAnalyzerTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.006560" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1094" name="CoherentWeirdSentenceIsMeaningfulEvenWhenUnrealistic" fullname="FreestyleBarAnalyzerTests.CoherentWeirdSentenceIsMeaningfulEvenWhenUnrealistic" methodname="CoherentWeirdSentenceIsMeaningfulEvenWhenUnrealistic" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="1575847141" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.002132" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1095" name="ComparisonEarnsCreativeWordplay" fullname="FreestyleBarAnalyzerTests.ComparisonEarnsCreativeWordplay" methodname="ComparisonEarnsCreativeWordplay" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="2097498042" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000270" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1099" name="EnglishPluralAliasIsAccepted" fullname="FreestyleBarAnalyzerTests.EnglishPluralAliasIsAccepted" methodname="EnglishPluralAliasIsAccepted" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="395161948" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000710" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1098" name="MissingTargetStillAllowsBarButAwardsNoWordUse" fullname="FreestyleBarAnalyzerTests.MissingTargetStillAllowsBarButAwardsNoWordUse" methodname="MissingTargetStillAllowsBarButAwardsNoWordUse" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="2090293379" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000176" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1097" name="MixedGarbageTokensDoNotCountAsAHit" fullname="FreestyleBarAnalyzerTests.MixedGarbageTokensDoNotCountAsAHit" methodname="MixedGarbageTokensDoNotCountAsAHit" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="1270684208" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000133" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1096" name="RepeatingOnlyTheWordDoesNotCountAsAHit" fullname="FreestyleBarAnalyzerTests.RepeatingOnlyTheWordDoesNotCountAsAHit" methodname="RepeatingOnlyTheWordDoesNotCountAsAHit" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="513236137" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000282" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1101" name="ReplacementPreservesDifficultyAndDoesNotRepeat" fullname="FreestyleBarAnalyzerTests.ReplacementPreservesDifficultyAndDoesNotRepeat" methodname="ReplacementPreservesDifficultyAndDoesNotRepeat" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="1387930188" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000921" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1093" name="RoundContainsTwoEasyOneMediumOneWeirdWithoutDuplicates" fullname="FreestyleBarAnalyzerTests.RoundContainsTwoEasyOneMediumOneWeirdWithoutDuplicates" methodname="RoundContainsTwoEasyOneMediumOneWeirdWithoutDuplicates" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="1956937583" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000518" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1100" name="ShortCoherentChineseStreetBarCountsAsAValidHit" fullname="FreestyleBarAnalyzerTests.ShortCoherentChineseStreetBarCountsAsAValidHit" methodname="ShortCoherentChineseStreetBarCountsAsAValidHit" classname="FreestyleBarAnalyzerTests" runstate="Runnable" seed="594608877" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000309" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1102" name="MelodyAttributePolicyTests" fullname="MelodyAttributePolicyTests" classname="MelodyAttributePolicyTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.001542" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1104" name="AiryTradesGrooveForEmotion" fullname="MelodyAttributePolicyTests.AiryTradesGrooveForEmotion" methodname="AiryTradesGrooveForEmotion" classname="MelodyAttributePolicyTests" runstate="Runnable" seed="1197822455" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000356" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1103" name="DarkTradesSteadyGrooveForEmotion" fullname="MelodyAttributePolicyTests.DarkTradesSteadyGrooveForEmotion" methodname="DarkTradesSteadyGrooveForEmotion" classname="MelodyAttributePolicyTests" runstate="Runnable" seed="1712632231" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000057" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1105" name="DrumAlignmentRaisesOnlyGroove" fullname="MelodyAttributePolicyTests.DrumAlignmentRaisesOnlyGroove" methodname="DrumAlignmentRaisesOnlyGroove" classname="MelodyAttributePolicyTests" runstate="Runnable" seed="40313423" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000061" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1109" name="EmptyMelodyHasNoFreeIdentityScore" fullname="MelodyAttributePolicyTests.EmptyMelodyHasNoFreeIdentityScore" methodname="EmptyMelodyHasNoFreeIdentityScore" classname="MelodyAttributePolicyTests" runstate="Runnable" seed="1515640809" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000064" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1106" name="RepetitionCreatesCatchyTradeoff" fullname="MelodyAttributePolicyTests.RepetitionCreatesCatchyTradeoff" methodname="RepetitionCreatesCatchyTradeoff" classname="MelodyAttributePolicyTests" runstate="Runnable" seed="918588475" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000042" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1108" name="TooManyNotesTradeCatchyForMotion" fullname="MelodyAttributePolicyTests.TooManyNotesTradeCatchyForMotion" methodname="TooManyNotesTradeCatchyForMotion" classname="MelodyAttributePolicyTests" runstate="Runnable" seed="229403271" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000061" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1107" name="WidePitchRangeTradesGrooveForEmotion" fullname="MelodyAttributePolicyTests.WidePitchRangeTradesGrooveForEmotion" methodname="WidePitchRangeTradesGrooveForEmotion" classname="MelodyAttributePolicyTests" runstate="Runnable" seed="1456585939" result="Passed" start-time="2026-08-18 18:26:55Z" end-time="2026-08-18 18:26:55Z" duration="0.000058" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+          <output><![CDATA[Saving results to: /Users/axis/Library/Application Support/AFTERBLUE RECORDS/Show Me The Rap/TestResults.xml
+]]></output>
+        </test-case>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

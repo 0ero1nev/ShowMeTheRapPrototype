@@ -204,6 +204,23 @@ public static class BossLyricsAnalyzer
             foreach (Match match in LatinToken.Matches(lines[line]))
             {
                 var token = match.Value;
+                // Short repeated-letter input such as "uu", "aaa" or
+                // "xxxx" is almost always a placeholder/key mash. In an
+                // English guided line the authored fragment used to inherit
+                // enough length from the supplied sentence starter to be
+                // praised as a StrongLine.
+                if (LooksLikeRepeatedLetterPlaceholder(token))
+                {
+                    AddUnique(result.weirdTokens, token);
+                    candidates.Add(new Candidate
+                    {
+                        feature = BossLyricFeature.WeirdToken,
+                        focus = token, line = line, score = 112f,
+                        reason = "repeated-letter placeholder token"
+                    });
+                    result.nonsenseScore = Math.Max(result.nonsenseScore, .88f);
+                    continue;
+                }
                 if (AllowedShortEnglish.Contains(token)) continue;
                 if (!ContainsCjk(lines[line]) && token.Length > 1) continue;
                 AddUnique(result.weirdTokens, token);
@@ -635,6 +652,17 @@ public static class BossLyricsAnalyzer
         for (var index = 0; index < value.Length; index++)
             if (value[index] >= 0x3400 && value[index] <= 0x9FFF) return true;
         return false;
+    }
+
+    private static bool LooksLikeRepeatedLetterPlaceholder(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length < 2) return false;
+        var first = char.ToLowerInvariant(token[0]);
+        for (var index = 1; index < token.Length; index++)
+            if (!char.IsLetter(token[index]) ||
+                char.ToLowerInvariant(token[index]) != first)
+                return false;
+        return char.IsLetter(token[0]);
     }
 
     private static void AddUnique(List<string> values, string value)

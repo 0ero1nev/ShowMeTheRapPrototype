@@ -9,10 +9,8 @@ public sealed partial class ShowMeTheRapDemo
     private int lyricLastRhymeSourcePhraseType = -1;
     private float lyricRhymeFlashUntil;
     private const int LyricRhymeHitBonus = 5;
-    private const int LyricInternalRhymeBonus = 3;
     private readonly RhymeLevel[] lyricAdjacentRhymeLevels =
         new RhymeLevel[4];
-    private readonly bool[] lyricInternalRhymeHits = new bool[4];
     private int lyricRhymeBonusScore;
     private int lyricRhymeChain;
     private float lyricRhymeBonusPopupUntil;
@@ -151,16 +149,15 @@ public sealed partial class ShowMeTheRapDemo
         var hitWell = LyricPlateRect(125f, 704f, 278f, 46f);
         DrawIntegratedLyricScreen(hitWell, lyricConsolePurple);
         DrawPinnedLabel(hitWell,
-            SettingsText("连押 ", "END ") + LyricRhymeHitCount() + " / 3" +
-            SettingsText("　内韵 ", "  INTERNAL ") +
-            LyricInternalRhymeHitCount(),
+            SettingsText("句尾押韵 ", "END RHYMES ") +
+            LyricRhymeHitCount() + " / 3",
             BuilderStyle(10, TextAnchor.MiddleCenter, false),
             lyricConsolePurpleBright);
         var noteWell = LyricPlateRect(468f, 704f, 278f, 46f);
         DrawIntegratedLyricScreen(noteWell, beatIce);
         DrawPinnedLabel(noteWell,
-            SettingsText("粉色是句尾连押 · 蓝色是句内押韵",
-                "PINK MARKS END RHYMES · BLUE MARKS INTERNAL RHYMES"),
+            SettingsText("只比较每句最后一个词的尾音",
+                "ONLY THE FINAL WORD OF EACH LINE IS SCORED"),
             BuilderStyle(9, TextAnchor.MiddleCenter, true), beatIce);
         GUI.color = Color.white;
     }
@@ -431,10 +428,7 @@ public sealed partial class ShowMeTheRapDemo
     private void ResetLyricRhymeProgress()
     {
         for (var index = 0; index < lyricAdjacentRhymeLevels.Length; index++)
-        {
             lyricAdjacentRhymeLevels[index] = RhymeLevel.None;
-            lyricInternalRhymeHits[index] = false;
-        }
         lyricRhymeBonusScore = 0;
         lyricRhymeChain = 0;
         lyricRhymeBonusPopupUntil = 0f;
@@ -462,38 +456,15 @@ public sealed partial class ShowMeTheRapDemo
         return hits;
     }
 
-    private int LyricInternalRhymeHitCount()
-    {
-        var hits = 0;
-        for (var lineIndex = 0; lineIndex < lyricInternalRhymeHits.Length;
-             lineIndex++)
-        {
-            if (lyricInternalRhymeHits[lineIndex]) hits++;
-        }
-        return hits;
-    }
-
     private void RebuildLyricRhymeProgress()
     {
         for (var index = 0; index < lyricAdjacentRhymeLevels.Length; index++)
-        {
             lyricAdjacentRhymeLevels[index] = RhymeLevel.None;
-            lyricInternalRhymeHits[index] = false;
-        }
         lyricRhymeBonusScore = 0;
         lyricRhymeChain = 0;
         if (UsesFirstChapterGuidedLyrics())
         {
             EnsureFirstChapterLyricTemplates();
-            for (var lineIndex = 0; lineIndex < lyricBuilderLines.Length;
-                 lineIndex++)
-            {
-                if (!lyricBuilderLines[lineIndex].confirmed ||
-                    !TryGetFirstChapterInternalRhyme(lineIndex, out _, out _))
-                    continue;
-                lyricInternalRhymeHits[lineIndex] = true;
-                lyricRhymeBonusScore += LyricInternalRhymeBonus;
-            }
             for (var lineIndex = 1; lineIndex < lyricBuilderLines.Length;
                  lineIndex++)
             {
@@ -506,8 +477,7 @@ public sealed partial class ShowMeTheRapDemo
                 firstChapterDetectedRhymeKeys[lineIndex] = detected;
                 var expected = FirstChapterExpectedRhymeKey(lineIndex);
                 if (string.IsNullOrEmpty(expected) ||
-                    !string.Equals(detected, expected,
-                        StringComparison.OrdinalIgnoreCase))
+                    !FirstChapterRhymeKeysMatch(detected, expected))
                 {
                     lyricRhymeChain = 0;
                     continue;
@@ -516,7 +486,7 @@ public sealed partial class ShowMeTheRapDemo
                 lyricRhymeBonusScore += LyricRhymeHitBonus;
                 lyricRhymeChain++;
             }
-            lyricRhymeBonusScore = Mathf.Min(27, lyricRhymeBonusScore);
+            lyricRhymeBonusScore = Mathf.Min(15, lyricRhymeBonusScore);
             return;
         }
         for (var lineIndex = 1; lineIndex < lyricBuilderLines.Length;
@@ -548,47 +518,24 @@ public sealed partial class ShowMeTheRapDemo
         if (UsesFirstChapterGuidedLyrics())
         {
             EnsureFirstChapterLyricTemplates();
-            var internalHit = TryGetFirstChapterInternalRhyme(lineIndex,
-                out _, out _);
-            if (internalHit && !lyricInternalRhymeHits[lineIndex])
-                lyricRhymeBonusScore = Mathf.Min(27,
-                    lyricRhymeBonusScore + LyricInternalRhymeBonus);
-            lyricInternalRhymeHits[lineIndex] = internalHit;
-
-            if (lineIndex <= 0)
-            {
-                if (internalHit)
-                {
-                    lyricRhymePopupText = "INTERNAL RHYME +3";
-                    lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
-                    lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
-                }
-                return;
-            }
+            if (lineIndex <= 0) return;
             var detected = FirstChapterInputRhymeKey(lineIndex);
             firstChapterDetectedRhymeKeys[lineIndex] = detected;
             var expected = FirstChapterExpectedRhymeKey(lineIndex);
-            var hit = !string.IsNullOrEmpty(expected) && string.Equals(detected,
-                expected, StringComparison.OrdinalIgnoreCase);
+            var hit = !string.IsNullOrEmpty(expected) &&
+                      FirstChapterRhymeKeysMatch(detected, expected);
             if (!hit)
             {
                 lyricAdjacentRhymeLevels[lineIndex] = RhymeLevel.None;
                 lyricRhymeChain = 0;
-                if (internalHit)
-                {
-                    lyricRhymePopupText = "INTERNAL RHYME +3";
-                    lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
-                    lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
-                }
                 return;
             }
             if (lyricAdjacentRhymeLevels[lineIndex] < RhymeLevel.Good)
-                lyricRhymeBonusScore = Mathf.Min(27,
+                lyricRhymeBonusScore = Mathf.Min(15,
                     lyricRhymeBonusScore + LyricRhymeHitBonus);
             lyricAdjacentRhymeLevels[lineIndex] = RhymeLevel.Good;
             lyricRhymeChain++;
-            lyricRhymePopupText = internalHit
-                ? "RHYME +5  ·  INTERNAL +3" : "RHYME +5";
+            lyricRhymePopupText = "RHYME +5";
             lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
             lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
             return;
@@ -623,12 +570,7 @@ public sealed partial class ShowMeTheRapDemo
         var level = lineIndex >= 0 && lineIndex < lyricAdjacentRhymeLevels.Length
             ? lyricAdjacentRhymeLevels[lineIndex] : RhymeLevel.None;
         if (UsesFirstChapterGuidedLyrics())
-        {
-            if (lineIndex >= 0 && lineIndex < lyricInternalRhymeHits.Length &&
-                lyricInternalRhymeHits[lineIndex] && level < RhymeLevel.Good)
-                level = RhymeLevel.Good;
             return level;
-        }
         if (lineIndex + 1 < lyricAdjacentRhymeLevels.Length &&
             lyricAdjacentRhymeLevels[lineIndex + 1] > level)
             level = lyricAdjacentRhymeLevels[lineIndex + 1];
@@ -640,16 +582,26 @@ public sealed partial class ShowMeTheRapDemo
         if (lineIndex < 0 || lineIndex >= firstChapterTemplateInputs.Length)
             return "";
         var input = (firstChapterTemplateInputs[lineIndex] ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(input)) return "";
+        // Authored jobs choose line 01 from a card, so that line deliberately
+        // has no typed input. Use the confirmed card text as its rhyme source;
+        // otherwise line 02 would compare against an empty target and a clear
+        // pair such as “倒下 / 地下” could never earn its +5.
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            if (lineIndex != 0 || !UsesFixedTaskOpeningChoice() ||
+                !lyricBuilderLines[lineIndex].confirmed)
+                return "";
+            input = CompletedLyricLineText(lineIndex);
+        }
         return FirstChapterRhymeKeyFromText(input);
     }
 
     private string FirstChapterExpectedRhymeKey(int lineIndex)
     {
         if (lineIndex <= 0 || lineIndex >= lyricBuilderLines.Length) return "";
-        // Every line follows the ending the player entered immediately
-        // before it. In particular, line 02 must inherit line 01's typed
-        // ending—not a sound inferred from the generated full sentence.
+        // Every line follows the ending immediately before it. Free sessions
+        // use the player's typed ending; authored jobs use the confirmed
+        // opening card for line 01.
         return FirstChapterInputRhymeKey(lineIndex - 1);
     }
 
@@ -664,6 +616,33 @@ public sealed partial class ShowMeTheRapDemo
         var rhymeLine = BuildRhymeLine(value);
         return rhymeLine.exactUnits.Count > 0
             ? rhymeLine.exactUnits[0].ToUpperInvariant() : "";
+    }
+
+    private static bool FirstChapterRhymeKeysMatch(string left,
+        string right)
+    {
+        if (string.IsNullOrWhiteSpace(left) ||
+            string.IsNullOrWhiteSpace(right))
+            return false;
+        if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return MandarinSlantRhymeMatch(left, right);
+    }
+
+    private static bool MandarinSlantRhymeMatch(string left, string right)
+    {
+        left = left.Trim().ToUpperInvariant();
+        right = right.Trim().ToUpperInvariant();
+        // Modern rap delivery commonly lets nearby vowel/nasal pockets land
+        // as a slant rhyme: 灭(mie) / 面(mian), the corresponding üe / üan
+        // pair, and 晚(uan) / 想(iang). Keep this list deliberately narrow so
+        // broad families such as ENG and ONG do not become false positives.
+        return left == "IE" && right == "IAN" ||
+               left == "IAN" && right == "IE" ||
+               left == "VE" && right == "VAN" ||
+               left == "VAN" && right == "VE" ||
+               left == "UAN" && right == "IANG" ||
+               left == "IANG" && right == "UAN";
     }
 
     private void SetLyricRhymePopupAnchor(Vector2 localCardCenter)
@@ -920,32 +899,19 @@ public sealed partial class ShowMeTheRapDemo
             lyricLastRhymeLevel == RhymeLevel.None &&
             !HasOtherSelectedPhrase(lyricBuilderLineIndex,
                 lyricLastRhymePhraseType)) return "";
-        var sameLine = lyricLastRhymeSourceLine == lyricBuilderLineIndex;
         var lineNumber = lyricLastRhymeSourceLine + 1;
         if (lyricLastRhymeLevel == RhymeLevel.Perfect)
             return SettingsText(
-                sameLine
-                    ? "这两个 Phrase 的尾音咬得很紧，内部押韵出来了。"
-                    : $"这个韵脚和第 {lineNumber} 句咬得很紧，听起来已经是一组了。",
-                sameLine
-                    ? "Those two phrase endings lock tightly. That is a clean internal rhyme."
-                    : $"That ending locks tightly with line {lineNumber}. They sound like a pair.");
+                $"这个韵脚和第 {lineNumber} 句咬得很紧，听起来已经是一组了。",
+                $"That ending locks tightly with line {lineNumber}. They sound like a pair.");
         if (lyricLastRhymeLevel == RhymeLevel.Good)
             return SettingsText(
-                sameLine
-                    ? "听到了，这两个 Phrase 的尾音接上了。"
-                    : $"听到了，尾音和第 {lineNumber} 句接上了。",
-                sameLine
-                    ? "I hear it—those two phrase endings connect."
-                    : $"I hear it—the ending connects with line {lineNumber}.");
+                $"听到了，尾音和第 {lineNumber} 句接上了。",
+                $"I hear it—the ending connects with line {lineNumber}.");
         if (lyricLastRhymeLevel == RhymeLevel.Weak)
             return SettingsText(
-                sameLine
-                    ? "两个尾音有一点关系，但还没完全咬住。"
-                    : $"尾音和第 {lineNumber} 句有一点关系，但还没完全咬住。",
-                sameLine
-                    ? "The two endings brush each other, but they do not fully lock yet."
-                    : $"The ending brushes line {lineNumber}, but it does not fully lock yet.");
+                $"尾音和第 {lineNumber} 句有一点关系，但还没完全咬住。",
+                $"The ending brushes line {lineNumber}, but it does not fully lock yet.");
         return SettingsText(
             "这个 Phrase 的尾音暂时没和已选内容接上。不是错误，只是不会拿到押韵加成。",
             "This phrase ending does not connect with the current draft. It is not wrong, but it earns no rhyme bonus.");
@@ -994,42 +960,43 @@ public sealed partial class ShowMeTheRapDemo
     {
         matchedLine = -1;
         matchedPhraseType = -1;
+        // In the three-card builder only the ending card owns the line's
+        // rhyme. Openings and actions must never create rhyme judgments.
+        if (phraseType != 2) return RhymeLevel.None;
         var phrase = SelectedPhraseTextAt(lineIndex, phraseType);
         if (string.IsNullOrWhiteSpace(phrase)) return RhymeLevel.None;
         var best = RhymeLevel.None;
         for (var otherLine = 0; otherLine < lyricBuilderLines.Length; otherLine++)
         {
+            // Rhyme feedback only connects different lines. Phrase pairs
+            // inside the same line are deliberately ignored.
+            if (otherLine == lineIndex) continue;
             var includeLine = lyricBuilderLines[otherLine].confirmed ||
                               otherLine == lyricBuilderLineIndex;
             if (!includeLine) continue;
-            for (var otherType = 0; otherType < 3; otherType++)
-            {
-                if (otherLine == lineIndex && otherType == phraseType) continue;
-                var otherPhrase = SelectedPhraseTextAt(otherLine, otherType);
-                if (string.IsNullOrWhiteSpace(otherPhrase)) continue;
-                var level = AnalyzeLyricRhyme(phrase, otherPhrase);
-                if (level <= best) continue;
-                best = level;
-                matchedLine = otherLine;
-                matchedPhraseType = otherType;
-            }
+            const int otherType = 2;
+            var otherPhrase = SelectedPhraseTextAt(otherLine, otherType);
+            if (string.IsNullOrWhiteSpace(otherPhrase)) continue;
+            var level = AnalyzeLyricRhyme(phrase, otherPhrase);
+            if (level <= best) continue;
+            best = level;
+            matchedLine = otherLine;
+            matchedPhraseType = otherType;
         }
         return best;
     }
 
     private bool HasOtherSelectedPhrase(int lineIndex, int phraseType)
     {
+        if (phraseType != 2) return false;
         for (var otherLine = 0; otherLine < lyricBuilderLines.Length; otherLine++)
         {
+            if (otherLine == lineIndex) continue;
             var includeLine = lyricBuilderLines[otherLine].confirmed ||
                               otherLine == lyricBuilderLineIndex;
             if (!includeLine) continue;
-            for (var otherType = 0; otherType < 3; otherType++)
-            {
-                if (otherLine == lineIndex && otherType == phraseType) continue;
-                if (!string.IsNullOrWhiteSpace(
-                        SelectedPhraseTextAt(otherLine, otherType))) return true;
-            }
+            if (!string.IsNullOrWhiteSpace(
+                    SelectedPhraseTextAt(otherLine, 2))) return true;
         }
         return false;
     }

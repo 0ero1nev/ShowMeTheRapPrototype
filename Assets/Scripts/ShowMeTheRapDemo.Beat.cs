@@ -13,6 +13,7 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawBeat()
     {
         HandleBeatPadGuiInput();
+        var arrangementLocked = BackboardBeatArrangementLocked;
         if (melodyDragStart < 0) SyncMelodyAttributeScores();
         var plate = BeatPlateLocalRect();
         if (beatHardwarePlateTexture != null)
@@ -30,12 +31,26 @@ public sealed partial class ShowMeTheRapDemo
 
         tutorialMelodyTabRect = TutorialContentRect(
             BeatPlateRect(1026f, 294f, 632f, 456f));
+        var controlsWereEnabled = GUI.enabled;
+        GUI.enabled = controlsWereEnabled && !arrangementLocked;
         DrawBeatDrumRack(BeatPlateRect(14f, 294f, 999f, 456f));
         DrawBeatDrumCutIn();
         DrawMelodyRoll(BeatPlateRect(1026f, 294f, 632f, 456f));
         DrawBeatMelodyCutIn();
+        GUI.enabled = controlsWereEnabled;
+        if (!tutorialRunActive && !arrangementLocked)
+        {
+            // The V4 layout removed the old top-row sampler button while the
+            // recorder itself remained intact. Keep its launcher on the
+            // Melody module so recording a personal sound stays discoverable.
+            var sampleButton = BeatPlateRect(1433f, 300f, 194f, 38f);
+            if (DrawCustomSamplerLauncher(sampleButton))
+                OpenCustomMelodyRecorder();
+        }
 
+        GUI.enabled = controlsWereEnabled && !arrangementLocked;
         DrawBeatPadButton();
+        GUI.enabled = controlsWereEnabled;
 
         var playRect = BeatPlateRect(386f, 780f, 158f, 116f);
         if (tutorialRunActive)
@@ -61,8 +76,14 @@ public sealed partial class ShowMeTheRapDemo
             status = Loc("beat.status.pause");
         }
 
+        GUI.enabled = controlsWereEnabled && !arrangementLocked;
         DrawMelodyPadRecordControl();
-        var kitTooltip = oldSchoolDrumKitUnlocked
+        GUI.enabled = controlsWereEnabled;
+        var kitTooltip = BackboardBeatOwned
+            ? SettingsText(
+                $"KIT // 当前：{ActiveDrumKitName()}\n点击轮换 STARTER / OLD SCHOOL / BACKBOARD BEAT。\nBACKBOARD BEAT 是固定伴奏，不能编辑鼓点或 Melody。",
+                $"KIT // CURRENT: {ActiveDrumKitName()}\nCycle STARTER / OLD SCHOOL / BACKBOARD BEAT.\nBACKBOARD BEAT IS A FIXED INSTRUMENTAL.")
+            : oldSchoolDrumKitUnlocked
             ? SettingsText(
                 $"KIT // 鼓组音色\n当前：{ActiveDrumKitName()}\n点击切换 STARTER KIT / OLD SCHOOL KIT。Pattern 不会改变。",
                 $"KIT // DRUM SOUND\nCURRENT: {ActiveDrumKitName()}\nClick to switch STARTER KIT / OLD SCHOOL KIT. The pattern stays unchanged.")
@@ -70,19 +91,63 @@ public sealed partial class ShowMeTheRapDemo
                 "KIT // 鼓组音色\n当前：初始鼓组\n完成第一首歌后可以找到新的旧鼓组音色。",
                 "KIT // DRUM SOUND\nCURRENT: STARTER KIT\nFinish the first song to discover another drum sound.");
         if (DrawPlateKnobControl(BeatPlateRect(976f, 766f, 195f, 145f),
-                oldSchoolDrumKitEquipped ? beatRose : beatIce, kitTooltip))
+                arrangementLocked || oldSchoolDrumKitEquipped ? beatRose : beatIce, kitTooltip))
             CycleDrumKit();
         var melodyTooltip = SettingsText(
             $"MELODY // 旋律音色\n当前：{melodyInstrumentNames[melodyInstrument]}\n" +
             "点击只更换演奏旋律的乐器，不会改变你已经放好的音符。",
             $"MELODY // Instrument sound\nCurrent: {MelodyInstrumentPanelName()}\n" +
             "Click to change the instrument playing your melody. Your placed notes stay where they are.");
+        GUI.enabled = controlsWereEnabled && !arrangementLocked;
         if (DrawPlateKnobControl(BeatPlateRect(1173f, 766f, 195f, 145f),
                 beatIce, melodyTooltip))
         {
             CycleMelodyInstrument();
             status = $"MELODY · {MelodyInstrumentPanelName()} · SOLO PREVIEW";
         }
+        GUI.enabled = controlsWereEnabled;
+
+        if (arrangementLocked)
+            DrawBackboardArrangementLock();
+    }
+
+    private void DrawBackboardArrangementLock()
+    {
+        var drum = BeatPlateRect(14f, 294f, 999f, 456f);
+        var melody = BeatPlateRect(1026f, 294f, 632f, 456f);
+        DrawBackboardArrangementLockPanel(drum, "DRUMS // LOCKED");
+        DrawBackboardArrangementLockPanel(melody, "MELODY // LOCKED");
+    }
+
+    private void DrawBackboardArrangementLockPanel(Rect rect, string title)
+    {
+        GUI.color = new Color(.005f, .007f, .014f, .82f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .92f);
+        DrawOutline(new Rect(rect.x + 5f, rect.y + 5f,
+            rect.width - 10f, rect.height - 10f), 2f);
+        var titleStyle = new GUIStyle(beatButtonLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 17,
+            fontStyle = FontStyle.Bold
+        };
+        var copyStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 11,
+            wordWrap = true
+        };
+        GUI.Label(new Rect(rect.x + 20f, rect.center.y - 42f,
+            rect.width - 40f, 28f), title, titleStyle);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + 28f, rect.center.y - 10f,
+                rect.width - 56f, 54f),
+            SettingsText(
+                "BACKBOARD BEAT 是完整伴奏\n从 KIT 切回其他鼓组后恢复编排",
+                "BACKBOARD BEAT IS A COMPLETE INSTRUMENTAL\nSWITCH KIT TO RESTORE EDITING"),
+            copyStyle);
+        GUI.color = Color.white;
     }
 
     private void DrawBeatSelectorReadouts()
@@ -880,12 +945,18 @@ public sealed partial class ShowMeTheRapDemo
 
         GUI.color = Color.white;
         GUI.SetNextControlName(controlName);
-        var edited = GUI.TextField(fieldRect, trackVolumeInput[track], 3,
+        var inputEventType = Event.current.type;
+        var inputEventCharacter = Event.current.character;
+        var previousInput = trackVolumeInput[track];
+        var edited = GUI.TextField(fieldRect, previousInput, 3,
             inputStyle);
         var digits = "";
         for (var i = 0; i < edited.Length; i++)
             if (char.IsDigit(edited[i])) digits += edited[i];
         trackVolumeInput[track] = digits;
+        DrawReactiveInputFx(controlName, fieldRect, inputStyle,
+            previousInput, digits, inputEventType, inputEventCharacter,
+            beatIce);
         if (int.TryParse(digits, out var percent))
             SetTrackVolumePercent(track, percent, false);
 
@@ -998,7 +1069,8 @@ public sealed partial class ShowMeTheRapDemo
             case 2: return "HULUSI";
             case 3: return "E-GUITAR";
             case 4: return "NEON DUST";
-            case 5: return "MY SAMPLE";
+            case OiiaCatMelodyInstrument: return "OIIA CAT";
+            case CustomMelodyInstrumentStart: return "MY SAMPLE";
             default: return "SYNTH 07";
         }
     }
@@ -1177,8 +1249,10 @@ public sealed partial class ShowMeTheRapDemo
             GUI.enabled = false;
         var tutorialLocked = tutorialRunActive &&
                              (!tutorialBeatEdited || !tutorialMelodyAdded || !tutorialBeatPreviewed);
-        var saveLineOne = tutorialLocked ? "FINISH" : "SAVE BEAT /";
-        var saveLineTwo = tutorialLocked ? "TUTORIAL" : "RECORD";
+        var saveLineOne = tutorialLocked ? "FINISH" :
+            track05BeatActive ? "SEND BEAT /" : "SAVE BEAT /";
+        var saveLineTwo = tutorialLocked ? "TUTORIAL" :
+            track05BeatActive ? "DEMO" : "RECORD";
         if (DrawPlateCaptionControl(advance,
                 BeatPlateScreenRect(1411f, 806f, 194f, 30f), saveLineOne,
                 BeatPlateScreenRect(1411f, 839f, 194f, 30f), saveLineTwo,
@@ -1188,8 +1262,13 @@ public sealed partial class ShowMeTheRapDemo
             if (melodyPadMode) StopMelodyPadRecording();
             beatSource.Stop();
             beatSource.time = 0f;
-            stage = Stage.Lyrics;
-            status = Loc("beat.status.to_lyrics");
+            if (track05BeatActive)
+                SubmitTrack05BeatDemo();
+            else
+            {
+                stage = Stage.Lyrics;
+                status = Loc("beat.status.to_lyrics");
+            }
         }
         GUI.enabled = wasEnabled;
     }
@@ -1518,7 +1597,10 @@ public sealed partial class ShowMeTheRapDemo
                          Mathf.SmoothStep(0f, 1f, fadeOut);
         if (visibility <= .001f) return;
 
-        var panel = BeatPlateRect(70f, 286f, 980f, 602f);
+        // Keep the temporary drum rack above the transport/record controls.
+        // Its old y=286 placement extended to y=888, so controls beginning at
+        // y=780 were drawn through the transparent lower part of the cut-in.
+        var panel = BeatPlateRect(70f, 176f, 980f, 602f);
         var entrance = 1f - Mathf.SmoothStep(0f, 1f, fadeIn);
         panel.x -= entrance * 32f;
 
@@ -2645,127 +2727,59 @@ public sealed partial class ShowMeTheRapDemo
     {
         const int rate = 44100;
         pitchLane = Mathf.Clamp(pitchLane, 0, safeMelodyDegrees.Length - 1);
+        var style = beatIndex;
+        var secondsPerStep = 60f / Mathf.Max(1f, beatBpms[style]) / 4f;
+        var noteLengthSteps = RecordedMelodyLengthSteps();
+
         var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
-        var hasCustomSample = customSlot >= 0 &&
-                              customSlot < CustomMelodySlotCount &&
-                              customMelodySamples[customSlot] != null &&
-                              customMelodySamples[customSlot].Length > 1;
-        var wave = hasCustomSample
-            ? customMelodySamples[customSlot]
-            : melodyInstrument == 1 ? electricPianoWave :
-            melodyInstrument == 2 ? hulusiWave :
-            melodyInstrument == 3 ? acousticGuitarWave :
-            melodyInstrument == 4 && neonDustPitchLoops != null &&
-            pitchLane < neonDustPitchLoops.Length &&
-            neonDustPitchLoops[pitchLane] != null
-                ? neonDustPitchLoops[pitchLane]
-                : neonDustWave;
-        var frequency = melodyRoots[beatIndex] * 2f *
-                        Mathf.Pow(2f, safeMelodyDegrees[pitchLane] / 12f);
-        var customPlaybackRate = hasCustomSample
-            ? frequency / Mathf.Max(20f, customMelodySampleRoots[customSlot])
-            : 1f;
-        var length = hasCustomSample
-            ? Mathf.Clamp(Mathf.CeilToInt(wave.Length /
-                Mathf.Max(.08f, customPlaybackRate)),
-                Mathf.RoundToInt(rate * .12f),
-                Mathf.RoundToInt(rate * CustomMelodySampleMaxSeconds))
-            : Mathf.RoundToInt(rate * .72f);
+        if (customSlot >= 0 && customSlot < CustomMelodySlotCount &&
+            customMelodySamples[customSlot] != null &&
+            customMelodySamples[customSlot].Length > 1)
+        {
+            var semitones = safeMelodyDegrees[pitchLane];
+            var targetFrequency = melodyRoots[style] *
+                                  Mathf.Pow(2f, semitones / 12f) * 2f;
+            var playbackRate = targetFrequency /
+                               Mathf.Max(20f, customMelodySampleRoots[customSlot]);
+            var sampleSeconds = customMelodySamples[customSlot].Length /
+                                (MicrophoneSampleRate *
+                                 Mathf.Max(.08f, playbackRate));
+            noteLengthSteps = Mathf.Max(noteLengthSteps,
+                Mathf.CeilToInt(sampleSeconds / Mathf.Max(.01f, secondsPerStep)));
+        }
+        else if (melodyInstrument == OiiaCatMelodyInstrument)
+        {
+            if (oiiaCatWave == null || oiiaCatWave.Length < 2)
+                oiiaCatWave = BuildOiiaCatVocalChop();
+            var semitones = safeMelodyDegrees[pitchLane];
+            var targetFrequency = melodyRoots[style] *
+                                  Mathf.Pow(2f, semitones / 12f) * 2f;
+            var playbackRate = targetFrequency / OiiaCatSampleRoot;
+            var sampleSeconds = oiiaCatWave.Length /
+                                (MicrophoneSampleRate *
+                                 Mathf.Max(.08f, playbackRate));
+            noteLengthSteps = Mathf.Max(noteLengthSteps,
+                Mathf.CeilToInt(sampleSeconds / Mathf.Max(.01f, secondsPerStep)));
+        }
+
+        var length = Mathf.Max(1,
+            Mathf.CeilToInt(noteLengthSteps * secondsPerStep * rate));
         var data = new float[length];
         for (var sample = 0; sample < length; sample++)
         {
-            var t = sample / (float)rate;
-            if (hasCustomSample)
-            {
-                var envelope = Mathf.Clamp01(t * 90f) *
-                               Mathf.Clamp01((length - sample) / (rate * .035f));
-                data[sample] = ReadPitchedCustomMelodySample(wave,
-                    customMelodySampleRoots[customSlot], frequency, t) *
-                    envelope * .88f;
-            }
-            else if (melodyInstrument == 1)
-            {
-                if (HasSampleBank(uprightPianoSamples))
-                {
-                    var body = ReadPitchedInstrumentSample(
-                        uprightPianoSamples, uprightPianoSampleFrequencies,
-                        frequency, t);
-                    var brightness = ReadPitchedInstrumentSample(
-                        uprightPianoSamples, uprightPianoSampleFrequencies,
-                        frequency * 2f, t) * .13f;
-                    var feltAttack = Mathf.Sin(2f * Mathf.PI * frequency * 5f * t) *
-                                     Mathf.Exp(-t * 38f) * .08f;
-                    data[sample] = (body * .94f + brightness + feltAttack) *
-                                   Mathf.Clamp01(t * 80f) * .92f;
-                }
-                else
-                {
-                    var envelope = Mathf.Clamp01(t * 60f) * Mathf.Exp(-t * 2.4f);
-                    var hammer = Mathf.Sin(2f * Mathf.PI * frequency * 4f * t) *
-                                 Mathf.Exp(-t * 28f) * .28f;
-                    data[sample] =
-                        (ReadWavetable(wave, frequency, t) * .78f +
-                         ReadWavetable(wave, frequency * .5f, t) * .18f +
-                         hammer) * envelope * .86f;
-                }
-            }
-            else if (melodyInstrument == 3)
-            {
-                if (HasSampleBank(greenGuitarSamples))
-                    data[sample] = ReadPitchedInstrumentSample(
-                        greenGuitarSamples, greenGuitarSampleFrequencies,
-                        frequency, t) * Mathf.Clamp01(t * 100f);
-                else
-                {
-                    var envelope = Mathf.Clamp01(t * 90f) * Mathf.Exp(-t * 5.8f);
-                    var pick = Mathf.Sin(2f * Mathf.PI * frequency * 3.01f * t) *
-                               Mathf.Exp(-t * 34f) * .38f;
-                    data[sample] =
-                        (ReadWavetable(wave, frequency, t) * .82f +
-                         ReadWavetable(wave, frequency * 2.01f, t) * .16f +
-                         pick) * envelope;
-                }
-            }
-            else
-            {
-                var envelope = melodyInstrument == 2
-                    ? Mathf.Min(1f, t * 8f) *
-                      Mathf.Min(1f, (length - sample) / (rate * .16f))
-                    : Mathf.Exp(-t * 5.5f);
-                var vibrato = melodyInstrument == 2
-                    ? 1f + Mathf.Sin(2f * Mathf.PI * 5.2f * t) * .008f
-                    : 1f;
-                data[sample] = melodyInstrument == 4
-                    ? ReadSample(wave, sample) * envelope * .88f
-                    : ReadWavetable(wave, frequency * vibrato, t) *
-                      envelope * .72f;
-            }
+            var melodyAgeSeconds = sample / (float)rate;
+            var melodyAgeSteps = melodyAgeSeconds / secondsPerStep;
+            var voice = RenderPrimaryMelodySample(style, pitchLane,
+                melodyAgeSteps, noteLengthSteps, melodyAgeSeconds);
+            var melodyBus = voice * trackVolumes[3] * 3.2f;
+            data[sample] = melodyBus / (1f + Mathf.Abs(melodyBus) * .48f);
         }
-        EnsureAudibleMelodyPreview(data, frequency, rate);
-        var clip = AudioClip.Create($"Pad {melodyInstrumentNames[melodyInstrument]}",
+
+        var clip = AudioClip.Create(
+            $"Pad {melodyInstrumentNames[melodyInstrument]} {pitchLane + 1}",
             length, 1, rate, false);
         clip.SetData(data, 0);
         return clip;
-    }
-
-    private static void EnsureAudibleMelodyPreview(float[] data,
-        float frequency, int sampleRate)
-    {
-        if (data == null || data.Length == 0) return;
-        var peak = 0f;
-        for (var sample = 0; sample < data.Length; sample += 64)
-            peak = Mathf.Max(peak, Mathf.Abs(data[sample]));
-        if (peak >= .004f) return;
-
-        for (var sample = 0; sample < data.Length; sample++)
-        {
-            var time = sample / (float)sampleRate;
-            var attack = Mathf.Clamp01(time * 70f);
-            var release = Mathf.Exp(-time * 4.4f);
-            var fundamental = Mathf.Sin(2f * Mathf.PI * frequency * time);
-            var overtone = Mathf.Sin(2f * Mathf.PI * frequency * 2.01f * time) * .18f;
-            data[sample] = (fundamental + overtone) * attack * release * .62f;
-        }
     }
 
     private static float ReadPitchedCustomMelodySample(float[] sample,

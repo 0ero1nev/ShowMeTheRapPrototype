@@ -100,13 +100,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] beatNames =
     {
         "冷蓝 Trap", "便利店 Boom Bap", "失控 PluggnB", "雨夜 UK Drill", "旧敞篷 G-Funk",
-        "Basement Chrome", "Y2K 数码亚比"
+        "Basement Chrome", "Y2K 数码亚比", "Backboard Beat"
     };
-    private readonly int[] beatBpms = { 138, 92, 154, 142, 98, 146, 128 };
-    private readonly float[] bassRoots = { 43.65f, 49f, 55f, 41.20f, 55f, 46.25f, 51.91f };
+    private readonly int[] beatBpms = { 138, 92, 154, 142, 98, 146, 128, 114 };
+    private readonly float[] bassRoots = { 43.65f, 49f, 55f, 41.20f, 55f, 46.25f, 51.91f, 49f };
     private readonly float[] bassIntervals = { 1f, 1.12246f, .8909f, 1.33484f };
-    private readonly float[] melodyRoots = { 110f, 98f, 123.47f, 87.31f, 130.81f, 73.42f, 164.81f };
-    private readonly float[] melodySustainSteps = { 5.5f, 8f, 6f, 4.5f, 7f, 8f, 5f };
+    private readonly float[] melodyRoots = { 110f, 98f, 123.47f, 87.31f, 130.81f, 73.42f, 164.81f, 98f };
+    private readonly float[] melodySustainSteps = { 5.5f, 8f, 6f, 4.5f, 7f, 8f, 5f, 8f };
     private readonly int[] pitchScaleDegrees = { 0, 2, 3, 5, 7, 8, 10 };
     private readonly Color[] beatColors =
     {
@@ -116,7 +116,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         new Color(0.20f, 0.48f, 1f),
         new Color(1f, 0.78f, 0.12f),
         new Color(0.48f, 0.70f, 0.92f),
-        new Color(1f, 0.30f, 0.76f)
+        new Color(1f, 0.30f, 0.76f),
+        new Color(0.42f, 0.88f, 0.96f)
     };
     private readonly int[] recommendedBeats = { 1, 2, 0, 0, 1, 2, 1, 1, 0, 0 };
 
@@ -177,7 +178,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Street Story / 地下往事",
         "DREAM // 梦想",
         "HEARTBREAK // 失恋",
-        "塑料兄弟也是真兄弟",
+        "TRACK 05 // LESS IS MORE",
         "妈，我最近挺好的",
         "外卖员最后的温柔",
         "凌晨便利店史诗",
@@ -191,7 +192,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "过去 / 街区 / 经历",
         "野心 / 未来 / 证明自己",
         "失去 / 回忆 / 放下",
-        "友情 / 回忆",
+        "少即是多 / 不找借口",
         "亲情 / 报喜不报忧",
         "挽回 / 社会关系",
         "小人物 / 史诗",
@@ -205,7 +206,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "讲一个地下室的故事。让新人知道这里以前发生过什么。",
         "现在什么都没有。那就写写以后想拥有什么。",
         "人走了。有些东西还留在原地。",
-        "那个陪你在地下室录第一首歌的人准备离开城市。写一首关于友情的歌，但谁先煽情谁就输了。",
+        "做首简单的。鼓别塞满，Melody 也别绕。让我听听你现在到底会不会留空间。",
         "妈妈问你最近过得怎么样。你看了一眼欠租通知，回复“挺好的”。把所有没说出口的话写进歌里。",
         "你被外卖员拉黑了。写一首过度深情的歌挽回他。",
         "楼下便利店凌晨停电。你决定为最后一根烤肠写首史诗。",
@@ -219,7 +220,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "地下室的故事",
         "梦想",
         "留下的痕迹",
-        "那年",
+        "留空间",
         "别担心",
         "不要香菜",
         "最后一根",
@@ -233,7 +234,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "那年地下室 灯光彻夜不灭\n街区的人 都往楼下集结\n旧墙听过 每一段真实经历\n现在轮到我们 把往事说给新人",
         "现在两手空空 也敢抬头看远方\n总有一天名字会越过这面旧墙\n没人替我证明 就自己走到台上\n从地下室出发 把以后写成奖章",
         "钥匙还躺在门边 像你随时会回来\n洗衣机里那件外套 还留着你的尘埃\n我把照片删了 可街角仍在倒带\n不是忘不了你 是生活还没学会放开",
-        "那年地下室 你就在我身边\n没钱的晚上 也敢说明天\n走远了记得 别忘那个少年\n这句不是想你 只是说声再见",
+        "TRACK 05 只提交 Beat Demo，不需要歌词。",
         "别担心 我最近真的挺好\n冰箱虽然空 梦想暂时没倒\n你问老朋友 我说很久没聊\n坏消息留到我成功再讲好",
         "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在",
         "最后一根 在黑暗里发光\n便利店停电 像世界散场\n没人会忘记 它曾经滚烫\n所以我替它 把最后一段唱响",
@@ -246,7 +247,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "STREET STORY",
         "DREAM",
         "HEARTBREAK",
-        "NO ONE GETS SENTIMENTAL",
+        "TRACK 05 // LESS IS MORE",
         "DOING FINE, MOM",
         "DELIVERY DRIVER BLUES",
         "LAST HOT DOG STANDING",
@@ -259,7 +260,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "PAST / BLOCK / EXPERIENCE",
         "AMBITION / FUTURE / PROVE YOURSELF",
         "LOSS / MEMORY / LETTING GO",
-        "FRIENDSHIP / MEMORY",
+        "LESS IS MORE / NO EXCUSES",
         "FAMILY / HIDING THE BAD NEWS",
         "REGRET / CUSTOMER SERVICE",
         "SMALL PEOPLE / EPIC SCALE",
@@ -272,7 +273,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Tell a story about the basement. Let new people know what happened here before they arrived.",
         "You got nothing right now. Write about what you plan to have someday.",
         "Someone left. Some things stayed behind.",
-        "The friend who recorded your first basement track is leaving town. Write about it, but whoever gets sentimental first loses.",
+        "Make something simple. Do not fill the drums. Do not make the Melody wander. Show me you know how to leave space.",
         "Mom asks how you're doing. You look at the overdue rent notice and type “fine.” Put everything you didn't send into the song.",
         "Your delivery driver blocked you. Write an unnecessarily sincere song to win them back.",
         "The convenience store lost power at midnight. Give the final hot dog the epic farewell it deserves.",
@@ -285,7 +286,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "basement story",
         "dream",
         "traces left behind",
-        "back then",
+        "leave space",
         "don't worry",
         "no cilantro",
         "last one",
@@ -298,7 +299,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Back in the basement, the lights stayed on\nThe whole block came down when the night ran long\nThese old walls remember every voice and scar\nNow we tell the new kids who we really are",
         "Empty hands, but I can see beyond this room\nOne day our name will make these old walls move\nNo one proves it for me, I will build the truth\nFrom a basement floor to everything I choose",
         "Your key by the door still waits every night\nYour coat on the chair holds the shape of goodbye\nI deleted the pictures, the hallway kept light\nYou left months ago, but this room can't move on",
-        "Back then in the basement, you were my friend\nNo money in our pockets, still betting on the end\nLeave town if you need to, the tape will still send\nThis isn't me missing you, just goodbye again",
+        "TRACK 05 submits a Beat Demo only. No lyrics required.",
         "Don't worry, Mom, I swear that I am fine\nEmpty fridge humming like a warning sign\nYou ask about the rent, I say give it time\nI'll send the bad news when success is on the line",
         "No cilantro, but please come back tomorrow\nCold food on the doorstep, warm delivery sorrow\nI called twelve times, dignity can follow\nThis order came late, now my whole heart feels hollow",
         "The last one in the heater held the light\nPower cut out and the store became the night\nNobody remembers how it burned so bright\nSo I give that final hot dog one last rite",
@@ -410,10 +411,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
     };
     private readonly int[] publisherFanRequirements = { 0, 0, 15, 50, 0 };
-    private readonly int[] briefPublishers = { 0, 1, 0, 4, 1, 0, 2, 2, 3, 3 };
+    private readonly int[] briefPublishers = { 0, 1, 0, 4, 8, 0, 2, 2, 3, 3 };
+    // BLOCK FM and VANTA sent the retired generic commissions. Keep their
+    // numeric slots so old saves and the remaining publisher indices stay
+    // compatible, but never expose them as current contacts or job sources.
+    private const int RetiredBlockFmPublisherIndex = 2;
+    private const int RetiredVantaPublisherIndex = 3;
     private const int ListenerContactIndex = 4;
     private const int DissContactIndex = 5;
     private const int ProducerContactIndex = 6;
+    // Story and system contacts live above the normal publisher indices.
+    // Radio must stay distinct from the anonymous chapter contact.
+    private const int RadioContactIndex = 9;
+    private const int UnknownContactIndex = 8;
     private string[] dissWeakPointLabels =
     {
         "RUSTY KID 天天炫耀限量金链，但批发网站出现了同款。",
@@ -478,6 +488,54 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int protagonistDeadpan;
     private int protagonistWeird;
     private int protagonistSavage;
+    [Serializable]
+    private sealed class StoryFlags
+    {
+        public bool producerContact1Complete;
+        public bool producerContact2Complete;
+        public bool producerContact3Complete;
+        public bool producerArrivalComplete;
+    }
+    private readonly StoryFlags storyFlags = new StoryFlags();
+    [Serializable]
+    private sealed class EndingTendency
+    {
+        public int reunion;
+        public int future;
+    }
+    private readonly EndingTendency ending = new EndingTendency();
+    private bool anonymousContactUnlocked;
+    private bool anonymousContactUnread;
+    private int anonymousDialogueStep;
+    private int anonymousDialogueChoice = -1;
+    private int anonymousResponseRevealCount;
+    private float anonymousNextRevealAt;
+    private bool anonymousHeartbreakJokeUnlocked;
+    private int anonymousHeartbreakDialogueStep;
+    private int anonymousHeartbreakDialogueChoice = -1;
+    private int anonymousHeartbreakResponseRevealCount;
+    private float anonymousHeartbreakNextRevealAt;
+    private bool anonymousTrack05Unlocked;
+    private bool track05InvitePending;
+    private int anonymousTrack05DialogueStep;
+    private int anonymousTrack05DialogueChoice = -1;
+    private int anonymousTrack05ResponseRevealCount;
+    private float anonymousTrack05NextRevealAt;
+    private bool track05MissionAccepted;
+    private bool track05BeatActive;
+    private bool track05DemoSubmitted;
+    private int track05ReviewRevealCount;
+    private float track05NextReviewRevealAt;
+    private int track05ReviewTier;
+    private int track05SubmittedMelodyNotes;
+    private bool feyaArrivalPending;
+    private bool feyaArrivalActive;
+    private int feyaArrivalPhase;
+    private int feyaArrivalDialogueIndex;
+    private int feyaArrivalChoice = -1;
+    private float feyaArrivalLineStartedAt;
+    private float feyaArrivalPauseUntil;
+    private int feyaArrivalLastVisibleCount;
     private bool dissContactNew;
     private bool listenerContactNew;
     private enum DreamAmbitionChoice
@@ -526,8 +584,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int dissPreviewWeakHits;
     private int dissPreviewRhymeHits;
     private int dissPreviewWordplay;
+    private bool dissScoreBreakdownActive;
+    private int dissScoreBreakdownStep = -1;
+    private float dissScoreBreakdownStepStartedAt;
     private DissVerseAnalysis dissPreviewAnalysis;
     private int dissSemanticAnalysisGeneration;
+    private bool dissSemanticAnalysisPending;
     private bool dissTranscriptReady;
     private bool dissPreviousLyricGuide;
     private Vector2 dissTranscriptScroll;
@@ -535,7 +597,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool dissKnifeTargetsOpponent;
     private float dissOpponentHitUntil;
     private float dissPlayerHitUntil;
+    private float dissChainCeremonyStartedAt = -10f;
     private bool dissRewardClaimed;
+    private bool dissStoryComplete;
     private int dissBattleGeneration;
     private bool taskUnread = true;
     private bool contactsUnread = true;
@@ -587,16 +651,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool autoToneEnabled;
     private string autoToneEngineStatus = "SIGNALSMITH DSP 待机";
     private int melodyInstrument;
-    // The studio starts with its old synth, electric piano, and acoustic guitar.
-    // Hulusi and Neon Dust remain optional instruments discovered through the shop.
+    // The studio starts with its old synth, electric piano, acoustic guitar,
+    // and the trimmed OIIA vocal sample. Hulusi and Neon Dust remain optional
+    // instruments discovered through the shop.
     private readonly bool[] melodyInstrumentUnlocked =
-        { true, true, false, true, false, false };
+        { true, true, false, true, false, true, false };
     private readonly string[] melodyInstrumentNames =
     {
         "厂牌旧合成器", "立式钢琴", "葫芦丝", "短拨电吉他", "NEON DUST SAMPLE",
-        "MY SAMPLE"
+        "OIIA CAT", "MY SAMPLE"
     };
-    private const int CustomMelodyInstrumentStart = 5;
+    private const int OiiaCatMelodyInstrument = 5;
+    private const float OiiaCatSampleRoot = 220f;
+    private const int CustomMelodyInstrumentStart = 6;
     private const int CustomMelodySlotCount = 1;
     private const float CustomMelodySampleMaxSeconds = 3f;
     private readonly float[][] customMelodySamples =
@@ -611,13 +678,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string customMelodyDeviceName = "";
     private AudioClip customMelodyCaptureClip;
     private float customMelodyRecordingStartedAt;
-    private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true };
+    private const int BackboardBeatIndex = 7;
+    private const int StoreBackboardBeatIndex = 12;
+    private readonly bool[] soundUnlocked = { true, true, true, true, true, true, true, false };
     private const int StoreHulusiIndex = 6;
     private const int StoreAutoToneIndex = 7;
     private const int StoreGearStartIndex = 8;
     private const int StoreGearEndIndex = 10;
     private const int StoreNeonDustIndex = 11;
-    private readonly bool[] storePurchased = new bool[12];
+    private readonly bool[] storePurchased = new bool[13];
     private readonly bool[] gearEquipped = new bool[3];
     private readonly string[] storeNames =
     {
@@ -632,7 +701,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "假钻金链 // 视觉增幅器",
         "劳力士（卖家自称）",
         "匪帮头巾 // 便利店限定",
-        "NEON DUST // 朦胧音色切片"
+        "NEON DUST // 朦胧音色切片",
+        "Backboard Beat"
     };
     private readonly string[] storeDescriptions =
     {
@@ -646,10 +716,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "本地硬修音：将人声吸附到 Beat 调性并保留音色。录音页可随时关闭。",
         "镜头里至少值三张专辑。装备后播放量 +8%，脖子负担 +40%。",
         "没人能看清表盘，但厂牌报价立刻自信。装备后本次发行收入 +12%。",
-        "无法证明你来自哪个街区。装备后厂牌评分 +5，家人担忧 +20。",
-        "从你提供的参考 Beat 分离并重制的朦胧旋律切片。不是换皮：每颗 MELODY 格都会触发真实采样。"
+        "无法证明你来自哪个街区。装备后 DISS 攻击伤害 +10，家人担忧 +20。",
+        "从你提供的参考 Beat 分离并重制的朦胧旋律切片。不是换皮：每颗 MELODY 格都会触发真实采样。",
+        "听起来是 bing 咚呲哒呲 bing 咚呲哒呲 噗呲 噗呲"
     };
-    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 150, 100, 0, 100 };
     private int briefIndex;
     private int beatIndex;
     private int uiLanguageIndex = -1;
@@ -816,6 +887,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private float[] neonDustWave;
     private float[] neonDustLoop;
     private float[][] neonDustPitchLoops;
+    private float[] oiiaCatWave;
     private bool realKitLoaded;
     private int currentBeatStep = -1;
     private int rhythmCombo;
@@ -936,9 +1008,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string aiCommentStatus = "厂牌舆情组待机";
     private int releaseGeneration;
     private Vector2 commentsScroll;
-    // Temporary playtest switches. Heartbreak currently takes precedence so
-    // the fourth fixed job can be tested from a fresh Play session.
-    private static readonly bool DebugTriggerHeartbreakAtCareerStart = true;
+    // Temporary playtest switches. Keep them off for the authored chapter
+    // order; TRACK 05 is unlocked by UNKNOWN after HEARTBREAK.
+    private static readonly bool DebugTriggerHeartbreakAtCareerStart = false;
     private static readonly bool DebugTriggerProducerFeatAtCareerStart = false;
     private const int ProducerInviteEventIndex = 3;
     private readonly bool[] careerEventSeen = new bool[4];
@@ -946,6 +1018,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool careerEventResolved;
     private int careerEventIndex = -1;
     private string careerEventResult = "";
+    private bool freestyleContactUnread;
     private bool producerCollabActive;
     private const int ProducerCollabBeatIndex = 5;
     private const int ProducerCollabBeatScore = 82;
@@ -953,6 +1026,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool producerCollabSucceeded;
     private bool producerContactUnread;
     private bool producerContactAccepted;
+    private bool producerFeatStoryComplete;
     private int producerFeatDialogueStep;
     private readonly int[] producerFeatDialogueChoices = { -1, -1 };
     private int producerFeatOpeningRevealCount;
@@ -1009,6 +1083,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private GUIStyle liveTranscriptStyle;
     private GUIStyle tagStyle;
     private GUIStyle tooltipStyle;
+    private string frameTooltip = "";
     private Texture2D whiteTexture;
     private Texture2D noiseTexture;
     private Texture2D recordingDeskTexture;
@@ -1018,6 +1093,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D phoneHomeScreenTexture;
     private Texture2D hubLauncherIcons;
     private Texture2D contactAvatars;
+    private Texture2D feyaAvatarTexture;
+    private Texture2D feyaHalfBodyTexture;
     private Texture2D contactsAppIcon;
     private Texture2D beatHardwarePlateTexture;
     private Texture2D beatTrackIconsTexture;
@@ -1058,7 +1135,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D careerMapLauncherIconTexture;
     private Texture2D handCursorTexture;
     private Texture2D studioLampGlowTexture;
-    private bool beatDeskLaunching;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
     private readonly Color warning = new Color(1f, 0.20f, 0.28f);
     private readonly Color beatIce = new Color(.40f, .88f, .94f);
@@ -1124,16 +1200,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var dissVoiceObject = new GameObject("Diss Opponent Voice");
         dissVoiceObject.transform.SetParent(transform, false);
         dissOpponentVoiceSource = dissVoiceObject.AddComponent<AudioSource>();
-        var dissVoiceHighPass = dissVoiceObject.AddComponent<AudioHighPassFilter>();
-        dissVoiceHighPass.cutoffFrequency = 86f;
-        dissVoiceHighPass.highpassResonanceQ = 1.1f;
-        var dissVoiceDistortion = dissVoiceObject.AddComponent<AudioDistortionFilter>();
-        dissVoiceDistortion.distortionLevel = .035f;
-        var dissVoiceEcho = dissVoiceObject.AddComponent<AudioEchoFilter>();
-        dissVoiceEcho.delay = 78f;
-        dissVoiceEcho.decayRatio = .08f;
-        dissVoiceEcho.dryMix = 1f;
-        dissVoiceEcho.wetMix = .055f;
+        ConfigureOpponentElectronicVoice();
         phoneNotificationSource = gameObject.AddComponent<AudioSource>();
         releaseSfxSource = gameObject.AddComponent<AudioSource>();
         lyricPhraseSfxSource = gameObject.AddComponent<AudioSource>();
@@ -1148,7 +1215,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         melodyPadSource.priority = 0;
         melodyPadSource.ignoreListenerPause = true;
         dialogueSource.playOnAwake = false;
-        dialogueSource.volume = .26f;
+        // Pixel speech must remain audible beneath the studio and release
+        // ambience. Per-scene calls still control their own volume scale.
+        dialogueSource.volume = .48f;
+        dialogueSource.spatialBlend = 0f;
+        dialogueSource.priority = 0;
+        dialogueSource.ignoreListenerPause = true;
         dissOpponentVoiceSource.playOnAwake = false;
         dissOpponentVoiceSource.loop = false;
         dissOpponentVoiceSource.spatialBlend = 0f;
@@ -1173,8 +1245,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         lyricFirstLineLockClip = BuildLyricFirstLineLockClip();
         lyricRhymeHitClip = BuildLyricRhymeHitClip();
         lyricRhymeBonusClip = BuildLyricRhymeBonusClip();
-        lobbyBgmSource.clip = Resources.Load<AudioClip>("Audio/Ambience/StudioLobbyMuffled");
-        lobbyBgmSource.loop = true;
+        lobbyBgmSource.clip = Resources.Load<AudioClip>(
+            "Audio/Ambience/ArtInstallation");
+        // Skip the drum intro on every loop by restarting from the melody
+        // instead of relying on Unity's native loop (which returns to 0).
+        lobbyBgmSource.loop = false;
         lobbyBgmSource.playOnAwake = false;
         lobbyBgmSource.volume = 0f;
         beatClips = new AudioClip[beatNames.Length];
@@ -1192,12 +1267,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         SyncMelodyRollFromPattern();
         lyrics = SuggestedLyrics();
         SelectBeat(0, false);
+        TryLoadCareerProgress();
         StartBundledOllamaServer();
         StartCoroutine(WarmupLocalAi());
     }
 
     private void OnDestroy()
     {
+        if (!CareerSaveSuppressedForHotReload())
+            SaveCareerProgress();
         StopCustomMelodyCapture(true);
         CancelLiveTranscription(false);
         CancelFinalTranscription();
@@ -1248,13 +1326,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
 #if UNITY_EDITOR
         if (Input.GetKeyDown(KeyCode.F8) && !showingPrologue &&
-            stage != Stage.Freestyle)
+            stage != Stage.Freestyle &&
+            FreestyleStoryPrerequisitesComplete())
         {
             StartFreestyleInvite();
             return;
         }
 #endif
         UpdateFreestyle();
+        UpdateFirstReleaseKitDialogueVoice();
         if (stage == Stage.Release && !firstReleaseKitEventActive &&
             !ReleaseSequenceComplete() &&
             (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))
@@ -1314,6 +1394,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         UpdateMicrophoneAmbientBaseline();
         UpdateBeatPad();
         UpdateBeatGame();
+        UpdateCareerAutosave();
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) SaveCareerProgress();
+    }
+
+    private void OnApplicationQuit()
+    {
+        SaveCareerProgress();
     }
 
 
@@ -1338,11 +1429,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             beatSource.Stop();
             beatSource.time = 0f;
         }
-        var shouldPlay = !showingPrologue && !dissBattleOpen &&
-                         archivedTaskPlaybackTask < 0 &&
-                         (stage == Stage.Brief || ordinaryLyricsPage);
+        // The studio track establishes the room from the first frame, so it
+        // also runs underneath the opening comic instead of waiting for the
+        // player to finish the prologue.
+        var shouldPlay = !dissBattleOpen && archivedTaskPlaybackTask < 0 &&
+                         (showingPrologue || stage == Stage.Brief ||
+                          ordinaryLyricsPage);
         if (shouldPlay && !lobbyBgmSource.isPlaying)
+        {
+            // Skip the drum intro (about 8s) and start from the melody.
+            lobbyBgmSource.time = 8f;
             lobbyBgmSource.Play();
+        }
 
         var targetVolume = shouldPlay
             ? (phoneNotificationSoundActive ? .020f : .14f)
@@ -1420,12 +1518,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int PendingPhoneMessageContact()
     {
+        // The post-Street Story message must be read before the boss starts
+        // the DREAM conversation. It is a character beat, not a new job.
+        if (anonymousContactUnread)
+            return UnknownContactIndex;
         // DJ Mike's reveal takes priority because it is both a new contact and
         // a new job. Normal unread jobs are routed to their existing publisher;
         // this includes the boss's Still Alive message on the first studio visit.
         if (djMikeContactNew)
             return 1;
-        if (listenerContactNew && completedTasks[2])
+        if (listenerContactNew && completedTasks[2] && dissStoryComplete)
             return ListenerContactIndex;
         if (dissContactNew && completedTasks[2])
             return DissContactIndex;
@@ -1437,6 +1539,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return -1;
 
         var task = Mathf.Clamp(briefIndex, 0, briefPublishers.Length - 1);
+        if (IsRetiredCareerBrief(task)) return -1;
         var publisher = briefPublishers[task];
         return IsPhoneContactUnlocked(publisher) ? publisher : -1;
     }
@@ -1481,9 +1584,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnGUI()
     {
+        // Tooltips registered explicitly during this IMGUI pass must never
+        // survive after the pointer leaves their current hit area.
+        frameTooltip = "";
         EnsureBundledVisualResources();
         InitStyles();
         var studioHub = !showingPrologue && stage == Stage.Brief;
+        if (studioHub && track05InvitePending && !phoneOpen)
+            ActivateTrack05Invite();
+        if (studioHub && feyaArrivalPending && !phoneOpen &&
+            !feyaArrivalActive)
+            BeginFeyaArrival();
         var freestylePage = !showingPrologue && stage == Stage.Freestyle;
         var productionFlowPage = !showingPrologue &&
                                  (stage == Stage.Beat || stage == Stage.Lyrics ||
@@ -1530,11 +1641,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             if (!dissBattleOpen)
             {
-                if (internetStudioActive)
+                if (feyaArrivalActive)
+                    DrawFeyaArrivalEvent();
+                else if (internetStudioActive)
                     DrawInternetStudioHubInteractables();
                 else
                     DrawStudioHubInteractables();
-                DrawStudioCareerHud();
+                if (!feyaArrivalActive)
+                    DrawStudioCareerHud();
             }
         }
         else
@@ -1586,7 +1700,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawCustomMelodyRecorder();
 
         if (!showingPrologue && stage == Stage.Brief && !dissBattleOpen &&
-            !cityMapOpen)
+            !cityMapOpen && !feyaArrivalActive)
             DrawPhone();
         if (!showingPrologue && !dissBattleOpen &&
             !cityMapOpen &&
@@ -1595,7 +1709,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             stage != Stage.Release && stage != Stage.Freestyle)
         {
             GUI.enabled = !tutorialRunActive;
-            DrawStore();
+            if (!feyaArrivalActive)
+                DrawStore();
             GUI.enabled = true;
         }
 

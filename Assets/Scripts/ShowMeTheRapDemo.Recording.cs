@@ -36,7 +36,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         DrawPinnedLabel(RecordPlateRect(88f, 67f, 442f, 68f),
             "UNDERGO // VOCAL BOOTH", boothTitleStyle,
-            new Color(.94f, .89f, .82f));
+            new Color(.90f, .84f, .96f));
         GUI.color = beatIce;
         GUI.Label(RecordPlateRect(570f, 69f, 146f, 62f),
             $"{beatBpms[beatIndex]} BPM", phoneButtonLabelStyle);
@@ -77,15 +77,26 @@ public sealed partial class ShowMeTheRapDemo
         HandleTranscriptViewportScroll(
             RecordPlateRect(86f, 218f, 665f, 405f));
         var recordLyricRows = BuildRecordLyricRows();
+        var wrappedLyricStyle = new GUIStyle(liveTranscriptStyle)
+        {
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(0, 4, 0, 0),
+            fontSize = UsesEnglishContent() ? 16 : 18
+        };
         for (var line = 0; line < recordLyricRows.Length; line++)
         {
             var rowY = 248f + line * 82f;
-            var numberRect = RecordPlateRect(104f, rowY, 58f, 54f);
-            var lyricRow = RecordPlateRect(166f, rowY, 562f, 54f);
+            var numberRect = RecordPlateRect(104f, rowY, 58f, 72f);
+            var lyricRow = RecordPlateRect(166f, rowY, 562f, 72f);
             var displayLineNumber = transcriptViewportStart + line + 1;
             GUI.Label(numberRect, $"{displayLineNumber:00}",
                 lyricLineNumberStyle);
-            GUI.Label(lyricRow, recordLyricRows[line], liveTranscriptStyle);
+            var rowContent = new GUIContent(recordLyricRows[line]);
+            var rowStyle = FitRecordLyricRowStyle(
+                wrappedLyricStyle, rowContent, lyricRow);
+            GUI.Label(lyricRow, rowContent, rowStyle);
         }
         GUI.color = new Color(.44f, .53f, .62f);
         var transcriptRangeSuffix =
@@ -197,17 +208,32 @@ public sealed partial class ShowMeTheRapDemo
             tutorialRecordStartRect = TutorialContentRect(recordRect);
 
         if (DrawRecordPlateButton(retakeRect, "RETAKE", beatLavender,
-                vocalClip != null && !isRecording))
+                vocalClip != null && !isRecording, false,
+                RecordPlateRect(1025f, 748f, 116f, 112f)))
             StartRecording();
-        if (DrawRecordPlateButton(quietRect, "QUIET\nMODE", beatLavender,
-                !isRecording))
-            CreateQuietTake();
+        // Quiet Mode is not part of the current playable feature set. Keep
+        // the baked hardware key visible, but render it disabled and do not
+        // attach an action until the mode is actually implemented for release.
+        DrawRecordPlateButton(quietRect, "QUIET\nMODE", beatLavender,
+            false, false, RecordPlateRect(1231f, 748f, 115f, 112f));
         if (DrawRecordPlateButton(mixRect, "SEND TO\nMIX", beatRose,
-                vocalClip != null && !isRecording))
+                vocalClip != null && !isRecording, false,
+                RecordPlateRect(1432f, 748f, 137f, 112f)))
             StartMix();
         tutorialTakeUseRect = TutorialContentRect(mixRect);
         GUI.enabled = pageEnabled;
         DrawLowVoiceWarningOverlay();
+    }
+
+    private static GUIStyle FitRecordLyricRowStyle(GUIStyle source,
+        GUIContent content, Rect rect)
+    {
+        var fitted = new GUIStyle(source);
+        const int minimumFontSize = 12;
+        while (fitted.fontSize > minimumFontSize &&
+               fitted.CalcHeight(content, rect.width) > rect.height)
+            fitted.fontSize--;
+        return fitted;
     }
 
     private static Rect RecordPlateLocalRect()
@@ -758,7 +784,8 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private bool DrawRecordPlateButton(Rect rect, string label, Color accent,
-        bool enabled, bool primary = false)
+        bool enabled, bool primary = false,
+        Rect labelFaceOverride = default(Rect))
     {
         var wasEnabled = GUI.enabled;
         GUI.enabled = wasEnabled && enabled;
@@ -776,14 +803,26 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = GUI.enabled
             ? new Color(accent.r, accent.g, accent.b, .98f)
             : new Color(.30f, .28f, .34f);
-        // The generated button faces sit above the full hardware-module
-        // bounds. Centering against the outer module put every caption down
-        // near the lower bevel, especially the two-line buttons.
+        // The visible glyphs in the pixel font sit below its metric centre,
+        // and these hardware faces are slightly above their outer modules.
+        // Use separate optical lifts for the large RECORD key and the five
+        // standard keys so their captions sit in the illuminated inner faces.
         var labelLift = primary ? 8f : 17f;
-        GUI.Label(new Rect(rect.x + 8f,
-            rect.y + 8f - labelLift + (pressed ? 2f : 0f),
-            rect.width - 16f, rect.height - 16f), label,
-            primary ? beatButtonLabelStyle : beatSaveButtonStyle);
+        var labelRect = labelFaceOverride.width > 0f
+            ? new Rect(labelFaceOverride.x,
+                labelFaceOverride.y + (pressed ? 2f : 0f),
+                labelFaceOverride.width, labelFaceOverride.height)
+            : new Rect(rect.x + 8f,
+                rect.y + 8f - labelLift + (pressed ? 2f : 0f),
+                rect.width - 16f, rect.height - 16f);
+        var labelStyle = new GUIStyle(
+            primary ? beatButtonLabelStyle : beatSaveButtonStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        GUI.Label(labelRect, label, labelStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
         var clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
@@ -2315,10 +2354,11 @@ public sealed partial class ShowMeTheRapDemo
         return char.ToLowerInvariant(character).ToString();
     }
 
-    private RhymeAnalysis AnalyzeRecordedRhymes(string transcript)
+    private RhymeAnalysis AnalyzeRecordedRhymes(string transcript,
+        bool inferMissingLines = true)
     {
         var analysis = new RhymeAnalysis();
-        var segments = SplitRhymeLines(transcript);
+        var segments = SplitRhymeLines(transcript, inferMissingLines);
         var lines = new List<RhymeLine>();
         foreach (var segment in segments)
         {
@@ -2406,7 +2446,8 @@ public sealed partial class ShowMeTheRapDemo
         return analysis;
     }
 
-    private List<string> SplitRhymeLines(string transcript)
+    private List<string> SplitRhymeLines(string transcript,
+        bool inferMissingLines = true)
     {
         var lines = new List<string>();
         if (string.IsNullOrWhiteSpace(transcript)) return lines;
@@ -2418,7 +2459,7 @@ public sealed partial class ShowMeTheRapDemo
             var clean = piece.Trim();
             if (clean.Length >= 2) lines.Add(clean);
         }
-        if (lines.Count >= 2) return lines;
+        if (lines.Count >= 2 || !inferMissingLines) return lines;
 
         // Some ASR results contain no punctuation. Estimate bar-sized lyric
         // lines from recording length instead of treating the whole take as
@@ -2572,6 +2613,7 @@ public sealed partial class ShowMeTheRapDemo
         if (leftExact == rightExact) return 1f;
         if (leftFamily.StartsWith("char:") || rightFamily.StartsWith("char:"))
             return 0f;
+        if (MandarinSlantRhymeMatch(leftExact, rightExact)) return .58f;
         if (leftFamily == rightFamily) return .68f;
         var leftVowel = leftFamily.Split(':')[0];
         var rightVowel = rightFamily.Split(':')[0];

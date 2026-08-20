@@ -1155,6 +1155,7 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawIntegratedLyricReadout(Rect rect, string text)
     {
         var studioLayout = UsesStudioConsoleLyricLayout();
+        var displayText = text ?? "";
         if (!studioLayout)
             DrawIntegratedLyricScreen(rect, beatRose);
         // The studio-console texture already contains the recessed glass,
@@ -1165,13 +1166,14 @@ public sealed partial class ShowMeTheRapDemo
         var readoutStyle = studioLayout
             ? new GUIStyle(beatHardwareLabelStyle)
             {
-                fontSize = 12,
+                fontSize = 16,
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Clip,
-                wordWrap = false,
+                wordWrap = true,
                 padding = new RectOffset(0, 0, 0, 0)
             }
-            : BuilderFittedStyle(text, rect.width - 8f, rect.height - 8f);
+            : BuilderFittedStyle(displayText, rect.width - 8f,
+                rect.height - 8f);
         var labelRect = rect;
         if (studioLayout)
         {
@@ -1182,9 +1184,19 @@ public sealed partial class ShowMeTheRapDemo
             // MiddleCenter.
             labelRect = new Rect(rect.x + 3f, rect.y + 3f,
                 rect.width - 6f, rect.height - 6f);
-            var content = new GUIContent(text ?? "");
-            while (readoutStyle.fontSize > 7 &&
-                   readoutStyle.CalcSize(content).x > labelRect.width - 6f)
+            var content = new GUIContent(displayText);
+            var hasWrapPoint = displayText.IndexOf(' ') >= 0 ||
+                               displayText.IndexOf('\n') >= 0 ||
+                               ContainsCjk(displayText);
+            // These CRTs are tall enough for two lines. Wrapping a preset such
+            // as BOOM BAP is much more legible than shrinking the entire value
+            // until it fits on one line.
+            while (readoutStyle.fontSize > 11 &&
+                   (readoutStyle.CalcHeight(content,
+                        labelRect.width - 6f) > labelRect.height - 4f ||
+                    !hasWrapPoint &&
+                    readoutStyle.CalcSize(content).x >
+                        labelRect.width - 6f))
                 readoutStyle.fontSize--;
             var glyphHeight = Mathf.Ceil(readoutStyle.CalcHeight(content,
                 labelRect.width));
@@ -1197,7 +1209,7 @@ public sealed partial class ShowMeTheRapDemo
             labelRect = new Rect(labelRect.x, opticalY,
                 labelRect.width, glyphHeight);
         }
-        DrawPinnedLabel(labelRect, text,
+        DrawPinnedLabel(labelRect, displayText,
             readoutStyle,
             lyricConsolePurpleBright);
     }
@@ -1803,7 +1815,8 @@ public sealed partial class ShowMeTheRapDemo
                     : SettingsText("歌词未完成", "VERSE NOT READY"),
                 acid, false, LyricBuilderAllLinesConfirmed(),
                 SettingsText("带着完成的四句歌词进入录音",
-                    "Record with the completed four-line guide"), 11))
+                    "Record with the completed four-line guide"), 11,
+                LyricPlateRect(982f, 785f, 214f, 104f)))
             EnterGuidedRecordingFromLyricBuilder();
 
         var freestyleRect = LyricPlateRect(1218f, 776f, 278f, 132f);
@@ -1812,13 +1825,14 @@ public sealed partial class ShowMeTheRapDemo
                 lyricConsolePurpleBright, false, true,
                 SettingsText("不带歌词引导录音，当前草稿会保留。",
                     "Record without a lyric guide. Your draft stays saved."),
-                12))
+                12, LyricPlateRect(1231f, 785f, 235f, 104f)))
             EnterFreestyleFromLyricBuilder();
         GUI.color = Color.white;
     }
 
     private bool DrawLyricPlateButton(Rect rect, string text, Color accentColor,
-        bool selected, bool enabled, string tooltip, int fontSize)
+        bool selected, bool enabled, string tooltip, int fontSize,
+        Rect studioFaceOverride = default(Rect))
     {
         var hovered = enabled && rect.Contains(Event.current.mousePosition);
         var pressed = hovered && Event.current.type == EventType.MouseDown &&
@@ -1826,19 +1840,26 @@ public sealed partial class ShowMeTheRapDemo
         var offset = pressed ? 2f : 0f;
         if (UsesStudioConsoleLyricLayout())
         {
-            // V7 bakes the complete physical button shell into the texture.
-            // A restrained live tint lets each control follow the console's
-            // semantic palette without repainting the metal bezel.
-            var bakedFace = new Rect(rect.x + 12f + offset,
-                rect.y + 12f + offset, rect.width - 24f,
-                rect.height - 25f);
+            // V9 already contains correctly positioned footer bezels. Drawing
+            // a second shell sampled from the recording page produced a
+            // visibly offset double frame. Only tint the baked inner face.
+            // Footer cells have different bezel widths in the V9 artwork.
+            // The two recording actions pass their measured inner-face bounds
+            // so the tint membrane and its highlight stay inside the metal.
+            var bakedFace = studioFaceOverride.width > 0f
+                ? new Rect(studioFaceOverride.x,
+                    studioFaceOverride.y + offset,
+                    studioFaceOverride.width, studioFaceOverride.height)
+                : new Rect(rect.x + rect.width * .07f,
+                    rect.y + rect.height * .17f + offset,
+                    rect.width * .86f, rect.height * .66f);
             GUI.color = new Color(accentColor.r, accentColor.g,
                 accentColor.b, enabled
-                    ? pressed ? .22f : hovered ? .14f : .08f
-                    : .02f);
+                    ? pressed ? .15f : hovered ? .09f : .025f
+                    : .015f);
             GUI.DrawTexture(bakedFace, whiteTexture);
             GUI.color = new Color(accentColor.r, accentColor.g,
-                accentColor.b, enabled ? hovered ? .92f : .52f : .10f);
+                accentColor.b, enabled ? hovered ? .92f : .42f : .08f);
             GUI.DrawTexture(new Rect(bakedFace.x + 5f, bakedFace.y + 4f,
                 bakedFace.width - 10f, pressed ? 2f : 1f), whiteTexture);
             GUI.color = Color.white;
@@ -2980,15 +3001,9 @@ public sealed partial class ShowMeTheRapDemo
             }
             lineSyllables.Add(syllableTotal);
         }
-        // End-rhyme links stay worth +5. A distinct same-line internal rhyme
-        // is a smaller +3 craft bonus, so it rewards denser writing without
-        // replacing the verse's main rhyme scheme.
+        // Only adjacent line endings are scored. Each confirmed link is +5.
         var rhymeHits = LyricRhymeHitCount();
-        var internalRhymeHits = UsesFirstChapterGuidedLyrics()
-            ? LyricInternalRhymeHitCount() : 0;
-        var rhymePoints = Mathf.Min(27,
-            rhymeHits * LyricRhymeHitBonus +
-            internalRhymeHits * LyricInternalRhymeBonus);
+        var rhymePoints = Mathf.Min(15, rhymeHits * LyricRhymeHitBonus);
         var rhymeScore = Mathf.Clamp01(rhymePoints / 15f) * 100f;
         var averageSyllables = 0f;
         for (var index = 0; index < lineSyllables.Count; index++)
@@ -3020,9 +3035,9 @@ public sealed partial class ShowMeTheRapDemo
             // Keep the legacy fields populated for release and career systems.
             storyScore = Mathf.Clamp(themeScore, 0f, 100f),
             emotionScore = Mathf.Clamp(originalityScore, 0f, 100f),
-            // Rhyme and flow are intentionally separate. Confirmed +5 end
-            // links and +3 internal links contribute; line-length variation
-            // still affects flow only.
+            // Rhyme and flow are intentionally separate. Only confirmed +5
+            // links between adjacent line endings contribute; line-length
+            // variation still affects flow only.
             rhymeScore = rhymeScore,
             themeScore = Mathf.Clamp(themeScore, 0f, 100f),
             flowScore = flowScore,
@@ -3046,17 +3061,29 @@ public sealed partial class ShowMeTheRapDemo
                right.Substring(right.Length - length);
     }
 
-    private string[] BossReactionLyricLines()
+    private string[] BossReactionLyricLines(int focusLineIndex)
     {
         var result = new string[lyricBuilderLines.Length];
         for (var index = 0; index < result.Length; index++)
             result[index] = CompletedLyricLineText(index);
+        // For immediate guided-line feedback, judge what the player actually
+        // entered rather than the long sentence starter supplied by the game.
+        // Otherwise an input such as "uu" inherits the starter's apparent
+        // completeness and can be misclassified as a strong lyric.
+        if (focusLineIndex >= 0 &&
+            focusLineIndex < firstChapterTemplateInputs.Length)
+        {
+            var authored = (firstChapterTemplateInputs[focusLineIndex] ?? "")
+                .Trim();
+            if (!string.IsNullOrWhiteSpace(authored))
+                result[focusLineIndex] = authored;
+        }
         return result;
     }
 
     private void RequestBossLyricReaction(int focusLineIndex = -1)
     {
-        var lines = BossReactionLyricLines();
+        var lines = BossReactionLyricLines(focusLineIndex);
         var theme = stillAliveLyricTheme != null
             ? stillAliveLyricTheme.id : "still_alive";
         var knownRhyme = focusLineIndex < 0 && lyricBuilderAnalysis != null

@@ -243,11 +243,14 @@ public static class DissWeaknessCatalog
                     "Mocks his untraceable mystery persona by showing that he is actually easy to locate, track, identify, or find.",
                     A("神秘", "Ghost", "鬼", "定位", "地址", "地图", "位置", "追踪"),
                     A("ghost", "mystery", "location", "address", "map", "gps", "track", "trace"),
-                    A("找到", "找得到", "暴露", "泄露", "查到", "看见", "知道在哪", "送到", "不同意"),
-                    A("find", "found", "leak", "leaked", "exposed", "trace", "track", "located", "deliver", "disagrees"),
+                    A("找到", "找得到", "暴露", "泄露", "查到", "看见", "知道在哪", "送到", "不同意",
+                        "装神秘", "故作神秘", "假神秘", "不可告人", "藏着秘密", "神秘人设"),
+                    A("find", "found", "leak", "leaked", "exposed", "trace", "track", "located", "deliver", "disagrees",
+                        "fake mystery", "pretending to be mysterious", "trying to look mysterious", "hiding a secret"),
                     A("外卖", "外卖小哥", "导航", "快递", "直播", "忘关"),
                     A("delivery", "delivery guy", "google maps", "driver", "stream", "forgot"),
-                    A("你叫 Ghost，地图上倒是看得挺清楚", "天天说没人找得到你，外卖小哥第一个不同意", "你不是无法追踪，你只是忘了看自己的定位", "外卖都能送到你家"),
+                    A("你叫 Ghost，地图上倒是看得挺清楚", "天天说没人找得到你，外卖小哥第一个不同意", "你不是无法追踪，你只是忘了看自己的定位", "外卖都能送到你家",
+                        "天天装神秘，是不是什么不可告人的秘密"),
                     A("Call yourself Ghost, but you're right there on the map", "Nobody can find you? Your delivery guy can", "Untraceable? Your GPS says otherwise", "Even your delivery guy can find you"),
                     A("Ghost 的位置很神秘"), A("Your location is a mystery"))
             }

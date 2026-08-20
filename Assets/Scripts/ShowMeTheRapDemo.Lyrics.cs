@@ -98,6 +98,8 @@ public sealed partial class ShowMeTheRapDemo
                 184f, 257f + visibleLine * 96f, 750f, 54f);
             GUI.Label(numberRect, $"{line + 1:00}", lyricLineNumberStyle);
             var controlName = $"LyricEditorLine{line}";
+            var inputEventType = Event.current.type;
+            var inputEventCharacter = Event.current.character;
             if (GUI.GetNameOfFocusedControl() == controlName &&
                 Event.current.type == EventType.KeyDown &&
                 (Event.current.keyCode == KeyCode.Return ||
@@ -109,7 +111,8 @@ public sealed partial class ShowMeTheRapDemo
                 Event.current.Use();
             }
             GUI.SetNextControlName(controlName);
-            lyricLines[line] = GUI.TextField(lyricRow, lyricLines[line], 96,
+            var previousLine = lyricLines[line];
+            lyricLines[line] = GUI.TextField(lyricRow, previousLine, 96,
                 lyricEditorStyle);
             if (pendingLyricEditorFocusLine == line)
             {
@@ -124,6 +127,9 @@ public sealed partial class ShowMeTheRapDemo
             var rhymeMatched = rhymeIndex >= 0 &&
                                cleanLine.EndsWith(rhymeEndings[rhymeIndex],
                                    StringComparison.Ordinal);
+            DrawReactiveInputFx(controlName, lyricRow, lyricEditorStyle,
+                previousLine, lyricLines[line], inputEventType,
+                inputEventCharacter, beatIce, rhymeMatched);
             GUI.color = rhymeMatched ? beatIce :
                 new Color(beatLavender.r, beatLavender.g, beatLavender.b, .30f);
             GUI.DrawTexture(new Rect(lyricRow.xMax - 7f, lyricRow.center.y - 3f,

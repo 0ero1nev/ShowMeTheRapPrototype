@@ -152,6 +152,36 @@ public sealed class BossLyricsAnalyzerTests
     }
 
     [Test]
+    public void RepeatedLetterPlaceholderInsideEnglishLineIsNotPraised()
+    {
+        var analysis = BossLyricsAnalyzer.Analyze(new[]
+        {
+            "EVEN WHEN REALITY CATCHES US, WE uu", "", "", ""
+        }, "dream", -1f, 0);
+
+        Assert.AreEqual(BossLyricFeature.WeirdToken, analysis.primaryFeature);
+        Assert.AreEqual("uu", analysis.standoutText);
+        Assert.Contains("uu", analysis.weirdTokens);
+        Assert.GreaterOrEqual(analysis.nonsenseScore, .88f);
+        var reaction = BossLyricsAnalyzer.SelectReaction(analysis, true);
+        StringAssert.StartsWith("weird_", reaction.templateId);
+        StringAssert.Contains("uu", reaction.fallback.ToLowerInvariant());
+    }
+
+    [Test]
+    public void NormalShortEnglishWordsAreNotPlaceholderTokens()
+    {
+        var analysis = BossLyricsAnalyzer.Analyze(new[]
+        {
+            "EVEN WHEN REALITY CATCHES US, WE KEEP MOVING", "", "", ""
+        }, "dream", -1f, 0);
+
+        Assert.AreNotEqual(BossLyricFeature.WeirdToken,
+            analysis.primaryFeature);
+        Assert.IsEmpty(analysis.weirdTokens);
+    }
+
+    [Test]
     public void PerLineReactionDoesNotReuseAnOlderLinesAnomaly()
     {
         var lines = new[]

@@ -179,20 +179,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawStudioInteractableOutlines(microphone, notebook);
             DrawStudioMixerPads();
             DrawEmbeddedBeatDeskHotspot();
-            DrawWorldHotspot(microphone, "麦克风", "录音入口");
-            DrawWorldHotspot(notebook, "歌词本", "歌词与旧笔记");
+            DrawWorldHotspot(microphone, Loc("studio.microphone.hotspot.title"),
+                Loc("studio.microphone.hotspot.hint"));
+            DrawWorldHotspot(notebook, Loc("studio.notebook.hotspot.title"),
+                Loc("studio.notebook.hotspot.hint"));
             UseHandCursor(microphone);
             UseHandCursor(notebook);
 
             if (GUI.Button(microphone,
-                    new GUIContent("", "麦克风｜一支已经被挂上二手网站的旧麦克风。"), GUIStyle.none))
+                    new GUIContent("", Loc("studio.microphone.tooltip")), GUIStyle.none))
             {
                 microphoneInspectOpen = true;
                 studioDialogueStartedAt = Time.unscaledTime;
                 studioDialogueLastVisibleCount = 0;
             }
             if (GUI.Button(notebook,
-                    new GUIContent("", "歌词本｜查看当前歌词草稿，以及没人承认是谁写下的旧句子。"), GUIStyle.none))
+                    new GUIContent("", Loc("studio.notebook.tooltip")), GUIStyle.none))
             {
                 notebookOpen = true;
                 studioDialogueStartedAt = Time.unscaledTime;
@@ -1087,29 +1089,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawEmbeddedBeatDeskHotspot()
     {
-        // 只让磁带机右下角那颗真实粉色播放键响应，不再移动整块设备。
-        var playButton = new Rect(830, 312 + StudioBackgroundShiftY, 42, 42);
+        // Use the physical key's source-art bounds. The previous oversized
+        // GUI rect began above the key and depended on a MouseUp-driven
+        // GUI.Button whose control state could be lost during pressed redraws.
+        var playButtonSource = new Rect(1178f, 391f, 37f, 37f);
+        var playButton = StudioSourceToGuiRect(playButtonSource);
         var hovered = UseHandCursor(playButton);
-        var pressed = hovered && Input.GetMouseButton(0) && !beatDeskLaunching;
+        var pressed = hovered && Event.current.type == EventType.MouseDown &&
+                      Event.current.button == 0;
 
-        if (recordingDeskTexture != null && (pressed || beatDeskLaunching))
-            DrawPressedStudioControl(playButton, StudioGuiToSourceRect(playButton));
+        if (recordingDeskTexture != null && pressed)
+            DrawPressedStudioControl(playButton, playButtonSource);
 
         GUI.color = Color.white;
-        GUI.enabled = !beatDeskLaunching;
-        if (GUI.Button(playButton,
-                new GUIContent("", "粉色播放键｜点击进入自由编曲。"), GUIStyle.none))
-            StartCoroutine(EnterBeatDeskFromButton());
-        GUI.enabled = true;
-    }
-
-    private IEnumerator EnterBeatDeskFromButton()
-    {
-        if (beatDeskLaunching) yield break;
-        beatDeskLaunching = true;
-        status = SettingsText("磁带机启动中……", "STARTING TAPE MACHINE...");
-        yield return new WaitForSecondsRealtime(.18f);
-        beatDeskLaunching = false;
+        GUI.Label(playButton,
+            new GUIContent("", Loc("studio.beat_desk.tooltip")), GUIStyle.none);
+        if (!pressed) return;
+        Event.current.Use();
         EnterBeatWorkspace(false);
     }
 
@@ -1340,6 +1336,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             status = SettingsText(
                 "鼓机已清空 · 用 J / K / L 试听，准备好后录制",
                 "EMPTY DRUM MACHINE · TRY J / K / L, THEN RECORD DRUMS");
+            if (officialTask) SaveCareerProgress();
             return;
         }
 
@@ -1365,6 +1362,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             status = SettingsText("FREE SESSION // 没有甲方，没有必须词，先做点声音",
                 "FREE SESSION // NO CLIENT, NO REQUIRED WORDS · MAKE SOME NOISE");
         }
+        if (officialTask) SaveCareerProgress();
     }
 
     private void DrawStudioInteractableOutlines(Rect microphone, Rect notebook)
@@ -1383,28 +1381,58 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void DrawMicrophoneInspection()
     {
         DrawStudioDialogue(
-            "旧麦克风",
-            "一支旧得不太行的麦克风。\n旋钮有杂音，线也接触不良。\n但它还能录下我们证明自己的一首歌。",
+            Loc("studio.microphone.dialogue.name"),
+            Loc("studio.microphone.dialogue.text"),
             true);
     }
 
     private void DrawWorldHotspot(Rect rect, string title, string hint)
     {
         if (!rect.Contains(Event.current.mousePosition)) return;
+        var cardWidth = Mathf.Max(172f, Mathf.Min(220f, rect.width));
+        const float cardHeight = 46f;
+        var cardX = Mathf.Clamp(rect.x, 6f, 1180f - cardWidth - 6f);
+        var card = new Rect(cardX, rect.y - cardHeight - 5f,
+            cardWidth, cardHeight);
         GUI.color = new Color(.025f, .018f, .04f, .92f);
-        GUI.DrawTexture(new Rect(rect.x, rect.y - 47, 172, 42), whiteTexture);
+        GUI.DrawTexture(card, whiteTexture);
         GUI.color = Color.white;
-        GUI.DrawTexture(new Rect(rect.x, rect.y - 47, 4, 42), whiteTexture);
+        GUI.DrawTexture(new Rect(card.x, card.y, 4f, card.height), whiteTexture);
+
+        var titleStyle = new GUIStyle(subtitleStyle)
+        {
+            fontSize = 18,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var titleRect = new Rect(card.x + 10f, card.y + 2f,
+            card.width - 20f, 24f);
+        var titleContent = new GUIContent(title ?? "");
+        while (titleStyle.fontSize > 12 &&
+               titleStyle.CalcSize(titleContent).x > titleRect.width)
+            titleStyle.fontSize--;
+
+        var hintStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 12,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
         GUI.color = Color.white;
-        GUI.Label(new Rect(rect.x + 10, rect.y - 43, 158, 20), title, subtitleStyle);
-        GUI.Label(new Rect(rect.x + 10, rect.y - 23, 158, 18), hint, smallStyle);
+        GUI.Label(titleRect, title, titleStyle);
+        GUI.Label(new Rect(card.x + 10f, card.y + 25f,
+            card.width - 20f, 18f), hint, hintStyle);
     }
 
     private void DrawStudioNotebook()
     {
         DrawStudioDialogue(
-            "旧歌词本",
-            "纸页上挤着好几种完全不同的字迹。\n大部分都被污渍遮住了。\n只看清一句：UNDERGO, LET'S GO.",
+            Loc("studio.notebook.dialogue.name"),
+            Loc("studio.notebook.dialogue.text"),
             false);
     }
 
@@ -1415,7 +1443,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var visibleCount = Mathf.Clamp(Mathf.FloorToInt(elapsed * charactersPerSecond), 0, text.Length);
         var complete = visibleCount >= text.Length;
         var panel = new Rect(58, 566, 1064, 150);
-        UpdateStudioDialogueBlip(text, visibleCount);
+        // IMGUI runs Layout before Repaint. Only consume newly revealed
+        // characters while the panel is actually being drawn, otherwise the
+        // Layout pass can swallow the electronic typing voice.
+        if (Event.current.type == EventType.Repaint)
+            UpdateStudioDialogueBlip(text, visibleCount);
 
         GUI.color = new Color(.01f, .008f, .018f, .98f);
         GUI.DrawTexture(panel, whiteTexture);
@@ -1457,14 +1489,283 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
+    private void BeginFeyaArrival()
+    {
+        feyaArrivalActive = true;
+        feyaArrivalPhase = 0;
+        feyaArrivalDialogueIndex = 0;
+        feyaArrivalChoice = -1;
+        feyaArrivalPauseUntil = 0f;
+        phoneOpen = false;
+        storeOpen = false;
+        notebookOpen = false;
+        microphoneInspectOpen = false;
+        cityMapOpen = false;
+        ResetFeyaArrivalLine();
+    }
+
+    private void DrawFeyaArrivalEvent()
+    {
+        GUI.color = new Color(.006f, .004f, .012f, .30f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+        GUI.color = Color.white;
+
+        if (feyaArrivalPhase == 0)
+        {
+            DrawFeyaNextDayPrelude();
+            return;
+        }
+
+        DrawFeyaHalfBodyPortrait();
+        DrawFeyaArrivalDialogue();
+    }
+
+    private void DrawFeyaNextDayPrelude()
+    {
+        var text = Loc("story.feya.arrival.next_day");
+        const float charactersPerSecond = 8f;
+        var visibleCount = Mathf.Clamp(Mathf.FloorToInt(
+            (Time.unscaledTime - feyaArrivalLineStartedAt) *
+            charactersPerSecond), 0, text.Length);
+        var complete = visibleCount >= text.Length;
+        var panel = new Rect(58f, 566f, 1064f, 150f);
+        DrawFeyaDialogueFrame(panel);
+        if (Event.current.type == EventType.Repaint)
+            UpdatePixelDialogueBlip(text, visibleCount,
+                ref feyaArrivalLastVisibleCount, .70f, .018f, .62f);
+
+        var preludeStyle = new GUIStyle(bodyStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 25,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.color = new Color(.86f, .83f, .91f);
+        GUI.Label(new Rect(panel.x + 56f, panel.y + 28f,
+            panel.width - 112f, panel.height - 56f),
+            text.Substring(0, visibleCount), preludeStyle);
+        DrawFeyaContinueMarker(panel, complete);
+        GUI.color = Color.white;
+
+        if (!GUI.Button(panel, GUIContent.none, GUIStyle.none)) return;
+        if (!complete)
+        {
+            feyaArrivalLineStartedAt = Time.unscaledTime -
+                text.Length / charactersPerSecond;
+            feyaArrivalLastVisibleCount = text.Length;
+            return;
+        }
+
+        feyaArrivalPhase = 1;
+        ResetFeyaArrivalLine();
+        PlayReleaseSfx(releaseRevealClip, .88f, .52f);
+    }
+
+    private void DrawFeyaHalfBodyPortrait()
+    {
+        var frame = new Rect(754f, 112f, 350f, 526f);
+        GUI.color = new Color(.012f, .008f, .020f, .96f);
+        GUI.DrawTexture(new Rect(frame.x - 6f, frame.y - 6f,
+            frame.width + 12f, frame.height + 12f), whiteTexture);
+        GUI.color = new Color(.54f, .24f, .72f);
+        GUI.DrawTexture(new Rect(frame.x - 3f, frame.y - 3f,
+            frame.width + 6f, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(frame.x - 3f, frame.yMax,
+            frame.width + 6f, 3f), whiteTexture);
+        GUI.DrawTexture(new Rect(frame.x - 3f, frame.y,
+            3f, frame.height), whiteTexture);
+        GUI.DrawTexture(new Rect(frame.xMax, frame.y,
+            3f, frame.height), whiteTexture);
+        GUI.color = Color.white;
+        if (feyaHalfBodyTexture != null)
+            GUI.DrawTexture(frame, feyaHalfBodyTexture,
+                ScaleMode.ScaleAndCrop);
+        else
+        {
+            GUI.color = new Color(.08f, .04f, .11f);
+            GUI.DrawTexture(frame, whiteTexture);
+            GUI.color = beatRose;
+            GUI.Label(frame, "FEYA", titleStyle);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawFeyaArrivalDialogue()
+    {
+        if (feyaArrivalDialogueIndex ==
+            ChapterOnePresentationPolicy.FeyaImplicationLine &&
+            feyaArrivalPauseUntil > 0f)
+        {
+            if (Time.unscaledTime < feyaArrivalPauseUntil)
+            {
+                DrawFeyaDialogueLine(false);
+                return;
+            }
+            feyaArrivalPauseUntil = 0f;
+            feyaArrivalDialogueIndex = 3;
+            ResetFeyaArrivalLine();
+        }
+
+        DrawFeyaDialogueLine(true);
+    }
+
+    private void DrawFeyaDialogueLine(bool interactive)
+    {
+        var response = feyaArrivalDialogueIndex >=
+                       ChapterOnePresentationPolicy.FeyaResponseLine;
+        var text = response
+            ? Loc($"story.feya.arrival.response.{feyaArrivalChoice}")
+            : Loc($"story.feya.arrival.line.{feyaArrivalDialogueIndex}");
+        var playerLine = !response &&
+                         ChapterOnePresentationPolicy.FeyaLineIsPlayer(
+                             feyaArrivalDialogueIndex);
+        const float charactersPerSecond = 18f;
+        var visibleCount = Mathf.Clamp(Mathf.FloorToInt(
+            (Time.unscaledTime - feyaArrivalLineStartedAt) *
+            charactersPerSecond), 0, text.Length);
+        var complete = visibleCount >= text.Length;
+        var choosing = feyaArrivalDialogueIndex ==
+                       ChapterOnePresentationPolicy.FeyaChoiceLine && complete &&
+                       feyaArrivalChoice < 0;
+        var panel = choosing
+            ? new Rect(58f, 470f, 1064f, 246f)
+            : new Rect(58f, 566f, 1064f, 150f);
+        DrawFeyaDialogueFrame(panel);
+
+        if (Event.current.type == EventType.Repaint)
+            UpdatePixelDialogueBlip(text, visibleCount,
+                ref feyaArrivalLastVisibleCount,
+                playerLine ? .78f : 1.02f, .022f, .82f);
+
+        GUI.color = playerLine ? beatIce : beatRose;
+        GUI.Label(new Rect(panel.x + 28f, panel.y + 14f, 300f, 24f),
+            playerLine ? "PLAYER" : "FEYA", smallStyle);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 34f, panel.y + 43f,
+                panel.width - 68f, choosing ? 48f : 70f),
+            text.Substring(0, visibleCount), bodyStyle);
+
+        if (choosing)
+        {
+            DrawFeyaArrivalChoices(panel);
+            return;
+        }
+
+        var paused = feyaArrivalDialogueIndex ==
+                     ChapterOnePresentationPolicy.FeyaImplicationLine &&
+                     feyaArrivalPauseUntil > Time.unscaledTime;
+        DrawFeyaContinueMarker(panel, complete && !paused);
+        if (!interactive || paused ||
+            !GUI.Button(panel, GUIContent.none, GUIStyle.none)) return;
+
+        if (!complete)
+        {
+            feyaArrivalLineStartedAt = Time.unscaledTime -
+                text.Length / charactersPerSecond;
+            feyaArrivalLastVisibleCount = text.Length;
+            return;
+        }
+
+        if (response)
+        {
+            CompleteFeyaArrival();
+            return;
+        }
+        if (feyaArrivalDialogueIndex ==
+            ChapterOnePresentationPolicy.FeyaImplicationLine)
+        {
+            // Hold on the implication for a beat. No explanatory caption is
+            // added; the next spoken line simply arrives after the pause.
+            feyaArrivalPauseUntil = Time.unscaledTime +
+                ChapterOnePresentationPolicy.FeyaImplicationPauseSeconds;
+            return;
+        }
+        if (feyaArrivalDialogueIndex <
+            ChapterOnePresentationPolicy.FeyaChoiceLine)
+        {
+            feyaArrivalDialogueIndex++;
+            ResetFeyaArrivalLine();
+        }
+    }
+
+    private void DrawFeyaArrivalChoices(Rect panel)
+    {
+        var first = new Rect(panel.x + 30f, panel.y + 105f,
+            panel.width - 60f, 50f);
+        var second = new Rect(first.x, first.yMax + 12f,
+            first.width, 50f);
+        if (GUI.Button(first, Loc("story.feya.arrival.choice.0"),
+                buttonStyle))
+            SelectFeyaArrivalChoice(0);
+        if (GUI.Button(second, Loc("story.feya.arrival.choice.1"),
+                buttonStyle))
+            SelectFeyaArrivalChoice(1);
+    }
+
+    private void SelectFeyaArrivalChoice(int choice)
+    {
+        if (feyaArrivalChoice >= 0) return;
+        PlayDialogueChoiceConfirm();
+        feyaArrivalChoice = choice;
+        if (choice == 0)
+            ending.reunion++;
+        else
+            ending.future++;
+        feyaArrivalDialogueIndex =
+            ChapterOnePresentationPolicy.FeyaResponseLine;
+        ResetFeyaArrivalLine();
+    }
+
+    private void CompleteFeyaArrival()
+    {
+        feyaArrivalActive = false;
+        feyaArrivalPending = false;
+        storyFlags.producerArrivalComplete = true;
+        status = Loc("story.feya.arrival.complete");
+    }
+
+    private void ResetFeyaArrivalLine()
+    {
+        feyaArrivalLineStartedAt = Time.unscaledTime;
+        feyaArrivalLastVisibleCount = 0;
+    }
+
+    private void DrawFeyaDialogueFrame(Rect panel)
+    {
+        GUI.color = new Color(.008f, .006f, .014f, .98f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(.88f, .86f, .92f);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 4f),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.yMax - 4f,
+            panel.width, 4f), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, 4f, panel.height),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(panel.xMax - 4f, panel.y, 4f,
+            panel.height), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawFeyaContinueMarker(Rect panel, bool visible)
+    {
+        if (!visible || Mathf.FloorToInt(Time.unscaledTime * 3f) % 2 != 0)
+            return;
+        GUI.color = beatRose;
+        GUI.Label(new Rect(panel.xMax - 48f, panel.yMax - 38f,
+            22f, 24f), "▼", subtitleStyle);
+        GUI.color = Color.white;
+    }
+
     private void UpdateStudioDialogueBlip(string text, int visibleCount)
     {
         UpdatePixelDialogueBlip(text, visibleCount,
-            ref studioDialogueLastVisibleCount);
+            ref studioDialogueLastVisibleCount, .84f, .024f, .88f);
     }
 
     private void UpdatePixelDialogueBlip(string text, int visibleCount,
-        ref int lastVisibleCount)
+        ref int lastVisibleCount, float basePitch = .90f,
+        float pitchStep = .025f, float volume = .42f)
     {
         if (visibleCount <= lastVisibleCount)
         {
@@ -1484,8 +1785,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
 
         // 轻微的确定性音高变化，让它像像素角色说话，但不会随机尖叫。
-        dialogueSource.pitch = .90f + character % 7 * .025f;
-        dialogueSource.PlayOneShot(dialogueBlipClip, .42f);
+        dialogueSource.enabled = true;
+        dialogueSource.mute = false;
+        dialogueSource.spatialBlend = 0f;
+        dialogueSource.pitch = basePitch + character % 7 * pitchStep;
+        dialogueSource.PlayOneShot(dialogueBlipClip, volume);
     }
 
     private static AudioClip BuildDialogueBlipClip()
@@ -1759,7 +2063,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
-        if (careerEventPending && !producerMessagePending)
+        // Freestyle is delivered by @B1MENT RADIO as a normal contact
+        // conversation. Other legacy career events still use the standalone
+        // event page until their senders are migrated as well.
+        if (careerEventPending && !producerMessagePending &&
+            careerEventIndex != 0)
         {
             DrawCareerEventPhone(phone);
             GUI.color = Color.black;
@@ -1908,6 +2216,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(copyX, popup.y + 12f, copyWidth - 47f, 18f),
             phoneMessagePopupContact == ProducerContactIndex
                 ? SettingsText("新合作消息", "NEW COLLAB MESSAGE")
+                : phoneMessagePopupContact == UnknownContactIndex
+                    ? Loc(storyFlags.producerArrivalComplete
+                        ? "contact.feya.popup_tag"
+                        : "contact.unknown.popup_tag")
                 : phoneMessagePopupContact == DissContactIndex
                     ? SettingsText("新入口解锁", "NEW ENTRANCE UNLOCKED")
                 : phoneMessagePopupContact == ListenerContactIndex
@@ -1919,6 +2231,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(copyX, popup.y + 31f, copyWidth, 27f),
             phoneMessagePopupContact == ProducerContactIndex
                 ? "@808ARCHIVE"
+                : phoneMessagePopupContact == UnknownContactIndex
+                    ? PublisherName(UnknownContactIndex)
                 : phoneMessagePopupContact == DissContactIndex
                     ? Loc("contact.diss.name")
                 : phoneMessagePopupContact == ListenerContactIndex
@@ -1930,6 +2244,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             phoneMessagePopupContact == ProducerContactIndex
                 ? SettingsText("给你发了个 Beat。聊聊？",
                     "SENT YOU A BEAT. TALK?")
+                : phoneMessagePopupContact == UnknownContactIndex
+                    ? AnonymousIncomingMessage()
                 : phoneMessagePopupContact == DissContactIndex
                     ? SettingsText("地下 DISS 战入口已开启。",
                         "UNDERGROUND DISS ENTRANCE IS NOW OPEN.")
@@ -1971,6 +2287,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         contactsUnread = false;
         if (phoneMessagePopupContact == 1)
             djMikeContactNew = false;
+        if (phoneMessagePopupContact == UnknownContactIndex)
+            anonymousContactUnread = false;
         if (phoneMessagePopupContact == ListenerContactIndex)
             listenerContactNew = false;
         if (phoneMessagePopupContact == ProducerContactIndex)
@@ -2050,8 +2368,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawDesktopAppLabel(soundrein, "SOUNDREIN");
         DrawDesktopAppLabel(jobs, SettingsText("任务消息", "BRIEFS"));
         DrawDesktopAppLabel(archive, SettingsText("作品档案", "ARCHIVE"));
-        DrawPinnedFreestyleInvite(screen);
-
         if (GUI.Button(contacts,
                 new GUIContent("", Loc("phone.desktop.contacts.tooltip")), GUIStyle.none))
         {
@@ -2090,75 +2406,29 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
-    private void DrawPinnedFreestyleInvite(Rect screen)
+    private void OpenFreestyleRadioContact()
     {
-        var card = new Rect(screen.x + 14f, screen.yMax - 104f,
-            screen.width - 28f, 78f);
-        var hovered = card.Contains(Event.current.mousePosition);
-        GUI.color = new Color(.012f, .009f, .020f, .95f);
-        GUI.DrawTexture(card, whiteTexture);
-        GUI.color = hovered ? beatIce : new Color(beatRose.r, beatRose.g,
-            beatRose.b, .82f);
-        GUI.DrawTexture(new Rect(card.x, card.y, 4f, card.height),
-            whiteTexture);
-        GUI.DrawTexture(new Rect(card.x, card.y, card.width, 2f),
-            whiteTexture);
-        GUI.color = new Color(.18f, .15f, .22f);
-        GUI.DrawTexture(new Rect(card.x, card.yMax - 2f, card.width, 2f),
-            whiteTexture);
-
-        const float rightActionWidth = 94f;
-        var leftTextWidth = card.width - 14f - rightActionWidth - 10f;
-        var pinnedLabel = Loc("career.event.freestyle.pinned");
-        var pinnedStyle = new GUIStyle(phoneNavStyle)
+        if (!FreestyleStoryPrerequisitesComplete())
         {
-            alignment = TextAnchor.MiddleLeft,
-            fontSize = 11,
-            padding = new RectOffset(0, 0, 0, 0)
-        };
-        while (pinnedStyle.fontSize > 8 &&
-               pinnedStyle.CalcSize(new GUIContent(pinnedLabel)).x >
-               leftTextWidth)
-            pinnedStyle.fontSize--;
-        GUI.color = beatIce;
-        GUI.Label(new Rect(card.x + 14f, card.y + 8f,
-            leftTextWidth, 18f), pinnedLabel, pinnedStyle);
-        GUI.color = Color.white;
-        var inviteTitle = Loc("career.event.freestyle.title");
-        var inviteTitleStyle = new GUIStyle(phoneContactNameStyle)
-        {
-            alignment = TextAnchor.MiddleLeft,
-            fontSize = 16,
-            padding = new RectOffset(0, 0, 0, 0)
-        };
-        while (inviteTitleStyle.fontSize > 12 &&
-               inviteTitleStyle.CalcSize(new GUIContent(inviteTitle)).x >
-               leftTextWidth)
-            inviteTitleStyle.fontSize--;
-        GUI.Label(new Rect(card.x + 14f, card.y + 27f,
-            leftTextWidth, 30f), inviteTitle, inviteTitleStyle);
-        GUI.color = hovered ? Color.white : beatRose;
-        GUI.Label(new Rect(card.xMax - rightActionWidth, card.y + 24f,
-                rightActionWidth - 14f, 30f),
-            Loc("career.event.freestyle.open"), phoneNavStyle);
-        GUI.color = Color.white;
-        if (hovered) UseHandCursor(card);
-        if (GUI.Button(card, GUIContent.none, GUIStyle.none))
-            OpenPinnedFreestyleInvite();
-    }
-
-    private void OpenPinnedFreestyleInvite()
-    {
+            ClearPrematureFreestyleInvite();
+            selectedPublisher = -1;
+            phoneAppPage = 1;
+            phoneScroll = Vector2.zero;
+            return;
+        }
         careerEventIndex = 0;
         careerEventPending = true;
         careerEventResolved = false;
         careerEventResult = "";
         if (careerEventSeen != null && careerEventSeen.Length > 0)
             careerEventSeen[0] = true;
-        phoneAppPage = 1;
+        freestyleContactUnread = false;
+        selectedPublisher = RadioContactIndex;
+        phoneAppPage = 4;
         phoneScroll = Vector2.zero;
         taskUnread = false;
-        contactsUnread = false;
+        contactsUnread = listenerContactNew || dissContactNew ||
+                         producerContactUnread;
         status = Loc("career.event.freestyle.opened");
     }
 
@@ -2227,16 +2497,28 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private string PublisherName(int publisher)
     {
+        if (publisher == UnknownContactIndex)
+            return Loc(storyFlags.producerArrivalComplete
+                ? "contact.feya.name"
+                : "contact.unknown.name");
         return Loc(publisherNames[Mathf.Clamp(publisher, 0, publisherNames.Length - 1)]);
     }
 
     private string PublisherRole(int publisher)
     {
+        if (publisher == UnknownContactIndex)
+            return Loc(storyFlags.producerArrivalComplete
+                ? "contact.feya.role"
+                : "contact.unknown.role");
         return Loc(publisherRoles[Mathf.Clamp(publisher, 0, publisherRoles.Length - 1)]);
     }
 
     private string PublisherDescription(int publisher)
     {
+        if (publisher == UnknownContactIndex)
+            return Loc(storyFlags.producerArrivalComplete
+                ? "contact.feya.description"
+                : "contact.unknown.description");
         return Loc(publisherDescriptions[Mathf.Clamp(publisher, 0,
             publisherDescriptions.Length - 1)]);
     }
@@ -2377,11 +2659,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         var dissUnlocked = IsPhoneContactUnlocked(DissContactIndex);
         var producerUnlocked = IsPhoneContactUnlocked(ProducerContactIndex);
-        var visibleContactCount = visiblePublisherCount +
+        var anonymousUnlocked = IsPhoneContactUnlocked(UnknownContactIndex);
+        var radioUnlocked = IsPhoneContactUnlocked(RadioContactIndex);
+        var visibleContactCount = (radioUnlocked ? 1 : 0) + visiblePublisherCount +
+                                  (anonymousUnlocked ? 1 : 0) +
                                   (producerUnlocked ? 1 : 0) +
                                   (dissUnlocked ? 1 : 0);
         var viewHeight = Mathf.Max(scrollArea.height,
             visibleContactCount * contactRowStep);
+        var contactViewportHovered = scrollArea.Contains(
+            Event.current.mousePosition);
         var contactNameStyle = new GUIStyle(phoneContactNameStyle)
         {
             fontSize = 15,
@@ -2408,6 +2695,76 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         phoneScroll = BeginFunctionalVerticalScrollView(scrollArea, phoneScroll,
             new Rect(0, 0, viewWidth, viewHeight));
         var visibleRowIndex = 0;
+
+        // Radio challenges belong to the message list, not the phone desktop.
+        // Keeping this as a real row also gives the invite the same unread,
+        // preview and conversation behaviour as every other contact.
+        if (radioUnlocked)
+        {
+        var radioRow = new Rect(0, visibleRowIndex * contactRowStep,
+            viewWidth - 4f, contactRowHeight);
+        visibleRowIndex++;
+        var radioHovered = contactViewportHovered &&
+                           radioRow.Contains(Event.current.mousePosition);
+        var radioPressed = radioHovered &&
+                           Event.current.type == EventType.MouseDown &&
+                           Event.current.button == 0;
+        var drawnRadioRow = DrawPhoneInsetPanel(radioRow,
+            new Color(.062f, .030f, .066f), radioHovered, radioPressed);
+        GUI.color = beatRose;
+        GUI.DrawTexture(new Rect(drawnRadioRow.x + 3f,
+            drawnRadioRow.y + 3f, 2f, drawnRadioRow.height - 6f),
+            whiteTexture);
+        var radioAvatar = new Rect(drawnRadioRow.x + 11f,
+            drawnRadioRow.y + 12f, 56f, 56f);
+        DrawContactAvatar(radioAvatar, RadioContactIndex, true);
+
+        var radioTimeRect = new Rect(drawnRadioRow.xMax - 69f,
+            drawnRadioRow.y + 9f, 56f, 22f);
+        var radioStatusRect = freestyleContactUnread
+            ? new Rect(radioTimeRect.x - 40f, radioTimeRect.y,
+                radioTimeRect.width + 40f, radioTimeRect.height)
+            : radioTimeRect;
+        var radioNameRect = new Rect(drawnRadioRow.x + 78f,
+            drawnRadioRow.y + 8f,
+            Mathf.Max(24f, radioStatusRect.x - drawnRadioRow.x - 86f), 24f);
+        GUI.color = Color.white;
+        const string radioName = "@B1MENT RADIO";
+        GUI.Label(radioNameRect, radioName,
+            FitPhoneContactSingleLineStyle(contactNameStyle,
+                radioName, radioNameRect.width));
+        if (freestyleContactUnread)
+        {
+            GUI.color = acid;
+            GUI.Label(radioStatusRect, Loc("phone.contact.new_message"),
+                contactTimeStyle);
+        }
+        else
+        {
+            GUI.color = Color.white;
+            GUI.Label(radioTimeRect, Loc("career.event.time"),
+                contactTimeStyle);
+        }
+        GUI.color = Color.white;
+        var radioPreviewRect = new Rect(drawnRadioRow.x + 78f,
+            drawnRadioRow.y + 38f, drawnRadioRow.width - 98f, 36f);
+        var radioPreview = Loc("career.event.freestyle.title");
+        GUI.Label(radioPreviewRect, radioPreview,
+            FitPhoneContactPreviewStyle(contactPreviewStyle, radioPreview,
+                radioPreviewRect.width, radioPreviewRect.height));
+        GUI.color = freestyleContactUnread ? acid : beatRose;
+        GUI.DrawTexture(new Rect(drawnRadioRow.xMax - 12f,
+            drawnRadioRow.y + 36f, 4f, 4f), whiteTexture);
+        GUI.color = Color.white;
+        if (radioHovered)
+        {
+            frameTooltip = Loc("phone.contact.open");
+            UseHandCursor(radioRow);
+        }
+        if (GUI.Button(radioRow, GUIContent.none, GUIStyle.none))
+            OpenFreestyleRadioContact();
+        }
+
         for (var i = 0; i < publisherNames.Length; i++)
         {
             var unlocked = IsPhoneContactUnlocked(i);
@@ -2417,7 +2774,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var row = new Rect(0, visibleRowIndex * contactRowStep,
                 viewWidth - 4f, contactRowHeight);
             visibleRowIndex++;
-            var hovered = row.Contains(Event.current.mousePosition);
+            var hovered = contactViewportHovered &&
+                          row.Contains(Event.current.mousePosition);
             var pressed = hovered && Event.current.type == EventType.MouseDown && Event.current.button == 0;
             var drawnRow = DrawPhoneInsetPanel(row,
                 new Color(.058f, .042f, .078f),
@@ -2460,7 +2818,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 GUI.Label(timeRect, Loc(publisherMessageTimes[i]), contactTimeStyle);
             }
             var pendingTask = NextAvailableTaskForPublisher(i);
-            var preview = i == 0 && completedTasks[1] && !DreamIntroComplete()
+            var preview = i == 0 && completedTasks[1] && !DreamIntroComplete() &&
+                          AnonymousInterludeComplete()
                 ? SettingsText("新消息：两首了。聊聊？",
                     "NEW MESSAGE: TWO TRACKS IN. LET'S TALK.")
                 : i == 1 && !DjMikeIntroComplete()
@@ -2473,15 +2832,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? SettingsText($"新任务：《{BriefTitleAt(pendingTask)}》",
                     $"NEW JOB: {BriefTitleAt(pendingTask)}")
                 : Loc(publisherLastMessages[i]);
-            GUI.Label(new Rect(drawnRow.x + 78f, drawnRow.y + 38f,
-                    drawnRow.width - 98f, 36f),
-                preview, contactPreviewStyle);
+            var previewRect = new Rect(drawnRow.x + 78f,
+                drawnRow.y + 38f, drawnRow.width - 98f, 36f);
+            GUI.Label(previewRect, preview,
+                FitPhoneContactPreviewStyle(contactPreviewStyle, preview,
+                    previewRect.width, previewRect.height));
             GUI.color = acid;
             GUI.DrawTexture(new Rect(drawnRow.xMax - 12f, drawnRow.y + 36f, 4f, 4f), whiteTexture);
             GUI.color = Color.white;
 
-            UseHandCursor(row);
-            if (GUI.Button(row, new GUIContent("", Loc("phone.contact.open")), GUIStyle.none))
+            if (hovered)
+            {
+                frameTooltip = Loc("phone.contact.open");
+                UseHandCursor(row);
+            }
+            if (GUI.Button(row, GUIContent.none, GUIStyle.none))
             {
                 if (i == 1)
                     djMikeContactNew = false;
@@ -2497,13 +2862,95 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
         }
 
+        if (anonymousUnlocked)
+        {
+            var anonymousRow = new Rect(0, visibleRowIndex * contactRowStep,
+                viewWidth - 4f, contactRowHeight);
+            visibleRowIndex++;
+            var anonymousHovered = contactViewportHovered &&
+                                   anonymousRow.Contains(
+                                       Event.current.mousePosition);
+            var anonymousPressed = anonymousHovered &&
+                                   Event.current.type == EventType.MouseDown &&
+                                   Event.current.button == 0;
+            var drawnAnonymousRow = DrawPhoneInsetPanel(anonymousRow,
+                new Color(.052f, .032f, .063f), anonymousHovered,
+                anonymousPressed);
+            GUI.color = beatRose;
+            GUI.DrawTexture(new Rect(drawnAnonymousRow.x + 3f,
+                drawnAnonymousRow.y + 3f, 2f,
+                drawnAnonymousRow.height - 6f), whiteTexture);
+            var anonymousAvatar = new Rect(drawnAnonymousRow.x + 11f,
+                drawnAnonymousRow.y + 12f, 56f, 56f);
+            DrawContactAvatar(anonymousAvatar, UnknownContactIndex, true);
+
+            var anonymousTimeRect = new Rect(drawnAnonymousRow.xMax - 69f,
+                drawnAnonymousRow.y + 9f, 56f, 22f);
+            var anonymousStatusRect = anonymousContactUnread
+                ? new Rect(anonymousTimeRect.x - 40f, anonymousTimeRect.y,
+                    anonymousTimeRect.width + 40f,
+                    anonymousTimeRect.height)
+                : anonymousTimeRect;
+            var anonymousNameRect = new Rect(drawnAnonymousRow.x + 78f,
+                drawnAnonymousRow.y + 8f,
+                Mathf.Max(24f, anonymousStatusRect.x -
+                    drawnAnonymousRow.x - 86f), 24f);
+            var anonymousName = PublisherName(UnknownContactIndex);
+            GUI.color = Color.white;
+            GUI.Label(anonymousNameRect, anonymousName,
+                FitPhoneContactSingleLineStyle(contactNameStyle,
+                    anonymousName, anonymousNameRect.width));
+            if (anonymousContactUnread)
+            {
+                GUI.color = acid;
+                GUI.Label(anonymousStatusRect, Loc("phone.contact.new_message"),
+                    contactTimeStyle);
+            }
+            else
+            {
+                GUI.color = Color.white;
+                GUI.Label(anonymousTimeRect, Loc("contact.unknown.time"),
+                    contactTimeStyle);
+            }
+            GUI.color = Color.white;
+            var anonymousPreviewRect = new Rect(drawnAnonymousRow.x + 78f,
+                drawnAnonymousRow.y + 38f,
+                drawnAnonymousRow.width - 98f, 36f);
+            var anonymousPreview = AnonymousContactPreview();
+            GUI.Label(anonymousPreviewRect, anonymousPreview,
+                FitPhoneContactPreviewStyle(contactPreviewStyle,
+                    anonymousPreview, anonymousPreviewRect.width,
+                    anonymousPreviewRect.height));
+            GUI.color = anonymousContactUnread ? acid : beatRose;
+            GUI.DrawTexture(new Rect(drawnAnonymousRow.xMax - 12f,
+                drawnAnonymousRow.y + 36f, 4f, 4f), whiteTexture);
+            GUI.color = Color.white;
+            if (anonymousHovered)
+            {
+                frameTooltip = Loc("phone.contact.open");
+                UseHandCursor(anonymousRow);
+            }
+            if (GUI.Button(anonymousRow, GUIContent.none, GUIStyle.none))
+            {
+                anonymousContactUnread = false;
+                taskUnread = false;
+                contactsUnread = listenerContactNew || dissContactNew ||
+                                 producerContactUnread;
+                phoneNotificationWasPending = false;
+                selectedPublisher = UnknownContactIndex;
+                phoneAppPage = 4;
+                phoneScroll = Vector2.zero;
+            }
+        }
+
         if (producerUnlocked)
         {
             var producerRow = new Rect(0, visibleRowIndex * contactRowStep,
                 viewWidth - 4f, contactRowHeight);
             visibleRowIndex++;
-            var producerHovered = producerRow.Contains(
-                Event.current.mousePosition);
+            var producerHovered = contactViewportHovered &&
+                                  producerRow.Contains(
+                                      Event.current.mousePosition);
             var producerPressed = producerHovered &&
                                   Event.current.type == EventType.MouseDown &&
                                   Event.current.button == 0;
@@ -2556,18 +3003,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                             "I SENT THE PROJECT. DON'T LOSE IT.")
                         : SettingsText("收到。Beat 我留给别人了。",
                             "GOT IT. I GAVE THE BEAT TO SOMEONE ELSE.");
-            GUI.Label(new Rect(drawnProducerRow.x + 78f,
-                    drawnProducerRow.y + 38f,
-                    drawnProducerRow.width - 98f, 36f),
-                producerPreview, contactPreviewStyle);
+            var producerPreviewRect = new Rect(drawnProducerRow.x + 78f,
+                drawnProducerRow.y + 38f,
+                drawnProducerRow.width - 98f, 36f);
+            GUI.Label(producerPreviewRect, producerPreview,
+                FitPhoneContactPreviewStyle(contactPreviewStyle,
+                    producerPreview, producerPreviewRect.width,
+                    producerPreviewRect.height));
             GUI.color = producerContactUnread ? acid : beatLavender;
             GUI.DrawTexture(new Rect(drawnProducerRow.xMax - 12f,
                 drawnProducerRow.y + 36f, 4f, 4f), whiteTexture);
             GUI.color = Color.white;
-            if (producerHovered) UseHandCursor(producerRow);
-            if (GUI.Button(producerRow,
-                    new GUIContent("", Loc("phone.contact.open")),
-                    GUIStyle.none))
+            if (producerHovered)
+            {
+                frameTooltip = Loc("phone.contact.open");
+                UseHandCursor(producerRow);
+            }
+            if (GUI.Button(producerRow, GUIContent.none, GUIStyle.none))
             {
                 producerContactUnread = false;
                 taskUnread = false;
@@ -2582,7 +3034,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             viewWidth - 4f, contactRowHeight);
         if (dissUnlocked)
         {
-            var dissHovered = dissRow.Contains(Event.current.mousePosition);
+            var dissHovered = contactViewportHovered &&
+                              dissRow.Contains(Event.current.mousePosition);
             var dissPressed = dissHovered && Event.current.type == EventType.MouseDown &&
                               Event.current.button == 0;
             var drawnDissRow = DrawPhoneInsetPanel(dissRow,
@@ -2609,18 +3062,25 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(dissStatusRect, dissContactNew
                 ? Loc("phone.contact.new")
                 : Loc("contact.diss.time"), contactTimeStyle);
-            GUI.Label(new Rect(drawnDissRow.x + 78f, drawnDissRow.y + 38f,
-                    drawnDissRow.width - 98f, 36f),
-                dissContactNew
-                    ? SettingsText("地下 DISS 战入口已开启。",
-                        "UNDERGROUND DISS ENTRANCE IS NOW OPEN.")
-                    : Loc("contact.diss.last"), contactPreviewStyle);
+            var dissPreviewRect = new Rect(drawnDissRow.x + 78f,
+                drawnDissRow.y + 38f, drawnDissRow.width - 98f, 36f);
+            var dissPreview = dissContactNew
+                ? SettingsText("地下 DISS 战入口已开启。",
+                    "UNDERGROUND DISS ENTRANCE IS NOW OPEN.")
+                : Loc("contact.diss.last");
+            GUI.Label(dissPreviewRect, dissPreview,
+                FitPhoneContactPreviewStyle(contactPreviewStyle, dissPreview,
+                    dissPreviewRect.width, dissPreviewRect.height));
             GUI.color = warning;
             GUI.DrawTexture(new Rect(drawnDissRow.xMax - 12f,
                 drawnDissRow.y + 36f, 4f, 4f), whiteTexture);
             GUI.color = Color.white;
-            if (dissHovered) UseHandCursor(dissRow);
-            if (GUI.Button(dissRow, new GUIContent("", Loc("contact.diss.open")), GUIStyle.none))
+            if (dissHovered)
+            {
+                frameTooltip = Loc("contact.diss.open");
+                UseHandCursor(dissRow);
+            }
+            if (GUI.Button(dissRow, GUIContent.none, GUIStyle.none))
             {
                 dissContactNew = false;
                 selectedPublisher = DissContactIndex;
@@ -2645,8 +3105,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return fitted;
     }
 
+    private GUIStyle FitPhoneContactPreviewStyle(GUIStyle source,
+        string text, float availableWidth, float availableHeight)
+    {
+        var fitted = new GUIStyle(source);
+        var content = new GUIContent(text ?? "");
+        while (fitted.fontSize > 10 &&
+               fitted.CalcHeight(content, availableWidth) > availableHeight)
+            fitted.fontSize--;
+        return fitted;
+    }
+
     private void DrawPhoneContactChat(Rect phone)
     {
+        if (selectedPublisher == RadioContactIndex)
+        {
+            DrawFreestyleRadioContactChat(phone);
+            return;
+        }
         if (!IsPhoneContactUnlocked(selectedPublisher))
         {
             selectedPublisher = -1;
@@ -2665,7 +3141,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawProducerContactChat(phone);
             return;
         }
-        if (selectedPublisher < 0 || selectedPublisher >= publisherNames.Length)
+        if (selectedPublisher != UnknownContactIndex &&
+            (selectedPublisher < 0 || selectedPublisher >= publisherNames.Length))
         {
             phoneAppPage = 1;
             return;
@@ -2724,7 +3201,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             PublisherRole(selectedPublisher), identityRoleStyle);
         GUI.color = Color.white;
 
-        if (selectedPublisher == 0 && completedTasks[1] && !completedTasks[2])
+        if (selectedPublisher == 0 && completedTasks[1] && !completedTasks[2] &&
+            AnonymousInterludeComplete() && producerFeatStoryComplete)
         {
             DrawBossDreamInteractiveChat(phone, contentX, contentWidth);
             return;
@@ -2736,6 +3214,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (selectedPublisher == 1)
         {
             DrawDjMikeInteractiveChat(phone, contentX, contentWidth);
+            return;
+        }
+
+        if (selectedPublisher == UnknownContactIndex)
+        {
+            DrawAnonymousInteractiveChat(phone, contentX, contentWidth);
             return;
         }
 
@@ -2822,6 +3306,127 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             contentWidth, 126f);
         DrawPhoneContactMissionCard(missionCard, job);
         GUI.enabled = true;
+    }
+
+    private void DrawFreestyleRadioContactChat(Rect phone)
+    {
+        EnsureFreestyleVisuals();
+        var contentX = phone.x + 30f;
+        var contentWidth = phone.width - 60f;
+        var identityPanel = new Rect(contentX, phone.y + 101f,
+            contentWidth, 76f);
+        DrawPhoneInsetPanel(identityPanel, new Color(.035f, .020f, .046f),
+            false, false);
+
+        var backButton = new Rect(identityPanel.x + 8f,
+            identityPanel.y + 11f, 48f, 52f);
+        if (DrawPhoneActionButton(backButton, "<"))
+        {
+            selectedPublisher = -1;
+            phoneAppPage = 1;
+            phoneScroll = Vector2.zero;
+            return;
+        }
+
+        var avatar = new Rect(identityPanel.x + 65f,
+            identityPanel.y + 8f, 60f, 60f);
+        DrawContactAvatar(avatar, RadioContactIndex, true);
+        var nameStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 15,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var roleStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 10,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var copyX = avatar.xMax + 11f;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(copyX, identityPanel.y + 13f,
+            identityPanel.xMax - copyX - 10f, 25f),
+            "@B1MENT RADIO", nameStyle);
+        GUI.color = beatRose;
+        GUI.Label(new Rect(copyX, identityPanel.y + 41f,
+            identityPanel.xMax - copyX - 10f, 18f),
+            SettingsText("地下电台 // 主持人在线",
+                "UNDERGROUND RADIO // HOST ONLINE"), roleStyle);
+        GUI.color = Color.white;
+
+        var messagePanel = new Rect(contentX, phone.y + 188f,
+            contentWidth, 328f);
+        DrawPhoneInsetPanel(messagePanel, new Color(.018f, .013f, .026f),
+            false, false);
+        GUI.color = beatIce;
+        GUI.Label(new Rect(messagePanel.x + 16f, messagePanel.y + 12f,
+            messagePanel.width - 32f, 20f),
+            Loc("career.event.freestyle.sender") + "  ·  " +
+            Loc("career.event.time"), phoneNavStyle);
+        GUI.color = acid;
+        GUI.Label(new Rect(messagePanel.x + 16f, messagePanel.y + 38f,
+            messagePanel.width - 32f, 34f),
+            Loc("career.event.freestyle.title"), phoneContactNameStyle);
+        GUI.color = Color.white;
+
+        if (careerEventResolved)
+        {
+            var resultStyle = new GUIStyle(bodyStyle)
+            {
+                fontSize = 15,
+                alignment = TextAnchor.UpperLeft,
+                wordWrap = true,
+                clipping = TextClipping.Clip,
+                padding = new RectOffset(0, 0, 0, 0)
+            };
+            GUI.Label(new Rect(messagePanel.x + 18f,
+                messagePanel.y + 92f, messagePanel.width - 36f, 170f),
+                careerEventResult, resultStyle);
+            if (DrawPhoneActionButton(new Rect(contentX,
+                    phone.y + 536f, contentWidth, 52f),
+                    Loc("phone.contact.back"), true))
+            {
+                careerEventPending = false;
+                careerEventResolved = false;
+                selectedPublisher = -1;
+                phoneAppPage = 1;
+                phoneScroll = Vector2.zero;
+            }
+            return;
+        }
+
+        var messageStyle = new GUIStyle(bodyStyle)
+        {
+            fontSize = UsesEnglishContent() ? 13 : 15,
+            alignment = TextAnchor.UpperLeft,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(messagePanel.x + 18f, messagePanel.y + 78f,
+            messagePanel.width - 36f, 166f),
+            Loc("career.event.freestyle.body"), messageStyle);
+        var reward = new Rect(messagePanel.x + 14f,
+            messagePanel.yMax - 68f, messagePanel.width - 28f, 52f);
+        DrawPhoneInsetPanel(reward, new Color(.12f, .075f, .17f),
+            false, false);
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(reward.x + 12f, reward.y + 8f,
+            reward.width - 24f, reward.height - 16f),
+            Loc("career.event.freestyle.reward"), smallStyle);
+        GUI.color = Color.white;
+
+        var actionY = phone.y + 536f;
+        if (DrawPhoneActionButton(new Rect(contentX, actionY,
+                contentWidth, 52f),
+                Loc("career.event.freestyle.accept"), true))
+            ResolveCareerEvent(true);
     }
 
     private void DrawPhoneContactMissionCard(Rect card, int job)
@@ -3119,8 +3724,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 AddDjMikeLine(lines, false,
                     "放心，我只是以前在那个地下室办过活动。",
                     "RELAX. I JUST USED TO RUN EVENTS IN THAT BASEMENT.");
-                AddDjMikeLine(lines, true,
-                    "“只是”用得很好。", "NICE USE OF 'JUST'.");
                 AddDjMikeLine(lines, false,
                     "那地方以前挺热闹的。\n现在应该没几个人记得了。",
                     "THAT PLACE USED TO BE BUSY.\nPROBABLY NOT MANY PEOPLE REMEMBER IT NOW.");
@@ -3316,6 +3919,857 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return djMikeResponseRevealCount <
                DjMikeResponseLines(djMikeDialogueStep - 1,
                    djMikeDialogueChoices[djMikeDialogueStep - 1]).Count;
+    }
+
+    private void DrawAnonymousInteractiveChat(Rect phone, float contentX,
+        float contentWidth)
+    {
+        var track05 = anonymousTrack05Unlocked;
+        var heartbreakJoke = !track05 && anonymousHeartbreakJokeUnlocked;
+        if (track05) UpdateAnonymousTrack05DialogueReveal();
+        else if (heartbreakJoke) UpdateAnonymousHeartbreakDialogueReveal();
+        else UpdateAnonymousDialogueReveal();
+        var conversation = track05
+            ? BuildAnonymousTrack05Conversation()
+            : heartbreakJoke
+                ? BuildAnonymousHeartbreakConversation()
+                : BuildAnonymousConversation();
+        var waitingForReply = track05
+            ? AnonymousTrack05ResponsePending() || Track05ReviewPending()
+            : heartbreakJoke
+                ? AnonymousHeartbreakResponsePending()
+                : AnonymousResponsePending();
+        var optionsVisible = track05
+            ? anonymousTrack05DialogueStep == 0 && !waitingForReply
+            : heartbreakJoke
+                ? anonymousHeartbreakDialogueStep == 0 && !waitingForReply
+                : anonymousDialogueStep == 0 && !waitingForReply;
+        const float chatHeight = 292f;
+        var scrollArea = new Rect(contentX, phone.y + 187f,
+            contentWidth, chatHeight);
+        DrawPhoneInsetPanel(scrollArea, new Color(.012f, .012f, .022f),
+            false, false);
+        var viewport = new Rect(scrollArea.x + 5f, scrollArea.y + 5f,
+            scrollArea.width - 10f, scrollArea.height - 10f);
+        var viewWidth = contentWidth - 18f;
+        var bubbleWidth = viewWidth - 64f;
+        var style = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 13,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var heights = new float[conversation.Count];
+        var viewHeight = 4f;
+        for (var index = 0; index < conversation.Count; index++)
+        {
+            var textHeight = style.CalcHeight(
+                new GUIContent(conversation[index].text), bubbleWidth - 24f);
+            heights[index] = Mathf.Max(48f, textHeight + 21f);
+            viewHeight += heights[index] + 10f;
+        }
+        viewHeight = Mathf.Max(viewport.height, viewHeight + 4f);
+        phoneScroll = BeginFunctionalVerticalScrollView(viewport, phoneScroll,
+            new Rect(0f, 0f, viewWidth, viewHeight));
+        var messageY = 4f;
+        for (var index = 0; index < conversation.Count; index++)
+        {
+            var message = conversation[index];
+            var bubbleX = message.mine ? viewWidth - bubbleWidth - 5f : 42f;
+            var bubble = new Rect(bubbleX, messageY, bubbleWidth,
+                heights[index]);
+            if (!message.mine)
+                DrawContactAvatar(new Rect(3f, messageY + 5f, 34f, 34f),
+                    UnknownContactIndex, true);
+            GUI.color = message.mine ? new Color(.16f, .065f, .21f) :
+                new Color(.055f, .043f, .073f);
+            GUI.DrawTexture(bubble, whiteTexture);
+            GUI.color = message.mine ? beatRose : new Color(.43f, .23f, .54f);
+            GUI.DrawTexture(new Rect(bubble.x, bubble.y, bubble.width, 1f),
+                whiteTexture);
+            GUI.DrawTexture(new Rect(message.mine ? bubble.xMax - 3f : bubble.x,
+                bubble.y, 3f, bubble.height), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(bubble.x + 12f, bubble.y + 7f,
+                    bubble.width - 24f, bubble.height - 16f),
+                message.text, style);
+            messageY += bubble.height + 10f;
+        }
+        EndFunctionalVerticalScrollView(viewport, ref phoneScroll, viewHeight);
+
+        if (waitingForReply)
+        {
+            DrawPhoneTypingIndicator(new Rect(contentX, phone.y + 489f,
+                contentWidth, 42f), PublisherName(UnknownContactIndex));
+            return;
+        }
+
+        if (optionsVisible)
+        {
+            var options = track05
+                ? AnonymousTrack05ReplyOptions()
+                : heartbreakJoke
+                    ? AnonymousHeartbreakReplyOptions()
+                    : AnonymousReplyOptions();
+            var optionY = phone.y + 489f;
+            for (var option = 0; option < options.Length; option++)
+            {
+                var rect = new Rect(contentX, optionY + option * 42f,
+                    contentWidth, 38f);
+                if (!DrawDjMikeReplyButton(rect, options[option], option))
+                    continue;
+                if (track05)
+                    SelectAnonymousTrack05Reply(option,
+                        options[option].tone);
+                else if (heartbreakJoke)
+                    SelectAnonymousHeartbreakReply(option, options[option].tone);
+                else
+                    SelectAnonymousReply(option, options[option].tone);
+                return;
+            }
+            return;
+        }
+
+        if (track05 && !track05MissionAccepted)
+        {
+            DrawTrack05MissionCard(new Rect(contentX, phone.y + 489f,
+                contentWidth, 126f));
+            return;
+        }
+
+        if (track05 && track05BeatActive && !track05DemoSubmitted)
+        {
+            var activePanel = new Rect(contentX, phone.y + 489f,
+                contentWidth, 82f);
+            DrawPhoneInsetPanel(activePanel, new Color(.038f, .030f, .050f),
+                false, false);
+            GUI.color = beatIce;
+            GUI.Label(new Rect(activePanel.x + 14f, activePanel.y + 6f,
+                    activePanel.width - 28f, 24f),
+                SettingsText("TRACK 05 // BEAT 草稿进行中",
+                    "TRACK 05 // BEAT DRAFT ACTIVE"), phoneNavStyle);
+            GUI.color = Color.white;
+            if (DrawPhoneActionButton(new Rect(activePanel.x + 12f,
+                    activePanel.y + 38f, activePanel.width - 24f, 34f),
+                    SettingsText("继续制作 Beat >", "CONTINUE BEAT >"), true))
+                ResumeTrack05BeatDemo();
+            return;
+        }
+
+        var donePanel = new Rect(contentX, phone.y + 489f,
+            contentWidth, 42f);
+        if (track05 && storyFlags.producerContact3Complete &&
+            feyaArrivalPending)
+        {
+            if (DrawPhoneActionButton(donePanel,
+                    Loc("story.feya.arrival.end_chat"), true))
+            {
+                PlayDialogueChoiceConfirm();
+                phoneOpen = false;
+                selectedPublisher = -1;
+            }
+            return;
+        }
+        DrawPhoneInsetPanel(donePanel, new Color(.025f, .023f, .032f),
+            false, false);
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(donePanel.x + 14f, donePanel.y + 4f,
+                donePanel.width - 28f, donePanel.height - 8f),
+            Loc("contact.unknown.done"), phoneNavStyle);
+        GUI.color = Color.white;
+    }
+
+    private List<DjMikeChatLine> BuildAnonymousConversation()
+    {
+        var result = new List<DjMikeChatLine>();
+        for (var index = 0; index < 4; index++)
+        {
+            result.Add(new DjMikeChatLine
+            {
+                mine = index == 1,
+                text = Loc($"contact.unknown.opening.{index}")
+            });
+        }
+        if (anonymousDialogueStep <= 0 || anonymousDialogueChoice < 0)
+            return result;
+
+        result.Add(new DjMikeChatLine
+        {
+            mine = true,
+            text = Loc($"contact.unknown.reply.{anonymousDialogueChoice}")
+        });
+        AddRevealedDjMikeLines(result, AnonymousResponseLines(),
+            anonymousResponseRevealCount);
+        return result;
+    }
+
+    private List<DjMikeChatLine> AnonymousResponseLines()
+    {
+        var lines = new List<DjMikeChatLine>();
+        if (anonymousDialogueChoice < 0) return lines;
+        for (var index = 0; index < 2; index++)
+        {
+            lines.Add(new DjMikeChatLine
+            {
+                // Only response B has a second PLAYER line. A and C are two
+                // consecutive UNKNOWN messages, matching the authored script.
+                mine = anonymousDialogueChoice == 1 && index == 1,
+                text = Loc($"contact.unknown.branch.{anonymousDialogueChoice}.{index}")
+            });
+        }
+        for (var index = 0; index < 4; index++)
+        {
+            lines.Add(new DjMikeChatLine
+            {
+                mine = index == 0 || index == 2,
+                text = Loc($"contact.unknown.merge.{index}")
+            });
+        }
+        return lines;
+    }
+
+    private DjMikeReplyOption[] AnonymousReplyOptions()
+    {
+        return new[]
+        {
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Weird,
+                text = Loc("contact.unknown.reply.0")
+            },
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Savage,
+                text = Loc("contact.unknown.reply.1")
+            },
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Deadpan,
+                text = Loc("contact.unknown.reply.2")
+            }
+        };
+    }
+
+    private void SelectAnonymousReply(int option, ProtagonistReplyTone tone)
+    {
+        if (anonymousDialogueStep != 0 || option < 0 || option > 2) return;
+        PlayDialogueChoiceConfirm();
+        anonymousDialogueChoice = option;
+        anonymousDialogueStep = 1;
+        anonymousResponseRevealCount = 0;
+        anonymousNextRevealAt = Time.unscaledTime + .62f;
+        if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
+        else if (tone == ProtagonistReplyTone.Weird) protagonistWeird++;
+        else protagonistSavage++;
+        phoneScroll = new Vector2(0f, 99999f);
+        status = Loc("contact.unknown.typing");
+    }
+
+    private void UpdateAnonymousDialogueReveal()
+    {
+        if (!AnonymousResponsePending() ||
+            Time.unscaledTime < anonymousNextRevealAt)
+            return;
+        anonymousResponseRevealCount++;
+        anonymousNextRevealAt = Time.unscaledTime + .76f;
+        phoneScroll = new Vector2(0f, 99999f);
+        PlayReleaseSfx(releaseTickClip,
+            .94f + anonymousResponseRevealCount * .018f, .30f);
+        if (AnonymousResponsePending()) return;
+
+        // This interlude deliberately yields the notification queue to the
+        // producer only after the entire exchange has been read.
+        storyFlags.producerContact1Complete = true;
+        UnlockProducerFeatAfterAnonymous();
+        taskUnread = true;
+        contactsUnread = taskUnread || listenerContactNew || dissContactNew ||
+                         producerContactUnread;
+        phoneNotificationWasPending = false;
+        status = Loc("contact.unknown.done");
+    }
+
+    private void UnlockProducerFeatAfterAnonymous()
+    {
+        if (producerFeatStoryComplete || producerCollabActive ||
+            careerEventSeen[ProducerInviteEventIndex]) return;
+        careerEventSeen[ProducerInviteEventIndex] = true;
+        careerEventIndex = ProducerInviteEventIndex;
+        careerEventPending = true;
+        careerEventResolved = false;
+        careerEventResult = "";
+        producerContactUnread = true;
+        producerContactAccepted = false;
+        ResetProducerFeatDialogue();
+        phoneNotificationWasPending = false;
+        ShowPhoneMessagePopup(ProducerContactIndex);
+    }
+
+    private bool AnonymousResponsePending()
+    {
+        return anonymousDialogueStep > 0 && anonymousResponseRevealCount <
+               AnonymousResponseLines().Count;
+    }
+
+    private bool AnonymousInterludeComplete()
+    {
+        return !anonymousContactUnlocked ||
+               storyFlags.producerContact1Complete;
+    }
+
+    private void ResetAnonymousDialogue()
+    {
+        anonymousDialogueStep = 0;
+        anonymousDialogueChoice = -1;
+        anonymousResponseRevealCount = 0;
+        anonymousNextRevealAt = Time.unscaledTime + .34f;
+        storyFlags.producerContact1Complete = false;
+    }
+
+    private List<DjMikeChatLine> BuildAnonymousHeartbreakConversation()
+    {
+        var result = new List<DjMikeChatLine>
+        {
+            new DjMikeChatLine
+            {
+                mine = false,
+                text = Loc("contact.unknown.heartbreak.opening")
+            }
+        };
+        if (anonymousHeartbreakDialogueStep <= 0 ||
+            anonymousHeartbreakDialogueChoice < 0)
+            return result;
+
+        result.Add(new DjMikeChatLine
+        {
+            mine = true,
+            text = Loc($"contact.unknown.heartbreak.reply.{anonymousHeartbreakDialogueChoice}")
+        });
+        AddRevealedDjMikeLines(result, AnonymousHeartbreakResponseLines(),
+            anonymousHeartbreakResponseRevealCount);
+        return result;
+    }
+
+    private List<DjMikeChatLine> AnonymousHeartbreakResponseLines()
+    {
+        var lines = new List<DjMikeChatLine>();
+        if (anonymousHeartbreakDialogueChoice < 0) return lines;
+        var branchCount = anonymousHeartbreakDialogueChoice == 2 ? 2 : 3;
+        for (var index = 0; index < branchCount; index++)
+        {
+            lines.Add(new DjMikeChatLine
+            {
+                // A and B alternate UNKNOWN / PLAYER / UNKNOWN. C is two
+                // consecutive UNKNOWN messages before the shared ending.
+                mine = anonymousHeartbreakDialogueChoice < 2 && index == 1,
+                text = Loc($"contact.unknown.heartbreak.branch.{anonymousHeartbreakDialogueChoice}.{index}")
+            });
+        }
+        for (var index = 0; index < 8; index++)
+        {
+            lines.Add(new DjMikeChatLine
+            {
+                mine = index == 0 || index == 2 || index == 5,
+                text = Loc($"contact.unknown.heartbreak.merge.{index}")
+            });
+        }
+        return lines;
+    }
+
+    private DjMikeReplyOption[] AnonymousHeartbreakReplyOptions()
+    {
+        return new[]
+        {
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Weird,
+                text = Loc("contact.unknown.heartbreak.reply.0")
+            },
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Deadpan,
+                text = Loc("contact.unknown.heartbreak.reply.1")
+            },
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Savage,
+                text = Loc("contact.unknown.heartbreak.reply.2")
+            }
+        };
+    }
+
+    private void SelectAnonymousHeartbreakReply(int option,
+        ProtagonistReplyTone tone)
+    {
+        if (anonymousHeartbreakDialogueStep != 0 || option < 0 || option > 2)
+            return;
+        PlayDialogueChoiceConfirm();
+        anonymousHeartbreakDialogueChoice = option;
+        anonymousHeartbreakDialogueStep = 1;
+        anonymousHeartbreakResponseRevealCount = 0;
+        anonymousHeartbreakNextRevealAt = Time.unscaledTime + .62f;
+        if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
+        else if (tone == ProtagonistReplyTone.Weird) protagonistWeird++;
+        else protagonistSavage++;
+        phoneScroll = new Vector2(0f, 99999f);
+        status = Loc("contact.unknown.typing");
+    }
+
+    private void UpdateAnonymousHeartbreakDialogueReveal()
+    {
+        if (!AnonymousHeartbreakResponsePending() ||
+            Time.unscaledTime < anonymousHeartbreakNextRevealAt)
+            return;
+        anonymousHeartbreakResponseRevealCount++;
+        anonymousHeartbreakNextRevealAt = Time.unscaledTime + .76f;
+        phoneScroll = new Vector2(0f, 99999f);
+        PlayReleaseSfx(releaseTickClip,
+            .94f + anonymousHeartbreakResponseRevealCount * .014f, .30f);
+        if (AnonymousHeartbreakResponsePending()) return;
+
+        storyFlags.producerContact2Complete = true;
+        track05InvitePending = true;
+        taskUnread = true;
+        contactsUnread = taskUnread || listenerContactNew || dissContactNew ||
+                         producerContactUnread;
+        phoneNotificationWasPending = false;
+        status = Loc("contact.unknown.done");
+    }
+
+    private bool AnonymousHeartbreakResponsePending()
+    {
+        return anonymousHeartbreakDialogueStep > 0 &&
+               anonymousHeartbreakResponseRevealCount <
+               AnonymousHeartbreakResponseLines().Count;
+    }
+
+    private void ResetAnonymousHeartbreakDialogue()
+    {
+        anonymousHeartbreakDialogueStep = 0;
+        anonymousHeartbreakDialogueChoice = -1;
+        anonymousHeartbreakResponseRevealCount = 0;
+        anonymousHeartbreakNextRevealAt = Time.unscaledTime + .34f;
+        storyFlags.producerContact2Complete = false;
+    }
+
+    private void ActivateTrack05Invite()
+    {
+        if (!track05InvitePending || anonymousTrack05Unlocked) return;
+        track05InvitePending = false;
+        anonymousContactUnlocked = true;
+        anonymousTrack05Unlocked = true;
+        anonymousContactUnread = true;
+        ResetAnonymousTrack05Dialogue();
+        taskUnread = true;
+        contactsUnread = true;
+        phoneNotificationWasPending = false;
+        ShowPhoneMessagePopup(UnknownContactIndex);
+        status = SettingsText(
+            "手机正在震动 · UNKNOWN 发来了一个制作题目",
+            "PHONE BUZZING // UNKNOWN SENT A PRODUCTION CHALLENGE");
+    }
+
+    private List<DjMikeChatLine> BuildAnonymousTrack05Conversation()
+    {
+        var result = new List<DjMikeChatLine>();
+        for (var index = 0; index < 7; index++)
+        {
+            result.Add(new DjMikeChatLine
+            {
+                mine = index == 1 || index == 3 || index == 5,
+                text = Loc($"contact.unknown.track05.opening.{index}")
+            });
+        }
+        if (anonymousTrack05DialogueStep <= 0 ||
+            anonymousTrack05DialogueChoice < 0)
+            return result;
+
+        result.Add(new DjMikeChatLine
+        {
+            mine = true,
+            text = Loc($"contact.unknown.track05.reply.{anonymousTrack05DialogueChoice}")
+        });
+        AddRevealedDjMikeLines(result, AnonymousTrack05ResponseLines(),
+            anonymousTrack05ResponseRevealCount);
+
+        if (!track05DemoSubmitted) return result;
+        result.Add(new DjMikeChatLine
+        {
+            mine = true,
+            text = Loc("contact.unknown.track05.demo")
+        });
+        AddRevealedDjMikeLines(result, Track05ReviewLines(),
+            track05ReviewRevealCount);
+        return result;
+    }
+
+    private List<DjMikeChatLine> AnonymousTrack05ResponseLines()
+    {
+        var lines = new List<DjMikeChatLine>();
+        if (anonymousTrack05DialogueChoice < 0) return lines;
+        var branchCount = anonymousTrack05DialogueChoice == 1 ? 2 : 1;
+        for (var index = 0; index < branchCount; index++)
+        {
+            lines.Add(new DjMikeChatLine
+            {
+                mine = false,
+                text = Loc($"contact.unknown.track05.branch.{anonymousTrack05DialogueChoice}.{index}")
+            });
+        }
+        for (var index = 0; index < 4; index++)
+        {
+            lines.Add(new DjMikeChatLine
+            {
+                mine = false,
+                text = Loc($"contact.unknown.track05.merge.{index}")
+            });
+        }
+        return lines;
+    }
+
+    private DjMikeReplyOption[] AnonymousTrack05ReplyOptions()
+    {
+        return new[]
+        {
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Deadpan,
+                text = Loc("contact.unknown.track05.reply.0")
+            },
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Savage,
+                text = Loc("contact.unknown.track05.reply.1")
+            },
+            new DjMikeReplyOption
+            {
+                tone = ProtagonistReplyTone.Weird,
+                text = Loc("contact.unknown.track05.reply.2")
+            }
+        };
+    }
+
+    private void SelectAnonymousTrack05Reply(int option,
+        ProtagonistReplyTone tone)
+    {
+        if (anonymousTrack05DialogueStep != 0 || option < 0 || option > 2)
+            return;
+        PlayDialogueChoiceConfirm();
+        anonymousTrack05DialogueChoice = option;
+        anonymousTrack05DialogueStep = 1;
+        anonymousTrack05ResponseRevealCount = 0;
+        anonymousTrack05NextRevealAt = Time.unscaledTime + .62f;
+        if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
+        else if (tone == ProtagonistReplyTone.Weird) protagonistWeird++;
+        else protagonistSavage++;
+        phoneScroll = new Vector2(0f, 99999f);
+        status = Loc("contact.unknown.typing");
+    }
+
+    private void UpdateAnonymousTrack05DialogueReveal()
+    {
+        if (AnonymousTrack05ResponsePending())
+        {
+            if (Time.unscaledTime < anonymousTrack05NextRevealAt) return;
+            anonymousTrack05ResponseRevealCount++;
+            anonymousTrack05NextRevealAt = Time.unscaledTime + .74f;
+            phoneScroll = new Vector2(0f, 99999f);
+            PlayReleaseSfx(releaseTickClip,
+                .94f + anonymousTrack05ResponseRevealCount * .014f, .30f);
+            if (!AnonymousTrack05ResponsePending())
+                status = SettingsText("TRACK 05 // PRODUCTION BRIEF 已送达",
+                    "TRACK 05 // PRODUCTION BRIEF RECEIVED");
+            return;
+        }
+
+        if (!Track05ReviewPending() ||
+            Time.unscaledTime < track05NextReviewRevealAt) return;
+        track05ReviewRevealCount++;
+        track05NextReviewRevealAt = Time.unscaledTime + .82f;
+        phoneScroll = new Vector2(0f, 99999f);
+        PlayReleaseSfx(releaseTickClip,
+            .96f + track05ReviewRevealCount * .014f, .32f);
+        if (Track05ReviewPending()) return;
+
+        storyFlags.producerContact3Complete = true;
+        feyaArrivalPending = true;
+        completedTasks[4] = true;
+        completedTaskAttempts[4]++;
+        completedTaskVocalScores[4] = 0;
+        completedTaskScores[4] = track05ReviewTier == 0 ? 88 :
+            track05ReviewTier == 1 ? 72 : 55;
+        completedTaskBeatScores[4] = completedTaskScores[4];
+        completedTaskGrades[4] = track05ReviewTier == 0 ? "A" :
+            track05ReviewTier == 1 ? "B" : "C";
+        completedTaskBossComments[4] =
+            Loc($"contact.unknown.track05.review.{track05ReviewTier}." +
+                (track05ReviewTier == 1 ? "4" : "2"));
+        completedTaskAudienceComments[4] = "";
+        track05BeatActive = false;
+        briefIndex = 5;
+        lyrics = SuggestedLyrics();
+        taskUnread = AvailableJobCount() > 5;
+        contactsUnread = taskUnread || listenerContactNew || dissContactNew ||
+                         producerContactUnread;
+        phoneNotificationWasPending = false;
+        status = SettingsText("TRACK 05 完成 // UNKNOWN 说明天会过来",
+            "TRACK 05 COMPLETE // UNKNOWN IS COMING BY TOMORROW");
+    }
+
+    private bool AnonymousTrack05ResponsePending()
+    {
+        return anonymousTrack05DialogueStep > 0 &&
+               anonymousTrack05ResponseRevealCount <
+               AnonymousTrack05ResponseLines().Count;
+    }
+
+    private bool Track05ReviewPending()
+    {
+        return track05DemoSubmitted && track05ReviewRevealCount <
+               Track05ReviewLines().Count;
+    }
+
+    private List<DjMikeChatLine> Track05ReviewLines()
+    {
+        var lines = new List<DjMikeChatLine>();
+        if (!track05DemoSubmitted) return lines;
+        var branchCount = track05ReviewTier == 1 ? 5 : 3;
+        for (var index = 0; index < branchCount; index++)
+        {
+            lines.Add(new DjMikeChatLine
+            {
+                mine = index == 1 ||
+                       (track05ReviewTier == 1 && index == 3),
+                text = track05ReviewTier == 1 && index == 2
+                    ? LocFormat("contact.unknown.track05.review.1.2",
+                        track05SubmittedMelodyNotes)
+                    : Loc($"contact.unknown.track05.review.{track05ReviewTier}.{index}")
+            });
+        }
+        for (var index = 0; index < 4; index++)
+        {
+            lines.Add(new DjMikeChatLine
+            {
+                mine = index == 2,
+                text = Loc($"contact.unknown.track05.return.{index}")
+            });
+        }
+        return lines;
+    }
+
+    private void ResetAnonymousTrack05Dialogue()
+    {
+        anonymousTrack05DialogueStep = 0;
+        track05InvitePending = false;
+        anonymousTrack05DialogueChoice = -1;
+        anonymousTrack05ResponseRevealCount = 0;
+        anonymousTrack05NextRevealAt = Time.unscaledTime + .34f;
+        track05MissionAccepted = false;
+        track05BeatActive = false;
+        track05DemoSubmitted = false;
+        track05ReviewRevealCount = 0;
+        track05NextReviewRevealAt = 0f;
+        track05ReviewTier = 2;
+        track05SubmittedMelodyNotes = 0;
+        storyFlags.producerContact3Complete = false;
+        storyFlags.producerArrivalComplete = false;
+        feyaArrivalPending = false;
+        feyaArrivalActive = false;
+        feyaArrivalPhase = 0;
+        feyaArrivalDialogueIndex = 0;
+        feyaArrivalChoice = -1;
+        feyaArrivalPauseUntil = 0f;
+        feyaArrivalLastVisibleCount = 0;
+        ending.reunion = 0;
+        ending.future = 0;
+    }
+
+    private void DrawTrack05MissionCard(Rect card)
+    {
+        var drawn = DrawPhoneInsetPanel(card,
+            new Color(.048f, .032f, .061f), false, false);
+        GUI.color = beatRose;
+        GUI.DrawTexture(new Rect(drawn.x + 4f, drawn.y + 4f, 3f,
+            drawn.height - 8f), whiteTexture);
+        GUI.color = beatIce;
+        GUI.Label(new Rect(drawn.x + 15f, drawn.y + 6f,
+                drawn.width - 30f, 18f),
+            "TRACK 05 // PRODUCTION BRIEF", phoneNavStyle);
+        var briefStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.UpperLeft,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.color = Color.white;
+        GUI.Label(new Rect(drawn.x + 15f, drawn.y + 28f,
+                drawn.width - 30f, 55f),
+            SettingsText(
+                "DRUMS: SIMPLE\nMELODY: SIMPLE / LIMITED NOTES\nLYRICS: NOT REQUIRED",
+                "DRUMS: SIMPLE\nMELODY: SIMPLE / LIMITED NOTES\nLYRICS: NOT REQUIRED"),
+            briefStyle);
+        if (DrawPhoneActionButton(new Rect(drawn.x + 14f,
+                drawn.yMax - 39f, drawn.width - 28f, 32f),
+                SettingsText("开始制作 Beat >", "START BEAT >"), true))
+            StartTrack05BeatDemo();
+    }
+
+    private void StartTrack05BeatDemo()
+    {
+        PlayDialogueChoiceConfirm();
+        track05MissionAccepted = true;
+        track05BeatActive = true;
+        track05DemoSubmitted = false;
+        briefIndex = 4;
+        lyrics = "";
+        beatWorkspaceNeedsFreshStart = true;
+        phoneOpen = false;
+        selectedPublisher = -1;
+        EnterBeatWorkspace(true);
+        SetBeatBossFeedback(SettingsText(
+            "TRACK 05：鼓别塞满，Melody 别绕。留空间。",
+            "TRACK 05: KEEP THE DRUMS AND MELODY SIMPLE. LEAVE SPACE."));
+        status = SettingsText(
+            "TRACK 05 // 只制作 Beat · 保存后直接发送 Demo 给 UNKNOWN",
+            "TRACK 05 // BEAT ONLY · SAVE TO SEND THE DEMO TO UNKNOWN");
+    }
+
+    private void ResumeTrack05BeatDemo()
+    {
+        PlayDialogueChoiceConfirm();
+        phoneOpen = false;
+        selectedPublisher = -1;
+        briefIndex = 4;
+        track05BeatActive = true;
+        stage = Stage.Beat;
+        RebuildBeat(playImmediately: false);
+        status = SettingsText(
+            "TRACK 05 Beat 草稿已恢复 · 保存后直接提交 Demo",
+            "TRACK 05 BEAT DRAFT RESTORED · SAVE TO SUBMIT THE DEMO");
+    }
+
+    private void SubmitTrack05BeatDemo()
+    {
+        if (!track05BeatActive || briefIndex != 4) return;
+        if (beatboxMode) StopBeatboxRecording();
+        if (melodyPadMode) StopMelodyPadRecording();
+        var beat = AnalyzeBeat();
+        var melody = AnalyzeMelody();
+        track05SubmittedMelodyNotes = melody.noteCount;
+        var usedPitches = CountTrack05MelodyPitches();
+        var hasFoundation = beat.kickCount > 0 && beat.snareCount > 0 &&
+                            melody.noteCount > 0;
+        if (!hasFoundation)
+        {
+            SetBeatBossFeedback(SettingsText(
+                "Demo 还不能交：至少要有 Kick、Snare 和一段 Melody。",
+                "THE DEMO ISN'T READY: ADD A KICK, A SNARE, AND A MELODY."));
+            status = SettingsText(
+                "TRACK 05 // Demo 未发送 · Beat 结构还不完整",
+                "TRACK 05 // DEMO NOT SENT · THE BEAT IS INCOMPLETE");
+            RebuildBeat(playImmediately: false);
+            return;
+        }
+
+        var drumCount = beat.kickCount + beat.snareCount + beat.hatCount;
+        var drumsTooFull = drumCount > 12;
+        var melodyTooComplex = melody.noteCount > 6 || usedPitches > 3 ||
+                               melody.density > .55f;
+        if (!drumsTooFull && !melodyTooComplex)
+            track05ReviewTier = 0;
+        else if (drumsTooFull && melodyTooComplex)
+        {
+            // If both miss the brief, react to the part that exceeds its
+            // allowance more severely so the feedback still feels specific.
+            var drumPressure = (drumCount - 12f) / 6f;
+            var melodyPressure = Mathf.Max(
+                (melody.noteCount - 6f) / 4f,
+                (usedPitches - 3f) / 1.5f,
+                (melody.density - .55f) / .23f);
+            track05ReviewTier = drumPressure >= melodyPressure ? 2 : 1;
+        }
+        else
+            track05ReviewTier = drumsTooFull ? 2 : 1;
+        StoreTrack05BeatArchive();
+        beatSource.Stop();
+        padSource.Stop();
+        track05DemoSubmitted = true;
+        track05ReviewRevealCount = 0;
+        track05NextReviewRevealAt = Time.unscaledTime + .92f;
+        beatWorkspaceNeedsFreshStart = true;
+        stage = Stage.Brief;
+        phoneOpen = true;
+        phoneAppPage = 4;
+        selectedPublisher = UnknownContactIndex;
+        phoneScroll = new Vector2(0f, 99999f);
+        anonymousContactUnread = false;
+        taskUnread = false;
+        contactsUnread = listenerContactNew || dissContactNew ||
+                         producerContactUnread;
+        phoneNotificationWasPending = false;
+        status = SettingsText(
+            "TRACK05_less_is_more_demo.wav 已发送 · UNKNOWN 正在听",
+            "TRACK05_less_is_more_demo.wav SENT · UNKNOWN IS LISTENING");
+    }
+
+    private int CountTrack05MelodyPitches()
+    {
+        var count = 0;
+        for (var pitch = 0; pitch < 5; pitch++)
+        {
+            var used = false;
+            for (var step = 0; step < 16; step++)
+                if (melodyLaneLengths[pitch, step] > 0) used = true;
+            if (used) count++;
+        }
+        return count;
+    }
+
+    private void StoreTrack05BeatArchive()
+    {
+        const int task = 4;
+        var source = beatSource != null && beatSource.clip != null
+            ? beatSource.clip
+            : beatClips != null && beatIndex >= 0 && beatIndex < beatClips.Length
+                ? beatClips[beatIndex] : null;
+        var copy = CloneArchiveAudioClip(source, "Track 05 Beat Demo");
+        if (completedTaskBeatClips[task] != null)
+            Destroy(completedTaskBeatClips[task]);
+        if (completedTaskVocalClips[task] != null)
+            Destroy(completedTaskVocalClips[task]);
+        completedTaskBeatClips[task] = copy;
+        completedTaskVocalClips[task] = null;
+        completedTaskVocalOffsets[task] = 0f;
+        PersistTaskArchiveAudio(task, copy, null);
+    }
+
+    private string AnonymousIncomingMessage()
+    {
+        return Loc(anonymousTrack05Unlocked
+            ? "contact.unknown.track05.opening.0"
+            : anonymousHeartbreakJokeUnlocked
+            ? "contact.unknown.heartbreak.opening"
+            : "contact.unknown.opening.0");
+    }
+
+    private string AnonymousContactPreview()
+    {
+        if (anonymousTrack05Unlocked)
+            return Loc(storyFlags.producerContact3Complete
+                ? "contact.unknown.track05.return.3"
+                : track05DemoSubmitted
+                    ? "contact.unknown.track05.demo"
+                    : "contact.unknown.track05.opening.0");
+        if (anonymousHeartbreakJokeUnlocked)
+            return Loc(storyFlags.producerContact2Complete
+                ? "contact.unknown.heartbreak.merge.7"
+                : "contact.unknown.heartbreak.opening");
+        return Loc(storyFlags.producerContact1Complete
+            ? "contact.unknown.merge.3"
+            : "contact.unknown.opening.0");
     }
 
     private void DrawHeartbreakInteractiveChat(Rect phone, float contentX,
@@ -4138,15 +5592,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var dossier = new Rect(contentX, phone.y + 322f + i * 61f,
                 contentWidth, 56f);
             DrawPhoneInsetPanel(dossier, new Color(.035f, .027f, .044f), false, false);
+            var indexColumn = new Rect(dossier.x + 7f, dossier.y + 5f,
+                57f, dossier.height - 10f);
+            GUI.color = new Color(.075f, .025f, .052f, .72f);
+            GUI.DrawTexture(indexColumn, whiteTexture);
             GUI.color = warning;
-            GUI.DrawTexture(new Rect(dossier.x + 11f,
-                dossier.center.y - 3f, 6f, 6f), whiteTexture);
-            GUI.Label(new Rect(dossier.x + 23f, dossier.y + 5f,
-                    27f, dossier.height - 10f), $"0{i + 1}",
+            GUI.DrawTexture(new Rect(indexColumn.x + 8f,
+                indexColumn.center.y - 3f, 6f, 6f), whiteTexture);
+            GUI.Label(new Rect(indexColumn.x + 21f, indexColumn.y,
+                    indexColumn.width - 25f, indexColumn.height), $"0{i + 1}",
                 dossierIndexStyle);
+            GUI.color = new Color(beatLavender.r, beatLavender.g,
+                beatLavender.b, .36f);
+            GUI.DrawTexture(new Rect(indexColumn.xMax + 5f,
+                dossier.y + 8f, 1f, dossier.height - 16f), whiteTexture);
             GUI.color = Color.white;
-            DrawDissDossierCopy(new Rect(dossier.x + 54f, dossier.y + 5f,
-                    dossier.width - 68f, dossier.height - 10f),
+            DrawDissDossierCopy(new Rect(dossier.x + 78f, dossier.y + 5f,
+                    dossier.width - 92f, dossier.height - 10f),
                 dissWeakPointLabels[i], dossierStyle);
         }
 
@@ -4161,30 +5623,38 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Chinese glyphs come from a taller fallback font. Drawing the entire
         // paragraph in one label therefore lets the fallback glyphs collide.
         // Lay out and draw each visual line separately with an explicit pitch.
-        var maxLines = 3;
-        var lines = WrapDissDossierCopy(text, style, rect.width);
-        while (lines.Count > maxLines && style.fontSize > 9)
+        // Each row gets its own style. Mutating the shared style made a long
+        // first dossier entry shrink every entry that followed it.
+        var copyStyle = new GUIStyle(style);
+        var linePitch = UsesEnglishContent()
+            ? Mathf.Max(14f, copyStyle.fontSize + 3f)
+            : Mathf.Max(17f, copyStyle.fontSize + 5f);
+        var maxLines = Mathf.Max(1, Mathf.FloorToInt(rect.height / linePitch));
+        var lines = WrapDissDossierCopy(text, copyStyle, rect.width);
+        while (lines.Count > maxLines && copyStyle.fontSize > 9)
         {
-            style.fontSize--;
-            lines = WrapDissDossierCopy(text, style, rect.width);
+            copyStyle.fontSize--;
+            linePitch = UsesEnglishContent()
+                ? Mathf.Max(14f, copyStyle.fontSize + 3f)
+                : Mathf.Max(17f, copyStyle.fontSize + 5f);
+            maxLines = Mathf.Max(1,
+                Mathf.FloorToInt(rect.height / linePitch));
+            lines = WrapDissDossierCopy(text, copyStyle, rect.width);
         }
 
         if (lines.Count > maxLines)
         {
             lines.RemoveRange(maxLines, lines.Count - maxLines);
             lines[maxLines - 1] = FitDissDossierEllipsis(
-                lines[maxLines - 1], style, rect.width);
+                lines[maxLines - 1], copyStyle, rect.width);
         }
 
-        var linePitch = UsesEnglishContent()
-            ? Mathf.Max(14f, style.fontSize + 3f)
-            : Mathf.Max(17f, style.fontSize + 5f);
         var totalHeight = lines.Count * linePitch;
         var y = rect.y + Mathf.Max(0f, (rect.height - totalHeight) * .5f);
         for (var index = 0; index < lines.Count; index++)
         {
             GUI.Label(new Rect(rect.x, y + index * linePitch,
-                rect.width, linePitch), lines[index], style);
+                rect.width, linePitch), lines[index], copyStyle);
         }
     }
 
@@ -4318,33 +5788,43 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewWeakHits = 0;
         dissPreviewRhymeHits = 0;
         dissPreviewWordplay = 0;
+        dissScoreBreakdownActive = false;
+        dissScoreBreakdownStep = -1;
         dissPreviewAnalysis = null;
         dissSemanticAnalysisGeneration++;
+        dissSemanticAnalysisPending = false;
         dissTranscriptReady = false;
         dissTranscriptScroll = Vector2.zero;
         dissPreviousLyricGuide = transcriptionUsesLyricGuide;
         transcriptionUsesLyricGuide = false;
+        dissChainCeremonyStartedAt = -10f;
         dissRewardClaimed = false;
         StartDissBattleMusic();
         // Diss battles are text-only. Do not reserve or warm up the microphone.
-        status = SettingsText("地下 DISS 战已开始 · 本场输赢不影响主线任务",
-            "UNDERGROUND DISS STARTED · THIS MATCH DOES NOT BLOCK THE MAIN STORY");
+        status = SettingsText("地下 DISS 战已开始 · 完成本场后继续主线",
+            "UNDERGROUND DISS STARTED · FINISH THE MATCH TO CONTINUE");
     }
 
     private void CloseDissBattle()
     {
         dissBattleGeneration++;
+        dissSemanticAnalysisGeneration++;
+        dissSemanticAnalysisPending = false;
+        dissScoreBreakdownActive = false;
+        dissScoreBreakdownStep = -1;
         StopOpponentDissVoice();
         CancelDissRecording();
         RestoreStudioBeatAfterDiss();
         transcriptionUsesLyricGuide = dissPreviousLyricGuide;
         dissBattleOpen = false;
         dissBattlePhase = 0;
+        dissChainCeremonyStartedAt = -10f;
         if (!specialDissActive)
             dissOpponentProfilePrepared = false;
         phoneOpen = true;
         phoneAppPage = 1;
-        selectedPublisher = DissContactIndex;
+        selectedPublisher = listenerContactNew
+            ? ListenerContactIndex : DissContactIndex;
         phoneScroll = Vector2.zero;
         status = SettingsText("已离开地下擂台 · 节目组正在剪掉最危险的部分",
             "LEFT THE ARENA · THE CREW IS CUTTING THE MOST DANGEROUS PARTS");
@@ -4352,30 +5832,35 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawDissStageBattle()
     {
-        var showingDefeat = dissBattlePhase == 2 && !DissPlayerWon() &&
-                            dissBattleDefeatPlateTexture != null;
-        var stagePlate = showingDefeat
-            ? dissBattleDefeatPlateTexture
-            : dissBattleStagePlateTexture;
         GUI.color = Color.white;
         GUI.DrawTexture(DissPlateRect(0f, 0f, 1672f, 941f),
-            stagePlate, ScaleMode.StretchToFill);
+            dissBattleStagePlateTexture, ScaleMode.StretchToFill);
 
         DrawDissStageTopHud();
-        if (!showingDefeat)
+        if (dissBattlePhase == 2)
+        {
+            var ceremonyElapsed = Mathf.Max(0f,
+                Time.unscaledTime - dissChainCeremonyStartedAt);
+            DrawDissStageChainCeremony(ceremonyElapsed);
+            // Let the loss physically play out before covering the stage with
+            // a result card. The final hand-off pose remains behind the card.
+            if (ceremonyElapsed >= DissChainCeremonyDuration)
+                DrawDissStageResult();
+        }
+        else
         {
             DrawDissStageVersus();
             DrawDissStageFighters();
             DrawDissStageMusicAttack();
             DrawDissStageForegroundCrowd();
+            DrawDissStageOpponentCounterBanner();
+            if (dissBattlePhase == 0)
+                DrawDissStageRecordingDeck();
+            else
+                DrawDissStageProcessing();
         }
 
-        if (dissBattlePhase == 0)
-            DrawDissStageRecordingDeck();
-        else if (dissBattlePhase == 1)
-            DrawDissStageProcessing();
-        else
-            DrawDissStageResult();
+        DrawDissScoreBreakdownAnimation();
 
         var exit = DissPlateRect(13f, 12f, 54f, 46f);
         var exitStyle = new GUIStyle(phoneNavStyle)
@@ -4469,6 +5954,54 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
     }
 
+    private void DrawDissStageOpponentCounterBanner()
+    {
+        if (dissBattlePhase != 1 ||
+            !dissOpponentVoiceQueued && !dissOpponentVoicePlaying &&
+            string.IsNullOrWhiteSpace(dissOpponentLastBar))
+            return;
+
+        // Keep the opponent's line above the arena action. The former lower
+        // console placement competed with damage feedback and disappeared as
+        // soon as the phase switched back to player input.
+        var panel = DissPlateRect(342f, 158f, 988f, 86f);
+        GUI.color = new Color(.003f, .006f, .012f, .95f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(.92f, .12f, .22f, .92f);
+        DrawOutline(panel, 2f);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, 5f, panel.height),
+            whiteTexture);
+        GUI.color = Color.white;
+
+        var headerStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = UsesEnglishContent() ? 10 : 11,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip,
+            normal = { textColor = warning }
+        };
+        GUI.Label(new Rect(panel.x + 18f, panel.y + 5f,
+                panel.width - 36f, 20f),
+            LocFormat("diss.opponent.counter.header", DissOpponent),
+            headerStyle);
+
+        var verseStyle = new GUIStyle(subtitleStyle)
+        {
+            fontSize = UsesEnglishContent() ? 14 : 17,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(8, 8, 0, 0),
+            normal = { textColor = new Color(1f, .82f, .84f) }
+        };
+        GUI.Label(new Rect(panel.x + 14f, panel.y + 24f,
+                panel.width - 28f, panel.height - 29f),
+            VisibleOpponentDissBar(), verseStyle);
+        GUI.color = Color.white;
+    }
+
     private void DrawDissStageVersus()
     {
         var versus = new GUIStyle(titleStyle)
@@ -4522,14 +6055,194 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
     }
 
+    private const float DissChainCeremonyDuration = 2.45f;
+
+    private void DrawDissStageChainCeremony(float elapsed)
+    {
+        var ceremonyTime = Mathf.Min(elapsed, DissChainCeremonyDuration);
+        var playerWon = DissPlayerWon();
+        var kneelProgress = Mathf.SmoothStep(0f, 1f,
+            Mathf.Clamp01(ceremonyTime / .68f));
+
+        // Quiet the stage behind the ritual while keeping the crowd and HUD
+        // visible. The fighters are redrawn on top so the motion stays clear.
+        GUI.color = new Color(0f, 0f, 0f, kneelProgress * .20f);
+        GUI.DrawTexture(DissPlateRect(90f, 145f, 1492f, 525f), whiteTexture);
+        GUI.color = Color.white;
+        DrawDissStageVersus();
+
+        DrawDissCeremonyFighter(dissPlayerFramesTexture,
+            DissPlateRect(244f, 166f, 334f, 462f), true,
+            !playerWon, ceremonyTime);
+        DrawDissCeremonyFighter(dissOpponentFramesTexture,
+            DissPlateRect(1082f, 166f, 334f, 462f), false,
+            playerWon, ceremonyTime);
+
+        // Preserve the final beat of the arrow volley as the loser starts to
+        // drop, instead of cutting from impact straight to the ceremony.
+        if (ceremonyTime < DissArrowImpactDuration)
+            DrawDissStageMusicAttack();
+        DrawDissStageForegroundCrowd();
+        DrawDissChainHandoff(ceremonyTime, playerWon);
+        DrawDissChainCeremonyCaption(ceremonyTime, playerWon);
+        GUI.color = Color.white;
+    }
+
+    private void DrawDissCeremonyFighter(Texture2D sheet, Rect slot,
+        bool player, bool loses, float elapsed)
+    {
+        if (sheet == null) return;
+
+        var kneel = loses ? Mathf.SmoothStep(0f, 1f,
+            Mathf.Clamp01(elapsed / .68f)) : 0f;
+        var receive = !loses ? Mathf.SmoothStep(0f, 1f,
+            Mathf.Clamp01((elapsed - 1.08f) / .52f)) : 0f;
+        var frame = loses && kneel > .08f ? 1
+            : player && receive > .12f ? 2 : 0;
+        var width = slot.width * Mathf.Lerp(1f, 1.07f, kneel);
+        var height = slot.height * Mathf.Lerp(1f, .68f, kneel);
+        var towardCenter = player ? 1f : -1f;
+        var centerShift = towardCenter * (kneel * 23f + receive * 12f);
+        var fighter = new Rect(slot.center.x - width * .5f + centerShift,
+            slot.yMax - height + kneel * 5f, width, height);
+        var settleBob = !loses && receive > 0f
+            ? Mathf.Sin(elapsed * 8f) * (1f - receive) * 2f : 0f;
+        fighter.y += settleBob;
+
+        GUI.color = loses
+            ? Color.Lerp(Color.white, new Color(.72f, .74f, .80f),
+                kneel * .42f)
+            : Color.white;
+        GUI.DrawTextureWithTexCoords(fighter, sheet,
+            new Rect(frame * .25f, .14f, .25f, .72f), true);
+        GUI.color = Color.white;
+    }
+
+    private void DrawDissChainHandoff(float elapsed, bool playerWon)
+    {
+        var loserNeck = DissStagePoint(playerWon
+            ? new Vector2(1248f, 306f)
+            : new Vector2(405f, 305f));
+        var loserHand = DissStagePoint(playerWon
+            ? new Vector2(1135f, 422f)
+            : new Vector2(532f, 424f));
+        var winnerHand = DissStagePoint(playerWon
+            ? new Vector2(568f, 374f)
+            : new Vector2(1098f, 374f));
+
+        Vector2 chainCenter;
+        float scale;
+        if (elapsed < .70f)
+        {
+            chainCenter = loserNeck;
+            scale = 1f;
+        }
+        else if (elapsed < 1.08f)
+        {
+            var lift = Mathf.SmoothStep(0f, 1f,
+                (elapsed - .70f) / .38f);
+            chainCenter = Vector2.Lerp(loserNeck, loserHand, lift);
+            scale = Mathf.Lerp(1f, .92f, lift);
+        }
+        else if (elapsed < 1.66f)
+        {
+            var pass = Mathf.SmoothStep(0f, 1f,
+                (elapsed - 1.08f) / .58f);
+            var control = (loserHand + winnerHand) * .5f +
+                          new Vector2(0f, -46f);
+            chainCenter = DissStageBezier(loserHand, control, winnerHand,
+                pass);
+            scale = .92f + Mathf.Sin(pass * Mathf.PI) * .08f;
+        }
+        else
+        {
+            chainCenter = winnerHand;
+            scale = 1f + Mathf.Sin((elapsed - 1.66f) * 5f) * .025f;
+        }
+
+        var fade = Mathf.Clamp01(elapsed * 8f);
+        DrawDissGoldChain(chainCenter, scale, fade);
+    }
+
+    private void DrawDissGoldChain(Vector2 center, float scale, float alpha)
+    {
+        var shadow = new Color(.24f, .10f, .01f, alpha * .82f);
+        var gold = new Color(1f, .66f, .08f, alpha);
+        var highlight = new Color(1f, .91f, .42f, alpha);
+        const int linkCount = 18;
+        for (var link = 0; link <= linkCount; link++)
+        {
+            var progress = link / (float)linkCount;
+            var angle = progress * Mathf.PI;
+            var point = new Vector2(
+                center.x + Mathf.Cos(angle) * 23f * scale,
+                center.y + Mathf.Sin(angle) * 31f * scale);
+            var shimmer = Mathf.Repeat(Time.unscaledTime * 7f +
+                link * .19f, 1f) > .78f;
+            GUI.color = shadow;
+            GUI.DrawTexture(new Rect(Mathf.Round(point.x - 3f),
+                Mathf.Round(point.y - 2f), 7f, 6f), whiteTexture);
+            GUI.color = shimmer ? highlight : gold;
+            GUI.DrawTexture(new Rect(Mathf.Round(point.x - 2f),
+                Mathf.Round(point.y - 2f), 4f, 4f), whiteTexture);
+        }
+
+        var medallion = new Rect(center.x - 6f * scale,
+            center.y + 28f * scale, 12f * scale, 12f * scale);
+        GUI.color = shadow;
+        GUI.DrawTexture(new Rect(medallion.x - 2f, medallion.y - 1f,
+            medallion.width + 4f, medallion.height + 4f), whiteTexture);
+        GUI.color = gold;
+        GUI.DrawTexture(medallion, whiteTexture);
+        GUI.color = highlight;
+        GUI.DrawTexture(new Rect(medallion.x + 2f, medallion.y + 2f,
+            Mathf.Max(2f, medallion.width * .30f),
+            Mathf.Max(2f, medallion.height * .24f)), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawDissChainCeremonyCaption(float elapsed, bool playerWon)
+    {
+        if (elapsed < 1.62f) return;
+        var fadeIn = Mathf.SmoothStep(0f, 1f,
+            Mathf.Clamp01((elapsed - 1.62f) / .24f));
+        var banner = DissPlateRect(550f, 608f, 572f, 52f);
+        GUI.color = new Color(.012f, .008f, .010f, .88f * fadeIn);
+        GUI.DrawTexture(banner, whiteTexture);
+        var gold = new Color(1f, .70f, .12f, fadeIn);
+        GUI.color = gold;
+        DrawOutline(banner, 1f);
+        GUI.color = Color.white;
+        var captionStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = UsesEnglishContent() ? 11 : 13,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = gold }
+        };
+        var winner = playerWon ? DisplayPlayerId() : DissOpponent;
+        GUI.Label(banner, SettingsText(
+            $"胜负已定 // 金链归 {winner}",
+            $"DECISION LOCKED // THE CHAIN GOES TO {winner.ToUpperInvariant()}"),
+            captionStyle);
+    }
+
+    private const int DissArrowVolleyCount = 12;
+    private const float DissArrowLaunchInterval = .075f;
+    private const float DissArrowFlightDuration = .54f;
+    private const float DissArrowVolleyHitTime =
+        (DissArrowVolleyCount - 1) * DissArrowLaunchInterval +
+        DissArrowFlightDuration;
+    private const float DissArrowImpactDuration = .46f;
+
     private void DrawDissStageMusicAttack()
     {
         if (dissNoteArrowTexture == null || dissNoteImpactFramesTexture == null)
             return;
         var elapsed = Time.unscaledTime - dissKnifeStartedAt;
-        const float flightDuration = .72f;
-        const float impactDuration = .56f;
-        if (elapsed < 0f || elapsed > flightDuration + impactDuration) return;
+        if (elapsed < 0f ||
+            elapsed > DissArrowVolleyHitTime + DissArrowImpactDuration)
+            return;
 
         var attacksOpponent = dissKnifeTargetsOpponent;
         var attackColor = attacksOpponent
@@ -4546,82 +6259,126 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var to = DissStagePoint(attacksOpponent
             ? new Vector2(1162f, 338f)
             : new Vector2(506f, 340f));
+        var sourceRect = attacksOpponent ? new Rect(0f, 0f, 1f, 1f)
+            : new Rect(1f, 0f, -1f, 1f);
 
-        if (elapsed < flightDuration)
+        // A staggered volley reads as a sustained musical attack instead of
+        // one oversized projectile. Deterministic sine offsets keep the rain
+        // stable across IMGUI layout/repaint passes while giving every arrow
+        // its own lane and impact point.
+        for (var index = 0; index < DissArrowVolleyCount; index++)
         {
-            var progress = Mathf.SmoothStep(0f, 1f, elapsed / flightDuration);
-            var control = (from + to) * .5f +
-                          (attacksOpponent ? Vector2.up * 52f :
-                              Vector2.down * 34f);
-            var point = DissStageBezier(from, control, to, progress);
-            var arrowRect = new Rect(point.x - 112f, point.y - 25f, 224f, 50f);
-            var sourceRect = attacksOpponent ? new Rect(0f, 0f, 1f, 1f)
-                : new Rect(1f, 0f, -1f, 1f);
-            var entrance = Mathf.SmoothStep(0f, 1f,
-                Mathf.Min(1f, elapsed * 9f));
+            var localElapsed = elapsed - index * DissArrowLaunchInterval;
+            if (localElapsed < 0f) continue;
 
-            // Three delayed copies give the note arrow a readable direction
-            // even during a fast exchange. Their hue always belongs to the
-            // attacker: player blue, opponent red.
-            for (var trail = 3; trail >= 1; trail--)
-            {
-                var trailProgress = Mathf.Max(0f, progress - trail * .055f);
-                var trailPoint = DissStageBezier(from, control, to,
-                    trailProgress);
-                var trailScale = 1f - trail * .07f;
-                var trailRect = new Rect(trailPoint.x - 112f * trailScale,
-                    trailPoint.y - 25f * trailScale,
-                    224f * trailScale, 50f * trailScale);
-                GUI.color = new Color(attackColor.r, attackColor.g,
-                    attackColor.b, entrance * (.22f - trail * .04f));
-                GUI.DrawTextureWithTexCoords(trailRect, arrowTexture,
-                    sourceRect, true);
-            }
-            GUI.color = new Color(1f, 1f, 1f, entrance);
-            GUI.DrawTextureWithTexCoords(arrowRect, arrowTexture,
-                sourceRect, true);
+            var laneOffset = Mathf.Sin((index + 1f) * 2.37f) * 24f +
+                             (index % 3 - 1) * 7f;
+            var targetOffset = new Vector2(
+                Mathf.Sin((index + 1f) * 1.73f) * 8f,
+                Mathf.Sin((index + 1f) * 3.11f) * 17f);
+            var arrowFrom = from + new Vector2(0f, laneOffset);
+            var arrowTo = to + targetOffset;
+            var arc = attacksOpponent ? -34f : 27f;
+            var control = (arrowFrom + arrowTo) * .5f +
+                          new Vector2(0f, arc + laneOffset * .34f);
 
-            var sparkFade = Mathf.Sin(progress * Mathf.PI);
-            for (var spark = 0; spark < 6; spark++)
+            if (localElapsed < DissArrowFlightDuration)
             {
-                var offset = (spark + 1) * 13f;
-                var direction = attacksOpponent ? -1f : 1f;
-                var sparkX = point.x + direction * offset;
-                var sparkY = point.y + Mathf.Sin(spark * 2.17f) * 13f;
-                GUI.color = new Color(attackColor.r, attackColor.g,
-                    attackColor.b, sparkFade * (.72f - spark * .08f));
-                GUI.DrawTexture(new Rect(Mathf.Round(sparkX),
-                    Mathf.Round(sparkY), spark % 2 == 0 ? 4f : 2f,
-                    spark % 2 == 0 ? 4f : 2f), whiteTexture);
+                var linearProgress = Mathf.Clamp01(
+                    localElapsed / DissArrowFlightDuration);
+                var progress = Mathf.SmoothStep(0f, 1f, linearProgress);
+                var point = DissStageBezier(arrowFrom, control, arrowTo,
+                    progress);
+                var scale = .27f + (index % 4) * .018f;
+                var width = 224f * scale;
+                var height = 50f * scale;
+                var visibility = Mathf.Min(
+                    Mathf.Clamp01(localElapsed * 14f),
+                    Mathf.Clamp01((DissArrowFlightDuration - localElapsed) *
+                                  13f));
+
+                for (var trail = 2; trail >= 1; trail--)
+                {
+                    var trailProgress = Mathf.Max(0f,
+                        progress - trail * .045f);
+                    var trailPoint = DissStageBezier(arrowFrom, control,
+                        arrowTo, trailProgress);
+                    var trailScale = 1f - trail * .10f;
+                    var trailRect = new Rect(
+                        trailPoint.x - width * trailScale * .5f,
+                        trailPoint.y - height * trailScale * .5f,
+                        width * trailScale, height * trailScale);
+                    GUI.color = new Color(attackColor.r, attackColor.g,
+                        attackColor.b, visibility * (.19f - trail * .045f));
+                    GUI.DrawTextureWithTexCoords(trailRect, arrowTexture,
+                        sourceRect, true);
+                }
+
+                GUI.color = new Color(1f, 1f, 1f, visibility * .94f);
+                GUI.DrawTextureWithTexCoords(new Rect(
+                        point.x - width * .5f, point.y - height * .5f,
+                        width, height), arrowTexture, sourceRect, true);
+
+                if (progress > .68f)
+                {
+                    var sparkFade = Mathf.Sin(
+                        (progress - .68f) / .32f * Mathf.PI);
+                    for (var spark = 0; spark < 2; spark++)
+                    {
+                        var direction = attacksOpponent ? -1f : 1f;
+                        var sparkX = point.x + direction *
+                            (13f + spark * 10f);
+                        var sparkY = point.y +
+                            Mathf.Sin(index * 1.9f + spark) * 8f;
+                        GUI.color = new Color(attackColor.r, attackColor.g,
+                            attackColor.b, sparkFade * (.52f - spark * .13f));
+                        GUI.DrawTexture(new Rect(Mathf.Round(sparkX),
+                            Mathf.Round(sparkY), 2f, 2f), whiteTexture);
+                    }
+                }
             }
-            GUI.color = Color.white;
+            else
+            {
+                const float miniImpactDuration = .18f;
+                var impactAge = localElapsed - DissArrowFlightDuration;
+                if (impactAge >= miniImpactDuration) continue;
+                var miniProgress = Mathf.Clamp01(
+                    impactAge / miniImpactDuration);
+                var frame = Mathf.Clamp(
+                    Mathf.FloorToInt(miniProgress * 4f), 0, 3);
+                var size = (34f + index % 3 * 4f) *
+                           (1f + Mathf.Sin(miniProgress * Mathf.PI) * .12f);
+                GUI.color = new Color(1f, 1f, 1f, .82f);
+                GUI.DrawTextureWithTexCoords(new Rect(
+                        arrowTo.x - size * .5f, arrowTo.y - size * .5f,
+                        size, size), impactTexture,
+                    new Rect(frame * .25f, 0f, .25f, 1f), true);
+            }
         }
-        else
+
+        var finalImpactAge = elapsed - DissArrowVolleyHitTime;
+        if (finalImpactAge >= 0f &&
+            finalImpactAge < DissArrowImpactDuration)
         {
             var impactProgress = Mathf.Clamp01(
-                (elapsed - flightDuration) / impactDuration);
+                finalImpactAge / DissArrowImpactDuration);
             var frame = Mathf.Clamp(Mathf.FloorToInt(impactProgress * 4f), 0, 3);
-            var pulse = 1f + Mathf.Sin(impactProgress * Mathf.PI) * .18f;
-            var impactRect = new Rect(to.x - 78f * pulse, to.y - 78f * pulse,
-                156f * pulse, 156f * pulse);
-            GUI.color = Color.white;
+            var pulse = 1f + Mathf.Sin(impactProgress * Mathf.PI) * .14f;
+            var impactRect = new Rect(to.x - 54f * pulse,
+                to.y - 54f * pulse, 108f * pulse, 108f * pulse);
+            GUI.color = new Color(1f, 1f, 1f,
+                1f - Mathf.Clamp01((impactProgress - .72f) / .28f));
             GUI.DrawTextureWithTexCoords(impactRect, impactTexture,
                 new Rect(frame * .25f, 0f, .25f, 1f), true);
-
-            var ringProgress = Mathf.SmoothStep(0f, 1f, impactProgress);
-            var ringSize = Mathf.Lerp(88f, 205f, ringProgress);
-            GUI.color = new Color(attackColor.r, attackColor.g,
-                attackColor.b, (1f - impactProgress) * .84f);
-            DrawOutline(new Rect(to.x - ringSize * .5f,
-                to.y - ringSize * .5f, ringSize, ringSize),
-                impactProgress < .30f ? 3f : 1f);
 
             var damageStyle = new GUIStyle(titleStyle)
             {
                 fontSize = 21,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = attackColor }
+                normal = { textColor = new Color(attackColor.r,
+                    attackColor.g, attackColor.b,
+                    1f - Mathf.Clamp01((impactProgress - .72f) / .28f)) }
             };
             var numberOffset = attacksOpponent ? 58f : -58f;
             GUI.Label(new Rect(to.x + numberOffset - 48f, to.y - 88f, 96f, 34f),
@@ -4665,14 +6422,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawDissStageRecordingDeck()
     {
-        var editorPanel = DissPlateRect(67f, 706f, 959f, 218f);
-        var submitButton = DissPlateRect(1065f, 822f, 508f, 102f);
-
-        GUI.color = new Color(.002f, .010f, .018f, .98f);
-        GUI.DrawTexture(editorPanel, whiteTexture);
-        GUI.color = beatIce;
-        DrawOutline(editorPanel, 2f);
-        GUI.color = Color.white;
+        // The rebuilt stage plate owns every bezel, surface and button face.
+        // Keep runtime drawing to text, feedback and transparent hit targets so
+        // the controls do not acquire the old translucent "film" overlay.
+        var titleRect = DissPlateRect(118f, 720f, 850f, 27f);
+        var inputRect = DissPlateRect(112f, 748f, 864f, 102f);
+        var clearButton = DissPlateRect(92f, 870f, 223f, 46f);
+        var helpRect = DissPlateRect(335f, 870f, 648f, 46f);
+        var submitButton = DissPlateRect(1035f, 849f, 519f, 67f);
 
         var titleStyle = new GUIStyle(phoneContactNameStyle)
         {
@@ -4681,18 +6438,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             alignment = TextAnchor.MiddleLeft,
             normal = { textColor = beatIce }
         };
-        GUI.Label(new Rect(editorPanel.x + 12f, editorPanel.y + 6f,
-                editorPanel.width - 24f, 22f),
-            SettingsText("写下攻击词 // 直接输入，不需要演唱",
-                "WRITE YOUR DISS // TYPE ONLY — NO VOCALS"), titleStyle);
+        GUI.Label(titleRect, Loc("diss.text.title"), titleStyle);
 
-        var inputRect = new Rect(editorPanel.x + 11f, editorPanel.y + 31f,
-            editorPanel.width - 22f, editorPanel.height - 73f);
-        GUI.color = new Color(.001f, .006f, .010f, 1f);
-        GUI.DrawTexture(inputRect, whiteTexture);
-        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .55f);
-        DrawOutline(inputRect, 1f);
-        GUI.color = Color.white;
         var inputStyle = new GUIStyle(GUI.skin.textArea)
         {
             fontSize = UsesEnglishContent() ? 13 : 14,
@@ -4709,11 +6456,27 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             {
                 background = null,
                 textColor = Color.white
+            },
+            hover =
+            {
+                background = null,
+                textColor = new Color(.90f, .94f, .96f)
+            },
+            active =
+            {
+                background = null,
+                textColor = Color.white
             }
         };
         GUI.SetNextControlName("DissTextInput");
-        var editedBars = GUI.TextArea(inputRect, dissBattleBars ?? string.Empty,
+        var inputEventType = Event.current.type;
+        var inputEventCharacter = Event.current.character;
+        var previousBars = dissBattleBars ?? string.Empty;
+        var editedBars = GUI.TextArea(inputRect, previousBars,
             320, inputStyle);
+        DrawReactiveInputFx("DissTextInput", inputRect, inputStyle,
+            previousBars, editedBars, inputEventType,
+            inputEventCharacter, beatRose);
         if (!string.Equals(editedBars, dissBattleBars, StringComparison.Ordinal))
             UpdateDissTextDraft(editedBars);
 
@@ -4728,36 +6491,57 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             };
             GUI.Label(new Rect(inputRect.x + 10f, inputRect.y + 8f,
                     inputRect.width - 20f, 24f),
-                SettingsText("结合对手情报写一句攻击词……",
-                    "USE THE DOSSIER TO WRITE AN ATTACK BAR..."), hintStyle);
+                Loc("diss.text.hint"), hintStyle);
         }
 
-        var clearButton = new Rect(editorPanel.x + 11f,
-            editorPanel.yMax - 34f, 118f, 25f);
-        if (DrawPhoneActionButton(clearButton,
-                SettingsText("清空", "CLEAR")))
+        var utilityStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            fontSize = UsesEnglishContent() ? 10 : 11,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = new Color(.82f, .72f, .91f) }
+        };
+        GUI.Label(clearButton, Loc("diss.text.clear"), utilityStyle);
+        UseHandCursor(clearButton);
+        if (GUI.Button(clearButton, GUIContent.none, GUIStyle.none))
         {
             UpdateDissTextDraft(string.Empty);
             GUI.FocusControl("DissTextInput");
         }
-        GUI.Label(new Rect(clearButton.xMax + 12f, clearButton.y,
-                editorPanel.width - clearButton.width - 34f, 25f),
-            SettingsText("弱点命中、押韵和文字表达会提高伤害",
-                "WEAKNESS HITS, RHYMES AND WORDPLAY INCREASE DAMAGE"),
-            phoneNavStyle);
+        var helpStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = UsesEnglishContent() ? 9 : 10,
+            alignment = TextAnchor.MiddleCenter,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            normal = { textColor = new Color(.58f, .61f, .70f) }
+        };
+        GUI.Label(helpRect, Loc("diss.text.help"), helpStyle);
 
-        var submitEnabled = dissTranscriptReady &&
+        var submitEnabled = dissTranscriptReady && !dissSemanticAnalysisPending &&
                             !string.IsNullOrWhiteSpace(dissBattleBars);
-        var submitFace = new Rect(submitButton.x + 7f, submitButton.y + 7f,
-            submitButton.width - 14f, submitButton.height - 14f);
-        GUI.color = submitEnabled
-            ? new Color(.16f, .018f, .045f, .94f)
-            : new Color(.018f, .010f, .020f, .90f);
-        GUI.DrawTexture(submitFace, whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(submitButton,
-            SettingsText("提交攻击词 ▶", "SUBMIT ATTACK BAR ▶"),
-            phoneButtonLabelStyle);
+        var submitStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            fontSize = UsesEnglishContent() ? 13 : 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            normal =
+            {
+                textColor = submitEnabled
+                    ? new Color(1f, .82f, .82f)
+                    : new Color(.45f, .31f, .34f)
+            }
+        };
+        GUI.Label(submitButton, dissSemanticAnalysisPending
+            ? Loc("diss.text.semantic_judging")
+            : Loc("diss.text.submit"), submitStyle);
+        if (submitEnabled && submitButton.Contains(Event.current.mousePosition))
+        {
+            GUI.color = new Color(1f, .22f, .34f, .90f);
+            GUI.DrawTexture(new Rect(submitButton.x + 12f,
+                submitButton.yMax - 4f, submitButton.width - 24f, 2f),
+                whiteTexture);
+            GUI.color = Color.white;
+        }
         GUI.enabled = submitEnabled;
         UseHandCursor(submitButton);
         if (GUI.Button(submitButton, GUIContent.none, GUIStyle.none))
@@ -4855,15 +6639,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         for (var index = 0; index < 3; index++)
         {
-            var chip = DissPlateRect(1068f + index * 165f, 735f, 153f, 74f);
+            var chip = DissPlateRect(1038f + index * 165f, 718f, 153f, 80f);
             var hit = DissWeakPointHit(dissBattleBars, index);
             DrawDissTargetChip(chip, dissWeakPointChipLabels[index], hit);
         }
-        var score = DissPlateRect(1070f, 802f, 500f, 25f);
+        var score = DissPlateRect(1038f, 810f, 512f, 31f);
         var scoreStyle = new GUIStyle(phoneNavStyle)
         {
-            fontSize = 9,
+            fontSize = UsesEnglishContent() ? 11 : 12,
             fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
             normal = { textColor = beatIce }
         };
         GUI.Label(score,
@@ -4873,58 +6658,296 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawDissStageProcessing()
     {
-        var panel = DissPlateRect(400f, 748f, 630f, 174f);
-        GUI.color = new Color(.002f, .025f, .024f, .93f);
-        GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = Color.white;
-        var visibleBar = VisibleOpponentDissBar();
-        var message = !string.IsNullOrWhiteSpace(visibleBar)
-            ? SettingsText($"对手：{visibleBar}", $"OPPONENT: {visibleBar}")
+        // The stage artwork already contains a recessed terminal here. Draw
+        // only live status and progress; another opaque panel created the
+        // large black slab seen over the lower console.
+        var statusRect = DissPlateRect(118f, 748f, 850f, 96f);
+        var message = !string.IsNullOrWhiteSpace(dissOpponentLastBar)
+            ? Loc("diss.opponent.counter.settling")
             : SettingsText("现场正在结算押韵、弱点命中与踩拍……",
                 "CALCULATING RHYMES, DISS TARGETS AND POCKET...");
         var style = new GUIStyle(subtitleStyle)
         {
             fontSize = 13,
-            alignment = TextAnchor.MiddleLeft,
+            alignment = TextAnchor.MiddleCenter,
             wordWrap = true,
             normal = { textColor = new Color(.95f, .55f, .59f) }
         };
-        GUI.Label(new Rect(panel.x + 22f, panel.y + 18f,
-            panel.width - 44f, panel.height - 52f), message, style);
-        DrawDissCrowdBar(new Rect(panel.x + 22f, panel.yMax - 31f,
-            panel.width - 44f, 12f), Mathf.Clamp(dissLastDamage * 2, 0, 100), warning);
+        GUI.Label(statusRect, message, style);
+        DrawDissCrowdBar(DissPlateRect(335f, 883f, 648f, 9f),
+            Mathf.Clamp(dissLastDamage * 2, 0, 100), warning);
+    }
+
+    private void DrawDissScoreBreakdownAnimation()
+    {
+        if (!dissScoreBreakdownActive || dissScoreBreakdownStep < 0) return;
+
+        const float panelSourceX = 466f;
+        const float panelSourceWidth = 740f;
+        var bandanaBonus = DissBandanaAttackBonus();
+        var hasBandanaBonus = bandanaBonus > 0;
+        var panelSourceY = hasBandanaBonus ? 292f : 316f;
+        var panelSourceHeight = hasBandanaBonus ? 342f : 302f;
+        var panel = DissPlateRect(panelSourceX, panelSourceY,
+            panelSourceWidth, panelSourceHeight);
+        GUI.color = new Color(.002f, .005f, .011f, .965f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .84f);
+        DrawOutline(panel, 2f);
+        GUI.color = Color.white;
+
+        var headerStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            fontSize = UsesEnglishContent() ? 13 : 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = beatIce }
+        };
+        GUI.Label(DissPlateRect(panelSourceX + 18f, panelSourceY + 10f,
+            panelSourceWidth - 36f, 30f), Loc("diss.breakdown.header"),
+            headerStyle);
+
+        var weakBonus = dissLastWeakHits * 15;
+        var rhymeBonus = dissLastRhymeHits * 15;
+        var wordplayBonus = Mathf.RoundToInt(dissPreviewWordplay * .12f);
+        DrawDissBreakdownRow(panelSourceX, panelSourceY, panelSourceWidth, 0,
+            LocFormat("diss.breakdown.weakness", dissLastWeakHits),
+            weakBonus, warning);
+        DrawDissBreakdownRow(panelSourceX, panelSourceY, panelSourceWidth, 1,
+            LocFormat("diss.breakdown.rhyme", dissLastRhymeHits),
+            rhymeBonus, new Color(.76f, .48f, 1f));
+        DrawDissBreakdownRow(panelSourceX, panelSourceY, panelSourceWidth, 2,
+            LocFormat("diss.breakdown.wordplay", dissPreviewWordplay),
+            wordplayBonus, beatIce);
+        DrawDissBreakdownRow(panelSourceX, panelSourceY, panelSourceWidth, 3,
+            Loc("diss.breakdown.base"), 12,
+            new Color(.70f, .72f, .78f));
+        if (hasBandanaBonus)
+            DrawDissBreakdownRow(panelSourceX, panelSourceY,
+                panelSourceWidth, 4,
+                Loc("diss.breakdown.bandana"), bandanaBonus, acid);
+
+        var totalStep = hasBandanaBonus ? 5 : 4;
+        if (dissScoreBreakdownStep >= totalStep)
+        {
+            var reveal = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(
+                (Time.unscaledTime - dissScoreBreakdownStepStartedAt) / .20f));
+            var total = DissPlateRect(panelSourceX + 128f,
+                panelSourceY + panelSourceHeight - 58f +
+                (1f - reveal) * 12f,
+                panelSourceWidth - 256f, 44f);
+            GUI.color = new Color(.10f, .015f, .025f, .96f * reveal);
+            GUI.DrawTexture(total, whiteTexture);
+            GUI.color = new Color(1f, .20f, .34f, reveal);
+            DrawOutline(total, 2f);
+            GUI.color = Color.white;
+            var totalStyle = new GUIStyle(titleStyle)
+            {
+                fontSize = UsesEnglishContent() ? 18 : 20,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(1f, .72f, .76f, reveal) }
+            };
+            GUI.Label(total,
+                $"{Loc("diss.breakdown.total")}  +{dissLastDamage}",
+                totalStyle);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawDissBreakdownRow(float panelSourceX, float panelSourceY,
+        float panelSourceWidth, int index, string label, int bonus,
+        Color accent)
+    {
+        if (dissScoreBreakdownStep < index) return;
+        var reveal = index < dissScoreBreakdownStep ? 1f :
+            Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(
+                (Time.unscaledTime - dissScoreBreakdownStepStartedAt) / .16f));
+        var row = DissPlateRect(
+            panelSourceX + 54f + (1f - reveal) * 54f,
+            panelSourceY + 47f + index * 42f,
+            panelSourceWidth - 108f, 34f);
+        GUI.color = new Color(.018f, .022f, .034f, .95f * reveal);
+        GUI.DrawTexture(row, whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b, reveal);
+        GUI.DrawTexture(new Rect(row.x, row.y, 4f, row.height), whiteTexture);
+        GUI.color = Color.white;
+
+        var labelStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = UsesEnglishContent() ? 12 : 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            normal = { textColor = new Color(.88f, .90f, .94f, reveal) }
+        };
+        var bonusStyle = new GUIStyle(labelStyle)
+        {
+            fontSize = UsesEnglishContent() ? 14 : 16,
+            alignment = TextAnchor.MiddleRight,
+            normal = { textColor = new Color(accent.r, accent.g, accent.b, reveal) }
+        };
+        GUI.Label(new Rect(row.x + 18f, row.y, row.width - 132f,
+            row.height), label, labelStyle);
+        GUI.Label(new Rect(row.xMax - 120f, row.y, 102f, row.height),
+            $"+{bonus}", bonusStyle);
     }
 
     private void DrawDissStageResult()
     {
         var won = DissPlayerWon();
         var panel = DissPlateRect(400f, 748f, 630f, 174f);
-        GUI.color = new Color(.002f, .025f, .024f, .94f);
-        GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = Color.white;
-        var resultStyle = new GUIStyle(subtitleStyle)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            normal = { textColor = won ? acid : warning }
-        };
-        GUI.Label(new Rect(panel.x + 18f, panel.y + 12f,
-                panel.width - 36f, 45f),
-            won ? SettingsText("你控制了全场", "YOU CONTROLLED THE CROWD")
-                : SettingsText("金链交出去了", "CHAIN FORFEITED"),
-            resultStyle);
-        GUI.Label(new Rect(panel.x + 30f, panel.y + 58f,
-                panel.width - 60f, 73f), dissBattleLog, smallStyle);
+        DrawDissResultCard(panel, won, dissBattleLog);
 
         var returnButton = DissPlateRect(1065f, 822f, 508f, 102f);
-        GUI.color = new Color(.13f, .012f, .025f, .90f);
-        GUI.DrawTexture(new Rect(returnButton.x + 7f, returnButton.y + 7f,
-            returnButton.width - 14f, returnButton.height - 14f), whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(returnButton, SettingsText("返回通讯录", "RETURN TO CONTACTS"),
-            phoneButtonLabelStyle);
-        UseHandCursor(returnButton);
-        if (GUI.Button(returnButton, GUIContent.none, GUIStyle.none))
+        if (DrawDissReturnButton(returnButton))
             CloseDissBattle();
+    }
+
+    private void DrawDissResultCard(Rect panel, bool won, string message)
+    {
+        var accent = won ? acid : warning;
+
+        GUI.color = new Color(0f, 0f, 0f, .42f);
+        GUI.DrawTexture(new Rect(panel.x + 4f, panel.y + 5f,
+            panel.width, panel.height), whiteTexture);
+        GUI.color = new Color(.004f, .012f, .018f, .97f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .72f);
+        DrawOutline(panel, 2f);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 3f),
+            whiteTexture);
+
+        var kickerStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 9,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            normal = { textColor = new Color(.70f, .72f, .78f) }
+        };
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 18f, panel.y + 8f,
+                panel.width - 102f, 16f),
+            won ? SettingsText("对战结算 // 胜利", "BATTLE RESULT // VICTORY")
+                : SettingsText("对战结算 // 失败", "BATTLE RESULT // DEFEAT"),
+            kickerStyle);
+
+        var badge = new Rect(panel.xMax - 72f, panel.y + 11f, 54f, 35f);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .11f);
+        GUI.DrawTexture(badge, whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .72f);
+        DrawOutline(badge, 1f);
+        GUI.color = Color.white;
+        var badgeStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = UsesEnglishContent() ? 12 : 15,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = accent }
+        };
+        GUI.Label(badge, won ? SettingsText("胜", "WIN")
+            : SettingsText("负", "LOSS"), badgeStyle);
+
+        var titleRect = new Rect(panel.x + 18f, panel.y + 25f,
+            panel.width - 112f, 30f);
+        var resultTitle = won
+            ? SettingsText("你控制了全场", "YOU CONTROLLED THE CROWD")
+            : SettingsText("金链交出去了", "CHAIN FORFEITED");
+        var resultStyle = new GUIStyle(subtitleStyle)
+        {
+            fontSize = UsesEnglishContent() ? 18 : 20,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            normal = { textColor = accent }
+        };
+        var titleContent = new GUIContent(resultTitle);
+        while (resultStyle.fontSize > 14 &&
+               resultStyle.CalcSize(titleContent).x > titleRect.width)
+            resultStyle.fontSize--;
+        GUI.Label(titleRect, resultTitle, resultStyle);
+
+        GUI.color = new Color(accent.r, accent.g, accent.b, .34f);
+        GUI.DrawTexture(new Rect(panel.x + 18f, panel.y + 59f,
+            panel.width - 36f, 1f), whiteTexture);
+        GUI.color = Color.white;
+
+        var messageRect = new Rect(panel.x + 18f, panel.y + 67f,
+            panel.width - 36f, panel.height - 77f);
+        var messageStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = UsesEnglishContent() ? 11 : 13,
+            alignment = TextAnchor.UpperLeft,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0),
+            normal = { textColor = new Color(.76f, .77f, .82f) }
+        };
+        var messageContent = new GUIContent(message ?? "");
+        while (messageStyle.fontSize > 9 &&
+               messageStyle.CalcHeight(messageContent, messageRect.width) >
+               messageRect.height)
+            messageStyle.fontSize--;
+        GUI.Label(messageRect, message, messageStyle);
+        GUI.color = Color.white;
+    }
+
+    private bool DrawDissReturnButton(Rect rect)
+    {
+        var hovered = rect.Contains(Event.current.mousePosition);
+        var pressed = hovered && Event.current.type == EventType.MouseDown &&
+                      Event.current.button == 0;
+        var accent = hovered ? new Color(1f, .25f, .42f) : warning;
+
+        GUI.color = new Color(0f, 0f, 0f, .44f);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 5f,
+            rect.width, rect.height), whiteTexture);
+        GUI.color = pressed
+            ? new Color(.12f, .008f, .018f, .98f)
+            : new Color(.055f, .008f, .016f, .97f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            hovered ? .92f : .62f);
+        DrawOutline(rect, 2f);
+        GUI.DrawTexture(new Rect(rect.x + 6f, rect.y + 7f, 4f,
+            rect.height - 14f), whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            hovered ? .18f : .10f);
+        GUI.DrawTexture(new Rect(rect.x + 13f, rect.y + 7f,
+            rect.width - 20f, rect.height - 14f), whiteTexture);
+        GUI.color = Color.white;
+
+        var mainStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            fontSize = UsesEnglishContent() ? 15 : 17,
+            alignment = TextAnchor.MiddleLeft,
+            normal = { textColor = Color.white }
+        };
+        var subStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 9,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            normal = { textColor = new Color(.72f, .55f, .61f) }
+        };
+        GUI.Label(new Rect(rect.x + 26f, rect.y + 9f,
+                rect.width - 76f, 28f),
+            SettingsText("返回通讯录", "RETURN TO CONTACTS"), mainStyle);
+        GUI.Label(new Rect(rect.x + 27f, rect.y + 37f,
+                rect.width - 78f, 18f),
+            SettingsText("退出地下擂台", "EXIT THE UNDERGROUND"), subStyle);
+        var arrowStyle = new GUIStyle(mainStyle)
+        {
+            fontSize = 20,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = accent }
+        };
+        GUI.Label(new Rect(rect.xMax - 48f, rect.y + 10f, 34f,
+            rect.height - 20f), "›", arrowStyle);
+
+        if (hovered) UseHandCursor(rect);
+        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
     }
 
     private void DrawDissBattle()
@@ -5046,12 +7069,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void EnsureCleanDissMeterPlates()
     {
         if (dissBattleStagePlateTexture == null ||
-            dissBattleStagePlateTexture.name != "DissBattleStagePlateCleanMeter")
+            dissBattleStagePlateTexture.name != "DissBattleStagePlateTextConsole")
         {
-            var cleanStage =
-                Resources.Load<Texture2D>("UI/DissBattleStagePlateCleanMeter");
-            if (cleanStage != null)
-                dissBattleStagePlateTexture = cleanStage;
+            var textStage =
+                Resources.Load<Texture2D>("UI/DissBattleStagePlateTextConsole");
+            if (textStage != null)
+                dissBattleStagePlateTexture = textStage;
+            else
+            {
+                var cleanStage = Resources.Load<Texture2D>(
+                    "UI/DissBattleStagePlateCleanMeter");
+                if (cleanStage != null)
+                    dissBattleStagePlateTexture = cleanStage;
+            }
         }
         if (dissBattleRuntimePlateTexture == null ||
             dissBattleRuntimePlateTexture.name != "DissBattleRuntimePlateCleanMeter")
@@ -5429,7 +7459,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // here so the target reads as part of the hardware instead of a patch.
         var style = new GUIStyle(phoneNavStyle)
         {
-            fontSize = 10,
+            fontSize = UsesEnglishContent() ? 12 : 14,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter,
             padding = new RectOffset(0, 0, 0, 0),
@@ -5580,37 +7610,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var won = DissPlayerWon();
         var panel = DissPlateRect(425f, 657f, 550f, 218f);
-        GUI.color = new Color(.004f, .025f, .025f, .90f);
-        GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = Color.white;
-        var resultStyle = new GUIStyle(subtitleStyle)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            normal = { textColor = won ? acid : warning }
-        };
-        GUI.Label(new Rect(panel.x + 18f, panel.y + 15f,
-                panel.width - 36f, 42f),
-            won ? SettingsText("你控制了全场", "YOU CONTROLLED THE CROWD")
-                : SettingsText("金链交出去了", "CHAIN FORFEITED"),
-            resultStyle);
-        GUI.Label(new Rect(panel.x + 24f, panel.y + 64f,
-                panel.width - 48f, 78f),
-            won
-                ? SettingsText("观众开始复读你的 Punchline。对手说自己今天状态不好。",
-                    "THE CROWD IS REPEATING YOUR PUNCHLINE. YOUR OPPONENT BLAMES THE ROOM.")
-                : SettingsText("你单膝跪地，把金链递给了对手。观众会记住这个画面。",
-                    "YOU TOOK A KNEE AND HANDED OVER THE GOLD CHAIN. THE CROWD WILL REMEMBER THIS."),
-            smallStyle);
+        var message = won
+            ? SettingsText("观众开始复读你的 Punchline。对手说自己今天状态不好。",
+                "THE CROWD IS REPEATING YOUR PUNCHLINE. YOUR OPPONENT BLAMES THE ROOM.")
+            : SettingsText("你单膝跪地，把金链递给了对手。观众会记住这个画面。",
+                "YOU TOOK A KNEE AND HANDED OVER THE GOLD CHAIN. THE CROWD WILL REMEMBER THIS.");
+        DrawDissResultCard(panel, won, message);
 
         var returnButton = DissPlateRect(1138f, 805f, 395f, 104f);
-        GUI.color = new Color(.10f, .012f, .025f, .90f);
-        GUI.DrawTexture(new Rect(returnButton.x + 8f, returnButton.y + 9f,
-            returnButton.width - 16f, returnButton.height - 18f), whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(returnButton, SettingsText("返回通讯录", "RETURN TO CONTACTS"),
-            phoneButtonLabelStyle);
-        UseHandCursor(returnButton);
-        if (GUI.Button(returnButton, GUIContent.none, GUIStyle.none))
+        if (DrawDissReturnButton(returnButton))
             CloseDissBattle();
     }
 
@@ -5944,8 +7952,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void BeginDissRecording()
     {
         if (!dissBattleOpen || dissBattlePhase != 0) return;
-        ResetDissTake(false);
-        StartRecording();
+        CancelDissRecording();
+        GUI.FocusControl("DissTextInput");
+        status = Loc("diss.text.title");
     }
 
     private void UpdateDissTextDraft(string draft)
@@ -5954,6 +7963,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissTranscriptScroll = Vector2.zero;
         dissPreviewAnalysis = null;
         dissSemanticAnalysisGeneration++;
+        dissSemanticAnalysisPending = false;
         if (string.IsNullOrWhiteSpace(dissBattleBars))
         {
             dissTranscriptReady = false;
@@ -5965,10 +7975,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         PrepareDissDamagePreview(false);
         dissBattleLog = dissPreviewWeakHits > 0
-            ? SettingsText($"攻击词已命中 {dissPreviewWeakHits} 个对手弱点，可以提交。",
-                $"ATTACK BAR HITS {dissPreviewWeakHits} WEAKNESSES — READY TO SUBMIT.")
-            : SettingsText("继续结合档案完善攻击；押韵和文字表达也会增加伤害。",
-                "USE THE DOSSIER TO SHARPEN THE ATTACK. RHYMES AND WORDPLAY ALSO ADD DAMAGE.");
+            ? LocFormat("diss.text.hit", dissPreviewWeakHits)
+            : Loc("diss.text.refine");
     }
 
     private void ResetDissTake(bool restartMicrophone = true)
@@ -5983,12 +7991,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewWordplay = 0;
         dissPreviewAnalysis = null;
         dissSemanticAnalysisGeneration++;
+        dissSemanticAnalysisPending = false;
         dissTranscriptScroll = Vector2.zero;
         transcribedLyrics = "";
         liveTranscript = "";
         vocalClip = null;
-        if (restartMicrophone && dissBattleOpen)
-            BeginMicrophoneWarmup();
+        // Retained for old hot-reloaded UI calls. Diss turns are text-only,
+        // so resetting a turn must never reacquire the microphone.
     }
 
     private void CancelDissRecording()
@@ -6057,8 +8066,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void ApplyDissPreviewAnalysis(DissVerseAnalysis analysis)
     {
         dissPreviewWeakHits = analysis != null ? analysis.HitCount : 0;
-        dissPreviewRhymeHits = Mathf.Clamp(
-            FindLikelyRhymeEndings(dissBattleBars).Count / 2, 0, 6);
+        // Diss used to inspect only the literal last character against a tiny
+        // hand-written list. Reuse the recording system's full pronunciation
+        // data instead: 26k Mandarin characters plus the CMU English lexicon,
+        // with multi-syllable comparison and repeated-word protection.
+        var rhymeAnalysis = AnalyzeRecordedRhymes(dissBattleBars, false);
+        dissPreviewRhymeHits = Mathf.Clamp(rhymeAnalysis.pairCount, 0, 6);
+        RecalculateDissWordplayAndDamage(analysis);
+    }
+
+    private void RecalculateDissWordplayAndDamage(DissVerseAnalysis analysis)
+    {
         var compactLength = 0;
         var creativeLines = 0;
         if (analysis != null)
@@ -6071,10 +8089,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     if (char.IsLetterOrDigit(source[character])) compactLength++;
             }
         dissPreviewWordplay = Mathf.Clamp(compactLength * 2 +
-            dissPreviewRhymeHits * 12 + creativeLines * 10, 0, 100);
+            dissPreviewRhymeHits * 14 + creativeLines * 12, 0, 100);
         dissPreviewDamage = Mathf.Clamp(
-            8 + dissPreviewWeakHits * 12 + dissPreviewRhymeHits * 5 +
-            Mathf.RoundToInt(dissPreviewWordplay * .08f), 8, 62);
+            12 + dissPreviewWeakHits * 15 + dissPreviewRhymeHits * 15 +
+            Mathf.RoundToInt(dissPreviewWordplay * .12f) +
+            DissBandanaAttackBonus(), 12, 100);
+    }
+
+    private int DissBandanaAttackBonus()
+    {
+        return gearEquipped.Length > 2 && gearEquipped[2] ? 10 : 0;
     }
 
     private bool DissWeakPointHit(string bars, int index)
@@ -6089,10 +8113,53 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void ResolvePlayerDiss()
     {
         if (dissBattlePhase != 0 || !dissTranscriptReady ||
-            string.IsNullOrWhiteSpace(dissBattleBars)) return;
+            string.IsNullOrWhiteSpace(dissBattleBars) ||
+            dissSemanticAnalysisPending) return;
+
+        // Text entry should not require literal weakness keywords. Run the
+        // semantic judge once, at submit time, so metaphors and paraphrases can
+        // hit by meaning without firing an AI request on every keystroke.
+        if (localAiEnabled && dissPreviewAnalysis != null &&
+            dissPreviewAnalysis.lines.Count > 0)
+        {
+            dissSemanticAnalysisPending = true;
+            dissTranscriptReady = false;
+            dissBattleLog = Loc("diss.text.semantic_judging");
+            var generation = ++dissSemanticAnalysisGeneration;
+            StartCoroutine(ResolvePlayerDissAfterSemanticAnalysisRoutine(
+                generation, dissPreviewAnalysis));
+            return;
+        }
+
+        CompletePlayerDissResolution();
+    }
+
+    private IEnumerator ResolvePlayerDissAfterSemanticAnalysisRoutine(
+        int generation, DissVerseAnalysis analysis)
+    {
+        yield return StartCoroutine(RefineDissSemanticAnalysisRoutine(
+            generation, analysis));
+        if (!dissBattleOpen || dissBattlePhase != 0 ||
+            generation != dissSemanticAnalysisGeneration ||
+            !ReferenceEquals(analysis, dissPreviewAnalysis))
+            yield break;
+
+        dissSemanticAnalysisPending = false;
+        dissTranscriptReady = true;
+        CompletePlayerDissResolution();
+    }
+
+    private void CompletePlayerDissResolution()
+    {
+        if (dissBattlePhase != 0 || string.IsNullOrWhiteSpace(dissBattleBars))
+            return;
         dissLastWeakHits = dissPreviewWeakHits;
         dissLastRhymeHits = dissPreviewRhymeHits;
         dissLastDamage = dissPreviewDamage;
+        // Do not carry the previous round's opponent subtitle into the
+        // player's new damage breakdown. A fresh line is assigned only when
+        // the opponent's counter phase actually begins.
+        dissOpponentLastBar = "";
         dissBattleLog = dissLastWeakHits > 0
             ? $"弱点命中 ×{dissLastWeakHits}！观众听见了不该公开的部分。"
             : dissLastRhymeHits > 0
@@ -6100,9 +8167,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 : "攻击方向不明。观众礼貌性发出了一声“喔”。";
         dissBattlePhase = 1;
         StopMicrophoneInput();
-        dissKnifeTargetsOpponent = true;
-        dissKnifeStartedAt = Time.unscaledTime;
-        PlayReleaseSfx(releaseRevealClip, 1.24f, .56f);
+        dissScoreBreakdownActive = true;
+        dissScoreBreakdownStep = -1;
         StartCoroutine(ResolveDissRoundRoutine(dissBattleGeneration));
     }
 
@@ -6159,6 +8225,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         public DissSemanticAiMatch[] matches =
             Array.Empty<DissSemanticAiMatch>();
+        public int rhymeHits;
+        public float rhymeConfidence;
     }
 
     [Serializable]
@@ -6219,6 +8287,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     envelope.matches[index]);
             analysis.RebuildHits();
             ApplyDissPreviewAnalysis(analysis);
+            if (envelope.rhymeConfidence >= .55f)
+            {
+                // The pronunciation dictionaries remain the deterministic
+                // baseline. The semantic judge may recover slang, names and
+                // intentionally bent sounds that are absent from a lexicon.
+                dissPreviewRhymeHits = Mathf.Clamp(Mathf.Max(
+                    dissPreviewRhymeHits, envelope.rhymeHits), 0, 6);
+                RecalculateDissWordplayAndDamage(analysis);
+            }
             LogDissAnalysis(analysis, "Ollama semantic refinement");
             dissBattleLog = dissPreviewWeakHits > 0
                 ? SettingsText(
@@ -6236,8 +8313,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             dissOpponentProfileIndex);
         var prompt = new StringBuilder();
         prompt.AppendLine("/no_think");
-        prompt.AppendLine("Judge whether each rap line attacks a real opponent weakness. Keywords are hints only. A topic mention without criticism is NOT a hit. Creative metaphors and jokes can hit without any listed keyword. Judge Chinese, English, and mixed-language lines by the same concept.");
-        prompt.AppendLine("Return JSON only, no markdown: {\"matches\":[{\"lineIndex\":0,\"weaknessId\":\"id or empty\",\"semanticScore\":0.0,\"hit\":false,\"creativeBonus\":false,\"confidence\":0.0,\"reason\":\"short reason\"}]}");
+        prompt.AppendLine("Judge whether each rap line attacks a real opponent weakness BY MEANING. Keywords are optional hints, never requirements. A paraphrase, metaphor, joke, implication, or slang expression is a hit when its meaning clearly attacks the weakness. A topic mention without criticism is NOT a hit. Judge Chinese, English, and mixed-language lines by the same concepts.");
+        prompt.AppendLine("Also judge end rhymes by pronunciation, not spelling. Two rhyming line endings make 1 rhymeHit; every additional line continuing that rhyme adds 1. Do not reward repeating the exact same final word. Maximum 6.");
+        prompt.AppendLine("Return JSON only, no markdown: {\"matches\":[{\"lineIndex\":0,\"weaknessId\":\"id or empty\",\"semanticScore\":0.0,\"hit\":false,\"creativeBonus\":false,\"confidence\":0.0,\"reason\":\"short reason\"}],\"rhymeHits\":0,\"rhymeConfidence\":0.0}");
         prompt.AppendLine("OPPONENT: " + profile.id);
         prompt.AppendLine("WEAKNESSES:");
         for (var index = 0; index < profile.weaknesses.Length; index++)
@@ -6311,7 +8389,33 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private IEnumerator ResolveDissRoundRoutine(int generation)
     {
-        yield return new WaitForSecondsRealtime(.72f);
+        // Reveal each part of the submitted attack before the hit lands. This
+        // makes the scoring rules legible and gives every successful element
+        // its own rising pixel-audio confirmation.
+        yield return new WaitForSecondsRealtime(.18f);
+        var categoryCount = DissBandanaAttackBonus() > 0 ? 5 : 4;
+        for (var step = 0; step < categoryCount; step++)
+        {
+            if (!dissBattleOpen || generation != dissBattleGeneration)
+                yield break;
+            dissScoreBreakdownStep = step;
+            dissScoreBreakdownStepStartedAt = Time.unscaledTime;
+            PlayReleaseSfx(releaseTickClip, .88f + step * .12f,
+                step < 2 ? .68f : .56f);
+            yield return new WaitForSecondsRealtime(.42f);
+        }
+        if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
+        dissScoreBreakdownStep = categoryCount;
+        dissScoreBreakdownStepStartedAt = Time.unscaledTime;
+        PlayReleaseSfx(releaseRewardClip, 1.08f, .88f);
+        yield return new WaitForSecondsRealtime(1.05f);
+        if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
+        dissScoreBreakdownActive = false;
+
+        dissKnifeTargetsOpponent = true;
+        dissKnifeStartedAt = Time.unscaledTime;
+        PlayReleaseSfx(releaseRevealClip, 1.24f, .56f);
+        yield return new WaitForSecondsRealtime(DissArrowVolleyHitTime);
         if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
         dissOpponentCrowd = Mathf.Max(0, dissOpponentCrowd - dissLastDamage);
         dissOpponentHitUntil = Time.unscaledTime + .62f;
@@ -6335,10 +8439,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         yield return StartCoroutine(PlayOpponentDissVoiceRoutine(
             dissOpponentLastBar, generation));
         if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
+
+        // The type-on sound finishing should not also dismiss the line. Hold
+        // the complete counter long enough to read, with extra time for the
+        // longer English pool, before starting the damage animation.
+        var counterReadTime = Mathf.Clamp(
+            (dissOpponentLastBar?.Length ?? 0) * .045f, 3f, 5.5f);
+        yield return new WaitForSecondsRealtime(counterReadTime);
+        if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
+
         dissKnifeTargetsOpponent = false;
         dissKnifeStartedAt = Time.unscaledTime;
         PlayReleaseSfx(releaseRevealClip, .82f, .54f);
-        yield return new WaitForSecondsRealtime(.72f);
+        yield return new WaitForSecondsRealtime(DissArrowVolleyHitTime);
         if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
         dissPlayerCrowd = Mathf.Max(0, dissPlayerCrowd - opponentDamage);
         dissPlayerHitUntil = Time.unscaledTime + .62f;
@@ -6438,11 +8551,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private string VisibleOpponentDissBar()
     {
-        if (dissOpponentVoiceGenerating)
-            return SettingsText("正在合成对手人声……", "SYNTHESIZING OPPONENT VOICE...");
         if (dissOpponentVoiceQueued)
-            return SettingsText("对手已经抢麦，下一小节开口……",
-                "OPPONENT HAS THE MIC — DROPPING ON THE NEXT BAR...");
+            return Loc("diss.opponent.counter.preparing");
         if (!dissOpponentVoicePlaying ||
             string.IsNullOrEmpty(dissOpponentLastBar))
             return dissOpponentLastBar;
@@ -6458,74 +8568,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private IEnumerator PlayOpponentDissVoiceRoutine(string text, int generation)
     {
         StopOpponentDissVoice();
-        dissOpponentVoiceGenerating = true;
-        dissOpponentVoiceClip = LoadPreGeneratedOpponentDissTake(
-            dissOpponentVoiceKey);
-        dissOpponentVoiceClipOwned = false;
-        var outputPath = "";
-        var audioType = AudioType.AIFF;
-        System.Diagnostics.ProcessStartInfo startInfo = null;
+        ConfigureOpponentElectronicVoice();
+        dissOpponentVoiceGenerating = false;
+        if (dialogueBlipClip == null)
+            dialogueBlipClip = BuildDialogueBlipClip();
 
-        // Cached expressive AI takes are the shipping path. Native system TTS
-        // remains a no-network fallback for missing development assets.
-        if (dissOpponentVoiceClip == null)
+        var barDelay = SecondsUntilNextDissBar();
+        if (barDelay > .06f)
         {
-            var performanceText = BuildOpponentPerformanceText(text);
-            outputPath = Path.Combine(Application.temporaryCachePath,
-                $"undergo-opponent-{generation}-{dissBattleRound}.aiff");
-#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
-            var voice = !UsesEnglishContent()
-                ? "Rocko (Chinese (China mainland))"
-                : "Rocko (English (US))";
-            var speechRate = !UsesEnglishContent() ? 184 : 178;
-            startInfo = new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "/usr/bin/say",
-                Arguments = $"-v {QuoteProcessArgument(voice)} -r {speechRate} -o " +
-                            $"{QuoteProcessArgument(outputPath)} " +
-                            $"{QuoteProcessArgument(performanceText)}",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardError = true
-            };
-#elif UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
-            outputPath = Path.ChangeExtension(outputPath, ".wav");
-            audioType = AudioType.WAV;
-            var escapedPath = outputPath.Replace("'", "''");
-            var escapedText = performanceText.Replace("'", "''").Replace("\n", " ");
-            var script = "$v=New-Object System.Speech.Synthesis.SpeechSynthesizer;" +
-                         "$v.Rate=0;$v.Volume=100;" +
-                         $"$v.SetOutputToWaveFile('{escapedPath}');" +
-                         $"$v.Speak('{escapedText}');$v.Dispose();";
-            var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-            startInfo = new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = $"-NoProfile -NonInteractive -EncodedCommand {encoded}",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardError = true
-            };
-#endif
-
-            if (startInfo != null)
-            {
-                try
-                {
-                    if (File.Exists(outputPath)) File.Delete(outputPath);
-                    dissOpponentVoiceProcess =
-                        System.Diagnostics.Process.Start(startInfo);
-                }
-                catch
-                {
-                    dissOpponentVoiceProcess = null;
-                }
-            }
-
-            var synthesisStartedAt = Time.realtimeSinceStartup;
-            while (dissOpponentVoiceProcess != null &&
-                   !dissOpponentVoiceProcess.HasExited &&
-                   Time.realtimeSinceStartup - synthesisStartedAt < 15f)
+            dissOpponentVoiceQueued = true;
+            var barStartsAt = Time.unscaledTime + barDelay;
+            while (Time.unscaledTime < barStartsAt)
             {
                 if (!dissBattleOpen || generation != dissBattleGeneration)
                 {
@@ -6534,73 +8587,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 }
                 yield return null;
             }
-
-            if (dissOpponentVoiceProcess != null &&
-                !dissOpponentVoiceProcess.HasExited)
-            {
-                try { dissOpponentVoiceProcess.Kill(); }
-                catch { }
-            }
-            if (dissOpponentVoiceProcess != null)
-            {
-                dissOpponentVoiceProcess.Dispose();
-                dissOpponentVoiceProcess = null;
-            }
-
-            if (File.Exists(outputPath))
-            {
-                using (var request = UnityWebRequestMultimedia.GetAudioClip(
-                           new Uri(outputPath).AbsoluteUri, audioType))
-                {
-                    yield return request.SendWebRequest();
-                    if (request.result == UnityWebRequest.Result.Success)
-                    {
-                        dissOpponentVoiceClip =
-                            DownloadHandlerAudioClip.GetContent(request);
-                        dissOpponentVoiceClipOwned = dissOpponentVoiceClip != null;
-                    }
-                }
-            }
+            dissOpponentVoiceQueued = false;
         }
 
-        dissOpponentVoiceGenerating = false;
-        if (dissOpponentVoiceClip != null)
-        {
-            var barDelay = SecondsUntilNextDissBar();
-            if (barDelay > .06f)
-            {
-                dissOpponentVoiceQueued = true;
-                var barStartsAt = Time.unscaledTime + barDelay;
-                while (Time.unscaledTime < barStartsAt)
-                {
-                    if (!dissBattleOpen || generation != dissBattleGeneration)
-                    {
-                        StopOpponentDissVoice();
-                        yield break;
-                    }
-                    yield return null;
-                }
-                dissOpponentVoiceQueued = false;
-            }
-        }
-
-        if (dissOpponentVoiceSource != null)
-            dissOpponentVoiceSource.pitch = 1f;
-        var estimatedDuration = Mathf.Clamp(text.Length * .09f, 2.2f, 6.5f);
-        dissOpponentVoiceDuration = dissOpponentVoiceClip != null
-            ? dissOpponentVoiceClip.length /
-              Mathf.Max(.1f, dissOpponentVoiceSource.pitch)
-            : estimatedDuration;
+        // Opponent dialogue is intentionally not spoken. It uses the familiar
+        // RPG-style electronic character blip while the Diss text types on.
+        // Latin copy reveals a little faster because it contains more glyphs.
+        var secondsPerGlyph = UsesEnglishContent() ? .042f : .065f;
+        dissOpponentVoiceDuration = Mathf.Clamp(
+            Mathf.Max(1, text?.Length ?? 0) * secondsPerGlyph, 1.8f, 6.5f);
         dissOpponentVoiceStartedAt = Time.unscaledTime;
         dissOpponentVoicePlaying = true;
         var previousBeatVolume = beatSource != null ? beatSource.volume : 0f;
-        if (beatSource != null) beatSource.volume = previousBeatVolume * .68f;
-        if (dissOpponentVoiceSource != null && dissOpponentVoiceClip != null)
-        {
-            dissOpponentVoiceSource.clip = dissOpponentVoiceClip;
-            dissOpponentVoiceSource.Play();
-        }
+        if (beatSource != null) beatSource.volume = previousBeatVolume * .82f;
 
+        var lastVisibleCount = 0;
+        var nextBlipAt = 0f;
         while (Time.unscaledTime - dissOpponentVoiceStartedAt <
                dissOpponentVoiceDuration)
         {
@@ -6610,16 +8612,84 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 StopOpponentDissVoice();
                 yield break;
             }
+
+            var progress = Mathf.Clamp01((Time.unscaledTime -
+                dissOpponentVoiceStartedAt) / dissOpponentVoiceDuration);
+            var visibleCount = Mathf.Clamp(
+                Mathf.CeilToInt((text?.Length ?? 0) * progress),
+                0, text?.Length ?? 0);
+            var character = '\0';
+            for (var index = lastVisibleCount;
+                 index < visibleCount && index < (text?.Length ?? 0); index++)
+            {
+                if (char.IsLetterOrDigit(text[index]))
+                    character = text[index];
+            }
+            lastVisibleCount = visibleCount;
+
+            if (character != '\0' && dialogueBlipClip != null &&
+                dissOpponentVoiceSource != null &&
+                Time.unscaledTime >= nextBlipAt)
+            {
+                var basePitch = dissOpponentProfileIndex == 1 ? 1.18f :
+                    dissOpponentProfileIndex == 2 ? .68f : .88f;
+                dissOpponentVoiceSource.pitch = basePitch +
+                    character % 6 * .025f;
+                dissOpponentVoiceSource.panStereo =
+                    dissOpponentProfileIndex == 1 ? .045f :
+                    dissOpponentProfileIndex == 2 ? -.035f : 0f;
+                var volume = dissOpponentProfileIndex == 2 ? .52f : .60f;
+                dissOpponentVoiceSource.PlayOneShot(dialogueBlipClip, volume);
+                nextBlipAt = Time.unscaledTime +
+                    (UsesEnglishContent() ? .052f : .045f);
+            }
             yield return null;
         }
         if (beatSource != null) beatSource.volume = previousBeatVolume;
         dissOpponentVoicePlaying = false;
-        try
-        {
-            if (!string.IsNullOrEmpty(outputPath) && File.Exists(outputPath))
-                File.Delete(outputPath);
-        }
-        catch { }
+    }
+
+    private void ConfigureOpponentElectronicVoice()
+    {
+        if (dissOpponentVoiceSource == null) return;
+        var voiceObject = dissOpponentVoiceSource.gameObject;
+        var highPass = voiceObject.GetComponent<AudioHighPassFilter>();
+        if (highPass == null)
+            highPass = voiceObject.AddComponent<AudioHighPassFilter>();
+        var lowPass = voiceObject.GetComponent<AudioLowPassFilter>();
+        if (lowPass == null)
+            lowPass = voiceObject.AddComponent<AudioLowPassFilter>();
+        var distortion = voiceObject.GetComponent<AudioDistortionFilter>();
+        if (distortion == null)
+            distortion = voiceObject.AddComponent<AudioDistortionFilter>();
+        var chorus = voiceObject.GetComponent<AudioChorusFilter>();
+        if (chorus == null)
+            chorus = voiceObject.AddComponent<AudioChorusFilter>();
+        var echo = voiceObject.GetComponent<AudioEchoFilter>();
+        if (echo == null)
+            echo = voiceObject.AddComponent<AudioEchoFilter>();
+
+        // A tiny speaker/filter chain gives the dialogue blips three distinct
+        // pixel-character timbres without turning them into spoken audio.
+        highPass.cutoffFrequency = dissOpponentProfileIndex == 2 ? 165f : 135f;
+        highPass.highpassResonanceQ = 1.35f;
+        lowPass.cutoffFrequency = dissOpponentProfileIndex == 1 ? 5600f :
+            dissOpponentProfileIndex == 2 ? 3650f : 4450f;
+        lowPass.lowpassResonanceQ = dissOpponentProfileIndex == 2 ? 1.55f : 1.25f;
+        distortion.distortionLevel = dissOpponentProfileIndex == 0 ? .16f :
+            dissOpponentProfileIndex == 1 ? .085f : .13f;
+        chorus.dryMix = .82f;
+        chorus.wetMix1 = dissOpponentProfileIndex == 1 ? .24f : .16f;
+        chorus.wetMix2 = .075f;
+        chorus.wetMix3 = .03f;
+        chorus.delay = dissOpponentProfileIndex == 1 ? 3.4f : 5.2f;
+        chorus.rate = dissOpponentProfileIndex == 2 ? .42f : .78f;
+        chorus.depth = dissOpponentProfileIndex == 1 ? .38f : .22f;
+        echo.delay = dissOpponentProfileIndex == 2 ? 92f : 58f;
+        echo.decayRatio = dissOpponentProfileIndex == 2 ? .22f : .14f;
+        echo.dryMix = .94f;
+        echo.wetMix = dissOpponentProfileIndex == 2 ? .18f : .11f;
+        dissOpponentVoiceSource.bypassEffects = false;
     }
 
     private AudioClip LoadPreGeneratedOpponentDissTake(string voiceKey)
@@ -6707,15 +8777,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void FinishDissBattle()
     {
+        if (dissBattlePhase != 2)
+            dissChainCeremonyStartedAt = Time.unscaledTime;
         dissBattlePhase = 2;
         var won = DissPlayerWon();
         dissBattleLog = won
-            ? SettingsText("主持人：胜者 UNDERGO。输家要求删除未经授权的物流截图。",
-                "HOST: UNDERGO WINS. THE LOSER REQUESTS REMOVAL OF UNAUTHORIZED SHIPPING SCREENSHOTS.")
+            ? SettingsText("主持人：胜者 UNDERGO。对手单膝跪下，把金链交给了你。",
+                "HOST: UNDERGO WINS. YOUR OPPONENT DROPS TO ONE KNEE AND HANDS YOU THE GOLD CHAIN.")
             : SettingsText("主持人：对手获胜。你单膝跪地，把金链交给了北区传说。",
                 "HOST: YOUR OPPONENT WINS. YOU DROP TO ONE KNEE AND HAND OVER THE GOLD CHAIN.");
         if (dissRewardClaimed) return;
         dissRewardClaimed = true;
+        if (!dissStoryComplete)
+        {
+            dissStoryComplete = true;
+            dissContactNew = false;
+            specialDissActive = false;
+            briefIndex = 3;
+            lyrics = SuggestedLyrics();
+            ResetHeartbreakDialogue();
+            listenerContactNew = true;
+            taskUnread = true;
+            contactsUnread = true;
+            phoneNotificationWasPending = false;
+        }
         var fanReward = won ? 18 : 6;
         var cashReward = won ? 120 : 35;
         var streetReward = won ? 10 : 2;
@@ -6728,6 +8813,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         status = SettingsText(
             $"DISS 战结束 · 街头声望 +{streetReward} · 流量 +{trafficReward:N0}",
             $"DISS COMPLETE · STREET REP +{streetReward} · TRAFFIC +{trafficReward:N0}");
+        SaveCareerProgress();
     }
 
     private bool DissPlayerWon()
@@ -6738,33 +8824,103 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void DrawDissKnifeAnimation()
     {
         var elapsed = Time.unscaledTime - dissKnifeStartedAt;
-        if (elapsed < 0f || elapsed > .72f) return;
-        var progress = Mathf.Clamp01(elapsed / .72f);
-        var from = dissKnifeTargetsOpponent ? new Vector2(390f, 345f) : new Vector2(760f, 190f);
-        var to = dissKnifeTargetsOpponent ? new Vector2(760f, 190f) : new Vector2(390f, 345f);
-        var point = Vector2.Lerp(from, to, progress);
+        if (elapsed < 0f ||
+            elapsed > DissArrowVolleyHitTime + DissArrowImpactDuration)
+            return;
+        var from = dissKnifeTargetsOpponent
+            ? new Vector2(390f, 345f) : new Vector2(760f, 190f);
+        var to = dissKnifeTargetsOpponent
+            ? new Vector2(760f, 190f) : new Vector2(390f, 345f);
         var attackColor = dissKnifeTargetsOpponent
             ? new Color(.16f, .78f, 1f)
             : new Color(1f, .10f, .20f);
         var direction = dissKnifeTargetsOpponent ? 1f : -1f;
-        for (var trail = 3; trail >= 1; trail--)
+
+        for (var index = 0; index < DissArrowVolleyCount; index++)
         {
-            GUI.color = new Color(attackColor.r, attackColor.g,
-                attackColor.b, .24f - trail * .045f);
-            GUI.DrawTexture(new Rect(point.x - 23f - direction * trail * 13f,
-                point.y - 3f, 40f, 6f), whiteTexture);
+            var localElapsed = elapsed - index * DissArrowLaunchInterval;
+            if (localElapsed < 0f) continue;
+            var lane = Mathf.Sin((index + 1f) * 2.37f) * 22f;
+            var arrowFrom = from + new Vector2(0f, lane);
+            var arrowTo = to + new Vector2(
+                Mathf.Sin((index + 1f) * 1.73f) * 7f,
+                Mathf.Sin((index + 1f) * 3.11f) * 15f);
+
+            if (localElapsed < DissArrowFlightDuration)
+            {
+                var progress = Mathf.SmoothStep(0f, 1f,
+                    localElapsed / DissArrowFlightDuration);
+                var point = Vector2.Lerp(arrowFrom, arrowTo, progress);
+                point.y += Mathf.Sin(progress * Mathf.PI) *
+                           (dissKnifeTargetsOpponent ? -24f : 20f);
+                var visibility = Mathf.Min(
+                    Mathf.Clamp01(localElapsed * 14f),
+                    Mathf.Clamp01((DissArrowFlightDuration - localElapsed) *
+                                  13f));
+
+                GUI.color = new Color(attackColor.r, attackColor.g,
+                    attackColor.b, visibility * .18f);
+                GUI.DrawTexture(new Rect(point.x - direction * 20f - 14f,
+                    point.y - 2f, 28f, 4f), whiteTexture);
+                GUI.color = new Color(attackColor.r, attackColor.g,
+                    attackColor.b, visibility * .92f);
+                GUI.DrawTexture(new Rect(point.x - 15f, point.y - 2f,
+                    30f, 4f), whiteTexture);
+                GUI.DrawTexture(new Rect(point.x +
+                    (direction > 0f ? 10f : -15f), point.y - 6f,
+                    5f, 12f), whiteTexture);
+            }
+            else
+            {
+                var impactAge = localElapsed - DissArrowFlightDuration;
+                if (impactAge >= .16f) continue;
+                var fade = 1f - impactAge / .16f;
+                GUI.color = new Color(attackColor.r, attackColor.g,
+                    attackColor.b, fade * .72f);
+                GUI.DrawTexture(new Rect(arrowTo.x - 9f, arrowTo.y - 1f,
+                    18f, 2f), whiteTexture);
+                GUI.DrawTexture(new Rect(arrowTo.x - 1f, arrowTo.y - 9f,
+                    2f, 18f), whiteTexture);
+            }
         }
-        GUI.color = attackColor;
-        GUI.DrawTexture(new Rect(point.x - 25f, point.y - 4f, 50f, 8f),
-            whiteTexture);
-        GUI.DrawTexture(new Rect(point.x +
-            (dissKnifeTargetsOpponent ? 16f : -24f), point.y - 10f,
-            9f, 20f), whiteTexture);
         GUI.color = Color.white;
     }
 
     private void DrawContactAvatar(Rect rect, int publisher, bool unlocked)
     {
+        if (publisher == UnknownContactIndex)
+        {
+            DrawReleasePortraitFrame(rect, beatRose);
+            var inset = new Rect(rect.x + 4f, rect.y + 4f,
+                rect.width - 8f, rect.height - 8f);
+            GUI.color = new Color(.018f, .012f, .027f);
+            GUI.DrawTexture(inset, whiteTexture);
+            if (storyFlags.producerArrivalComplete &&
+                feyaAvatarTexture != null)
+            {
+                GUI.color = Color.white;
+                GUI.DrawTexture(inset, feyaAvatarTexture,
+                    ScaleMode.ScaleAndCrop);
+                return;
+            }
+            var questionStyle = new GUIStyle(titleStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = Mathf.RoundToInt(Mathf.Min(32f, rect.height * .48f)),
+                fontStyle = FontStyle.Bold,
+                padding = new RectOffset(0, 0, 0, 0)
+            };
+            GUI.color = beatRose;
+            GUI.Label(inset, "?", questionStyle);
+            GUI.color = Color.white;
+            return;
+        }
+        if (publisher == RadioContactIndex)
+        {
+            EnsureFreestyleVisuals();
+            DrawFreestyleHostFrame(rect, FreestyleHostReaction.GoodHit, 0);
+            return;
+        }
         if (publisher == ListenerContactIndex)
         {
             DrawReleaseCommentAvatar(rect, "@lastseen_2am", beatRose);
@@ -6801,6 +8957,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool IsPhoneContactUnlocked(int contact)
     {
+        if (contact == RadioContactIndex)
+            return FreestyleStoryPrerequisitesComplete() &&
+                   (careerEventSeen[0] || stage == Stage.Freestyle);
+        if (contact == UnknownContactIndex)
+            return anonymousContactUnlocked;
+        if (IsRetiredPublisher(contact))
+            return false;
+
         // The debug FEAT offer can arrive before the opening contract. Keep
         // its sender reachable after the popup is opened or dismissed.
         if (DebugTriggerProducerFeatAtCareerStart &&
@@ -6823,7 +8987,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return djMikeContactUnlocked ||
                    NextAvailableTaskForPublisher(contact) >= 0;
         if (contact == ListenerContactIndex)
-            return completedTasks[2];
+            return completedTasks[2] && dissStoryComplete;
         if (contact == DissContactIndex)
             return completedTasks[2];
         if (contact == ProducerContactIndex)
@@ -6837,14 +9001,71 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int NextAvailableTaskForPublisher(int publisher)
     {
+        if (IsRetiredPublisher(publisher)) return -1;
         // One conversation exposes one assignment. Always finish the earliest
         // pending brief from this contact before they send a later one.
         for (var task = 0; task < AvailableJobCount(); task++)
         {
-            if (!completedTasks[task] && briefPublishers[task] == publisher)
+            if (!IsRetiredCareerBrief(task) && !completedTasks[task] &&
+                briefPublishers[task] == publisher)
                 return task;
         }
         return -1;
+    }
+
+    private bool IsRetiredCareerBrief(int task)
+    {
+        return task >= 0 && task < briefPublishers.Length &&
+               IsRetiredPublisher(briefPublishers[task]);
+    }
+
+    private static bool IsRetiredPublisher(int publisher)
+    {
+        return publisher == RetiredBlockFmPublisherIndex ||
+               publisher == RetiredVantaPublisherIndex;
+    }
+
+    private bool FreestyleStoryPrerequisitesComplete()
+    {
+        return ChapterOneStoryPolicy.CanUnlockFreestyle(
+            CurrentChapterOneStoryProgress());
+    }
+
+    private ChapterOneStoryProgress CurrentChapterOneStoryProgress()
+    {
+        var enoughTasks = completedTasks != null && completedTasks.Length > 4;
+        return new ChapterOneStoryProgress
+        {
+            stillAliveComplete = enoughTasks && completedTasks[0],
+            newDrumKitUnlocked = oldSchoolDrumKitUnlocked,
+            streetStoryComplete = enoughTasks && completedTasks[1],
+            firstUnknownContactComplete = storyFlags.producerContact1Complete,
+            producerFeatComplete = producerFeatStoryComplete,
+            dreamComplete = enoughTasks && completedTasks[2],
+            dissBattleComplete = dissStoryComplete,
+            heartbreakComplete = enoughTasks && completedTasks[3],
+            freestyleComplete = anonymousHeartbreakJokeUnlocked,
+            secondUnknownContactComplete = storyFlags.producerContact2Complete,
+            track05Complete = enoughTasks && completedTasks[4] &&
+                              storyFlags.producerContact3Complete,
+            feyaReturnComplete = storyFlags.producerArrivalComplete
+        };
+    }
+
+    private void ClearPrematureFreestyleInvite()
+    {
+        if (careerEventSeen != null && careerEventSeen.Length > 0)
+            careerEventSeen[0] = false;
+        if (careerEventIndex == 0)
+        {
+            careerEventIndex = -1;
+            careerEventPending = false;
+            careerEventResolved = false;
+            careerEventResult = "";
+        }
+        freestyleContactUnread = false;
+        if (selectedPublisher == RadioContactIndex)
+            selectedPublisher = -1;
     }
 
     private void DrawPhoneJobs(Rect phone)
@@ -6853,7 +9074,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var taskIds = new List<int>();
         for (var task = 0; task < availableLimit; task++)
         {
+            if (IsRetiredCareerBrief(task)) continue;
             if (completedTasks[task]) continue;
+            // TRACK 05 is accepted and resumed inside UNKNOWN's conversation.
+            // Hiding it here prevents the generic Jobs app from bypassing the
+            // post-Freestyle dialogue and its Beat-only submission path.
+            if (task == 4) continue;
             // Street Story is sent only after the player has answered all
             // three DJ Mike messages. This prevents the Jobs app from
             // bypassing the character-building conversation.
@@ -6991,13 +9217,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         status = SettingsText(
             $"已选择委托：{BriefTitleAt(briefIndex)} · 还没有正式接单",
             $"JOB SELECTED: {BriefTitleAt(briefIndex)} · NOT ACCEPTED YET");
+        SaveCareerProgress();
     }
 
     private void DrawPhoneArchive(Rect phone)
     {
         var taskIds = new List<int>();
         for (var task = 0; task < completedTasks.Length && task < briefs.Length; task++)
-            if (completedTasks[task]) taskIds.Add(task);
+            if (!IsRetiredCareerBrief(task) && completedTasks[task])
+                taskIds.Add(task);
 
         var contentX = phone.x + 30f;
         var contentWidth = phone.width - 60f;
@@ -7085,12 +9313,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var hasPlayback = completedTaskBeatClips[task] != null ||
                               completedTaskVocalClips[task] != null;
             var playingThis = archivedTaskPlaybackTask == task;
+            var archiveControlsEnabled = GUI.enabled;
+            GUI.enabled = archiveControlsEnabled && hasPlayback;
             if (DrawPhoneActionButton(playRect,
-                    playingThis
+                    !hasPlayback
+                        ? SettingsText("音频未存档", "NO AUDIO SAVED")
+                        : playingThis
                         ? SettingsText("停止", "STOP")
                         : SettingsText("播放一遍", "PLAY ONCE"),
                     hasPlayback))
                 ToggleArchivedTaskPlayback(task);
+            GUI.enabled = archiveControlsEnabled;
             if (DrawPhoneActionButton(rerecordRect,
                     SettingsText("重新录制", "RERECORD"), true))
             {
@@ -7159,6 +9392,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         archivePlaybackPreviousBeatLoop = beatSource.loop;
         beatSource.Stop();
         vocalSource.Stop();
+        beatSource.enabled = true;
+        beatSource.mute = false;
+        beatSource.pitch = 1f;
+        beatSource.spatialBlend = 0f;
+        vocalSource.enabled = true;
+        vocalSource.mute = false;
+        vocalSource.pitch = 1f;
+        vocalSource.spatialBlend = 0f;
         if (lobbyBgmSource != null)
         {
             lobbyBgmSource.Stop();
@@ -7178,7 +9419,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (archivedVocal != null)
         {
-            vocalSource.time = offset < 0f ? -offset : 0f;
+            vocalSource.time = Mathf.Clamp(offset < 0f ? -offset : 0f,
+                0f, Mathf.Max(0f, archivedVocal.length - .001f));
             vocalSource.PlayScheduled(dspStart + Mathf.Max(0f, offset));
         }
         archivedTaskPlaybackTask = task;
@@ -7216,8 +9458,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (!completedTasks[0]) return 1;
         if (!completedTasks[1]) return 2;
+        if (!storyFlags.producerContact1Complete ||
+            !producerFeatStoryComplete) return 2;
         if (!completedTasks[2]) return 3;
+        if (!dissStoryComplete) return 3;
         if (!completedTasks[3]) return 4;
+        if (!anonymousTrack05Unlocked) return 4;
+        if (!completedTasks[4]) return 5;
         return Mathf.Clamp(Mathf.Max(5, 2 + fans / 6), 5, briefs.Length);
     }
 
@@ -7225,6 +9472,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var contentX = phone.x + 30f;
         var contentWidth = phone.width - 60f;
+        // phoneNavStyle inherits the body label's eight-pixel vertical
+        // padding.  These compact 15-18 px metadata rows cannot accommodate
+        // that padding, so their glyphs collapse into a thin clipped strip.
+        var soundreinMetaLeftStyle = new GUIStyle(phoneNavStyle)
+        {
+            padding = new RectOffset(0, 0, 0, 0),
+            alignment = TextAnchor.MiddleLeft
+        };
+        var soundreinMetaCenterStyle = new GUIStyle(soundreinMetaLeftStyle)
+        {
+            alignment = TextAnchor.MiddleCenter
+        };
+        var soundreinSectionTitleStyle = new GUIStyle(subtitleStyle)
+        {
+            fontSize = 18,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(0, 0, 0, 0),
+            wordWrap = false,
+            clipping = TextClipping.Overflow
+        };
         var playerCard = new Rect(contentX, phone.y + 94f, contentWidth, 72f);
         var playerHovered = playerCard.Contains(Event.current.mousePosition);
         var playerDrawn = DrawPhoneInsetPanel(playerCard,
@@ -7236,17 +9503,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             150f, 24f), "@" + DisplayPlayerId(), phoneContactNameStyle);
         GUI.color = Color.white;
         GUI.Label(new Rect(playerDrawn.x + 76f, playerDrawn.y + 31f,
-            104f, 17f), "UNDERGO", phoneNavStyle);
+            104f, 17f), "UNDERGO", soundreinMetaLeftStyle);
         GUI.color = undergroundChartRank > 0 ? beatIce : acid;
         GUI.Label(new Rect(playerDrawn.xMax - 112f, playerDrawn.y + 8f,
                 98f, 18f),
             undergroundChartRank > 0 ? $"#{undergroundChartRank:00}" : "UNRANKED",
-            phoneNavStyle);
+            soundreinMetaCenterStyle);
         GUI.color = new Color(.70f, .66f, .76f);
         GUI.Label(new Rect(playerDrawn.x + 76f, playerDrawn.y + 49f,
                 playerDrawn.width - 92f, 15f),
             SettingsText($"{fans} 粉丝 · {CompletedReleaseCount()} 首歌  >",
-                $"{fans} FANS · {CompletedReleaseCount()} TRACKS  >"), phoneNavStyle);
+                $"{fans} FANS · {CompletedReleaseCount()} TRACKS  >"),
+            soundreinMetaLeftStyle);
         GUI.color = Color.white;
         if (playerHovered) UseHandCursor(playerCard);
         if (GUI.Button(playerCard, GUIContent.none, GUIStyle.none))
@@ -7257,9 +9525,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         GUI.color = acid;
-        GUI.Label(new Rect(contentX, phone.y + 177f, contentWidth, 24f),
+        GUI.Label(new Rect(contentX, phone.y + 173f, contentWidth, 30f),
             SettingsText("热门 RAPPER // 实时讨论", "TRENDING RAPPERS // LIVE"),
-            subtitleStyle);
+            soundreinSectionTitleStyle);
         GUI.color = Color.white;
         var handles = new[] { "@NEONSAINT", "@808ARCHIVE", "@MOONWIRE" };
         var ranks = new[] { "#04", "#17", "NEW" };
@@ -7290,7 +9558,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 handles[i], accents[i]);
             GUI.color = accents[i];
             GUI.Label(new Rect(drawn.x + 78f, drawn.y + 7f, 42f, 18f),
-                ranks[i], phoneNavStyle);
+                ranks[i], soundreinMetaCenterStyle);
             GUI.Label(new Rect(drawn.x + 119f, drawn.y + 6f,
                 drawn.width - 130f, 20f), handles[i], phoneContactNameStyle);
             GUI.color = Color.white;
@@ -7310,7 +9578,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     drawn.width - 92f, 15f),
                 SettingsText($"{baseReplies[i] + discussionGrowth} 回复 · 热度 {baseHeat[i] + discussionGrowth * 3}",
                     $"{baseReplies[i] + discussionGrowth} REPLIES · {baseHeat[i] + discussionGrowth * 3} HEAT"),
-                phoneNavStyle);
+                soundreinMetaLeftStyle);
             GUI.color = Color.white;
             if (threadHovered) UseHandCursor(card);
             if (GUI.Button(card, GUIContent.none, GUIStyle.none))
@@ -7362,7 +9630,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var count = 0;
         for (var task = 0; task < completedTasks.Length && task < briefs.Length; task++)
-            if (completedTasks[task]) count++;
+            if (!IsRetiredCareerBrief(task) && completedTasks[task]) count++;
         return count;
     }
 
@@ -7382,6 +9650,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var contentX = phone.x + 30f;
         var contentWidth = phone.width - 60f;
+        var soundreinMetaLeftStyle = new GUIStyle(phoneNavStyle)
+        {
+            padding = new RectOffset(0, 0, 0, 0),
+            alignment = TextAnchor.MiddleLeft
+        };
+        var soundreinMetaCenterStyle = new GUIStyle(soundreinMetaLeftStyle)
+        {
+            alignment = TextAnchor.MiddleCenter
+        };
         var profile = new Rect(contentX, phone.y + 94f, contentWidth, 98f);
         DrawPhoneInsetPanel(profile, new Color(.048f, .036f, .066f),
             false, false);
@@ -7393,7 +9670,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(profile.xMax - 96f, profile.y + 10f,
                 82f, 18f),
             undergroundChartRank > 0 ? $"#{undergroundChartRank:00}" : "UNRANKED",
-            phoneNavStyle);
+            soundreinMetaCenterStyle);
         GUI.color = Color.white;
         GUI.Label(new Rect(profile.x + 99f, profile.y + 34f,
             140f, 18f), "UNDERGO", phoneContactNameStyle);
@@ -7401,16 +9678,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(profile.x + 99f, profile.y + 55f,
                 profile.width - 112f, 16f),
             SettingsText($"{fans} 粉丝 · {CompletedReleaseCount()} 首歌",
-                $"{fans} FANS · {CompletedReleaseCount()} TRACKS"), phoneNavStyle);
+                $"{fans} FANS · {CompletedReleaseCount()} TRACKS"),
+            soundreinMetaLeftStyle);
         GUI.Label(new Rect(profile.x + 99f, profile.y + 75f,
                 profile.width - 112f, 16f),
             SettingsText("简介：新声音，旧麦克风。",
-                "BIO: NEW VOICE. OLD MIC."), phoneNavStyle);
+                "BIO: NEW VOICE. OLD MIC."), soundreinMetaLeftStyle);
         GUI.color = Color.white;
 
         var releasedTasks = new List<int>();
         for (var task = completedTasks.Length - 1; task >= 0; task--)
-            if (task < briefs.Length && completedTasks[task])
+            if (task < briefs.Length && !IsRetiredCareerBrief(task) &&
+                completedTasks[task])
                 releasedTasks.Add(task);
 
         var commentCount = Mathf.Max(4, Mathf.Min(6, liveComments.Count));
@@ -8174,6 +10453,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         PlayDialogueChoiceConfirm();
         phoneOpen = false;
         selectedPublisher = -1;
+        freeSessionMode = true;
         stage = Stage.Lyrics;
         beatIndex = ProducerCollabBeatIndex;
         if (!ApplyProducerFeatBeat(true))
@@ -8330,16 +10610,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 contentWidth - 36, index == 1 ? 88 : 52),
             index == 1 ? Loc("career.event.diss.rules") : eventRewards[index],
             smallStyle);
-        var actionWidth = (contentWidth - 14) / 2f;
-        if (DrawPhoneActionButton(new Rect(contentX, actionY, actionWidth, 52),
-                freestyleInvite ? Loc("career.event.freestyle.decline") :
-                Loc("career.event.decline")))
-            ResolveCareerEvent(false);
-        if (DrawPhoneActionButton(new Rect(contentX + actionWidth + 14, actionY,
-                actionWidth, 52), freestyleInvite
-                ? Loc("career.event.freestyle.accept")
-                : Loc("career.event.accept"), true))
-            ResolveCareerEvent(true);
+        if (freestyleInvite)
+        {
+            if (DrawPhoneActionButton(new Rect(contentX, actionY,
+                    contentWidth, 52f),
+                    Loc("career.event.freestyle.accept"), true))
+                ResolveCareerEvent(true);
+        }
+        else
+        {
+            var actionWidth = (contentWidth - 14f) * .5f;
+            if (DrawPhoneActionButton(new Rect(contentX, actionY,
+                    actionWidth, 52f), Loc("career.event.decline")))
+                ResolveCareerEvent(false);
+            if (DrawPhoneActionButton(new Rect(
+                    contentX + actionWidth + 14f, actionY,
+                    actionWidth, 52f), Loc("career.event.accept"), true))
+                ResolveCareerEvent(true);
+        }
         if (!freestyleInvite)
             GUI.Label(new Rect(contentX, phone.y + 496, contentWidth, 34),
                 Loc("career.event.footer"), smallStyle);
@@ -8347,14 +10635,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void ResolveCareerEvent(bool accepted)
     {
+        // The freestyle invite is a required story beat, not an optional job.
+        // Keep the resolver defensive so legacy callers cannot skip it even
+        // if they pass the old declined value.
+        if (careerEventIndex == 0)
+        {
+            StartFreestyleInvite();
+            return;
+        }
         if (accepted && careerEventIndex == 1)
         {
             StartDissProgram();
-            return;
-        }
-        if (accepted && careerEventIndex == 0)
-        {
-            StartFreestyleInvite();
             return;
         }
         careerEventResolved = true;
@@ -8527,17 +10818,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void QueueCareerEvent()
     {
-        // The opening chapter is linear: Still Alive must lead into DJ Mike's
-        // Street Story invitation. Optional industry events begin only after
-        // that second song, so they cannot cover the new-contact reveal.
-        if (!completedTasks[1] || !completedTasks[2] || dissContactNew) return;
+        // Keep optional events outside the authored first-chapter chain. FEAT
+        // is unlocked explicitly by UNKNOWN, and Freestyle only by completing
+        // HEARTBREAK. The post-return pool contains the audition alone.
+        if (!storyFlags.producerArrivalComplete || dissContactNew) return;
 
         careerEventIndex = -1;
-        if (!careerEventSeen[ProducerInviteEventIndex] && fans >= 4)
-            careerEventIndex = ProducerInviteEventIndex;
-        else if (!careerEventSeen[0] && fans >= 12)
-            careerEventIndex = 0;
-        else if (!careerEventSeen[2] && fans >= 35 && labelHealth >= 30)
+        if (!careerEventSeen[2] && fans >= 35 && labelHealth >= 30)
             careerEventIndex = 2;
 
         if (careerEventIndex < 0) return;
@@ -8545,13 +10832,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         careerEventPending = true;
         careerEventResolved = false;
         careerEventResult = "";
-        if (careerEventIndex == ProducerInviteEventIndex)
-        {
-            producerContactUnread = true;
-            producerContactAccepted = false;
-            ResetProducerFeatDialogue();
-            phoneNotificationWasPending = false;
-        }
         taskUnread = true;
         contactsUnread = true;
     }
@@ -8596,6 +10876,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         completedTasks[1] = true;
         completedTasks[2] = true;
         completedTasks[3] = false;
+        storyFlags.producerContact1Complete = true;
+        producerFeatStoryComplete = true;
+        dissStoryComplete = true;
         briefIndex = 3;
         lyrics = SuggestedLyrics();
         ResetHeartbreakDialogue();
@@ -8633,7 +10916,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var launcher = new Rect(978, 98 + StudioBackgroundShiftY, 88, 92);
         if (!storeOpen && !phoneOpen && !notebookOpen && !microphoneInspectOpen &&
-            DrawHubLauncher(launcher, 1, "地下商店｜购买音色、鼓组、效果器和行头。"))
+            DrawHubLauncher(launcher, 1, Loc("studio.store.launcher")))
         {
             storeOpen = true;
             phoneOpen = false;
@@ -8656,7 +10939,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
 
         GUI.Label(new Rect(panel.x + 28, panel.y + 17, 570, 38),
-            "UNDERGO BLACK MARKET // 声音与行头", subtitleStyle);
+            Loc("studio.store.title"), subtitleStyle);
         GUI.Label(new Rect(panel.x + 700, panel.y + 17, 150, 38),
             SettingsText($"余额 ¥{cash}", $"BALANCE ¥{cash}"), subtitleStyle);
         if (GUI.Button(new Rect(panel.x + 878, panel.y + 13, 48, 42), "×", buttonStyle))
@@ -8667,13 +10950,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         const int itemsPerPage = 4;
-        var pageCount = Mathf.CeilToInt(storeNames.Length / (float)itemsPerPage);
+        // Free prototype items stay in the data table so their unlock logic
+        // can be restored later, but are temporarily hidden from the shop.
+        var visibleStoreItems = new List<int>();
+        for (var index = 0; index < storeNames.Length; index++)
+            if (storePrices[index] > 0)
+                visibleStoreItems.Add(index);
+        var pageCount = Mathf.Max(1,
+            Mathf.CeilToInt(visibleStoreItems.Count / (float)itemsPerPage));
         storePage = Mathf.Clamp(storePage, 0, pageCount - 1);
         var firstItem = storePage * itemsPerPage;
-        var lastItem = Mathf.Min(firstItem + itemsPerPage, storeNames.Length);
-        for (var i = firstItem; i < lastItem; i++)
+        var lastItem = Mathf.Min(firstItem + itemsPerPage, visibleStoreItems.Count);
+        for (var visibleItem = firstItem; visibleItem < lastItem; visibleItem++)
         {
-            var visibleIndex = i - firstItem;
+            var i = visibleStoreItems[visibleItem];
+            var visibleIndex = visibleItem - firstItem;
             var column = visibleIndex % 2;
             var row = visibleIndex / 2;
             var card = new Rect(panel.x + 28 + column * 445, panel.y + 86 + row * 205, 420, 182);
@@ -8687,7 +10978,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
             var owned = storePurchased[i];
             var canAfford = cash >= storePrices[i];
-            var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4;
+            var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4 ||
+                              i == StoreBackboardBeatIndex;
             var isMelodyInstrument = i == StoreHulusiIndex || i == StoreNeonDustIndex;
             var isVocalEffect = i == StoreAutoToneIndex;
             var isGear = i >= StoreGearStartIndex && i <= StoreGearEndIndex;
@@ -8751,6 +11043,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (index == 1) soundUnlocked[4] = true;
         if (index == 3) soundUnlocked[5] = true;
         if (index == 4) soundUnlocked[6] = true;
+        if (index == StoreBackboardBeatIndex) soundUnlocked[BackboardBeatIndex] = true;
         if (index == StoreAutoToneIndex)
         {
             autoToneUnlocked = true;
@@ -8781,10 +11074,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             PreviewStoreSound(index);
         }
+        var purchaseLabel = storePrices[index] == 0 ? "已免费解锁" : "购买成功";
+        var purchaseLabelEn = storePrices[index] == 0 ? "UNLOCKED FOR FREE" : "PURCHASED";
         status = SettingsText(
-            $"{storeNames[index]} 已免费解锁" +
+            $"{storeNames[index]} {purchaseLabel}" +
             (stage == Stage.Beat ? " · 已立即切换试听" : " · 进入编曲页即可试听"),
-            $"{storeNames[index]} UNLOCKED FOR FREE" +
+            $"{storeNames[index]} {purchaseLabelEn}" +
             (stage == Stage.Beat ? " · PREVIEWING NOW" : " · AVAILABLE IN BEAT LAB"));
     }
 
@@ -8807,7 +11102,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (gearIndex == 0) return "播放量 +8%";
         if (gearIndex == 1) return "发行收入 +12%";
-        return "厂牌评分 +5";
+        return "DISS 攻击伤害 +10";
     }
 
     private string EquippedGearSummary()
@@ -8815,7 +11110,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var equipped = new List<string>();
         if (gearEquipped[0]) equipped.Add("金链 +8%播放");
         if (gearEquipped[1]) equipped.Add("名表 +12%收入");
-        if (gearEquipped[2]) equipped.Add("头巾 +5评分");
+        if (gearEquipped[2]) equipped.Add("头巾 +10 DISS伤害");
         return equipped.Count == 0 ? "未装备行头 · 纯靠作品硬撑" : string.Join("　/　", equipped.ToArray());
     }
 
@@ -8855,9 +11150,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void CycleMelodyInstrument()
     {
-        for (var offset = 1; offset <= melodyInstrumentUnlocked.Length; offset++)
+        // Personal microphone samples belong to the sampler workflow, not the
+        // basic Melody knob.  They remain selectable from MY SAMPLE's preview
+        // button after recording, but never appear in the normal instrument
+        // cycle alongside the synth, piano, guitar, and shop instruments.
+        var cycleStart = melodyInstrument >= CustomMelodyInstrumentStart
+            ? -1
+            : melodyInstrument;
+        for (var offset = 1; offset <= CustomMelodyInstrumentStart; offset++)
         {
-            var candidate = (melodyInstrument + offset) % melodyInstrumentUnlocked.Length;
+            var candidate = (cycleStart + offset) % CustomMelodyInstrumentStart;
             if (!melodyInstrumentUnlocked[candidate]) continue;
             SelectMelodyInstrument(candidate);
             return;
@@ -8907,10 +11209,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var soundIndex = storeIndex == 0 ? 3 :
             storeIndex == 1 ? 4 :
             storeIndex == 3 ? 5 :
-            storeIndex == 4 ? 6 : -1;
+            storeIndex == 4 ? 6 :
+            storeIndex == StoreBackboardBeatIndex ? BackboardBeatIndex : -1;
         if (soundIndex < 0) return;
-        beatIndex = soundIndex;
-        ApplyStylePattern(beatIndex);
+        if (soundIndex == BackboardBeatIndex)
+            EquipBackboardBeat(stage == Stage.Beat);
+        else
+        {
+            if (beatIndex == BackboardBeatIndex)
+                beatIndexBeforeBackboard = -1;
+            beatIndex = soundIndex;
+            ApplyStylePattern(beatIndex);
+        }
         if (stage == Stage.Beat)
         {
             RebuildBeat();

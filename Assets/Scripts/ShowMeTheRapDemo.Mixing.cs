@@ -49,7 +49,8 @@ public sealed partial class ShowMeTheRapDemo
             NavigateBack();
 
         if (DrawMixPlateButton(previewRect,
-                new Rect(801f, 781f, 263f, 136f), beatIce, true))
+                new Rect(801f, 781f, 263f, 136f), beatIce, true,
+                new Rect(845f, 795f, 210f, 74f)))
             ToggleMixPreview();
 
         GUI.enabled = pageEnabled && !working;
@@ -118,16 +119,19 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawMixChainLights()
     {
         var thresholds = new[] { .25f, .52f, .78f, 1f };
-        var sourceYs = new[] { 241f, 326f, 412f, 499f };
+        // These coordinates follow the illuminated inner faces baked into
+        // MixHardwarePlateV2. The four rack rows are not spaced uniformly,
+        // so deriving them from a single pitch makes the lower rows drift.
+        var sourceYs = new[] { 240f, 328f, 416f, 504f };
         for (var row = 0; row < thresholds.Length; row++)
         {
             var complete = mixProgress >= thresholds[row];
             for (var segment = 0; segment < 6; segment++)
             {
                 // Align to the illuminated inner faces, not the black bezels.
-                // The six physical slots use a 26.5 px pitch on the source art.
-                var lamp = MixPlateRect(1278f + segment * 26.5f,
-                    sourceYs[row], 19f, 14f);
+                // Each physical slot is 16 x 13 px on a 26 px pitch.
+                var lamp = MixPlateRect(1275f + segment * 26f,
+                    sourceYs[row], 16f, 13f);
                 GUI.color = complete && segment < 4
                     ? beatIce
                     : new Color(.055f, .065f, .105f, .96f);
@@ -143,13 +147,15 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawMixProgressMeter()
     {
         // Match the 13 physical cells baked into the progress-meter frame.
-        // Their inner faces begin at source (1346, 655); the old overlay began
-        // 14 px too far left and 10 px too low, so it spilled across the bezel.
+        // Pixel inspection of MixHardwarePlateV2 puts the illuminated inner
+        // faces at (1343, 662), with a 19 px pitch and a 12 x 24 px face.
+        // Drawing larger cells crossed the separators and leaked above the
+        // recessed meter window.
         const int segments = 13;
         var active = Mathf.RoundToInt(Mathf.Clamp01(mixProgress) * segments);
         for (var index = 0; index < segments; index++)
         {
-            var segment = MixPlateRect(1346f + index * 19f, 655f, 14f, 27f);
+            var segment = MixPlateRect(1343f + index * 19f, 662f, 12f, 24f);
             GUI.color = index < active
                 ? (index >= segments - 2 ? beatRose : beatIce)
                 : new Color(.055f, .065f, .105f, .96f);
@@ -304,14 +310,22 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private bool DrawMixPlateButton(Rect rect, Rect sourcePixels,
-        Color accentColor, bool enabled)
+        Color accentColor, bool enabled,
+        Rect faceSourceOverride = default(Rect))
     {
         var interactive = GUI.enabled && enabled;
         var hovered = interactive && rect.Contains(Event.current.mousePosition);
         var pressed = hovered && Event.current.type == EventType.MouseDown &&
                       Event.current.button == 0;
-        var face = new Rect(rect.x + rect.width * .08f,
-            rect.y + rect.height * .12f, rect.width * .84f, rect.height * .72f);
+        var faceSource = faceSourceOverride.width > 0f
+            ? faceSourceOverride
+            : new Rect(
+                sourcePixels.x + sourcePixels.width * .08f,
+                sourcePixels.y + sourcePixels.height * .12f,
+                sourcePixels.width * .84f,
+                sourcePixels.height * .72f);
+        var face = MixPlateRect(faceSource.x, faceSource.y,
+            faceSource.width, faceSource.height);
 
         if (!enabled)
         {
@@ -329,17 +343,12 @@ public sealed partial class ShowMeTheRapDemo
         {
             GUI.color = new Color(.005f, .005f, .012f, .72f);
             GUI.DrawTexture(face, whiteTexture);
-            var innerSource = new Rect(
-                sourcePixels.x + sourcePixels.width * .08f,
-                sourcePixels.y + sourcePixels.height * .12f,
-                sourcePixels.width * .84f,
-                sourcePixels.height * .72f);
             var uv = new Rect(
-                innerSource.x / mixHardwarePlateTexture.width,
-                1f - (innerSource.y + innerSource.height) /
+                faceSource.x / mixHardwarePlateTexture.width,
+                1f - (faceSource.y + faceSource.height) /
                 mixHardwarePlateTexture.height,
-                innerSource.width / mixHardwarePlateTexture.width,
-                innerSource.height / mixHardwarePlateTexture.height);
+                faceSource.width / mixHardwarePlateTexture.width,
+                faceSource.height / mixHardwarePlateTexture.height);
             GUI.color = Color.white;
             GUI.DrawTextureWithTexCoords(new Rect(face.x, face.y + 2f,
                 face.width, face.height), mixHardwarePlateTexture, uv, true);

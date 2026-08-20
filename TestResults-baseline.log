@@ -1,0 +1,29 @@
+Unity Editor version:    6000.5.7f1 (017862109af0)
+Branch:                  6000.5/staging
+Build type:              Release
+Batch mode:              YES
+macOS version:           Version 26.5.2 (Build 25F84)
+Darwin version:          25.5.0
+Architecture:            arm64
+Running under Rosetta:   NO
+Available memory:        24576 MB
+Date:                    2026-08-18T18:18:54Z
+[Licensing::Module] Trying to connect to existing licensing client channel...
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-axis" at "2026-08-18T18:18:54.074853Z"
+Launching external process: /Applications/Unity/Hub/Editor/6000.5.7f1/Unity.app/Contents/Helpers/PackageManager/Server/UnityPackageManager
+
+COMMAND LINE ARGUMENTS:
+/Applications/Unity/Hub/Editor/6000.5.7f1/Unity.app/Contents/MacOS/Unity
+-batchmode
+-projectPath
+/Users/axis/Documents/Codex/2026-07-23/w/outputs/ShowMeTheRapPrototype
+-runTests
+-testPlatform
+EditMode
+-testResults
+/Users/axis/Documents/Codex/2026-07-23/w/outputs/ShowMeTheRapPrototype/TestResults-baseline.xml
+-logFile
+/Users/axis/Documents/Codex/2026-07-23/w/outputs/ShowMeTheRapPrototype/TestResults-baseline.log
+Successfully changed project path to: /Users/axis/Documents/Codex/2026-07-23/w/outputs/ShowMeTheRapPrototype
+/Users/axis/Documents/Codex/2026-07-23/w/outputs/ShowMeTheRapPrototype
+[Package Manager] Server process was shutdown

@@ -274,6 +274,15 @@ public static class BossReactionPool
             .Replace("{topic}", topic)
             .Replace("{word1}", word1)
             .Replace("{word2}", word2);
+        // A low-effort reaction still needs to point at what the player
+        // actually submitted. Generic lazy jokes without the tiny/repeated
+        // line felt unrelated even though the analyzer chose the right issue.
+        if (analysis.primaryFeature == BossLyricFeature.LowEffort &&
+            !string.IsNullOrWhiteSpace(word) &&
+            !FocusAppears(rendered, word))
+            rendered = english
+                ? $"‘{word}’—{rendered}"
+                : $"“{word}”——{rendered}";
         var request = new BossReactionRequest
         {
             category = CategoryFor(analysis.primaryFeature),

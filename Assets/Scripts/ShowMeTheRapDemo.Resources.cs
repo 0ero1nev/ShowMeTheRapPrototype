@@ -62,6 +62,10 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref phoneHomeScreenTexture, "UI/PhoneHomeScreen");
         LoadTextureIfMissing(ref hubLauncherIcons, "UI/HubLauncherIcons");
         LoadTextureIfMissing(ref contactAvatars, "UI/ContactAvatars");
+        LoadTextureIfMissing(ref feyaAvatarTexture,
+            "UI/UnknownContactAvatar-v2");
+        LoadTextureIfMissing(ref feyaHalfBodyTexture,
+            "UI/UnknownContactHalfBody-v2");
         LoadTextureIfMissing(ref contactsAppIcon, "UI/ContactsAppIcon");
         LoadTextureIfMissing(ref beatHardwarePlateTexture,
             "UI/BeatHardwarePlateBakedV4");
@@ -83,12 +87,21 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref lyricStudioConsoleFullPageV7Texture,
             "UI/LyricStudioConsoleFullPageV7");
         LoadTextureIfMissing(ref lyricStudioConsoleFullPageV8Texture,
+            "UI/LyricStudioConsoleFullPageV9");
+        LoadTextureIfMissing(ref lyricStudioConsoleFullPageV8Texture,
             "UI/LyricStudioConsoleFullPageV8");
         LoadTextureIfMissing(ref lyricPhraseRushCardTexture,
             "UI/LyricPhraseRushCard");
         LoadTextureIfMissing(ref recordHardwarePlateTexture,
+            "UI/RecordHardwarePlateV3");
+        LoadTextureIfMissing(ref recordHardwarePlateTexture,
+            "UI/RecordHardwarePlateV2");
+        LoadTextureIfMissing(ref recordHardwarePlateTexture,
             "UI/RecordHardwarePlate");
-        LoadTextureIfMissing(ref mixHardwarePlateTexture, "UI/MixHardwarePlate");
+        LoadTextureIfMissing(ref mixHardwarePlateTexture,
+            "UI/MixHardwarePlateV2");
+        LoadTextureIfMissing(ref mixHardwarePlateTexture,
+            "UI/MixHardwarePlate");
         LoadTextureIfMissing(ref mixEngineerFramesTexture,
             "UI/MixEngineerFrames");
         LoadTextureIfMissing(ref releaseForumPlateTexture,
@@ -117,7 +130,10 @@ public sealed partial class ShowMeTheRapDemo
             LoadTextureIfMissing(ref dissBattleRuntimePlateTexture,
                 "UI/DissBattleRuntimePlate");
         LoadTextureIfMissing(ref dissBattleStagePlateTexture,
-            "UI/DissBattleStagePlateCleanMeter");
+            "UI/DissBattleStagePlateTextConsole");
+        if (dissBattleStagePlateTexture == null)
+            LoadTextureIfMissing(ref dissBattleStagePlateTexture,
+                "UI/DissBattleStagePlateCleanMeter");
         if (dissBattleStagePlateTexture == null)
             LoadTextureIfMissing(ref dissBattleStagePlateTexture,
                 "UI/DissBattleStagePlate");
@@ -180,6 +196,8 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureBundledTexture(beatDrumCutInTexture);
         ConfigureBundledTexture(beatMelodyCutInTexture);
         ConfigureBundledTexture(releaseCommentAvatarsTexture);
+        ConfigureBundledTexture(feyaAvatarTexture);
+        ConfigureBundledTexture(feyaHalfBodyTexture);
         ConfigureBundledTexture(oldSchoolKitRevealFramesTexture);
         ConfigureBundledTexture(careerCityMapTexture);
         ConfigureBundledTexture(careerMapLauncherIconTexture);
@@ -248,6 +266,8 @@ public sealed partial class ShowMeTheRapDemo
                recordHardwarePlateTexture != null && mixHardwarePlateTexture != null &&
                mixEngineerFramesTexture != null && releaseForumPlateTexture != null &&
                releaseCommentAvatarsTexture != null &&
+               feyaAvatarTexture != null &&
+               feyaHalfBodyTexture != null &&
                settingsButtonIconTexture != null && studioCareerHudPlateTexture != null &&
                dissBattleRuntimePlateTexture != null &&
                dissBattleStagePlateTexture != null && dissBattleDefeatPlateTexture != null &&

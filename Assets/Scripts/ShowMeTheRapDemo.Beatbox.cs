@@ -156,6 +156,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void StartBeatboxRecording()
     {
+        if (BackboardBeatArrangementLocked) return;
         if (melodyPadMode) StopMelodyPadRecording();
         beatSource.Stop();
         beatSource.clip = null;
@@ -229,6 +230,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         melodyPadInputLevel = Mathf.MoveTowards(melodyPadInputLevel, 0f,
             Time.unscaledDeltaTime * 3.2f);
         if (showingPrologue || stage != Stage.Beat || phoneOpen || storeOpen ||
+            BackboardBeatArrangementLocked ||
             settingsOpen || customMelodyRecorderOpen)
             return;
         if (GUIUtility.keyboardControl != 0) return;
@@ -265,6 +267,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void HandleBeatPadGuiInput()
     {
         if (showingPrologue || stage != Stage.Beat || phoneOpen || storeOpen ||
+            BackboardBeatArrangementLocked ||
             settingsOpen || customMelodyRecorderOpen ||
             GUIUtility.keyboardControl != 0 ||
             Event.current.type != EventType.KeyDown)
@@ -289,13 +292,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             Event.current.keyCode == KeyCode.Keypad5 || typed == '5' ? 4 : -1;
         if (track < 0 && pitch < 0) return;
 
-        if (track >= 0) TriggerBeatPad(track);
-        else TriggerMelodyPad(pitch);
+        // UpdateBeatPad is the single authoritative keyboard-input path.
+        // IMGUI can emit the same physical key again on a later repaint frame;
+        // triggering here as well turned J J K L into five or more recorded
+        // hits on some systems. Consume the GUI event so no focused control
+        // sees it, but do not record it a second time.
         Event.current.Use();
     }
 
     private void StartMelodyPadRecording()
     {
+        if (BackboardBeatArrangementLocked) return;
         if (beatboxMode) StopBeatboxRecording();
         beatSource.Stop();
         beatSource.clip = null;
@@ -522,6 +529,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // cell made the converted performance sound clipped. Airy/sample-based
         // instruments need one extra cell to preserve their slower release.
         return melodyInstrument == 2 || melodyInstrument == 4 ||
+               melodyInstrument == OiiaCatMelodyInstrument ||
                melodyInstrument >= CustomMelodyInstrumentStart
             ? 4
             : 3;
@@ -538,7 +546,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         melodyPadSource.mute = false;
         melodyPadSource.loop = false;
         melodyPadSource.pitch = 1f;
-        melodyPadSource.volume = .92f;
+        // Match the rendered loop's output level. The preview clip already
+        // contains the same melody-bus gain and soft clipping as CreateBeat.
+        melodyPadSource.volume = beatSource != null ? beatSource.volume : .55f;
         melodyPadSource.spatialBlend = 0f;
         melodyPadSource.priority = 0;
         melodyPadSource.ignoreListenerPause = true;
@@ -547,8 +557,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (melodyPadPreviewClips == null ||
             pitch >= melodyPadPreviewClips.Length ||
             melodyPadPreviewClips[pitch] == null) return;
-        melodyPadSource.PlayOneShot(melodyPadPreviewClips[pitch],
-            Mathf.Clamp(trackVolumes[3], .75f, 1.2f));
+        melodyPadSource.PlayOneShot(melodyPadPreviewClips[pitch], 1f);
     }
 
     private void BuildMelodyPadPreviewClips()
@@ -641,7 +650,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int CurrentBeatboxAbsoluteStep()
     {
         var secondsPerStep = 60f / Mathf.Max(1f, beatPadBpm) / 4f;
-        return Mathf.Max(0, Mathf.FloorToInt(
+        // Quantize to the nearest sixteenth instead of always dragging a hit
+        // backward to the previous cell.
+        return Mathf.Max(0, Mathf.RoundToInt(
             (Time.unscaledTime - beatPadStartTime) / secondsPerStep));
     }
 
@@ -1003,8 +1014,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // delete that bar's J/K/L sequence afterward.
         CopyBeatboxCandidateToPattern(best);
         RestoreMissingRecordedBeatboxTracks(best, bars, recordedTrackMask);
+        AlignRecordedDrumsToFirstHit();
         beatboxExtractedHitCount = CountCurrentDrumPatternHits();
         beatboxExtractionAccuracy = best.accuracy;
+    }
+
+    private void AlignRecordedDrumsToFirstHit()
+    {
+        // Button reaction time before the first strike is not musical silence.
+        // Match the Melody recorder: put the first performed event on step 1
+        // while preserving all following timing intervals and track choices.
+        var firstStep = 16;
+        for (var track = 0; track < 3; track++)
+        for (var step = 0; step < 16; step++)
+            if (pattern[track, step])
+                firstStep = Mathf.Min(firstStep, step);
+        if (firstStep <= 0 || firstStep >= 16) return;
+
+        for (var track = 0; track < 3; track++)
+        {
+            for (var step = 0; step < 16 - firstStep; step++)
+                pattern[track, step] = pattern[track, step + firstStep];
+            for (var step = 16 - firstStep; step < 16; step++)
+                pattern[track, step] = false;
+        }
     }
 
     private List<BeatboxPatternCandidate> BuildRecordedBeatboxBars()
@@ -1697,7 +1730,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 SetArrangementResponse("MELODY RESPONSE", "↓ SPACE",
                     "BRIGHT MELODY FEELS CROWDED", -1);
                 comment.comment = SettingsText(
-                    "旋律已经很亮，这颗 Kick 又把空间推满了，主线开始显得拥挤。",
+                    "旋律已经够亮了，这颗 Kick 再一压，主线就挤了。",
                     "THE MELODY IS ALREADY BRIGHT; THIS KICK MAKES THE MAIN LINE FEEL CROWDED.");
             }
             else
@@ -1705,7 +1738,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 SetArrangementResponse("MELODY RESPONSE", "↑ ENERGY",
                     "MELODY FEELS STRONGER", 1);
                 comment.comment = SettingsText(
-                    "Kick 增加以后，旋律的重心更明确，听起来更有力量。",
+                    "这颗 Kick 一顶，旋律立马站稳了。",
                     "THE EXTRA KICK GIVES THE MELODY A CLEARER CENTER AND MORE ENERGY.");
             }
             comment.advice = unsupportedStep >= 0 && early
@@ -1727,7 +1760,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             comment.comment = clashes
                 ? SettingsText("Snare 和旋律同时抢这个落点，旋律的轮廓被盖住了。",
                     "THE SNARE AND MELODY FIGHT FOR THE SAME LANDING.")
-                : SettingsText("这颗 Snare 给旋律一个回答，句子的前后关系更清楚了。",
+                : SettingsText("这颗 Snare 一回嘴，前后两句就接上了。",
                     "THIS SNARE ANSWERS THE MELODY AND CLARIFIES THE PHRASE.");
             var target = step < 8 ? 4 : 12;
             comment.advice = clashes && step != target
@@ -1798,7 +1831,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("BEAT RESPONSE", "↓ FOCUS",
                 "MELODY IS EMPTY", -1);
-            comment.comment = SettingsText("旋律被删空以后，鼓点没有对象可以回应。",
+            comment.comment = SettingsText("旋律都删没了，鼓只能跟空气聊天。",
                 "WITH THE MELODY EMPTY, THE DRUMS HAVE NOTHING TO ANSWER.");
             comment.advice = SettingsText(
                 "在第 1 拍第 1 格的 STEADY 加一个 2 格长音符。",
@@ -1810,9 +1843,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("BEAT RESPONSE", "↑ SPACE",
                 "DRUMS BREATHE MORE", 1);
-            comment.comment = SettingsText("这个音符删掉以后，鼓点和旋律之间的空隙更清楚了。",
+            comment.comment = SettingsText("这颗音一拿掉，鼓和旋律终于能喘口气了。",
                 "REMOVING THAT NOTE MAKES THE SPACE BETWEEN DRUMS AND MELODY CLEARER.");
-            comment.advice = SettingsText("先播放一圈，不要马上把空位填满。",
+            comment.advice = SettingsText("先听一圈，别急着把空位补回去。",
                 "PLAY ONE LOOP BEFORE FILLING THE GAP AGAIN.");
             return comment;
         }
@@ -1822,7 +1855,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("BEAT RESPONSE", "↓ SPACE",
                 "BRIGHT MELODY NEEDS AIR", -1);
-            comment.comment = SettingsText("这个旋律太亮了，鼓点可以更简单一点。",
+            comment.comment = SettingsText("这旋律已经够亮了，鼓再塞就要抢戏。",
                 "THIS MELODY IS VERY BRIGHT; THE DRUMS SHOULD BE SIMPLER.");
             if (FindDrumHitToRemove(out var removeTrack, out var removeStep))
                 comment.advice = SettingsText(
@@ -1838,7 +1871,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("BEAT RESPONSE", "↓ CLARITY",
                 "MELODY IS TOO BUSY", -1);
-            comment.comment = SettingsText("旋律铺得太满，鼓点的重拍已经不明显了。",
+            comment.comment = SettingsText("旋律塞太满，鼓的重拍都快被埋了。",
                 "THE MELODY IS SO BUSY THAT THE DRUM ACCENTS DISAPPEAR.");
             comment.advice = SettingsText(
                 $"先缩短{ArrangementStepLabel(step)}这个音符 2 格，不要再加新音符。",
@@ -1852,7 +1885,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var anchorStep = unsupportedStep >= 0 ? unsupportedStep : melody.firstStep;
             SetArrangementResponse("BEAT RESPONSE", "↔ NEEDS WEIGHT",
                 "MELODY NEEDS A KICK", 0);
-            comment.comment = SettingsText("旋律已经出现了，但下面还没有足够的重心。",
+            comment.comment = SettingsText("旋律出来了，脚底下还是空的。",
                 "THE MELODY IS THERE, BUT IT STILL NEEDS WEIGHT UNDER IT.");
             comment.advice = SettingsText(
                 $"在{ArrangementStepLabel(anchorStep)}加 1 颗 Kick，先只加这一颗。",
@@ -1864,7 +1897,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("BEAT RESPONSE", "↓ LOW END",
                 "KICK AND MELODY FEEL HEAVY", -1);
-            comment.comment = SettingsText("旋律压得很低，Kick 又很多，低频开始互相挡。",
+            comment.comment = SettingsText("旋律压这么低，Kick 还一堆，低频全堵上了。",
                 "THE MELODY IS LOW AND THE KICKS ARE DENSE; THE LOW END IS MASKING ITSELF.");
             if (FindDrumHitToRemove(out var removeTrack, out var removeStep))
                 comment.advice = SettingsText(
@@ -1879,11 +1912,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             aligned ? "KICK SUPPORTS THE NOTE" : "BEAT LEAVES ROOM",
             1);
         comment.comment = aligned
-            ? SettingsText("这个音符和 Kick 落在一起，旋律有了清楚的起点。",
+            ? SettingsText("这颗音跟 Kick 一起落，开头一下就站稳了。",
                 "THIS NOTE LANDS WITH THE KICK, SO THE PHRASE HAS A CLEAR START.")
-            : SettingsText("旋律和鼓点没有互相遮住，两个部分开始形成对话。",
+            : SettingsText("这颗音没跟鼓抢位置，前后终于能聊起来了。",
                 "THE MELODY AND DRUMS LEAVE ROOM FOR EACH OTHER.");
-        comment.advice = SettingsText("先播放完整一圈，再决定下一处修改。",
+        comment.advice = SettingsText("先放一圈，别急着再动。",
             "PLAY A FULL LOOP BEFORE MAKING THE NEXT CHANGE.");
         return comment;
     }
@@ -2228,7 +2261,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var requestData = new OllamaRequest
         {
             prompt = BuildBeatBossReactionPrompt(reaction),
-            options = new OllamaOptions { temperature = .55f, num_predict = 72 }
+            options = new OllamaOptions
+            {
+                temperature = .55f,
+                num_predict = UsesEnglishContent() ? 72 : 48
+            }
         };
         using (var request = CreateOllamaRequest(requestData, 8))
         {
@@ -2321,8 +2358,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "Tone sample only: That landing gave the melody a floor. Now it stops floating. " +
                 "Output only the boss response.";
         return "/no_think\n" +
-            "你是地下说唱厂牌老板，正在制作室里听玩家改 Beat。嘴损、直接、有幽默感，" +
-            "但不是AI助手，也不是评分报告。\n" +
+            "你是地下说唱厂牌老板，就坐在玩家旁边听 Beat。像真人制作人随口点评：短、狠、" +
+            "自然，偶尔嘴损。不是AI助手，不是老师，也不是评分报告。\n" +
             $"修改来源：{reaction.source}\n" +
             $"玩家刚做的动作：{reaction.action}\n" +
             $"唯一主要特征：{reaction.primaryFeature}\n" +
@@ -2337,12 +2374,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             $"{requiredOpening}\n" +
             $"最近回复，禁止重复句式：\n{recent}\n" +
             $"最近笑点Key，禁止复用：{recentKeys}\n" +
-            "只写1到2句口语短句，只回应唯一主要特征。保留指定开头，必须证明你注意到了具体乐器、拍位或" +
-            "旋律高低。说清一个听感后果，最多给一个具体修改建议。严格遵守上面的联动规则。" +
-            "不要解释任务，不要表扬玩家，不要写成制作报告。禁止使用：很有感觉、" +
+            "只写1到2句口语短句，每句尽量不超过24个汉字，只回应唯一主要特征。保留指定开头，" +
+            "必须证明你听到了具体乐器、拍位或旋律高低。像人在控制台前脱口而出，多用“顶、压、挤、" +
+            "托、飘、拽、站住、喘口气”，少用抽象名词。说清一个听感后果，最多给一个具体动作。" +
+            "不要复述数据，不要解释原理，不要表扬玩家，不要写成制作报告。不要说“旋律音符”，" +
+            "改说“这颗音”或“这下”。禁止使用：支撑点、起始鼓点、使得、更加、原本、从而、" +
+            "呈现出、形成了、互相连接、节奏感、饱满和有力、很有感觉、" +
             "能量不错、继续努力、很有潜力、整体、可以加强节奏、太棒、真有天赋、这是基于、" +
             "设计者、创意结果、完美、建议、听感上。口吻示例只用于学习语气，禁止照抄：" +
-            "这个落点把主线托住了，旋律总算不飘了。只输出老板台词。";
+            "这颗DEEP落在第一拍——Kick一顶，整句就站住了。先别加，听一圈。只输出老板台词。";
     }
 
     private static string BeatBossRequiredOpening(
@@ -2353,10 +2393,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (string.IsNullOrWhiteSpace(reaction.requiredTerm2))
             return reaction.requiredTerm + (english ? "—" : "——");
         if (reaction.source == "MELODY")
-            return reaction.requiredTerm2 + (english ? " AT " : " 在 ") +
-                   reaction.requiredTerm + (english ? "—" : "——");
-        return reaction.requiredTerm + (english ? " AT " : " 在 ") +
-               reaction.requiredTerm2 + (english ? "—" : "——");
+            return english
+                ? reaction.requiredTerm2 + " AT " + reaction.requiredTerm + "—"
+                : "这颗 " + reaction.requiredTerm2 + " 落在" +
+                  reaction.requiredTerm + "——";
+        return english
+            ? reaction.requiredTerm + " AT " + reaction.requiredTerm2 + "—"
+            : "这下 " + reaction.requiredTerm + " 落在" +
+              reaction.requiredTerm2 + "——";
     }
 
     private static string BeatBossCategoryInstruction(string category,
@@ -2437,7 +2481,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             rejectReason = "more than two sentences";
             return false;
         }
-        var maxLength = UsesEnglishContent() ? 260 : 130;
+        var maxLength = UsesEnglishContent() ? 260 : 88;
         if (response.Length > maxLength)
         {
             rejectReason = "response was too long for an in-room reaction";
@@ -2459,6 +2503,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             "很有感觉", "能量不错", "继续努力", "很有潜力", "整体来说",
             "可以加强节奏", "太棒", "真有天赋", "good feeling", "nice energy",
             "这是基于", "设计者", "创意结果", "完美", "建议：", "听感上",
+            "旋律音符", "支撑点", "起始鼓点", "使得", "更加", "原本",
+            "从而", "呈现出", "形成了", "互相连接", "节奏感", "饱满和有力",
             "keep trying", "lots of potential", "amazing", "talent", "overall",
             "designed", "perfectly", "suggestion:", "recommendation"
         };
@@ -2594,9 +2640,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private string BuildOpeningBeatGuidance()
     {
-        return SettingsText(
-            "现在按键盘 J、K、L 找一下节奏。J 是 Kick，K 是 Snare，L 是 Hi-Hat。\n先随手敲几下，找到一个自己会点头的顺序。",
-            "START WITH J, K, AND L. J IS KICK, K IS SNARE, L IS HI-HAT.\nTAP A FEW COMBINATIONS AND FIND A PATTERN THAT MAKES YOU NOD.");
+        return Loc("beat.boss.opening_guidance");
     }
 
     private void DrawBeatBossHeader()
@@ -2650,17 +2694,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 114f, 20f), $"POCKET {Mathf.RoundToInt(beatBossPocket * 100f):00}%",
                 beatHardwareSmallLabelStyle);
         }
+        var openingGuidance = beatBossFeedback == BuildOpeningBeatGuidance();
         var feedbackStyle = new GUIStyle(smallStyle)
         {
-            fontSize = 13,
+            fontSize = openingGuidance ? 11 : 13,
             wordWrap = true,
             clipping = TextClipping.Clip,
-            alignment = TextAnchor.MiddleLeft,
+            alignment = openingGuidance
+                ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft,
             padding = new RectOffset(0, 4, 0, 0)
         };
         GUI.color = Color.white;
-        GUI.Label(new Rect(feedback.x + 14f, feedback.y + 31f,
-            feedback.width - 28f, feedback.height - 38f),
+        GUI.Label(new Rect(feedback.x + 14f,
+            feedback.y + (openingGuidance ? 27f : 31f),
+            feedback.width - 28f,
+            feedback.height - (openingGuidance ? 30f : 38f)),
             VisibleBeatBossFeedback(), feedbackStyle);
         if (Debug.isDebugBuild)
         {
@@ -2793,7 +2841,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var value = new Rect(minus.xMax + 5f, rect.y + 23f,
             plus.x - minus.xMax - 10f, rect.height - 40f);
         var wasEnabled = GUI.enabled;
-        GUI.enabled = wasEnabled && !beatboxMode && !melodyPadMode;
+        GUI.enabled = wasEnabled && !beatboxMode && !melodyPadMode &&
+                      !BackboardBeatArrangementLocked;
         if (DrawBeatHeaderStepButton(minus, "-"))
             ChangeBeatBpm(-5);
         if (DrawBeatHeaderStepButton(plus, "+"))
@@ -2839,6 +2888,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void ChangeBeatBpm(int delta)
     {
+        if (BackboardBeatArrangementLocked) return;
         var previous = beatBpms[beatIndex];
         var next = Mathf.Clamp(previous + delta, 60, 200);
         if (next == previous) return;

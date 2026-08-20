@@ -1170,8 +1170,19 @@ public sealed partial class ShowMeTheRapDemo
                 beatSource.Stop();
                 padSource.Stop();
                 stage = Stage.Brief;
-                status = SettingsText("已回到录音室 · 当前 Beat 草稿仍然保留",
-                    "BACK IN THE STUDIO · CURRENT BEAT DRAFT KEPT");
+                if (track05BeatActive)
+                {
+                    phoneOpen = true;
+                    phoneAppPage = 4;
+                    selectedPublisher = UnknownContactIndex;
+                    phoneScroll = new Vector2(0f, 99999f);
+                    status = SettingsText(
+                        "已返回 TRACK 05 消息 · Beat 草稿仍然保留",
+                        "BACK TO TRACK 05 CHAT · BEAT DRAFT KEPT");
+                }
+                else
+                    status = SettingsText("已回到录音室 · 当前 Beat 草稿仍然保留",
+                        "BACK IN THE STUDIO · CURRENT BEAT DRAFT KEPT");
                 break;
             case Stage.Lyrics:
                 beatSource.Stop();
@@ -1506,9 +1517,15 @@ public sealed partial class ShowMeTheRapDemo
         if (playerIdFocused)
             GUI.skin.settings.cursorColor = Color.clear;
         GUI.SetNextControlName("PlayerIdField");
+        var playerIdInputEventType = Event.current.type;
+        var playerIdInputEventCharacter = Event.current.character;
+        var previousPlayerId = playerId;
         playerId = GUI.TextField(playerIdInputRect, playerId, 18,
             playerIdInputStyle);
         GUI.skin.settings.cursorColor = nativeCursorColor;
+        DrawReactiveInputFx("PlayerIdField", playerIdInputRect,
+            playerIdInputStyle, previousPlayerId, playerId,
+            playerIdInputEventType, playerIdInputEventCharacter, beatIce);
         if (elapsed < .12f)
             GUI.FocusControl("PlayerIdField");
         playerIdFocused = GUI.GetNameOfFocusedControl() == "PlayerIdField";
@@ -1652,6 +1669,7 @@ public sealed partial class ShowMeTheRapDemo
                 $"{playerId} 已进入录音室 · 《Still Alive / 还活着》教学任务已送达",
                 $"{playerId} ENTERED THE STUDIO · STILL ALIVE JOB RECEIVED");
         }
+        SaveCareerProgress();
     }
 
     private static Rect OpeningPanelRect(int index)
@@ -2740,9 +2758,18 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawTooltip()
     {
-        if (string.IsNullOrEmpty(GUI.tooltip)) return;
+        // Contact rows live inside a scroll view. Unity's global GUI.tooltip
+        // can retain the last row's value after the pointer leaves that clip,
+        // so this page uses the per-pass value registered from an explicit,
+        // viewport-clipped hover test instead.
+        var contactsPage = phoneOpen &&
+                           (phoneAppPage == 1 || phoneAppPage == 2);
+        var tooltip = contactsPage
+            ? frameTooltip
+            : GUI.tooltip;
+        if (string.IsNullOrEmpty(tooltip)) return;
         const float width = 330f;
-        var height = tooltipStyle.CalcHeight(new GUIContent(GUI.tooltip), width);
+        var height = tooltipStyle.CalcHeight(new GUIContent(tooltip), width);
         var mouse = Event.current.mousePosition;
         var x = Mathf.Clamp(mouse.x + 18f, 18f, 1180f - width - 18f);
         var y = Mathf.Clamp(mouse.y + 18f, 18f, 760f - height - 18f);
@@ -2750,7 +2777,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = acid;
         GUI.DrawTexture(new Rect(x - 3f, y - 3f, width + 6f, height + 6f), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(x, y, width, height), GUI.tooltip, tooltipStyle);
+        GUI.Label(new Rect(x, y, width, height), tooltip, tooltipStyle);
     }
 
     private static Texture2D MakeTexture(Color color)
