@@ -40,6 +40,6 @@ public static class ChapterOnePresentationPolicy
 
     public static bool FeyaLineIsPlayer(int line)
     {
-        return line == 4 || line == 7;
+        return line == 1 || line == 4 || line == 7;
     }
 }

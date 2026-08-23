@@ -128,6 +128,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly List<MelodyPadEvent> melodyPadEvents =
         new List<MelodyPadEvent>();
     private readonly int[] melodyPadHandledFrame = { -1, -1, -1, -1, -1 };
+    private bool beatVolumeInputFocused;
     private AudioClip[] melodyPadPreviewClips;
     private int melodyPadPreviewStyle = -1;
     private int melodyPadPreviewInstrument = -1;
@@ -233,16 +234,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             BackboardBeatArrangementLocked ||
             settingsOpen || customMelodyRecorderOpen)
             return;
-        if (GUIUtility.keyboardControl != 0) return;
-
         HandleBeatPadKey(KeyCode.J, 0);
         HandleBeatPadKey(KeyCode.K, 1);
         HandleBeatPadKey(KeyCode.L, 2);
-        HandleMelodyPadKey(KeyCode.Alpha1, KeyCode.Keypad1, 0);
-        HandleMelodyPadKey(KeyCode.Alpha2, KeyCode.Keypad2, 1);
-        HandleMelodyPadKey(KeyCode.Alpha3, KeyCode.Keypad3, 2);
-        HandleMelodyPadKey(KeyCode.Alpha4, KeyCode.Keypad4, 3);
-        HandleMelodyPadKey(KeyCode.Alpha5, KeyCode.Keypad5, 4);
+        // Buttons and knob controls can leave an IMGUI keyboard-control id
+        // behind after the player clicks them.  That focus is not text entry
+        // and must not silence the performance keys.  Only reserve 1-5 while
+        // the player is actively editing one of the numeric volume fields.
+        if (!BeatVolumeInputFocused())
+        {
+            HandleMelodyPadKey(KeyCode.Alpha1, KeyCode.Keypad1, 0);
+            HandleMelodyPadKey(KeyCode.Alpha2, KeyCode.Keypad2, 1);
+            HandleMelodyPadKey(KeyCode.Alpha3, KeyCode.Keypad3, 2);
+            HandleMelodyPadKey(KeyCode.Alpha4, KeyCode.Keypad4, 3);
+            HandleMelodyPadKey(KeyCode.Alpha5, KeyCode.Keypad5, 4);
+        }
         if (beatboxMode)
             beatPadRecordedStepCount = Mathf.Max(beatPadRecordedStepCount,
                 CurrentBeatboxAbsoluteStep() + 1);
@@ -266,10 +272,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void HandleBeatPadGuiInput()
     {
+        // GUI.GetNameOfFocusedControl may only be queried during OnGUI. Cache
+        // it here for UpdateBeatPad, which runs before the next IMGUI pass.
+        var focusedControl = GUI.GetNameOfFocusedControl();
+        beatVolumeInputFocused = !string.IsNullOrEmpty(focusedControl) &&
+                                 focusedControl.StartsWith(
+                                     "TrackVolumeInput",
+                                     StringComparison.Ordinal);
         if (showingPrologue || stage != Stage.Beat || phoneOpen || storeOpen ||
             BackboardBeatArrangementLocked ||
             settingsOpen || customMelodyRecorderOpen ||
-            GUIUtility.keyboardControl != 0 ||
             Event.current.type != EventType.KeyDown)
             return;
 
@@ -291,13 +303,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             Event.current.keyCode == KeyCode.Alpha5 ||
             Event.current.keyCode == KeyCode.Keypad5 || typed == '5' ? 4 : -1;
         if (track < 0 && pitch < 0) return;
+        if (track >= 0)
+            TriggerBeatPad(track);
+        else if (!BeatVolumeInputFocused())
+            TriggerMelodyPad(pitch);
+        else
+            return;
 
-        // UpdateBeatPad is the single authoritative keyboard-input path.
-        // IMGUI can emit the same physical key again on a later repaint frame;
-        // triggering here as well turned J J K L into five or more recorded
-        // hits on some systems. Consume the GUI event so no focused control
-        // sees it, but do not record it a second time.
+        // Input.GetKeyDown is normally the first path.  This IMGUI fallback is
+        // required for number-row input on some macOS keyboard/IME layouts.
+        // TriggerBeatPad/TriggerMelodyPad de-duplicate the two callbacks in the
+        // same frame, so a physical press still produces exactly one note.
         Event.current.Use();
+    }
+
+    private bool BeatVolumeInputFocused()
+    {
+        return beatVolumeInputFocused;
     }
 
     private void StartMelodyPadRecording()
@@ -2643,6 +2665,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return Loc("beat.boss.opening_guidance");
     }
 
+    private bool ShouldShowMelodyKeyboardReminder()
+    {
+        if (stage != Stage.Beat || melodyPadMode ||
+            melodyPadPreviewHitCount > 0)
+            return false;
+        if (AnalyzeMelody().noteCount > 0)
+            return false;
+        return beatPreviewHitCount > 0 || beatboxMode || beatEvents.Count > 0;
+    }
+
     private void DrawBeatBossHeader()
     {
         // Keep the metal header visible. The previous full-width black overlay
@@ -2695,6 +2727,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 beatHardwareSmallLabelStyle);
         }
         var openingGuidance = beatBossFeedback == BuildOpeningBeatGuidance();
+        var showMelodyReminder = ShouldShowMelodyKeyboardReminder();
         var feedbackStyle = new GUIStyle(smallStyle)
         {
             fontSize = openingGuidance ? 11 : 13,
@@ -2708,9 +2741,32 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(feedback.x + 14f,
             feedback.y + (openingGuidance ? 27f : 31f),
             feedback.width - 28f,
-            feedback.height - (openingGuidance ? 30f : 38f)),
+            feedback.height - (openingGuidance ? 30f :
+                showMelodyReminder ? 64f : 38f)),
             VisibleBeatBossFeedback(), feedbackStyle);
-        if (Debug.isDebugBuild)
+        if (showMelodyReminder)
+        {
+            var reminder = new Rect(feedback.x + 13f,
+                feedback.yMax - 31f, feedback.width - 26f, 22f);
+            GUI.color = new Color(.005f, .008f, .016f, .92f);
+            GUI.DrawTexture(reminder, whiteTexture);
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .36f);
+            DrawOutline(reminder, 1f);
+            var reminderStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 10,
+                fontStyle = FontStyle.Bold,
+                clipping = TextClipping.Clip,
+                wordWrap = false,
+                padding = new RectOffset(4, 4, 0, 0)
+            };
+            GUI.color = beatIce;
+            GUI.Label(reminder, Loc("beat.boss.melody_keys_reminder"),
+                reminderStyle);
+            GUI.color = Color.white;
+        }
+        if (Debug.isDebugBuild && !showMelodyReminder)
         {
             var traceStyle = new GUIStyle(beatHardwareSmallLabelStyle)
             {
@@ -2982,8 +3038,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             };
             GUI.color = Color.white;
             GUI.Label(new Rect(drawnFace.x + 20f, drawnFace.y,
-                drawnFace.width - 24f, drawnFace.height), "STOP\nDRUMS",
+                drawnFace.width - 24f, drawnFace.height),
+                Loc("beat.control.stop_drums"),
                 recordingLabelStyle);
+        }
+        else
+        {
+            DrawBeatLocalizedHardwareCaption(
+                BeatPlateRect(260f, 798f, 94f, 66f),
+                Loc("beat.control.record_drums"), beatRose,
+                new Color(.25f, .025f, .045f, .98f), 12);
         }
         GUI.color = Color.white;
 

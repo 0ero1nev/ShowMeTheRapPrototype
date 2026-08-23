@@ -1,0 +1,29 @@
+# Phrase or character<TAB>numbered pinyin, one syllable per character.
+光	guang1
+霜	shuang1
+望	wang4
+安	an1
+面	mian4
+灭	mie4
+能	neng2
+中	zhong1
+时光	shi2 guang1
+月光	yue4 guang1
+远方	yuan3 fang1
+方向	fang1 xiang4
+梦想	meng4 xiang3
+音乐	yin1 yue4
+感觉	gan3 jue2
+快乐	kuai4 le4
+银行	yin2 hang2
+步行	bu4 xing2
+睡觉	shui4 jiao4
+觉醒	jue2 xing3
+看着	kan4 zhe5
+睡着	shui4 zhao2
+归还	gui1 huan2
+首都	shou3 du1
+重新	chong2 xin1
+沉重	chen2 zhong4
+漫长	man4 chang2
+组长	zu3 zhang3

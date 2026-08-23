@@ -8,8 +8,8 @@ public enum ChapterOneStoryStep
     Dream,
     DissBattle,
     Heartbreak,
-    Freestyle,
     SecondUnknownContact,
+    Freestyle,
     Track05,
     FeyaReturn,
     Complete
@@ -33,6 +33,26 @@ public struct ChapterOneStoryProgress
 
 public static class ChapterOneStoryPolicy
 {
+    public const int AuthoredBriefCount = 5;
+
+    public static bool IsAuthoredBrief(int briefIndex)
+    {
+        return briefIndex >= 0 && briefIndex < AuthoredBriefCount;
+    }
+
+    public static bool ShouldRepairSecondUnknownAfterHotReload(
+        int sourceSaveVersion, bool heartbreakComplete,
+        bool heartbreakMessageUnlocked, int dialogueStep,
+        int dialogueChoice, bool secondUnknownContactComplete)
+    {
+        // v5 saved the selected reply but not the subsequent reveal progress.
+        // A domain reload could therefore roll a fully read conversation back
+        // to its first hidden response and never emit the Freestyle invite.
+        return sourceSaveVersion < 6 && heartbreakComplete &&
+               heartbreakMessageUnlocked && dialogueStep > 0 &&
+               dialogueChoice >= 0 && !secondUnknownContactComplete;
+    }
+
     public static bool ShouldCommitCareerCheckpointAfterRelease(
         bool requestedStudioReturn, bool freeSessionMode,
         bool producerFeatReleased)
@@ -45,6 +65,12 @@ public static class ChapterOneStoryPolicy
 
     public static ChapterOneStoryStep NextStep(ChapterOneStoryProgress progress)
     {
+        // FEYA's return is the authored chapter ending.  Older hot-reload
+        // snapshots can lose an intermediate contact flag while retaining
+        // this final checkpoint; never let that contradictory save reopen an
+        // earlier song assignment.
+        if (progress.feyaReturnComplete)
+            return ChapterOneStoryStep.Complete;
         if (!progress.stillAliveComplete) return ChapterOneStoryStep.StillAlive;
         if (!progress.newDrumKitUnlocked) return ChapterOneStoryStep.NewDrumKit;
         if (!progress.streetStoryComplete) return ChapterOneStoryStep.StreetStory;
@@ -54,12 +80,11 @@ public static class ChapterOneStoryPolicy
         if (!progress.dreamComplete) return ChapterOneStoryStep.Dream;
         if (!progress.dissBattleComplete) return ChapterOneStoryStep.DissBattle;
         if (!progress.heartbreakComplete) return ChapterOneStoryStep.Heartbreak;
-        if (!progress.freestyleComplete) return ChapterOneStoryStep.Freestyle;
         if (!progress.secondUnknownContactComplete)
             return ChapterOneStoryStep.SecondUnknownContact;
+        if (!progress.freestyleComplete) return ChapterOneStoryStep.Freestyle;
         if (!progress.track05Complete) return ChapterOneStoryStep.Track05;
-        if (!progress.feyaReturnComplete) return ChapterOneStoryStep.FeyaReturn;
-        return ChapterOneStoryStep.Complete;
+        return ChapterOneStoryStep.FeyaReturn;
     }
 
     public static bool CanUnlockFreestyle(ChapterOneStoryProgress progress)
@@ -68,7 +93,8 @@ public static class ChapterOneStoryPolicy
                progress.streetStoryComplete &&
                progress.firstUnknownContactComplete &&
                progress.producerFeatComplete && progress.dreamComplete &&
-               progress.dissBattleComplete && progress.heartbreakComplete;
+               progress.dissBattleComplete && progress.heartbreakComplete &&
+               progress.secondUnknownContactComplete;
     }
 
     public static bool ShouldHoldDreamUntilDiss(bool dreamComplete,

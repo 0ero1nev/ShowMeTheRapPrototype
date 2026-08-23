@@ -10,12 +10,15 @@ public sealed partial class ShowMeTheRapDemo
     private readonly string[] firstChapterDetectedRhymeKeys =
         { "", "", "", "" };
 
-    private bool UsesProducerFeatContinuationLyrics()
+    private bool UsesThemeWordContinuationLyrics()
     {
-        return producerCollabActive && !specialDissActive;
+        // Free writing deliberately shares FEAT's authoring interaction, but
+        // this predicate carries no producer, beat, or career-state meaning.
+        return LyricWritingModePolicy.UsesThemeWordContinuation(
+            freeSessionMode, producerCollabActive, specialDissActive);
     }
 
-    private string ProducerFeatSeedWord()
+    private string ThemeContinuationSeedWord()
     {
         return (firstChapterTemplateInputs[0] ?? "").Trim();
     }
@@ -23,8 +26,8 @@ public sealed partial class ShowMeTheRapDemo
     private bool UsesFirstChapterGuidedLyrics()
     {
         // Normal songs share the same guided console. Fixed jobs choose an
-        // authored opening, while free sessions generate it from the player's
-        // first end word. Diss events keep their dedicated battle writer.
+        // authored opening, while free sessions use the player's first word
+        // as a theme. Diss events keep their dedicated battle writer.
         return UsesLyricPhraseBuilder() &&
                lyricBuilderThemeBriefIndex >= 0 &&
                stillAliveLyricTheme != null;
@@ -34,10 +37,10 @@ public sealed partial class ShowMeTheRapDemo
     {
         // Authored jobs start with a deliberate choice so the mission can
         // establish its subject immediately. Only an uncommissioned/free
-        // session asks the player for an end word and builds line 01 around
-        // it. Producer continuation keeps its own seed-word flow.
+        // session asks the player for a theme word and builds line 01 around
+        // it. Theme-word continuation keeps its own seed-word flow.
         return UsesFirstChapterGuidedLyrics() && !freeSessionMode &&
-               !UsesProducerFeatContinuationLyrics();
+               !UsesThemeWordContinuationLyrics();
     }
 
     private static int FirstChapterPhraseType(int lineIndex)
@@ -49,7 +52,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterLineRole(int lineIndex)
     {
-        if (UsesProducerFeatContinuationLyrics())
+        if (UsesThemeWordContinuationLyrics())
         {
             if (lineIndex == 0) return SettingsText("主题", "THEME");
             if (lineIndex == 3) return SettingsText("收尾", "ENDING");
@@ -64,7 +67,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterLineGoal(int lineIndex)
     {
-        if (UsesProducerFeatContinuationLyrics())
+        if (UsesThemeWordContinuationLyrics())
         {
             switch (Mathf.Clamp(lineIndex, 0, 3))
             {
@@ -113,7 +116,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterBossPrompt(int lineIndex)
     {
-        if (UsesProducerFeatContinuationLyrics())
+        if (UsesThemeWordContinuationLyrics())
         {
             switch (Mathf.Clamp(lineIndex, 0, 3))
             {
@@ -197,8 +200,8 @@ public sealed partial class ShowMeTheRapDemo
             return;
         var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
             briefTitles.Length - 1);
-        var templateTheme = UsesProducerFeatContinuationLyrics()
-            ? "producer_feat" : GuidedTaskThemeId(taskIndex);
+        var templateTheme = UsesThemeWordContinuationLyrics()
+            ? "theme_continuation" : GuidedTaskThemeId(taskIndex);
         firstChapterLyricTemplates = new[]
         {
             new LyricTemplate
@@ -207,7 +210,7 @@ public sealed partial class ShowMeTheRapDemo
                 language = language,
                 theme = templateTheme,
                 sentenceStart = "",
-                blankType = UsesProducerFeatContinuationLyrics()
+                blankType = UsesThemeWordContinuationLyrics()
                     ? "seed_word" : "ending_word"
             },
             new LyricTemplate
@@ -290,8 +293,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         ending = (ending ?? "").Trim();
         if (string.IsNullOrWhiteSpace(ending)) return "";
-        if (UsesProducerFeatContinuationLyrics())
-            return GenerateProducerFeatOpeningLine(ending);
+        if (UsesThemeWordContinuationLyrics())
+            return GenerateThemeContinuationOpeningLine(ending);
         var lower = ending.ToLowerInvariant();
         var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
             briefTitles.Length - 1);
@@ -338,11 +341,11 @@ public sealed partial class ShowMeTheRapDemo
                    "THIS SONG'S FIRST LINE LANDS ON ") + ending;
     }
 
-    private string GenerateProducerFeatOpeningLine(string seed)
+    private string GenerateThemeContinuationOpeningLine(string seed)
     {
         seed = CompactLyricInput(seed);
         if (string.IsNullOrWhiteSpace(seed)) return "";
-        var flavor = ProducerFeatThemeFlavor(seed);
+        var flavor = ThemeContinuationFlavor(seed);
         if (UsesEnglishContent())
         {
             if (flavor == 1)
@@ -373,7 +376,7 @@ public sealed partial class ShowMeTheRapDemo
         return "录音灯刚亮，我把第一句话留给" + seed;
     }
 
-    private int ProducerFeatThemeFlavor(string theme)
+    private int ThemeContinuationFlavor(string theme)
     {
         var lower = (theme ?? "").ToLowerInvariant();
         if (ContainsAnyLyricToken(lower, new[]
@@ -401,8 +404,8 @@ public sealed partial class ShowMeTheRapDemo
     private string AdaptiveFirstChapterStarter(int lineIndex,
         string previousLine)
     {
-        if (UsesProducerFeatContinuationLyrics())
-            return ProducerFeatContinuationStarter(lineIndex, previousLine);
+        if (UsesThemeWordContinuationLyrics())
+            return ThemeContinuationStarter(lineIndex, previousLine);
         var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
             briefTitles.Length - 1);
         var lower = (previousLine ?? "").ToLowerInvariant();
@@ -489,13 +492,13 @@ public sealed partial class ShowMeTheRapDemo
             "THEY SAY THIS PLACE IS DONE, BUT WE");
     }
 
-    private string ProducerFeatContinuationStarter(int lineIndex,
+    private string ThemeContinuationStarter(int lineIndex,
         string previousLine)
     {
-        var theme = CompactLyricInput(ProducerFeatSeedWord());
+        var theme = CompactLyricInput(ThemeContinuationSeedWord());
         if (string.IsNullOrWhiteSpace(theme))
             theme = SettingsText("这个主题", "this theme");
-        var flavor = ProducerFeatThemeFlavor(theme);
+        var flavor = ThemeContinuationFlavor(theme);
         var previous = (previousLine ?? "").ToLowerInvariant();
         var cleanPrevious = CleanRhymeText(previousLine);
         var previousEnding = ContainsCjk(cleanPrevious)
@@ -821,10 +824,10 @@ public sealed partial class ShowMeTheRapDemo
 
         var lower = compact.ToLowerInvariant();
         var objectOnly = IsStandaloneAbsurdObject(lower);
-        // In FEAT mode line 01 is deliberately a seed, not a completed
-        // thought. Any readable word is valid because the generated sentence
-        // gives that word its grammatical job.
-        if (UsesProducerFeatContinuationLyrics() && lineIndex == 0)
+        // In theme-word continuation mode line 01 is deliberately a seed, not
+        // a completed thought. Any readable word is valid because the
+        // generated sentence gives that word its grammatical job.
+        if (UsesThemeWordContinuationLyrics() && lineIndex == 0)
             return 88;
         if (lineIndex == 3)
         {
@@ -1377,7 +1380,7 @@ public sealed partial class ShowMeTheRapDemo
         tutorialLyricsTextRect = TutorialContentRect(chute);
 
         var settingFirstRhyme = lyricBuilderLineIndex == 0;
-        var producerContinuationMode = UsesProducerFeatContinuationLyrics();
+        var producerContinuationMode = UsesThemeWordContinuationLyrics();
         var producerSeedLine = settingFirstRhyme && producerContinuationMode;
         var producerCueLine = producerContinuationMode &&
                               lyricBuilderLineIndex > 0 &&
@@ -1485,9 +1488,9 @@ public sealed partial class ShowMeTheRapDemo
         DrawPinnedLabel(new Rect(endingChip.x + 9f, endingChip.y + 28f,
                 endingChip.width - 18f, 24f),
             producerContinuationMode
-                ? (string.IsNullOrWhiteSpace(ProducerFeatSeedWord())
+                ? (string.IsNullOrWhiteSpace(ThemeContinuationSeedWord())
                     ? SettingsText("等待输入", "WAITING")
-                    : ProducerFeatSeedWord())
+                    : ThemeContinuationSeedWord())
                 : settingFirstRhyme
                     ? (string.IsNullOrWhiteSpace(currentDraftInput)
                         ? SettingsText("等待输入", "WAITING")
@@ -1972,7 +1975,7 @@ public sealed partial class ShowMeTheRapDemo
                         ? SettingsText("从左侧选择第一句……",
                             "CHOOSE THE OPENING LINE ON THE LEFT...")
                         : string.IsNullOrWhiteSpace(firstChapterTemplateInputs[0])
-                        ? UsesProducerFeatContinuationLyrics()
+                        ? UsesThemeWordContinuationLyrics()
                             ? SettingsText("输入主题词，确认这段 Verse 的主题……",
                                 "TYPE A THEME WORD TO SET THE VERSE...")
                             : SettingsText("输入结尾词，生成第一句……",
@@ -1981,7 +1984,7 @@ public sealed partial class ShowMeTheRapDemo
                             firstChapterTemplateInputs[0])
                     : lineIndex == 3
                         ? SettingsText("自由写下最后一句……", "WRITE THE LAST LINE...")
-                        : UsesProducerFeatContinuationLyrics()
+                        : UsesThemeWordContinuationLyrics()
                             ? SettingsText("填写最后一个词……",
                                 "FILL THE FINAL WORD...")
                             : SettingsText("填写结尾……", "WRITE THE ENDING...");

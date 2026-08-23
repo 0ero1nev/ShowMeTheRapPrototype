@@ -7,6 +7,8 @@ public sealed partial class ShowMeTheRapDemo
 {
     private const string FreestyleRadioBgmResource =
         "Audio/Freestyle/UndergroundRadio";
+    private const string FreestyleRecordingBgmResource =
+        "Audio/Freestyle/FreestyleRecordingLoop";
 
     private enum FreestylePhase
     {
@@ -57,6 +59,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool freestyleResultAcknowledged;
     private float freestyleThreadStartedAt;
     private int freestyleVisibleCommentCount;
+    private int freestyleCommentFirstVisible;
     private float freestyleNextCommentRevealAt;
     private string freestyleFeedbackHeadline = "";
     private string freestyleFeedbackDetail = "";
@@ -65,6 +68,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool freestyleTakeStallDetected;
     private bool freestyleTakeRecovered;
     private bool freestyleTakeVoiceSeen;
+    private bool freestyleResultHasAudibleVoice;
     private float freestyleTakeLastVoiceAt;
     private float freestyleTakeRecoveryVoiceSeconds;
     private int freestyleWordCraftScore;
@@ -73,9 +77,13 @@ public sealed partial class ShowMeTheRapDemo
     private int freestyleDeliveryResult;
     private int freestyleFinalScore;
     private string freestyleGrade = "D";
+    private const int FreestyleCommentTarget = 8;
+    private const int FreestyleCommentViewportRows = 4;
     private Texture2D freestyleHostReactionsTexture;
     private AudioClip freestyleRadioBgmClip;
     private AudioSource freestyleRadioBgmSource;
+    private AudioClip freestyleRecordingBgmClip;
+    private AudioSource freestyleRecordingBgmSource;
     private AudioSource freestyleTypingSfxSource;
     private AudioClip freestyleTypingBlipClip;
     private AudioSource freestyleReactionSfxSource;
@@ -130,9 +138,11 @@ public sealed partial class ShowMeTheRapDemo
         freestyleTakeRecovered = false;
         freestyleTakeStallDetected = false;
         freestyleTakeVoiceSeen = false;
+        freestyleResultHasAudibleVoice = false;
         freestyleFeedbackHeadline = "";
         freestyleFeedbackDetail = "";
         freestyleFinalScore = 0;
+        freestyleCommentFirstVisible = 0;
         beatIndex = 1;
         ApplyStylePattern(beatIndex);
         RebuildBeat();
@@ -166,6 +176,7 @@ public sealed partial class ShowMeTheRapDemo
         if (stage != Stage.Freestyle)
         {
             StopFreestyleRadioBgm();
+            StopFreestyleRecordingBgm();
             return;
         }
 
@@ -406,6 +417,12 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (isRecording || isArmingRecording || isTranscribing ||
             vocalClip == null) return;
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        freestyleResultHasAudibleVoice =
+            takeKind == VocalTakeKind.Performed ||
+            takeKind == VocalTakeKind.Unscripted ||
+            takeKind == VocalTakeKind.Fragmented &&
+            (freestyleTakeVoiceSeen || flowDetectedVoiceSeconds >= .45f);
         FinalizeVocalPerformanceScores();
 
         var executionTotal = 0f;
@@ -461,6 +478,7 @@ public sealed partial class ShowMeTheRapDemo
         freestyleResultAcknowledged = false;
         freestyleThreadStartedAt = -1f;
         freestyleVisibleCommentCount = 0;
+        freestyleCommentFirstVisible = 0;
         freestyleNextCommentRevealAt = float.MaxValue;
         beatSource.Stop();
         PlayFreestyleRadioBgm(true);
@@ -470,6 +488,7 @@ public sealed partial class ShowMeTheRapDemo
         Debug.Log($"[FREESTYLE RESULT] Score={freestyleFinalScore} Grade={freestyleGrade} " +
                   $"WordCraft={freestyleWordCraftScore} Rhyme={freestyleRhymeScore} " +
                   $"Flow={freestyleFlowResult} Delivery={freestyleDeliveryResult} " +
+                  $"AudibleTake={freestyleResultHasAudibleVoice} " +
                   $"Voice={flowDetectedVoiceSeconds:0.00}s/{vocalClip.length:0.00}s " +
                   $"RhythmAttempts={flowRhythmAttempts} Recovery={freestyleTakeRecovered}");
     }
@@ -527,15 +546,40 @@ public sealed partial class ShowMeTheRapDemo
         freestyleComments.Clear();
         freestyleCommentAuthors.Clear();
         freestyleCommentPersonas.Clear();
+        freestyleCommentFirstVisible = 0;
+        var analyzedBarCount = 0;
+        var promptHitCount = 0;
+        var meaningfulHitCount = 0;
+        foreach (var analysis in freestyleAnalyses)
+        {
+            if (analysis == null) continue;
+            analyzedBarCount++;
+            if (analysis.wordPresent) promptHitCount++;
+            if (analysis.meaningfulUse) meaningfulHitCount++;
+        }
+        var missedPromptCount = Mathf.Max(0,
+            analyzedBarCount - promptHitCount);
         var strongestLine = FreestyleStrongestCommentLine();
-        var wordComment = freestyleWordCraftScore >= 78
+        var wordComment = analyzedBarCount > 0 && promptHitCount == 0
+            ? SettingsText(
+                $"{analyzedBarCount} 个指定词，一个都没写进去。你不是没接住题，你是把题目拉黑了。",
+                $"{analyzedBarCount} PROMPTS, ZERO USED. YOU DIDN'T MISS THE ASSIGNMENT — YOU BLOCKED IT.")
+            : missedPromptCount > 0
+                ? SettingsText(
+                    $"{analyzedBarCount} 个指定词漏了 {missedPromptCount} 个。这个命中率不像 Freestyle，像闭着眼删题。",
+                    $"MISSED {missedPromptCount} OF {analyzedBarCount} PROMPTS. THAT'S NOT FREESTYLE ACCURACY; THAT'S DELETING THE TEST BLINDFOLDED.")
+            : meaningfulHitCount == 0
+                ? SettingsText(
+                    "字面上碰到了词，句子却当场死亡。把答案贴上去不等于写出一条 Bar。",
+                    "THE WORDS APPEARED AND THE BARS DIED ON CONTACT. PASTING ANSWERS ISN'T WRITING.")
+            : freestyleWordCraftScore >= 78
             ? SettingsText($"本来等着抓你硬塞词，“{strongestLine}”这句倒真挑不出缝。",
                 $"I WAS WAITING TO CATCH A FORCED WORD, BUT “{strongestLine}” LEFT NO SEAM TO PICK AT.")
             : freestyleWordCraftScore >= 55
-                ? SettingsText("词接住了不代表句子能打，有两句软得像还没睡醒。",
-                    "CATCHING THE WORD DOESN'T MAKE THE BAR HIT. TWO OF THOSE LINES WERE HALF ASLEEP.")
-                : SettingsText("指定词是出现了，像四张纸条硬塞进嘴里，生怕观众不知道你在做题。",
-                    "THE PROMPTS SHOWED UP LIKE FOUR NOTES SHOVED IN YOUR MOUTH. WE COULD HEAR YOU DOING HOMEWORK.");
+                ? SettingsText("词是接住了，Punchline 却没来。像接到快递以后只留下纸箱。",
+                    "YOU CAUGHT THE WORDS AND LOST THE PUNCHLINES. LIKE KEEPING THE BOX AND THROWING OUT THE DELIVERY.")
+                : SettingsText("指定词都在，能打的句子不在。四张答题卡拼不成一段 Verse。",
+                    "THE PROMPTS ARE HERE; THE BARS AREN'T. FOUR ANSWER CARDS DON'T MAKE A VERSE.");
         AddFreestyleComment("@barcounter_16", CommentPersona.RapHead,
             wordComment);
 
@@ -545,14 +589,18 @@ public sealed partial class ShowMeTheRapDemo
             ? SettingsText($"“{previousEnding} / {currentEnding}”这组算你押中了，至少没让耳朵白等。",
                 $"“{previousEnding} / {currentEnding}” ACTUALLY LANDED. AT LEAST OUR EARS DIDN'T WAIT FOR NOTHING.")
             : freestyleRhymeScore > 0
-                ? SettingsText("押中一次就急着收工？那不叫押韵，叫事故现场碰巧对上了。",
-                    "ONE RHYME AND YOU CLOCKED OUT? THAT'S NOT A SCHEME, THAT'S AN ACCIDENT THAT MATCHED.")
-                : SettingsText("四句像四个退群的人，谁都不肯跟下一句说话。韵脚直接失联。",
-                    "FOUR BARS LEFT FOUR DIFFERENT GROUP CHATS. NONE OF THEM SPOKE TO THE NEXT. RHYME SCHEME MISSING.");
-        AddFreestyleComment("@808archive", CommentPersona.RapHead,
+                ? SettingsText("押中一次就急着收工？那不叫押韵，叫车祸现场两块零件刚好对上。",
+                    "ONE RHYME AND YOU CLOCKED OUT? THAT'S TWO PIECES OF A CAR CRASH HAPPENING TO MATCH.")
+                : SettingsText("四句各走各的，韵脚连失踪人口登记都懒得给你填。",
+                    "FOUR BARS WENT FOUR DIRECTIONS. EVEN THE MISSING-PERSONS DESK GAVE UP ON YOUR RHYMES.");
+        AddFreestyleComment("@scrollingpast", CommentPersona.Casual,
             rhymeComment);
 
-        var voiceComment = freestyleFlowResult >= 70
+        var voiceComment = !freestyleResultHasAudibleVoice
+            ? SettingsText(
+                "麦克风录到的唯一完整表演是空气。你交了四行字，然后让静音负责 One Take。",
+                "THE ONLY COMPLETE PERFORMANCE ON THE MIC WAS AIR. YOU SUBMITTED FOUR LINES AND LET SILENCE HANDLE THE ONE TAKE.")
+            : freestyleFlowResult >= 70
             ? SettingsText("嘴没掉出拍子，今天这条确实没什么好喷。",
                 "YOU STAYED IN THE POCKET. ANNOYINGLY, THERE'S NOT MUCH TO ROAST HERE.")
             : freestyleFlowResult >= 48
@@ -560,15 +608,125 @@ public sealed partial class ShowMeTheRapDemo
                     "HITTING A BEAT BY ACCIDENT ISN'T FLOW. THE SECOND HALF WAS WAITING FOR YOU.")
                 : SettingsText("Beat 在往前跑，你在后面追鞋带。One Take 被你唱成了掉队实录。",
                     "THE BEAT RAN AHEAD WHILE YOU TRIPPED OVER YOUR LACES. THAT ONE TAKE WAS A MISSING-PERSON REPORT.");
-        AddFreestyleComment("@pocketwatcher", CommentPersona.Casual,
+        AddFreestyleComment("@pocketwatcher", CommentPersona.RapHead,
             voiceComment);
 
-        var overall = freestyleCrowdReactions.Count > 0
-            ? freestyleCrowdReactions[0]
-            : Loc("freestyle.ui.crowd_title");
+        var overall = !freestyleResultHasAudibleVoice && promptHitCount == 0
+            ? SettingsText(
+                "指定词没来，声音也没来。这场 Freestyle 最有存在感的是提交按钮。",
+                "NO PROMPTS, NO VOICE. THE SUBMIT BUTTON HAD THE STRONGEST PRESENCE IN THIS FREESTYLE.")
+            : !freestyleResultHasAudibleVoice
+                ? SettingsText(
+                    "这是歌词草稿，不是 One Take。评论区被迫给一段静音评 Flow。",
+                    "THIS IS A LYRIC DRAFT, NOT A ONE TAKE. THE COMMENTS GOT ASKED TO REVIEW THE FLOW OF SILENCE.")
+                : promptHitCount == 0
+                    ? SettingsText(
+                        "你绕开四个指定词的技术，比你押韵的技术稳定多了。",
+                        "YOUR SKILL AT DODGING FOUR PROMPTS WAS FAR MORE CONSISTENT THAN YOUR RHYMING.")
+                    : freestyleCrowdReactions.Count > 0
+                        ? freestyleCrowdReactions[0]
+                        : Loc("freestyle.ui.crowd_title");
         AddFreestyleComment("@basementangel",
             freestyleFinalScore >= 55 ? CommentPersona.Fan : CommentPersona.Hater,
             overall);
+
+        AddFreestyleComment("@busstop.wav", CommentPersona.Casual,
+            FreestyleCasualResultComment());
+        AddFreestyleComment("@skipbutton", CommentPersona.Hater,
+            FreestyleHaterResultComment());
+        AddFreestyleComment("@dayone_dre", CommentPersona.Fan,
+            FreestyleFanResultComment());
+        AddFreestyleComment("@basementkid", CommentPersona.Casual,
+            FreestylePromptResultComment(analyzedBarCount, promptHitCount,
+                meaningfulHitCount));
+
+        // Keep the thread at a stable length even if localization or a future
+        // content edit accidentally duplicates one of the authored comments.
+        var fallbackIndex = 0;
+        while (freestyleComments.Count < FreestyleCommentTarget)
+        {
+            var fallback = freestyleCrowdReactions.Count > 0
+                ? freestyleCrowdReactions[fallbackIndex %
+                    freestyleCrowdReactions.Count]
+                : SettingsText(
+                    $"第 {fallbackIndex + 1} 排听完了，意见暂时比这条 Bar 完整。",
+                    $"ROW {fallbackIndex + 1} FINISHED LISTENING. THE OPINION IS CURRENTLY MORE COMPLETE THAN THE BAR.");
+            AddFreestyleComment(
+                fallbackIndex % 2 == 0 ? "@scrollingpast" : "@nightbus.mp3",
+                fallbackIndex % 2 == 0
+                    ? CommentPersona.Casual : CommentPersona.Fan,
+                fallback);
+            fallbackIndex++;
+            if (fallbackIndex > 12)
+            {
+                // The indexed suffix guarantees progress without ever showing
+                // a blank thread if every crowd line happens to be identical.
+                AddFreestyleComment("@scrollingpast", CommentPersona.Casual,
+                    SettingsText($"现场补评 #{fallbackIndex:00}：这轮我听完了。",
+                        $"LIVE NOTE #{fallbackIndex:00}: I FINISHED THE ROUND."));
+            }
+        }
+    }
+
+    private string FreestyleCasualResultComment()
+    {
+        if (freestyleFinalScore >= 78)
+            return SettingsText(
+                "第三个词落下来的时候，我旁边那桌终于不聊天了。",
+                "WORD THREE LANDED AND THE TABLE NEXT TO ME FINALLY STOPPED TALKING.");
+        if (freestyleFinalScore >= 55)
+            return SettingsText(
+                "有两句我会倒回去听，另外两句建议留在现场。",
+                "I'D REWIND TWO OF THOSE BARS. THE OTHER TWO CAN STAY IN THE ROOM.");
+        return SettingsText(
+            "我留下来等它翻盘，结果只等到主持人宣布结束。",
+            "I STAYED FOR THE COMEBACK AND ONLY HEARD THE HOST CALL TIME.");
+    }
+
+    private string FreestyleHaterResultComment()
+    {
+        if (freestyleFinalScore >= 78)
+            return SettingsText(
+                "本来等你翻车，结果只等到我自己闭嘴。",
+                "I WAITED FOR THE CRASH AND ONLY GOT MYSELF TO SHUT UP.");
+        if (freestyleFinalScore >= 55)
+            return SettingsText(
+                "别急着庆祝，Beat 只是这次没把你甩下去。",
+                "DON'T CELEBRATE. THE BEAT JUST DIDN'T LEAVE YOU THIS TIME.");
+        return SettingsText(
+            "One Take 不是让每个错误只犯一次。",
+            "ONE TAKE DOESN'T MEAN MAKING EACH MISTAKE EXACTLY ONCE.");
+    }
+
+    private string FreestyleFanResultComment()
+    {
+        if (freestyleFinalScore >= 78)
+            return SettingsText(
+                "这轮我能护，而且不需要先声明自己是粉丝。",
+                "I CAN DEFEND THIS ROUND WITHOUT ANNOUNCING I'M A FAN FIRST.");
+        if (freestyleFinalScore >= 55)
+            return SettingsText(
+                "中间那两句真站住了，剩下的下次一起带回来。",
+                "THE MIDDLE TWO BARS STOOD UP. BRING THE REST BACK NEXT ROUND.");
+        return SettingsText(
+            "我还在，但这次先假装电台信号不好。",
+            "I'M STILL HERE. FOR THIS ROUND I'M BLAMING THE RADIO SIGNAL.");
+    }
+
+    private string FreestylePromptResultComment(int analyzedBarCount,
+        int promptHitCount, int meaningfulHitCount)
+    {
+        if (analyzedBarCount > 0 && meaningfulHitCount == analyzedBarCount)
+            return SettingsText(
+                "四个词都不是来点名的，确实被你写进句子里了。",
+                "ALL FOUR PROMPTS BECAME BARS INSTEAD OF JUST ANSWERING ROLL CALL.");
+        if (promptHitCount == 0)
+            return SettingsText(
+                "主持人递了四个词，你用四句证明自己已读不回。",
+                "THE HOST SENT FOUR WORDS. YOU ANSWERED WITH FOUR READ RECEIPTS.");
+        return SettingsText(
+            $"{analyzedBarCount} 个词接住 {promptHitCount} 个，剩下的还在台边等上场。",
+            $"CAUGHT {promptHitCount} OF {analyzedBarCount} PROMPTS. THE REST ARE STILL WAITING OFFSTAGE.");
     }
 
     private string FreestyleStrongestCommentLine()
@@ -627,7 +785,9 @@ public sealed partial class ShowMeTheRapDemo
         if (freestyleVisibleCommentCount >= freestyleComments.Count ||
             Time.unscaledTime < freestyleNextCommentRevealAt) return;
         freestyleVisibleCommentCount++;
-        freestyleNextCommentRevealAt = Time.unscaledTime + .72f;
+        freestyleCommentFirstVisible = Mathf.Max(0,
+            freestyleVisibleCommentCount - FreestyleCommentViewportRows);
+        freestyleNextCommentRevealAt = Time.unscaledTime + .62f;
         if (releaseSfxSource != null && releaseCommentClip != null)
             releaseSfxSource.PlayOneShot(releaseCommentClip, .58f);
     }
@@ -638,6 +798,7 @@ public sealed partial class ShowMeTheRapDemo
         freestyleResultAcknowledged = true;
         freestyleThreadStartedAt = Time.unscaledTime;
         freestyleVisibleCommentCount = 0;
+        freestyleCommentFirstVisible = 0;
         freestyleNextCommentRevealAt = Time.unscaledTime + 1.15f;
         PlayReleaseSfx(releaseRevealClip, 1.08f, .58f);
     }
@@ -653,13 +814,11 @@ public sealed partial class ShowMeTheRapDemo
         careerEventPending = false;
         careerEventResolved = false;
         careerEventResult = "";
-        // The radio appearance is the bridge between HEARTBREAK and UNKNOWN's
-        // second conversation. TRACK 05 remains locked until that conversation
-        // has been read in full.
+        // The radio appearance follows UNKNOWN's second conversation. Once it
+        // is complete, UNKNOWN can send the third message containing TRACK 05.
+        freestyleStoryComplete = true;
         anonymousContactUnlocked = true;
-        anonymousHeartbreakJokeUnlocked = true;
-        anonymousContactUnread = true;
-        ResetAnonymousHeartbreakDialogue();
+        track05InvitePending = true;
         phoneNotificationWasPending = false;
         stage = Stage.Brief;
         phoneOpen = false;
@@ -678,6 +837,7 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
         StopFreestyleRadioBgm();
+        StopFreestyleRecordingBgm();
         CancelRecordingForNavigation();
         stage = Stage.Brief;
         phoneOpen = false;
@@ -718,6 +878,45 @@ public sealed partial class ShowMeTheRapDemo
             !freestyleRadioBgmSource.isPlaying) return;
         freestyleRadioBgmSource.Stop();
         freestyleRadioBgmSource.time = 0f;
+    }
+
+    private bool ScheduleFreestyleRecordingBgm(double dspStart)
+    {
+        if (stage != Stage.Freestyle ||
+            freestylePhase != FreestylePhase.OneTake)
+            return false;
+
+        if (freestyleRecordingBgmSource == null)
+        {
+            freestyleRecordingBgmSource = gameObject.AddComponent<AudioSource>();
+            freestyleRecordingBgmSource.playOnAwake = false;
+            freestyleRecordingBgmSource.loop = true;
+            freestyleRecordingBgmSource.spatialBlend = 0f;
+            // Leave enough headroom for the player's live vocal.
+            freestyleRecordingBgmSource.volume = .28f;
+        }
+        if (freestyleRecordingBgmClip == null)
+            freestyleRecordingBgmClip = Resources.Load<AudioClip>(
+                FreestyleRecordingBgmResource);
+        if (freestyleRecordingBgmClip == null)
+        {
+            Debug.LogWarning("[FREESTYLE] Recording BGM resource was not found: " +
+                             FreestyleRecordingBgmResource);
+            return false;
+        }
+
+        freestyleRecordingBgmSource.Stop();
+        freestyleRecordingBgmSource.clip = freestyleRecordingBgmClip;
+        freestyleRecordingBgmSource.time = 0f;
+        freestyleRecordingBgmSource.PlayScheduled(dspStart);
+        return true;
+    }
+
+    private void StopFreestyleRecordingBgm()
+    {
+        if (freestyleRecordingBgmSource == null) return;
+        freestyleRecordingBgmSource.Stop();
+        freestyleRecordingBgmSource.time = 0f;
     }
 
     private void EnsureFreestyleReactionAudio()
@@ -807,6 +1006,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawFreestyle()
     {
+        // IMGUI color state survives across controls and can also be restored
+        // from a Play Mode hot reload. Freestyle relies on GUI.color to tint
+        // white label styles, so a stale black content color makes every rule
+        // and host line render almost black even though the panels are valid.
+        GUI.color = Color.white;
+        GUI.contentColor = Color.white;
+        GUI.backgroundColor = Color.white;
         EnsureFreestyleVisuals();
         DrawFreestyleBackdrop();
         switch (freestylePhase)
@@ -819,6 +1025,9 @@ public sealed partial class ShowMeTheRapDemo
             case FreestylePhase.OneTake: DrawFreestyleOneTake(); break;
             case FreestylePhase.Result: DrawFreestyleResult(); break;
         }
+        GUI.color = Color.white;
+        GUI.contentColor = Color.white;
+        GUI.backgroundColor = Color.white;
     }
 
     private void EnsureFreestyleVisuals()
@@ -826,7 +1035,21 @@ public sealed partial class ShowMeTheRapDemo
         if (freestyleHostReactionsTexture == null)
             freestyleHostReactionsTexture = Resources.Load<Texture2D>(
                 "Freestyle/RadioHostReactions");
-        if (freestyleHeaderStyle != null) return;
+        var stylesReady = freestyleHeaderStyle != null &&
+                          freestyleWordStyle != null &&
+                          freestylePanelTitleStyle != null &&
+                          freestyleBodyStyle != null &&
+                          freestyleButtonStyle != null &&
+                          freestyleInputStyle != null &&
+                          freestyleRuleTitleStyle != null &&
+                          freestyleRuleDetailStyle != null &&
+                          freestyleActionMetaStyle != null &&
+                          freestyleActionLabelStyle != null;
+        if (stylesReady)
+        {
+            RestoreFreestyleStyleColors();
+            return;
+        }
         freestyleHeaderStyle = new GUIStyle(titleStyle)
         {
             fontSize = 24,
@@ -903,6 +1126,43 @@ public sealed partial class ShowMeTheRapDemo
             clipping = TextClipping.Clip,
             padding = new RectOffset(0, 0, 0, 0)
         };
+        RestoreFreestyleStyleColors();
+    }
+
+    private void RestoreFreestyleStyleColors()
+    {
+        // GUIStyle instances can remain non-null after a script reload while
+        // their state colors fall back to black. All page accents are applied
+        // through GUI.color, so label states need a neutral white base.
+        SetFreestyleStyleTextColor(freestyleHeaderStyle, Color.white);
+        SetFreestyleStyleTextColor(freestyleWordStyle, Color.white);
+        SetFreestyleStyleTextColor(freestylePanelTitleStyle, Color.white);
+        SetFreestyleStyleTextColor(freestyleBodyStyle, Color.white);
+        SetFreestyleStyleTextColor(freestyleButtonStyle, Color.white);
+        SetFreestyleStyleTextColor(freestyleRuleTitleStyle, Color.white);
+        SetFreestyleStyleTextColor(freestyleRuleDetailStyle, Color.white);
+        SetFreestyleStyleTextColor(freestyleActionMetaStyle, Color.white);
+        SetFreestyleStyleTextColor(freestyleActionLabelStyle, Color.white);
+        if (freestyleInputStyle == null) return;
+        var inputColor = new Color(.88f, .94f, .94f);
+        freestyleInputStyle.normal.textColor = inputColor;
+        freestyleInputStyle.hover.textColor = inputColor;
+        freestyleInputStyle.active.textColor = Color.white;
+        freestyleInputStyle.focused.textColor = Color.white;
+    }
+
+    private static void SetFreestyleStyleTextColor(GUIStyle style,
+        Color color)
+    {
+        if (style == null) return;
+        style.normal.textColor = color;
+        style.hover.textColor = color;
+        style.active.textColor = color;
+        style.focused.textColor = color;
+        style.onNormal.textColor = color;
+        style.onHover.textColor = color;
+        style.onActive.textColor = color;
+        style.onFocused.textColor = color;
     }
 
     private void DrawFreestyleBackdrop()
@@ -1926,6 +2186,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawFreestyleReleaseThread()
     {
+        // Repair an already-open result after a script hot reload. Older
+        // sessions persisted the original four-item feed, so waiting for the
+        // next challenge was otherwise the only way to see the expanded list.
+        if (freestyleComments.Count < FreestyleCommentTarget &&
+            freestyleAnalyses.Count > 0)
+            BuildFreestyleCommentFeed();
+
         var threadElapsed = Mathf.Max(0f,
             Time.unscaledTime - freestyleThreadStartedAt);
         var slide = Mathf.SmoothStep(0f, 1f,
@@ -1952,7 +2219,7 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText("现场评论", "LIVE COMMENTS"), releaseHeaderStyle);
         DrawFreestyleThreadCommentRows();
 
-        var requiredComments = Mathf.Min(4, freestyleComments.Count);
+        var requiredComments = freestyleComments.Count;
         if (freestyleVisibleCommentCount < requiredComments)
         {
             var frame = Mathf.FloorToInt(Time.unscaledTime * 5f) % 4;
@@ -2030,6 +2297,21 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FreestyleHostResultReview()
     {
+        var promptHitCount = 0;
+        foreach (var analysis in freestyleAnalyses)
+            if (analysis != null && analysis.wordPresent) promptHitCount++;
+        if (!freestyleResultHasAudibleVoice && promptHitCount == 0)
+            return SettingsText(
+                "四个指定词全躲开了，麦克风也一秒没听见你。这不是试麦，是交白卷时顺手把声音关了。",
+                "YOU DODGED ALL FOUR PROMPTS AND THE MIC NEVER HEARD YOU. THAT'S NOT A MIC CHECK; THAT'S A BLANK TEST WITH SOUND OFF.");
+        if (!freestyleResultHasAudibleVoice)
+            return SettingsText(
+                "你写了词，但没有完成 One Take。没有声音，就没有 Flow 和演绎可以讨论。",
+                "YOU WROTE LINES, BUT YOU DIDN'T PERFORM THE ONE TAKE. NO VOICE MEANS NO FLOW OR DELIVERY TO REVIEW.");
+        if (promptHitCount == 0)
+            return SettingsText(
+                "声音是录了，四个指定词也确实一个没来。你对题目的闪避比对 Beat 的追赶更准。",
+                "YOU RECORDED A VOICE AND MISSED EVERY PROMPT. YOUR DODGING WAS TIGHTER THAN YOUR POCKET.");
         if (freestyleFinalScore >= 82)
             return SettingsText("这一 Take 真站住了。词、拍子和演绎都在往同一个方向走。",
                 "That take held together. Words, pocket, and delivery all moved as one.");
@@ -2047,14 +2329,32 @@ public sealed partial class ShowMeTheRapDemo
     {
         var visible = Mathf.Min(freestyleVisibleCommentCount,
             freestyleComments.Count);
-        for (var index = 0; index < visible && index < 4; index++)
+        var commentPanel = ReleasePlateRect(548f, 399f, 865f, 350f);
+        if (commentPanel.Contains(Event.current.mousePosition) &&
+            Event.current.type == EventType.ScrollWheel &&
+            visible > FreestyleCommentViewportRows)
         {
-            var sourceY = 399f + index * 90f;
+            freestyleCommentFirstVisible = Mathf.Clamp(
+                freestyleCommentFirstVisible +
+                (Event.current.delta.y > 0f ? 1 : -1),
+                0, Mathf.Max(0, visible - FreestyleCommentViewportRows));
+            Event.current.Use();
+        }
+
+        var firstComment = Mathf.Clamp(freestyleCommentFirstVisible,
+            0, Mathf.Max(0, visible - FreestyleCommentViewportRows));
+        DrawFreestyleCommentScrollControls(visible, firstComment);
+        for (var rowIndex = 0;
+             rowIndex < FreestyleCommentViewportRows; rowIndex++)
+        {
+            var commentIndex = firstComment + rowIndex;
+            if (commentIndex >= visible) continue;
+            var sourceY = 399f + rowIndex * 90f;
             var row = ReleasePlateRect(548f, sourceY, 842f, 78f);
-            var persona = index < freestyleCommentPersonas.Count
-                ? freestyleCommentPersonas[index] : CommentPersona.Casual;
-            var author = index < freestyleCommentAuthors.Count
-                ? freestyleCommentAuthors[index] : "@listener";
+            var persona = commentIndex < freestyleCommentPersonas.Count
+                ? freestyleCommentPersonas[commentIndex] : CommentPersona.Casual;
+            var author = commentIndex < freestyleCommentAuthors.Count
+                ? freestyleCommentAuthors[commentIndex] : "@listener";
             var accent = CommentPersonaAccent(persona);
             GUI.color = new Color(.025f, .045f, .06f, .95f);
             GUI.DrawTexture(row, whiteTexture);
@@ -2076,8 +2376,8 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = new Color(.52f, .50f, .60f);
             GUI.Label(ReleasePlateRect(800f, sourceY - 2f,
                     170f, 28f),
-                SettingsText($"刚刚 · #{index + 1:00}",
-                    $"NOW · #{index + 1:00}"), releaseSmallStyle);
+                SettingsText($"刚刚 · #{commentIndex + 1:00}",
+                    $"NOW · #{commentIndex + 1:00}"), releaseSmallStyle);
 
             var commentStyle = new GUIStyle(releaseCommentStyle)
             {
@@ -2089,8 +2389,35 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = Color.white;
             GUI.Label(ReleasePlateRect(625f, sourceY + 23f,
                     760f, 57f),
-                freestyleComments[index], commentStyle);
+                freestyleComments[commentIndex], commentStyle);
         }
+        GUI.color = Color.white;
+    }
+
+    private void DrawFreestyleCommentScrollControls(int visible,
+        int firstComment)
+    {
+        if (visible <= FreestyleCommentViewportRows) return;
+        var maximumFirst = visible - FreestyleCommentViewportRows;
+        var up = ReleasePlateRect(1391f, 390f, 22f, 25f);
+        var down = ReleasePlateRect(1391f, 724f, 22f, 25f);
+        if (GUI.Button(up, GUIContent.none, GUIStyle.none))
+            freestyleCommentFirstVisible = Mathf.Max(0, firstComment - 1);
+        if (GUI.Button(down, GUIContent.none, GUIStyle.none))
+            freestyleCommentFirstVisible = Mathf.Min(maximumFirst,
+                firstComment + 1);
+        if (up.Contains(Event.current.mousePosition)) UseHandCursor(up);
+        if (down.Contains(Event.current.mousePosition)) UseHandCursor(down);
+
+        var rail = ReleasePlateRect(1397f, 418f, 8f, 301f);
+        var thumbHeight = Mathf.Max(42f,
+            rail.height * FreestyleCommentViewportRows / visible);
+        var thumbY = rail.y + (rail.height - thumbHeight) *
+            (firstComment / (float)Mathf.Max(1, maximumFirst));
+        GUI.color = new Color(beatLavender.r, beatLavender.g,
+            beatLavender.b, .88f);
+        GUI.DrawTexture(new Rect(rail.x, thumbY, rail.width, thumbHeight),
+            whiteTexture);
         GUI.color = Color.white;
     }
 
@@ -2203,10 +2530,108 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
         GUI.DrawTextureWithTexCoords(contentRect, freestyleHostReactionsTexture,
             texCoords, true);
+        if (reaction == FreestyleHostReaction.MissedWord)
+            DrawFreestyleMissedWordMonitor(contentRect, sampledX, sampledTop,
+                sampledWidth, sampledHeight, frame);
         GUI.color = new Color(0f, 0f, 0f, .12f);
         for (var y = rect.y + 4f; y < rect.yMax - 4f; y += 5f)
             GUI.DrawTexture(new Rect(rect.x + 4f, y,
                 rect.width - 8f, 1f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawFreestyleMissedWordMonitor(Rect contentRect,
+        float sampledX, float sampledTop, float sampledWidth,
+        float sampledHeight, int frame)
+    {
+        // The authored reaction sheet contains "MICROWAVE" as placeholder
+        // art. Cover only the monitor glass and redraw it from the actual word
+        // for this round so every missed-word frame stays truthful.
+        const float sourceX = 184f;
+        const float framePitch = 500f;
+        const float rowPitch = 188f;
+        const float screenLocalX = 321f;
+        const float screenLocalY = 18f;
+        const float screenWidth = 136f;
+        const float screenHeight = 136f;
+        var sourceScreen = new Rect(
+            sourceX + frame * framePitch + screenLocalX,
+            (int)FreestyleHostReaction.MissedWord * rowPitch + 6f +
+            screenLocalY,
+            screenWidth, screenHeight);
+        var clippedXMin = Mathf.Max(sourceScreen.xMin, sampledX);
+        var clippedXMax = Mathf.Min(sourceScreen.xMax,
+            sampledX + sampledWidth);
+        var clippedYMin = Mathf.Max(sourceScreen.yMin, sampledTop);
+        var clippedYMax = Mathf.Min(sourceScreen.yMax,
+            sampledTop + sampledHeight);
+        if (clippedXMax <= clippedXMin || clippedYMax <= clippedYMin) return;
+
+        var monitor = Rect.MinMaxRect(
+            contentRect.x + (clippedXMin - sampledX) / sampledWidth *
+            contentRect.width,
+            contentRect.y + (clippedYMin - sampledTop) / sampledHeight *
+            contentRect.height,
+            contentRect.x + (clippedXMax - sampledX) / sampledWidth *
+            contentRect.width,
+            contentRect.y + (clippedYMax - sampledTop) / sampledHeight *
+            contentRect.height);
+        GUI.color = new Color(.006f, .018f, .025f, .98f);
+        GUI.DrawTexture(monitor, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .70f);
+        DrawOutline(monitor, Mathf.Max(1f, monitor.height / 80f));
+
+        var word = "—";
+        var multiplier = 1f;
+        if (freestyleWords != null && freestyleWords.Count > 0)
+        {
+            var index = Mathf.Clamp(freestyleRound, 0,
+                freestyleWords.Count - 1);
+            var prompt = freestyleWords[index];
+            if (prompt != null)
+            {
+                word = UsesEnglishContent() ? prompt.wordEN : prompt.wordCN;
+                multiplier = prompt.scoreMultiplier;
+            }
+        }
+
+        var titleStyle = new GUIStyle(freestyleActionMetaStyle)
+        {
+            fontSize = Mathf.Clamp(Mathf.RoundToInt(monitor.height * .10f),
+                6, 13),
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        var wordStyle = new GUIStyle(freestyleWordStyle)
+        {
+            fontSize = Mathf.Clamp(Mathf.RoundToInt(monitor.height * .21f),
+                8, 25),
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        var wordContent = new GUIContent(word);
+        while (wordStyle.fontSize > 7 &&
+               wordStyle.CalcSize(wordContent).x > monitor.width - 10f)
+            wordStyle.fontSize--;
+        var metaStyle = new GUIStyle(titleStyle)
+        {
+            fontSize = Mathf.Clamp(Mathf.RoundToInt(monitor.height * .12f),
+                7, 15),
+            fontStyle = FontStyle.Bold
+        };
+        GUI.color = beatIce;
+        GUI.Label(new Rect(monitor.x + 3f, monitor.y + 4f,
+            monitor.width - 6f, monitor.height * .18f),
+            Loc("freestyle.ui.random_word"), titleStyle);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(monitor.x + 5f, monitor.y + monitor.height * .23f,
+            monitor.width - 10f, monitor.height * .38f), word, wordStyle);
+        GUI.color = beatRose;
+        GUI.Label(new Rect(monitor.x + 3f, monitor.y + monitor.height * .65f,
+            monitor.width - 6f, monitor.height * .23f),
+            $"MISS  ×{multiplier:0.0}", metaStyle);
         GUI.color = Color.white;
     }
 

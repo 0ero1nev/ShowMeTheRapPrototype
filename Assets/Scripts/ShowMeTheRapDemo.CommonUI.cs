@@ -504,8 +504,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void SaveSettings()
     {
-        DemoPreferences.SaveSettings(masterVolume, uiLanguageIndex,
-            gameLanguageIndex);
+        DemoPreferences.SaveSettings(masterVolume);
     }
 
     private void ToggleFullscreen()
@@ -944,7 +943,7 @@ public sealed partial class ShowMeTheRapDemo
         {
             GUI.color = Color.white;
             var hubTexture = internetStudioActive && internetStudioTexture != null
-                ? internetStudioTexture : recordingDeskTexture;
+                ? InternetStudioMotionTexture() : recordingDeskTexture;
             GUI.DrawTexture(new Rect(0, StudioBackgroundShiftY, 1180, 760),
                 hubTexture, ScaleMode.ScaleToFit);
             GUI.color = new Color(.02f, .008f, .035f, .08f);
@@ -1099,7 +1098,10 @@ public sealed partial class ShowMeTheRapDemo
 
         GUI.Label(new Rect(64, 26, 680, 54), showingPrologue ? LabelName : "SHOW ME THE RAP", titleStyle);
         GUI.Label(new Rect(66, 82, 720, 28),
-            showingPrologue ? $"{LabelNameCn} · 03:17 AM // INCOMING CALL" : $"UNDERGO / {DisplayPlayerId()} 的发行事故", subtitleStyle);
+            showingPrologue
+                ? Loc("app.header.incoming_call")
+                : LocFormat("app.header.release_incident", DisplayPlayerId()),
+            subtitleStyle);
         GUI.color = acid;
         GUI.DrawTexture(new Rect(900, 30, 214, 42), whiteTexture);
         GUI.color = Color.black;
@@ -1232,6 +1234,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         isRecording = false;
         isArmingRecording = false;
+        StopFreestyleRecordingBgm();
         StopMicrophoneInput();
         CancelLiveTranscription(false);
         beatSource.Stop();
@@ -1333,9 +1336,10 @@ public sealed partial class ShowMeTheRapDemo
         DrawOpeningProgress();
         if (prologuePage < 4)
         {
-            var prompt = prologuePage == 0 ? "点击继续" :
-                prologuePage == 1 ? "点击接听" :
-                prologuePage == 2 ? "点击前往录音室" : "点击继续";
+            var prompt = prologuePage == 0 ? Loc("opening.prompt.continue") :
+                prologuePage == 1 ? Loc("opening.prompt.answer") :
+                prologuePage == 2 ? Loc("opening.prompt.studio") :
+                Loc("opening.prompt.continue");
             GUI.color = new Color(.90f, .88f, .92f,
                 .62f + (Mathf.Sin(Time.unscaledTime * 4f) + 1f) * .16f);
             GUI.Label(new Rect(916f, 700f, 210f, 28f), prompt + "  →",
@@ -1419,7 +1423,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         identityTitleStyle.normal.textColor = new Color(.97f, .94f, .97f, reveal);
         GUI.Label(new Rect(76f - slide, 214f, 500f, 158f),
-            "输入你的名字", identityTitleStyle);
+            Loc("opening.identity.title"), identityTitleStyle);
 
         var subtitleStyle = new GUIStyle(beatSectionTitleStyle)
         {
@@ -1429,7 +1433,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         subtitleStyle.normal.textColor = new Color(.25f, .88f, 1f, reveal);
         GUI.Label(new Rect(80f - slide, 370f, 480f, 48f),
-            "开启地下说唱生涯", subtitleStyle);
+            Loc("opening.identity.subtitle"), subtitleStyle);
 
         GUI.color = new Color(.60f, .55f, .68f, .72f * reveal);
         GUI.DrawTexture(new Rect(80f - slide, 438f, 408f, 2f), whiteTexture);
@@ -1442,7 +1446,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         copyStyle.normal.textColor = new Color(.72f, .68f, .78f, reveal);
         GUI.Label(new Rect(80f - slide, 462f, 430f, 92f),
-            "没有艺名就没有记录。\n没有记录，就当今晚什么都没发生。", copyStyle);
+            Loc("opening.identity.copy"), copyStyle);
 
         eyebrowStyle.normal.textColor = new Color(.96f, .18f, .58f, reveal);
         GUI.color = Color.white;
@@ -1481,7 +1485,7 @@ public sealed partial class ShowMeTheRapDemo
 
         DrawPinnedLabel(new Rect(cardRect.x + 38f, cardRect.y + 106f,
                 cardRect.width - 76f, 42f),
-            "STAGE NAME / 艺名", terminalHeaderStyle,
+            Loc("opening.identity.stage_name"), terminalHeaderStyle,
             new Color(.26f, .88f, 1f, reveal));
 
         var playerIdRect = new Rect(cardRect.x + 36f, cardRect.y + 154f,
@@ -1570,7 +1574,7 @@ public sealed partial class ShowMeTheRapDemo
                 placeholderRect.width -= 8f;
             }
             DrawPinnedLabel(placeholderRect,
-                SettingsText("输入你的艺名…", "TYPE YOUR STAGE NAME…"),
+                Loc("opening.identity.placeholder"),
                 placeholderStyle,
                 new Color(.46f, .52f, .62f, .82f * reveal));
         }
@@ -1588,8 +1592,9 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(cardRect.x + 38f, cardRect.y + 238f,
                 cardRect.width - 76f, 30f),
             hasName
-                ? $"署名预览  //  {playerId.Trim().ToUpperInvariant()}"
-                : "等待输入 · 名字将显示在发行页面和评论区",
+                ? LocFormat("opening.identity.preview",
+                    playerId.Trim().ToUpperInvariant())
+                : Loc("opening.identity.waiting"),
             helperStyle);
 
         GUI.color = new Color(.24f, .22f, .31f, reveal);
@@ -1610,8 +1615,8 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(cardRect.x + 38f, cardRect.y + 350f,
                 cardRect.width - 76f, 70f),
             hasName
-                ? "身份记录完成。\n录音室已经为你解锁。"
-                : "身份未登记。\n录音室入口保持锁定。",
+                ? Loc("opening.identity.registered")
+                : Loc("opening.identity.unregistered"),
             statusStyle);
 
         var actionRect = new Rect(cardRect.x + 36f, cardRect.y + 468f,
@@ -1637,8 +1642,7 @@ public sealed partial class ShowMeTheRapDemo
         actionStyle.normal.textColor = hasName
             ? new Color(.94f, .90f, .96f, reveal)
             : new Color(.44f, .41f, .49f, reveal);
-        var actionLabel = SettingsText("开启地下说唱生涯  →",
-            "START UNDERGROUND RAP CAREER  →");
+        var actionLabel = Loc("opening.identity.action");
         var availableLabelWidth = actionRect.width - 48f;
         while (actionStyle.fontSize > 13 &&
                actionStyle.CalcSize(new GUIContent(actionLabel)).x >
@@ -1665,9 +1669,7 @@ public sealed partial class ShowMeTheRapDemo
             !TryTriggerProducerFeatDebugEvent())
         {
             ShowPhoneMessagePopup(0);
-            status = SettingsText(
-                $"{playerId} 已进入录音室 · 《Still Alive / 还活着》教学任务已送达",
-                $"{playerId} ENTERED THE STUDIO · STILL ALIVE JOB RECEIVED");
+            status = LocFormat("opening.identity.entered", playerId);
         }
         SaveCareerProgress();
     }
@@ -1692,8 +1694,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawOpeningBossSpeech(Rect panelRect, float elapsed)
     {
-        const string speech =
-            "你还没喝死啊？\n买家说麦克风可以晚点发货。\n你还能来录一首。";
+        var speech = Loc("opening.boss.speech");
         var visibleCount = Mathf.Clamp(
             Mathf.FloorToInt(Mathf.Max(0f, elapsed - .18f) / .045f),
             0, speech.Length);

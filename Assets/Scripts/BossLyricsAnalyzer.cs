@@ -402,6 +402,7 @@ public static class BossLyricsAnalyzer
             });
             return;
         }
+        if (focusLineIndex >= 0) return;
         if (result.rhymeScore < .60f) return;
         var endings = StrongRhymeFocusTerms(lines);
         if (endings.Count < 2) return;

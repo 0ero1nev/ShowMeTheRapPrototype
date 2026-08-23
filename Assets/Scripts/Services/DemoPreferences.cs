@@ -14,6 +14,8 @@ internal static class DemoPreferences
     private const string LanguageKey = "show_me_the_rap.language";
     private const string LanguageChosenKey = "show_me_the_rap.language_chosen";
     private const string UiLanguageKey = "show_me_the_rap.ui_language";
+    private const string UiLanguageChosenKey =
+        "show_me_the_rap.ui_language_chosen";
     private const string RecognitionLanguageKey = "show_me_the_rap.recognition_language";
     private const string TutorialCompleteKey = "rap_or_die.tutorial_complete";
     private const string BossMemoryKey = "show_me_the_rap.boss_response_memory";
@@ -40,7 +42,12 @@ internal static class DemoPreferences
 
     public static bool HasUiLanguageChoice()
     {
-        return PlayerPrefs.HasKey(UiLanguageKey) || HasLanguageChoice();
+        // Older builds wrote UiLanguageKey whenever Settings closed, even if
+        // the player only adjusted volume. Only the explicit-choice marker is
+        // authoritative now; the legacy combined language picker was also an
+        // explicit action and remains valid for migration.
+        return (PlayerPrefs.GetInt(UiLanguageChosenKey, 0) == 1 &&
+                PlayerPrefs.HasKey(UiLanguageKey)) || HasLanguageChoice();
     }
 
     public static int LoadUiLanguage(int fallback)
@@ -91,6 +98,7 @@ internal static class DemoPreferences
     public static void SelectUiLanguage(int language)
     {
         PlayerPrefs.SetInt(UiLanguageKey, Mathf.Clamp(language, 0, 3));
+        PlayerPrefs.SetInt(UiLanguageChosenKey, 1);
         PlayerPrefs.Save();
     }
 
@@ -100,19 +108,24 @@ internal static class DemoPreferences
         PlayerPrefs.Save();
     }
 
-    public static void SaveSettings(float volume, int uiLanguage,
-        int recognitionLanguage)
+    public static void SaveSettings(float volume)
     {
+        // UI and recognition languages are persisted by their dedicated
+        // selection methods. Closing Settings or dragging volume must not turn
+        // an automatically detected system language into an explicit choice.
         SetMasterVolume(volume);
-        PlayerPrefs.SetInt(UiLanguageKey, Mathf.Clamp(uiLanguage, 0, 3));
-        PlayerPrefs.SetInt(RecognitionLanguageKey,
-            Mathf.Clamp(recognitionLanguage, 0, 4));
         PlayerPrefs.Save();
     }
 
     public static void MarkTutorialComplete()
     {
         PlayerPrefs.SetInt(TutorialCompleteKey, 1);
+        PlayerPrefs.Save();
+    }
+
+    public static void ResetTutorialProgress()
+    {
+        PlayerPrefs.DeleteKey(TutorialCompleteKey);
         PlayerPrefs.Save();
     }
 

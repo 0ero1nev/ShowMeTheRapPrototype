@@ -95,7 +95,15 @@ public sealed partial class ShowMeTheRapDemo
         if (melodyPadMode) StopMelodyPadRecording();
         oldSchoolDrumKitEquipped = false;
         beatIndex = BackboardBeatIndex;
-        RebuildBeat(playImmediately: playImmediately);
+        // Switching to this kit means switching to a complete imported
+        // instrumental.  Rebuild first without carrying playback state/time
+        // from the previous procedural loop, then start from its downbeat.
+        RebuildBeat(playImmediately: false);
+        if (beatSource == null || beatSource.clip == null) return;
+        beatSource.time = 0f;
+        currentBeatStep = 0;
+        if (playImmediately)
+            beatSource.Play();
     }
 
     private void LeaveBackboardBeat(bool playImmediately)
@@ -128,7 +136,7 @@ public sealed partial class ShowMeTheRapDemo
         {
             if (BackboardBeatOwned)
             {
-                EquipBackboardBeat(wasPlaying);
+                EquipBackboardBeat(true);
                 status = SettingsText(
                     "KIT 已切换：BACKBOARD BEAT · 固定伴奏，鼓点与 Melody 编排已锁定",
                     "KIT: BACKBOARD BEAT · FIXED INSTRUMENTAL, DRUM AND MELODY EDITING LOCKED");
@@ -146,7 +154,7 @@ public sealed partial class ShowMeTheRapDemo
 
         if (oldSchoolDrumKitEquipped && BackboardBeatOwned)
         {
-            EquipBackboardBeat(wasPlaying);
+            EquipBackboardBeat(true);
             padPreviewStyle = -1;
             status = SettingsText(
                 "KIT 已切换：BACKBOARD BEAT · 固定伴奏，鼓点与 Melody 编排已锁定",

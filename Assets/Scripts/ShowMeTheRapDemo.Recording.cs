@@ -1014,6 +1014,7 @@ public sealed partial class ShowMeTheRapDemo
         isArmingRecording = false;
         countInBeat = 0;
         beatSource.Stop();
+        StopFreestyleRecordingBgm();
         if (dissBattleOpen)
             StartDissBattleMusic();
         status = SettingsText("录音倒数已取消 · 准备好后再次按 RECORD",
@@ -1114,7 +1115,10 @@ public sealed partial class ShowMeTheRapDemo
             CurrentMicrophonePosition() + Mathf.RoundToInt((float)scheduleLead * MicrophoneSampleRate),
             microphoneInputClip.samples);
         var dspStart = AudioSettings.dspTime + scheduleLead;
-        beatSource.PlayScheduled(dspStart);
+        // Freestyle uses its authored backing track; every other recording
+        // mode continues to use the beat assembled in the beat maker.
+        if (!ScheduleFreestyleRecordingBgm(dspStart))
+            beatSource.PlayScheduled(dspStart);
         countInBeat = 0;
         isArmingRecording = false;
         isRecording = true;
@@ -1133,6 +1137,7 @@ public sealed partial class ShowMeTheRapDemo
         var position = CurrentMicrophonePosition();
         isRecording = false;
         isArmingRecording = false;
+        StopFreestyleRecordingBgm();
         beatSource.volume = .55f;
         CancelLiveTranscription(false);
         liveInputLevel = 0f;

@@ -2,6 +2,17 @@ using NUnit.Framework;
 
 public sealed class ChapterOneStoryPolicyTests
 {
+    [TestCase(-1, false)]
+    [TestCase(0, true)]
+    [TestCase(4, true)]
+    [TestCase(5, false)]
+    [TestCase(9, false)]
+    public void AuthoredBriefs_EndAtTrack05(int briefIndex, bool expected)
+    {
+        Assert.That(ChapterOneStoryPolicy.IsAuthoredBrief(briefIndex),
+            Is.EqualTo(expected));
+    }
+
     [Test]
     public void ChapterOneAdvancesInTheAuthoredOrder()
     {
@@ -22,10 +33,10 @@ public sealed class ChapterOneStoryPolicyTests
         progress.dissBattleComplete = true;
         AssertStep(progress, ChapterOneStoryStep.Heartbreak);
         progress.heartbreakComplete = true;
-        AssertStep(progress, ChapterOneStoryStep.Freestyle);
-        progress.freestyleComplete = true;
         AssertStep(progress, ChapterOneStoryStep.SecondUnknownContact);
         progress.secondUnknownContactComplete = true;
+        AssertStep(progress, ChapterOneStoryStep.Freestyle);
+        progress.freestyleComplete = true;
         AssertStep(progress, ChapterOneStoryStep.Track05);
         progress.track05Complete = true;
         AssertStep(progress, ChapterOneStoryStep.FeyaReturn);
@@ -43,7 +54,7 @@ public sealed class ChapterOneStoryPolicyTests
         {
             Without(complete, 0), Without(complete, 1), Without(complete, 2),
             Without(complete, 3), Without(complete, 4), Without(complete, 5),
-            Without(complete, 6), Without(complete, 7)
+            Without(complete, 6), Without(complete, 7), Without(complete, 8)
         };
         foreach (var incomplete in cases)
             Assert.That(ChapterOneStoryPolicy.CanUnlockFreestyle(incomplete),
@@ -51,14 +62,38 @@ public sealed class ChapterOneStoryPolicyTests
     }
 
     [Test]
-    public void CompletingHeartbreakDoesNotSkipFreestyleOrSecondUnknownChat()
+    public void CompletingHeartbreakRequiresSecondUnknownBeforeFreestyle()
     {
         var progress = BeforeFreestyle();
-        AssertStep(progress, ChapterOneStoryStep.Freestyle);
-        progress.freestyleComplete = true;
+        progress.secondUnknownContactComplete = false;
         AssertStep(progress, ChapterOneStoryStep.SecondUnknownContact);
         progress.secondUnknownContactComplete = true;
+        AssertStep(progress, ChapterOneStoryStep.Freestyle);
+        progress.freestyleComplete = true;
         AssertStep(progress, ChapterOneStoryStep.Track05);
+    }
+
+    [Test]
+    public void FeyaReturnIsAuthoritativeWhenHotReloadLostEarlierFlags()
+    {
+        var contradictorySave = new ChapterOneStoryProgress
+        {
+            stillAliveComplete = true,
+            streetStoryComplete = true,
+            producerFeatComplete = true,
+            dreamComplete = true,
+            dissBattleComplete = true,
+            heartbreakComplete = true,
+            freestyleComplete = true,
+            track05Complete = true,
+            feyaReturnComplete = true,
+            // Reproduces the broken save: intermediate contact flags were
+            // false even though every downstream event had happened.
+            firstUnknownContactComplete = false,
+            secondUnknownContactComplete = false
+        };
+
+        AssertStep(contradictorySave, ChapterOneStoryStep.Complete);
     }
 
     [Test]
@@ -70,6 +105,25 @@ public sealed class ChapterOneStoryPolicyTests
             Is.False);
         Assert.That(ChapterOneStoryPolicy.ShouldHoldDreamUntilDiss(false, false),
             Is.False);
+    }
+
+    [Test]
+    public void V5SelectedUnknownReplyRepairsTheMissingFreestyleInvite()
+    {
+        Assert.That(
+            ChapterOneStoryPolicy.ShouldRepairSecondUnknownAfterHotReload(
+                5, true, true, 1, 0, false),
+            Is.True);
+        Assert.That(
+            ChapterOneStoryPolicy.ShouldRepairSecondUnknownAfterHotReload(
+                6, true, true, 1, 0, false),
+            Is.False,
+            "v6 persists reveal progress and must resume instead of skipping it.");
+        Assert.That(
+            ChapterOneStoryPolicy.ShouldRepairSecondUnknownAfterHotReload(
+                5, true, true, 0, -1, false),
+            Is.False,
+            "An unanswered conversation must not be auto-completed.");
     }
 
     [Test]
@@ -112,7 +166,8 @@ public sealed class ChapterOneStoryPolicyTests
             producerFeatComplete = true,
             dreamComplete = true,
             dissBattleComplete = true,
-            heartbreakComplete = true
+            heartbreakComplete = true,
+            secondUnknownContactComplete = true
         };
     }
 
@@ -129,6 +184,7 @@ public sealed class ChapterOneStoryPolicyTests
             case 5: progress.dreamComplete = false; break;
             case 6: progress.dissBattleComplete = false; break;
             case 7: progress.heartbreakComplete = false; break;
+            case 8: progress.secondUnknownContactComplete = false; break;
         }
         return progress;
     }

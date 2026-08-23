@@ -133,6 +133,26 @@ public sealed class DissWeaknessAnalyzerTests
         Assert.IsTrue(analysis.WeaknessHit("rusty_sellout"));
     }
 
+    [Test]
+    public void RepeatNormalizationIgnoresCaseSpacingAndPunctuation()
+    {
+        var first = DissWeaknessAnalyzer.NormalizeForRepeatComparison(
+            "Plastic on your neck, and you call it GOLD!");
+        var repeated = DissWeaknessAnalyzer.NormalizeForRepeatComparison(
+            "  plastic ON your neck——and you call it gold。 ");
+        Assert.AreEqual(first, repeated);
+    }
+
+    [Test]
+    public void RepeatNormalizationKeepsDifferentWordsDistinct()
+    {
+        var first = DissWeaknessAnalyzer.NormalizeForRepeatComparison(
+            "你的金链是塑料");
+        var different = DissWeaknessAnalyzer.NormalizeForRepeatComparison(
+            "你的金链是玻璃");
+        Assert.AreNotEqual(first, different);
+    }
+
     private static void AssertHit(int profileIndex, string weaknessId,
         string line)
     {

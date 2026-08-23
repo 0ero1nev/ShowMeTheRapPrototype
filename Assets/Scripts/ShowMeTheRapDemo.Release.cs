@@ -62,7 +62,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Skip reveals the finished result and chart, but never dismisses it.
         // The player must explicitly continue after they have read the rank.
         releaseSequenceStartedAt = Time.unscaledTime - ReleaseResultHoldAt;
-        releaseSequenceCueMask = (1 << 7) - 1;
+        releaseSequenceCueMask = (1 << 12) - 1;
         releaseVisibleCommentCount = 0;
         releaseNextCommentRevealAt = Time.unscaledTime +
                                      (ReleaseCommentsBeginAt - ReleaseResultHoldAt);
@@ -96,29 +96,45 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
 
         var elapsed = ReleaseSequenceElapsed();
-        PlayReleaseCue(0, .30f, elapsed, releaseRevealClip, .86f, .94f);
-        PlayReleaseCue(1, .92f, elapsed, releaseTickClip, .84f, .48f);
-        PlayReleaseCue(2, 2.02f, elapsed, releaseTickClip, .96f, .50f);
-        PlayReleaseCue(3, 3.12f, elapsed, releaseRevealClip, 1.08f, .74f);
-        PlayReleaseCue(4, 4.30f, elapsed, releaseRewardClip, 1f, .96f);
-        PlayReleaseCue(5, 5.48f, elapsed, releaseRevealClip, 1.16f, .78f);
-        PlayReleaseCue(6, 6.62f, elapsed, releaseRewardClip, 1.12f, .72f);
+        PlayReleaseCue(0, .30f, elapsed, releaseChartLockClip, .82f, .92f);
+        PlayReleaseCue(1, .92f, elapsed, releaseRevealClip, .94f, .78f);
+        PlayReleaseCue(2, 1.84f, elapsed, releaseChartLockClip, .90f, .84f);
+        PlayReleaseCue(3, 2.02f, elapsed, releaseChartTickClip, .96f, .76f);
+        PlayReleaseCue(4, 2.94f, elapsed, releaseChartLockClip, .98f, .90f);
+        PlayReleaseCue(5, 3.12f, elapsed, releaseRevealClip, 1.08f, .82f);
+        PlayReleaseCue(6, 4.04f, elapsed, releaseChartLockClip, 1.06f, .98f);
+        PlayReleaseCue(7, 4.30f, elapsed, releaseRewardClip, 1f, 1f);
+        PlayReleaseCue(8, 5.42f, elapsed, releaseRevealClip, 1.16f, .86f);
+        PlayReleaseCue(9, 5.50f, elapsed, releaseChartTickClip, .90f, .90f);
+        PlayReleaseCue(10, 6.31f, elapsed, releaseChartLockClip, 1f, 1f);
+        PlayReleaseCue(11, 6.48f, elapsed,
+            releaseCompletedObjectives.Count > 0
+                ? releaseGoalClearClip : releaseTickClip,
+            releaseCompletedObjectives.Count > 0 ? 1f : .72f,
+            releaseCompletedObjectives.Count > 0 ? 1f : .58f);
 
         var counting = elapsed >= .92f && elapsed <= 1.82f ||
                        elapsed >= 2.02f && elapsed <= 2.92f ||
                        elapsed >= 3.12f && elapsed <= 4.02f ||
-                       elapsed >= 5.48f && elapsed <= 6.48f;
+                       elapsed >= 5.48f && elapsed <= 6.30f;
         if (counting && Time.unscaledTime >= releaseNextCountTickAt)
         {
             var localProgress = elapsed < 2f
                 ? Mathf.InverseLerp(.92f, 1.82f, elapsed)
                 : elapsed < 3f
-                    ? Mathf.InverseLerp(2.02f, 2.92f, elapsed)
-                    : elapsed < 5f
-                        ? Mathf.InverseLerp(3.12f, 4.02f, elapsed)
-                        : Mathf.InverseLerp(5.48f, 6.48f, elapsed);
-            PlayReleaseSfx(releaseTickClip, .82f + localProgress * .48f, .30f);
-            releaseNextCountTickAt = Time.unscaledTime + .095f;
+                        ? Mathf.InverseLerp(2.02f, 2.92f, elapsed)
+                        : elapsed < 5f
+                            ? Mathf.InverseLerp(3.12f, 4.02f, elapsed)
+                        : Mathf.InverseLerp(5.48f, 6.30f, elapsed);
+            var chartCounting = elapsed >= 5f;
+            var vocalFeaturesCounting = elapsed < 2f;
+            PlayReleaseSfx(releaseChartTickClip,
+                (chartCounting ? .90f : vocalFeaturesCounting ? .76f : .84f) +
+                localProgress * .48f,
+                chartCounting ? .72f : vocalFeaturesCounting ? .62f : .68f);
+            releaseNextCountTickAt = Time.unscaledTime +
+                                     (chartCounting ? .078f :
+                                         vocalFeaturesCounting ? .105f : .095f);
         }
 
         if (elapsed >= ReleaseCommentsBeginAt &&
@@ -129,9 +145,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             releaseCommentFirstVisible = Mathf.Max(0, releaseVisibleCommentCount - 4);
             releaseCommentPopUntil = Time.unscaledTime + .24f;
             releaseNextCommentRevealAt = Time.unscaledTime + .72f;
-            PlayReleaseSfx(releaseCommentClip,
-                .92f + Mathf.Repeat(releaseVisibleCommentCount * .09f, .22f), .62f);
+            PlayReleaseCommentPopSfx(releaseVisibleCommentCount);
         }
+    }
+
+    private void PlayReleaseCommentPopSfx(int commentIndex)
+    {
+        if (releaseCommentSfxSource == null || releaseCommentPopClip == null)
+            return;
+        releaseCommentSfxSource.enabled = true;
+        releaseCommentSfxSource.spatialBlend = 0f;
+        releaseCommentSfxSource.ignoreListenerPause = true;
+        releaseCommentSfxSource.panStereo = commentIndex % 2 == 0 ? -.08f : .08f;
+        releaseCommentSfxSource.pitch = .94f +
+            Mathf.Repeat(commentIndex * .075f, .24f);
+        releaseCommentSfxSource.PlayOneShot(releaseCommentPopClip, .92f);
     }
 
     private void PlayReleaseCue(int cue, float cueAt, float elapsed,
@@ -148,8 +176,113 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (releaseSfxSource == null || clip == null)
             return;
+        releaseSfxSource.enabled = true;
+        releaseSfxSource.spatialBlend = 0f;
+        releaseSfxSource.ignoreListenerPause = true;
         releaseSfxSource.pitch = pitch;
         releaseSfxSource.PlayOneShot(clip, volume);
+    }
+
+    private static AudioClip BuildReleaseChartSfxClip(int kind)
+    {
+        const int sampleRate = 22050;
+        var duration = kind == 0 ? .075f : kind == 1 ? .36f : .48f;
+        var sampleCount = Mathf.RoundToInt(sampleRate * duration);
+        var samples = new float[sampleCount];
+        var filtered = 0f;
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            var time = index / (float)sampleRate;
+            var progress = index / (float)sampleCount;
+            float signal;
+            float envelope;
+
+            if (kind == 0)
+            {
+                // A compact relay click with enough mid-range body to remain
+                // audible while the chart number advances rapidly.
+                var noise = Mathf.Sin(index * 12.9898f) * 43758.5453f;
+                noise = (noise - Mathf.Floor(noise)) * 2f - 1f;
+                envelope = Mathf.Clamp01(time / .0025f) *
+                           Mathf.Exp(-time * 42f);
+                signal = noise * .34f +
+                         Mathf.Sin(time * 820f * Mathf.PI * 2f) * .66f;
+            }
+            else if (kind == 1)
+            {
+                // The rank lands with a low mechanical thump followed by a
+                // short two-note terminal confirmation.
+                var thumpEnvelope = Mathf.Exp(-time * 13f);
+                var thump = Mathf.Sin(time * Mathf.Lerp(118f, 64f, progress) *
+                                      Mathf.PI * 2f) * thumpEnvelope;
+                var firstLocal = time - .09f;
+                var secondLocal = time - .20f;
+                var first = firstLocal >= 0f
+                    ? Mathf.Sin(firstLocal * 610f * Mathf.PI * 2f) *
+                      Mathf.Exp(-firstLocal * 21f) : 0f;
+                var second = secondLocal >= 0f
+                    ? Mathf.Sin(secondLocal * 920f * Mathf.PI * 2f) *
+                      Mathf.Exp(-secondLocal * 18f) : 0f;
+                envelope = Mathf.Clamp01(time / .004f) *
+                           Mathf.Pow(1f - progress, .35f);
+                signal = thump * .66f + first * .34f + second * .46f;
+            }
+            else
+            {
+                // Three bright cash-register relays make cleared objectives
+                // and their reward read as a separate settlement beat.
+                var hit = Mathf.Min(2, Mathf.FloorToInt(time / .13f));
+                var local = time - hit * .13f;
+                var frequency = 980f + hit * 270f;
+                envelope = local >= 0f
+                    ? Mathf.Clamp01(local / .003f) * Mathf.Exp(-local * 18f)
+                    : 0f;
+                signal = Mathf.Sin(local * frequency * Mathf.PI * 2f) * .58f +
+                         Mathf.Sin(local * frequency * 1.51f * Mathf.PI * 2f) * .30f +
+                         Mathf.Sin(local * frequency * 2.04f * Mathf.PI * 2f) * .12f;
+            }
+
+            filtered += (signal - filtered) * (kind == 0 ? .46f : .28f);
+            samples[index] = Mathf.Clamp(filtered * envelope * .48f, -.92f, .92f);
+        }
+
+        var clip = AudioClip.Create($"Release Chart SFX {kind}",
+            sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private static AudioClip BuildReleaseCommentPopClip()
+    {
+        const int sampleRate = 22050;
+        const float duration = .22f;
+        var sampleCount = Mathf.RoundToInt(sampleRate * duration);
+        var samples = new float[sampleCount];
+        var filtered = 0f;
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            var time = index / (float)sampleRate;
+            var pulse = time < .085f ? 0 : 1;
+            var local = time - pulse * .085f;
+            var frequency = pulse == 0 ? 690f : 980f;
+            var envelope = Mathf.Clamp01(local / .0025f) *
+                           Mathf.Exp(-local * (pulse == 0 ? 31f : 24f));
+            var tone = Mathf.Sin(local * frequency * Mathf.PI * 2f) * .70f +
+                       Mathf.Sin(local * frequency * 1.5f * Mathf.PI * 2f) * .24f;
+            var seed = Mathf.Sin((index + 41) * 12.9898f) * 43758.5453f;
+            var noise = (seed - Mathf.Floor(seed)) * 2f - 1f;
+            var signal = tone + noise * Mathf.Exp(-local * 65f) * .16f;
+            filtered += (signal - filtered) * .35f;
+            samples[index] = Mathf.Clamp(filtered * envelope * .48f,
+                -.86f, .86f);
+        }
+
+        var clip = AudioClip.Create("Release Comment Double Pop",
+            sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
     }
 
     private void StopReleaseSongPlayback()
@@ -307,7 +440,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var totalProgress = Mathf.SmoothStep(0f, 1f,
             Mathf.InverseLerp(3.12f, 4.02f, elapsed));
         if (elapsed >= .92f)
-            DrawReleaseRecordingDna(panel, panel.y + 166f);
+            DrawReleaseRecordingDna(panel, panel.y + 166f, elapsed);
         DrawCinematicScoreRow(panel, panel.y + 330f,
             SettingsText("BEAT 评分", "BEAT SCORE"), ReleaseBeatScore(),
             beatProgress, acid, elapsed >= 2.02f);
@@ -328,7 +461,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawReleaseChartRankReveal(panel, elapsed);
     }
 
-    private void DrawReleaseRecordingDna(Rect panel, float y)
+    private void DrawReleaseRecordingDna(Rect panel, float y, float elapsed)
     {
         var names = new[]
         {
@@ -359,13 +492,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var width = (panel.width - 60f - gap * 3f) / 4f;
         for (var index = 0; index < values.Length; index++)
         {
+            var reveal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(
+                .92f + index * .105f,
+                1.06f + index * .105f, elapsed));
+            if (reveal <= 0f) continue;
             var column = index % 4;
             var row = index / 4;
             var rect = new Rect(panel.x + 30f + column * (width + gap),
-                y + row * 58f, width, 49f);
-            GUI.color = new Color(.025f, .045f, .065f, .94f);
+                y + row * 58f + (1f - reveal) * 9f, width, 49f);
+            GUI.color = new Color(.025f, .045f, .065f, .94f * reveal);
             GUI.DrawTexture(rect, whiteTexture);
-            GUI.color = index == 6 ? beatRose : beatIce;
+            var metricColor = index == 6 ? beatRose : beatIce;
+            GUI.color = new Color(metricColor.r, metricColor.g,
+                metricColor.b, reveal);
             DrawOutline(rect, 1f);
             var metricStyle = new GUIStyle(releaseSmallStyle)
             {
@@ -400,7 +539,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             releaseHeaderStyle);
 
         var progress = Mathf.SmoothStep(0f, 1f,
-            Mathf.InverseLerp(5.48f, 6.48f, elapsed));
+            Mathf.InverseLerp(5.48f, 6.30f, elapsed));
         var beforeText = releaseChartRankBefore > 0
             ? $"#{releaseChartRankBefore:00}"
             : SettingsText("未上榜", "UNRANKED");
@@ -751,6 +890,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             UnlockDjMikeContact();
         }
         ResetRun();
+        if (surveyFeedbackPromptPending)
+        {
+            surveyFeedbackPromptPending = false;
+            surveyFeedbackPromptOpen = true;
+        }
         if (completedProducerFeat)
             CompleteProducerFeatCareerCheckpoint();
         status = Loc("release.status.returned");
@@ -1032,7 +1176,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(ReleasePlateRect(625f, y - 2f, 230f, 28f),
                 author, releaseLabelStyle);
             GUI.color = Color.white;
-            GUI.Label(ReleasePlateRect(800f, y - 2f, 170f, 28f),
+            GUI.Label(ReleasePlateRect(800f, y - 8f, 170f, 40f),
                 LocFormat("release.comment_timestamp",
                     firstComment + row + 1), releaseSmallStyle);
             var comment = liveComments[commentIndex];
@@ -2947,6 +3091,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // replaced by the existing authored fallback instead.
         if (string.IsNullOrWhiteSpace(comment) || comment.Length > 220)
             return false;
+        // A literal-minded model sometimes echoes the format placeholder
+        // ("@ID|Comment") instead of writing a real line. Reject the bare
+        // placeholder so the authored fallback fills the slot instead.
+        var bare = comment.Trim().Trim(':', '：', '。', '.', ' ');
+        if (bare.Length < 2 ||
+            bare.Equals("comment", StringComparison.OrdinalIgnoreCase) ||
+            bare == "评论" || bare == "回复" || bare == "留言")
+            return false;
         var lower = comment.ToLowerInvariant();
         return !lower.Contains("/100") &&
                !lower.Contains(" bpm") &&
@@ -3340,7 +3492,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@808archive|The kick left the snare just enough room to answer.\n" +
                   "Prefer absurd metaphors, self-owns, and specific internet reactions. Vary the accounts " +
                   "and do not repeat a handle in this batch. Match this short, real-human tone without copying it.\n" +
-                  "One sentence max per comment, 80 characters max. No explaining the joke. No made-up handles.\n"
+                  "One sentence max per comment, 80 characters max. No explaining the joke. No made-up handles. " +
+                  "A lyric reaction may use one detail from one lyric line only; never merge separate lines into a new story. " +
+                  "Do not invent people, relationships, places, or events absent from the lyrics, and do not guess who a pronoun refers to.\n"
                 : "Do not output audience comments.\n";
             prompt =
                 "/no_think\n" +
@@ -3440,7 +3594,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@808archive|这次Kick给Snare留了刚好能回答的位置。\n" +
                   "优先使用荒诞比喻、自嘲和具体的互联网反应；同一批不重复ID。" +
                   "学习这种简短、抽象、像真人留言的语气，但禁止照抄参考句。\n" +
-                  "每条最多一句、最多80个中文字符；像真人短评，不解释梗，不使用陌生账号。\n"
+                  "每条最多一句、最多80个中文字符；像真人短评，不解释梗，不使用陌生账号。" +
+                  "引用歌词时每条只能使用一行歌词中的一个细节，严禁把不同行拼成新故事；" +
+                  "严禁补写歌词中没有的人物、关系、场所或事件，也不要猜歌词里的代词指谁。\n"
                 : "不要输出观众评论。\n";
             prompt =
                 "/no_think\n" +
@@ -3495,7 +3651,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             prompt = prompt,
             options = new OllamaOptions
             {
-                temperature = .94f,
+                // Audience copy still needs personality, but the old .94
+                // setting encouraged the model to merge unrelated lyric lines
+                // and invent story facts. A moderate value keeps the fixed
+                // personas expressive without turning evidence into fanfic.
+                temperature = .55f,
                 num_predict = Mathf.Clamp(100 + expectedAiLines * 38, 160, 360)
             }
         };
@@ -3590,7 +3750,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     var praise = UnityEngine.Random.value < ReleasePraiseChance();
                     author = ResolveCommentAuthor(author, persona, liveComments.Count);
                     if (!GeneratedTextMatchesLanguage(comment, englishMode) ||
-                        !IsNaturalAudienceComment(comment))
+                        !IsNaturalAudienceComment(comment) ||
+                        !ReleaseAudienceCommentPolicy.IsAcceptable(author,
+                            comment, englishMode, lyricEvidenceAllowed,
+                            safeLyrics, producerBeatRelease))
                         comment = BuildStructuredPersonaFallback(author, persona,
                             takeKind, liveComments.Count);
                     AddReleaseComment(author, persona, comment);
@@ -3811,6 +3974,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // authoritative one-shot guard.
         firstReleaseKitEventPending = !freeSessionMode && briefIndex == 0 &&
                                       !oldSchoolDrumKitUnlocked;
+        if (producerCollabReleased) StoreProducerFeatArchiveSnapshot();
         StoreTaskArchiveSnapshot();
         // The archive flag is the career checkpoint. Write it before the
         // presentation begins so closing during the result sequence cannot
@@ -3930,6 +4094,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var firstCompletion = !completedTasks[briefIndex];
         completedTasks[briefIndex] = true;
         completedTaskScores[briefIndex] = rating;
+        // `plays` is the exact amount added to internetTraffic by this release.
+        // Keep it per song so later UI never has to recalculate historical
+        // traffic from the player's current fans or total reach.
+        completedTaskInternetTraffic[briefIndex] = Mathf.Max(0, plays);
         completedTaskVocalScores[briefIndex] = ReleaseRecordingScore();
         completedTaskBeatScores[briefIndex] = ReleaseBeatScore();
         completedTaskGrades[briefIndex] = ReleaseGrade();
@@ -3956,21 +4124,53 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             listenerContactNew = false;
             careerEventSeen[1] = true;
             phoneNotificationWasPending = false;
+            surveyFeedbackPromptPending = true;
         }
-        if (briefIndex == 3 && firstCompletion &&
-            FreestyleStoryPrerequisitesComplete())
+        if (briefIndex == 3 && firstCompletion)
         {
-            // HEARTBREAK unlocks the radio appearance. UNKNOWN's second
-            // message waits until the player has finished that Freestyle.
-            careerEventSeen[0] = true;
-            careerEventIndex = 0;
-            careerEventPending = true;
-            careerEventResolved = false;
-            careerEventResult = "";
-            freestyleContactUnread = true;
+            // UNKNOWN reacts to HEARTBREAK before the radio invitation. The
+            // player must finish this second anonymous exchange before the
+            // linear story can expose Freestyle.
+            anonymousContactUnlocked = true;
+            anonymousHeartbreakJokeUnlocked = true;
+            anonymousContactUnread = true;
+            ResetAnonymousHeartbreakDialogue();
             taskUnread = true;
             contactsUnread = true;
             phoneNotificationWasPending = false;
+        }
+    }
+
+    private void StoreProducerFeatArchiveSnapshot()
+    {
+        producerFeatArchiveScore = Mathf.Clamp(rating, 0, 100);
+        producerFeatArchiveInternetTraffic = Mathf.Max(0, plays);
+        producerFeatArchiveVocalOffset = vocalTimingOffset;
+        var beat = beatSource != null && beatSource.clip != null
+            ? beatSource.clip : producerFeatBeatClip;
+        var vocal = ActiveVocalClip();
+        var beatCopy = CloneArchiveAudioClip(beat,
+            "Producer FEAT Archive Beat");
+        var vocalCopy = CloneArchiveAudioClip(vocal,
+            "Producer FEAT Archive Vocal");
+        if (producerFeatArchiveBeatClip != null)
+            Destroy(producerFeatArchiveBeatClip);
+        if (producerFeatArchiveVocalClip != null)
+            Destroy(producerFeatArchiveVocalClip);
+        producerFeatArchiveBeatClip = beatCopy;
+        producerFeatArchiveVocalClip = vocalCopy;
+        try
+        {
+            Directory.CreateDirectory(CareerArchiveAudioDirectory());
+            PersistTaskArchiveStem(CareerArchiveAudioPath(
+                ProducerFeatArchiveAudioId, "beat"), beatCopy);
+            PersistTaskArchiveStem(CareerArchiveAudioPath(
+                ProducerFeatArchiveAudioId, "vocal"), vocalCopy);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Producer FEAT archive audio could not be " +
+                             "saved: " + exception.Message);
         }
     }
 
@@ -4417,7 +4617,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return DissKeyword;
         if (producerCollabActive || producerCollabReleased)
         {
-            var seed = ProducerFeatSeedWord();
+            var seed = ThemeContinuationSeedWord();
             return string.IsNullOrWhiteSpace(seed)
                 ? SettingsText("主题词", "theme word") : seed;
         }
@@ -4485,6 +4685,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var completedTutorial = tutorialRunActive;
         var releasedBriefIndex = briefIndex;
+        var nextChapterOneStep = ChapterOneStoryPolicy.NextStep(
+            CurrentChapterOneStoryProgress());
+        var chapterOneHasNoFurtherBrief =
+            nextChapterOneStep == ChapterOneStoryStep.FeyaReturn ||
+            nextChapterOneStep == ChapterOneStoryStep.Complete;
         lyricsGeneration++;
         lyricsAiGenerating = false;
         if (completedTutorial)
@@ -4573,6 +4778,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         vocalTimingOffset = -.08f;
         SelectBeat(beatIndex, false);
         QueueCareerEvent();
+        if (chapterOneHasNoFurtherBrief)
+        {
+            briefIndex = ChapterOneStoryPolicy.AuthoredBriefCount - 1;
+            lyrics = SuggestedLyrics();
+            taskUnread = listenerContactNew || dissContactNew ||
+                         producerContactUnread || anonymousContactUnread ||
+                         freestyleContactUnread;
+            contactsUnread = taskUnread;
+        }
         specialDissActive = false;
         dissOpponentProfilePrepared = false;
         status = anonymousContactUnread

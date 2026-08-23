@@ -11,6 +11,7 @@ using UnityEngine.Networking;
 public sealed partial class ShowMeTheRapDemo
 {
     private bool editorAudioFallbackReported;
+    private AudioClip backboardBeatClip;
 
     private void SelectBeat(int index, bool playPreview = true)
     {
@@ -37,12 +38,24 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (index == BackboardBeatIndex)
         {
-            var importedLoop = beatClips[index] ??
-                               LoadBundledAudioClip("Audio/Beats/BackboardBeatLoop1");
-            if (importedLoop != null) return importedLoop;
+            // Backboard Beat is a mastered instrumental, not a procedural
+            // drum-kit preset.  Do not trust beatClips[index] here: an older
+            // session/save can leave the generated placeholder for slot 7 in
+            // that cache while the UI already considers the arrangement
+            // locked.  Always resolve and cache the dedicated resource first.
+            if (backboardBeatClip == null)
+                backboardBeatClip = LoadBundledAudioClip(
+                    "Audio/Beats/BackboardBeatLoop1");
+            if (backboardBeatClip != null)
+            {
+                beatClips[index] = backboardBeatClip;
+                return backboardBeatClip;
+            }
 
             // Keep the item usable if the bundled asset is missing from a local build.
-            return CreateBeat(beatBpms[index], 1, pattern);
+            if (beatClips[index] == null)
+                beatClips[index] = CreateBeat(beatBpms[index], 1, pattern);
+            return beatClips[index];
         }
 
         if (!rebuildProcedural && beatClips[index] != null)

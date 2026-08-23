@@ -60,6 +60,10 @@ public sealed partial class ShowMeTheRapDemo
             beatSource.UnPause();
             status = Loc("beat.status.play");
         }
+        DrawBeatLocalizedHardwareCaption(
+            BeatPlateRect(438f, 807f, 92f, 54f),
+            Loc("beat.control.play"), beatIce,
+            new Color(.025f, .027f, .038f, .98f), 13);
         if (tutorialRunActive)
         {
             GUI.Label(BeatPlateRect(670f, 805f, 540f, 90f),
@@ -75,6 +79,10 @@ public sealed partial class ShowMeTheRapDemo
             beatSource.Pause();
             status = Loc("beat.status.pause");
         }
+        DrawBeatLocalizedHardwareCaption(
+            BeatPlateRect(606f, 807f, 95f, 54f),
+            Loc("beat.control.pause"), beatLavender,
+            new Color(.025f, .027f, .038f, .98f), 13);
 
         GUI.enabled = controlsWereEnabled && !arrangementLocked;
         DrawMelodyPadRecordControl();
@@ -93,6 +101,10 @@ public sealed partial class ShowMeTheRapDemo
         if (DrawPlateKnobControl(BeatPlateRect(976f, 766f, 195f, 145f),
                 arrangementLocked || oldSchoolDrumKitEquipped ? beatRose : beatIce, kitTooltip))
             CycleDrumKit();
+        DrawBeatLocalizedHardwareCaption(
+            BeatPlateRect(1039f, 774f, 78f, 27f),
+            Loc("beat.control.kit"), Color.white,
+            new Color(.018f, .020f, .028f, .98f), 12);
         var melodyTooltip = SettingsText(
             $"MELODY // 旋律音色\n当前：{melodyInstrumentNames[melodyInstrument]}\n" +
             "点击只更换演奏旋律的乐器，不会改变你已经放好的音符。",
@@ -105,6 +117,10 @@ public sealed partial class ShowMeTheRapDemo
             CycleMelodyInstrument();
             status = $"MELODY · {MelodyInstrumentPanelName()} · SOLO PREVIEW";
         }
+        DrawBeatLocalizedHardwareCaption(
+            BeatPlateRect(1210f, 774f, 118f, 27f),
+            Loc("beat.control.melody"), Color.white,
+            new Color(.018f, .020f, .028f, .98f), 12);
         GUI.enabled = controlsWereEnabled;
 
         if (arrangementLocked)
@@ -173,6 +189,14 @@ public sealed partial class ShowMeTheRapDemo
             if (melodyPadMode) StopMelodyPadRecording();
             else StartMelodyPadRecording();
         }
+
+        DrawBeatLocalizedHardwareCaption(
+            BeatPlateRect(774f, 807f, 170f, 54f),
+            Loc(melodyPadMode
+                ? "beat.control.stop_melody"
+                : "beat.control.record_melody"),
+            beatRose,
+            new Color(.25f, .025f, .045f, .98f), 12);
 
         if (melodyPadMode)
         {
@@ -1237,6 +1261,11 @@ public sealed partial class ShowMeTheRapDemo
             NavigateBack();
             return;
         }
+        DrawBeatLocalizedHardwareCaption(
+            BeatPlateScreenRect(73f, 807f, 90f, 52f),
+            Loc("beat.control.back"),
+            new Color(.88f, .84f, .78f),
+            new Color(.025f, .027f, .038f, .98f), 12);
 
         // Match the actual generated metal frame instead of the wider placeholder
         // bounds. The face is centered around source X=1337, so both caption lines
@@ -1249,10 +1278,12 @@ public sealed partial class ShowMeTheRapDemo
             GUI.enabled = false;
         var tutorialLocked = tutorialRunActive &&
                              (!tutorialBeatEdited || !tutorialMelodyAdded || !tutorialBeatPreviewed);
-        var saveLineOne = tutorialLocked ? "FINISH" :
-            track05BeatActive ? "SEND BEAT /" : "SAVE BEAT /";
-        var saveLineTwo = tutorialLocked ? "TUTORIAL" :
-            track05BeatActive ? "DEMO" : "RECORD";
+        var saveLineOne = tutorialLocked ? Loc("beat.control.finish") :
+            track05BeatActive ? Loc("beat.control.send_beat") :
+            Loc("beat.control.save_beat");
+        var saveLineTwo = tutorialLocked ? Loc("beat.control.tutorial") :
+            track05BeatActive ? Loc("beat.control.demo") :
+            Loc("beat.control.record");
         if (DrawPlateCaptionControl(advance,
                 BeatPlateScreenRect(1411f, 806f, 194f, 30f), saveLineOne,
                 BeatPlateScreenRect(1411f, 839f, 194f, 30f), saveLineTwo,
@@ -1317,23 +1348,39 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(new Rect(rect.x + rect.width * .10f, rect.y + rect.height * .08f,
                 rect.width * .80f, rect.height * .82f), studioLampGlowTexture);
         }
-        var needsTutorialOverlay = firstLine != "SAVE BEAT /" || secondLine != "RECORD";
-        if (needsTutorialOverlay)
-        {
-            GUI.color = new Color(.105f, .025f, .070f, .94f);
-            GUI.DrawTexture(new Rect(rect.x + rect.width * .16f, rect.y + rect.height * .25f,
-                rect.width * .68f, rect.height * .48f), whiteTexture);
-            GUI.color = interactive
-                ? new Color(accent.r, accent.g, accent.b, .96f)
-                : new Color(.36f, .34f, .40f);
-            GUI.Label(new Rect(firstLineRect.x, firstLineRect.y + (pressed ? 2f : 0f),
-                firstLineRect.width, firstLineRect.height), firstLine, beatHardwareSmallLabelStyle);
-            GUI.Label(new Rect(secondLineRect.x, secondLineRect.y + (pressed ? 2f : 0f),
-                secondLineRect.width, secondLineRect.height), secondLine, beatHardwareSmallLabelStyle);
-        }
+        // The source artwork contains an English caption, so this patch is
+        // always drawn. That keeps every UI language on the same physical key.
+        GUI.color = new Color(.105f, .025f, .070f, .96f);
+        GUI.DrawTexture(new Rect(rect.x + rect.width * .16f, rect.y + rect.height * .25f,
+            rect.width * .68f, rect.height * .48f), whiteTexture);
+        GUI.color = interactive
+            ? new Color(accent.r, accent.g, accent.b, .96f)
+            : new Color(.36f, .34f, .40f);
+        GUI.Label(new Rect(firstLineRect.x, firstLineRect.y + (pressed ? 2f : 0f),
+            firstLineRect.width, firstLineRect.height), firstLine, beatHardwareSmallLabelStyle);
+        GUI.Label(new Rect(secondLineRect.x, secondLineRect.y + (pressed ? 2f : 0f),
+            secondLineRect.width, secondLineRect.height), secondLine, beatHardwareSmallLabelStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
         return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+    }
+
+    private void DrawBeatLocalizedHardwareCaption(Rect rect, string label,
+        Color textColor, Color backgroundColor, int fontSize)
+    {
+        GUI.color = backgroundColor;
+        GUI.DrawTexture(rect, whiteTexture);
+        var captionStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = fontSize,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            normal = { textColor = textColor }
+        };
+        GUI.color = textColor;
+        GUI.Label(rect, label, captionStyle);
+        GUI.color = Color.white;
     }
 
     private void DrawPixelTransportGlyph(Rect rect, int glyph)
@@ -1597,12 +1644,12 @@ public sealed partial class ShowMeTheRapDemo
                          Mathf.SmoothStep(0f, 1f, fadeOut);
         if (visibility <= .001f) return;
 
-        // Keep the temporary drum rack above the transport/record controls.
-        // Its old y=286 placement extended to y=888, so controls beginning at
-        // y=780 were drawn through the transparent lower part of the cut-in.
-        var panel = BeatPlateRect(70f, 176f, 980f, 602f);
+        // Keep the temporary drum rack below the boss feedback strip and above
+        // the transport row. The previous 980x602 panel started at y=176 and
+        // covered most of the boss dialogue whenever J/K/L was pressed.
+        var panel = BeatPlateRect(110f, 278f, 800f, 492f);
         var entrance = 1f - Mathf.SmoothStep(0f, 1f, fadeIn);
-        panel.x -= entrance * 32f;
+        panel.x -= entrance * 24f;
 
         var lastImpactAge = beatDrumCutInLastTrack >= 0
             ? now - beatDrumImpactStartedAt[beatDrumCutInLastTrack]

@@ -39,9 +39,15 @@ public sealed class ChapterOnePresentationPolicyTests
             Is.EqualTo(2));
         Assert.That(ChapterOnePresentationPolicy.FeyaImplicationPauseSeconds,
             Is.GreaterThan(.75f));
+        Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(0), Is.False);
+        Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(1), Is.True);
+        Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(2), Is.False);
+        Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(3), Is.False);
         Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(4), Is.True);
+        Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(5), Is.False);
         Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(7), Is.True);
         Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(6), Is.False);
+        Assert.That(ChapterOnePresentationPolicy.FeyaLineIsPlayer(8), Is.False);
         Assert.That(ChapterOnePresentationPolicy.FeyaChoiceLine, Is.EqualTo(8));
         Assert.That(ChapterOnePresentationPolicy.FeyaResponseLine, Is.EqualTo(9));
     }

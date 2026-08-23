@@ -637,12 +637,27 @@ public sealed partial class ShowMeTheRapDemo
         // as a slant rhyme: 灭(mie) / 面(mian), the corresponding üe / üan
         // pair, and 晚(uan) / 想(iang). Keep this list deliberately narrow so
         // broad families such as ENG and ONG do not become false positives.
+        // The a-vowel front/back nasal pair is also fused (方 fang / 安 an):
+        // an/ian/uan/üan rhyme loosely with ang/iang/uang, while en/eng and
+        // in/ing stay distinct.
         return left == "IE" && right == "IAN" ||
                left == "IAN" && right == "IE" ||
                left == "VE" && right == "VAN" ||
                left == "VAN" && right == "VE" ||
                left == "UAN" && right == "IANG" ||
-               left == "IANG" && right == "UAN";
+               left == "IANG" && right == "UAN" ||
+               IsANasalFrontBackPair(left, right);
+    }
+
+    private static bool IsANasalFrontBackPair(string left, string right)
+    {
+        var leftBack = left == "ANG" || left == "IANG" || left == "UANG";
+        var rightBack = right == "ANG" || right == "IANG" || right == "UANG";
+        var leftFront = left == "AN" || left == "IAN" || left == "UAN" ||
+                        left == "VAN";
+        var rightFront = right == "AN" || right == "IAN" || right == "UAN" ||
+                         right == "VAN";
+        return (leftBack && rightFront) || (leftFront && rightBack);
     }
 
     private void SetLyricRhymePopupAnchor(Vector2 localCardCenter)

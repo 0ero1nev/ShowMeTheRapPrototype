@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 4;
+    private const int CareerSaveVersion = 11;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
 #if UNITY_EDITOR
@@ -27,6 +27,11 @@ public sealed partial class ShowMeTheRapDemo
         public bool taskUnread;
         public bool contactsUnread;
         public bool internetStudioActive;
+        public bool internetDistrictStoryUnlocked;
+        public bool internetStudioIntroSeen;
+        public bool internetChallengeContactUnlocked;
+        public bool internetChallengeContactUnread;
+        public ViralChallengeRecord viralChallengeRecord;
 
         public int cash;
         public int fans;
@@ -47,6 +52,7 @@ public sealed partial class ShowMeTheRapDemo
 
         public bool[] completedTasks;
         public int[] completedTaskScores;
+        public int[] completedTaskInternetTraffic;
         public int[] completedTaskVocalScores;
         public int[] completedTaskBeatScores;
         public int[] completedTaskAttempts;
@@ -99,6 +105,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool anonymousHeartbreakJokeUnlocked;
         public int anonymousHeartbreakDialogueStep;
         public int anonymousHeartbreakDialogueChoice = -1;
+        public int anonymousHeartbreakResponseRevealCount;
         public bool anonymousTrack05Unlocked;
         public bool track05InvitePending;
         public int anonymousTrack05DialogueStep;
@@ -123,12 +130,16 @@ public sealed partial class ShowMeTheRapDemo
         public int careerEventIndex = -1;
         public string careerEventResult = "";
         public bool freestyleContactUnread;
+        public bool freestyleStoryComplete;
         public bool producerCollabActive;
         public bool producerCollabReleased;
         public bool producerCollabSucceeded;
         public bool producerContactUnread;
         public bool producerContactAccepted;
         public bool producerFeatStoryComplete;
+        public int producerFeatArchiveScore;
+        public int producerFeatArchiveInternetTraffic;
+        public float producerFeatArchiveVocalOffset;
         public int producerFeatDialogueStep;
         public int[] producerFeatDialogueChoices;
     }
@@ -160,10 +171,14 @@ public sealed partial class ShowMeTheRapDemo
     }
 
 #if UNITY_EDITOR
-    private static void MarkCareerHotReloadPending()
+    private void MarkCareerHotReloadPending()
     {
-        if (Application.isPlaying)
-            UnityEditor.SessionState.SetBool(CareerHotReloadSessionKey, true);
+        if (!Application.isPlaying) return;
+        // Capture the live dialogue/reveal checkpoint before Unity destroys
+        // the old managed instance. OnDestroy deliberately skips saves during
+        // compilation, so this callback is the last reliable pre-reload hook.
+        SaveCareerProgress();
+        UnityEditor.SessionState.SetBool(CareerHotReloadSessionKey, true);
     }
 
     private IEnumerator RestoreCareerAfterHotReload()
@@ -259,6 +274,25 @@ public sealed partial class ShowMeTheRapDemo
                                  $"restored: {exception.Message}");
             }
         }
+        if (!producerFeatStoryComplete) return;
+        try
+        {
+            var beatPath = CareerArchiveAudioPath(
+                ProducerFeatArchiveAudioId, "beat");
+            var vocalPath = CareerArchiveAudioPath(
+                ProducerFeatArchiveAudioId, "vocal");
+            if (producerFeatArchiveBeatClip == null && File.Exists(beatPath))
+                producerFeatArchiveBeatClip = WavAudioFile.Read(beatPath,
+                    "Producer FEAT Archive Beat");
+            if (producerFeatArchiveVocalClip == null && File.Exists(vocalPath))
+                producerFeatArchiveVocalClip = WavAudioFile.Read(vocalPath,
+                    "Producer FEAT Archive Vocal");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Producer FEAT archive audio could not be " +
+                             "restored: " + exception.Message);
+        }
     }
 
     private void UpdateCareerAutosave()
@@ -277,7 +311,6 @@ public sealed partial class ShowMeTheRapDemo
         var path = CareerSavePath();
         var existing = ReadCareerSave(path);
         if (CareerSaveIsSupported(existing) &&
-            existing.version == data.version &&
             string.Equals(existing.playerId, data.playerId,
                 StringComparison.OrdinalIgnoreCase))
             PreserveArchiveMetadata(data, existing);
@@ -327,6 +360,13 @@ public sealed partial class ShowMeTheRapDemo
             taskUnread = taskUnread,
             contactsUnread = contactsUnread,
             internetStudioActive = internetStudioActive,
+            internetDistrictStoryUnlocked = internetDistrictStoryUnlocked,
+            internetStudioIntroSeen = internetStudioIntroSeen,
+            internetChallengeContactUnlocked = internetChallengeContactUnlocked,
+            internetChallengeContactUnread = internetChallengeContactUnread,
+            viralChallengeRecord = viralChallengeRecord == null
+                ? new ViralChallengeRecord()
+                : viralChallengeRecord.Clone(),
             cash = cash,
             fans = fans,
             streetReputation = streetReputation,
@@ -345,6 +385,8 @@ public sealed partial class ShowMeTheRapDemo
             protagonistSavage = protagonistSavage,
             completedTasks = (bool[])completedTasks.Clone(),
             completedTaskScores = (int[])completedTaskScores.Clone(),
+            completedTaskInternetTraffic =
+                (int[])completedTaskInternetTraffic.Clone(),
             completedTaskVocalScores = (int[])completedTaskVocalScores.Clone(),
             completedTaskBeatScores = (int[])completedTaskBeatScores.Clone(),
             completedTaskAttempts = (int[])completedTaskAttempts.Clone(),
@@ -394,6 +436,8 @@ public sealed partial class ShowMeTheRapDemo
             anonymousHeartbreakJokeUnlocked = anonymousHeartbreakJokeUnlocked,
             anonymousHeartbreakDialogueStep = anonymousHeartbreakDialogueStep,
             anonymousHeartbreakDialogueChoice = anonymousHeartbreakDialogueChoice,
+            anonymousHeartbreakResponseRevealCount =
+                anonymousHeartbreakResponseRevealCount,
             anonymousTrack05Unlocked = anonymousTrack05Unlocked,
             track05InvitePending = track05InvitePending,
             anonymousTrack05DialogueStep = anonymousTrack05DialogueStep,
@@ -416,12 +460,17 @@ public sealed partial class ShowMeTheRapDemo
             careerEventIndex = careerEventIndex,
             careerEventResult = careerEventResult,
             freestyleContactUnread = freestyleContactUnread,
+            freestyleStoryComplete = freestyleStoryComplete,
             producerCollabActive = producerCollabActive,
             producerCollabReleased = producerCollabReleased,
             producerCollabSucceeded = producerCollabSucceeded,
             producerContactUnread = producerContactUnread,
             producerContactAccepted = producerContactAccepted,
             producerFeatStoryComplete = producerFeatStoryComplete,
+            producerFeatArchiveScore = producerFeatArchiveScore,
+            producerFeatArchiveInternetTraffic =
+                producerFeatArchiveInternetTraffic,
+            producerFeatArchiveVocalOffset = producerFeatArchiveVocalOffset,
             producerFeatDialogueStep = producerFeatDialogueStep,
             producerFeatDialogueChoices = (int[])producerFeatDialogueChoices.Clone()
         };
@@ -482,6 +531,20 @@ public sealed partial class ShowMeTheRapDemo
         cityMapOpen = false;
         dissBattleOpen = false;
         internetStudioActive = data.internetStudioActive;
+        internetDistrictStoryUnlocked = data.internetDistrictStoryUnlocked;
+        internetStudioIntroSeen = data.internetStudioIntroSeen;
+        internetStudioIntroActive = false;
+        internetChallengeContactUnlocked =
+            data.internetChallengeContactUnlocked ||
+            internetDistrictStoryUnlocked || data.viralChallengeRecord != null &&
+            !string.IsNullOrEmpty(data.viralChallengeRecord.challengeType);
+        internetChallengeContactUnread =
+            data.internetChallengeContactUnread ||
+            internetDistrictStoryUnlocked &&
+            !data.internetChallengeContactUnlocked;
+        viralChallengeRecord = data.viralChallengeRecord == null
+            ? new ViralChallengeRecord()
+            : data.viralChallengeRecord.Clone();
         freeSessionMode = false;
         beatWorkspaceNeedsFreshStart = true;
         selectedPublisher = data.selectedPublisher;
@@ -491,6 +554,11 @@ public sealed partial class ShowMeTheRapDemo
         tutorialRunActive = false;
         taskUnread = data.taskUnread;
         contactsUnread = data.contactsUnread;
+        if (internetChallengeContactUnread)
+        {
+            taskUnread = true;
+            contactsUnread = true;
+        }
 
         cash = Mathf.Max(0, data.cash);
         fans = Mathf.Max(0, data.fans);
@@ -511,6 +579,8 @@ public sealed partial class ShowMeTheRapDemo
 
         CopySaveArray(data.completedTasks, completedTasks);
         CopySaveArray(data.completedTaskScores, completedTaskScores);
+        CopySaveArray(data.completedTaskInternetTraffic,
+            completedTaskInternetTraffic);
         CopySaveArray(data.completedTaskVocalScores, completedTaskVocalScores);
         CopySaveArray(data.completedTaskBeatScores, completedTaskBeatScores);
         CopySaveArray(data.completedTaskAttempts, completedTaskAttempts);
@@ -520,7 +590,6 @@ public sealed partial class ShowMeTheRapDemo
             completedTaskAudienceComments);
         CopySaveArray(data.completedTaskVocalOffsets, completedTaskVocalOffsets);
         CopySaveArray(data.labelObjectiveTiers, labelObjectiveTiers);
-        ReconcileCareerProgress();
         ReplaceSaveList(recentReleasePlays, data.recentReleasePlays);
         ReplaceSaveList(recentReleaseRatings, data.recentReleaseRatings);
         ReplaceSaveList(recentReleaseControversy,
@@ -544,13 +613,11 @@ public sealed partial class ShowMeTheRapDemo
         firstReleaseKitEventPending = data.firstReleaseKitEventPending &&
                                       !oldSchoolDrumKitUnlocked;
         firstReleaseKitEventActive = false;
-        if (data.version < 2 && completedTasks[0] &&
-            firstReleaseKitEventPending)
+        if (completedTasks[0] && firstReleaseKitEventPending)
         {
-            // The old safe-load path returned to the studio but left this
-            // release-only presentation pending forever. Preserve its reward
-            // when migrating instead of making the recovered career lose the
-            // kit or replay the opening song.
+            // Safe-load returns to the studio, where the release-only crate
+            // presentation cannot resume. Commit its reward before exposing
+            // DJ Mike so Street Story can never overtake the drum-kit step.
             firstReleaseKitEventPending = false;
             oldSchoolDrumKitUnlocked = true;
             oldSchoolDrumKitEquipped = true;
@@ -567,6 +634,11 @@ public sealed partial class ShowMeTheRapDemo
         storyFlags.producerContact3Complete = data.producerContact3Complete;
         storyFlags.producerArrivalComplete = data.producerArrivalComplete ||
                                              data.feyaArrivalChoice >= 0;
+        internetEpilogueActive = false;
+        internetEpiloguePending = storyFlags.producerArrivalComplete &&
+                                  !internetDistrictStoryUnlocked;
+        if (!internetDistrictStoryUnlocked)
+            internetStudioActive = false;
         ending.reunion = Mathf.Max(0, data.endingReunion);
         ending.future = Mathf.Max(0, data.endingFuture);
         djMikeDialogueStep = Mathf.Max(0, data.djMikeDialogueStep);
@@ -605,6 +677,10 @@ public sealed partial class ShowMeTheRapDemo
             data.anonymousHeartbreakDialogueStep);
         anonymousHeartbreakDialogueChoice =
             data.anonymousHeartbreakDialogueChoice;
+        anonymousHeartbreakResponseRevealCount = data.version < 6
+            ? 0
+            : Mathf.Max(0, data.anonymousHeartbreakResponseRevealCount);
+        anonymousHeartbreakNextRevealAt = Time.unscaledTime + .34f;
         anonymousTrack05Unlocked = data.anonymousTrack05Unlocked;
         track05InvitePending = data.track05InvitePending;
         anonymousTrack05DialogueStep = Mathf.Max(0,
@@ -637,12 +713,24 @@ public sealed partial class ShowMeTheRapDemo
             careerEventSeen.Length - 1);
         careerEventResult = data.careerEventResult ?? "";
         freestyleContactUnread = data.freestyleContactUnread;
+        // Before v5, UNKNOWN's second conversation incorrectly followed the
+        // radio appearance. Its unlock flag is therefore reliable evidence
+        // that Freestyle had already been completed in those saves.
+        freestyleStoryComplete = data.version < 5
+            ? data.anonymousHeartbreakJokeUnlocked
+            : data.freestyleStoryComplete;
         producerCollabActive = data.producerCollabActive;
         producerCollabReleased = data.producerCollabReleased;
         producerCollabSucceeded = data.producerCollabSucceeded;
         producerContactUnread = data.producerContactUnread;
         producerContactAccepted = data.producerContactAccepted;
         producerFeatStoryComplete = data.producerFeatStoryComplete;
+        producerFeatArchiveScore = Mathf.Clamp(
+            data.producerFeatArchiveScore, 0, 100);
+        producerFeatArchiveInternetTraffic = Mathf.Max(0,
+            data.producerFeatArchiveInternetTraffic);
+        producerFeatArchiveVocalOffset =
+            data.producerFeatArchiveVocalOffset;
         producerFeatDialogueStep = Mathf.Max(0,
             data.producerFeatDialogueStep);
         CopySaveArray(data.producerFeatDialogueChoices,
@@ -667,6 +755,45 @@ public sealed partial class ShowMeTheRapDemo
             CompleteProducerFeatCareerCheckpoint();
 
         RepairLegacyFeatArchivedAsHeartbreak(data.version);
+
+        // v5 could hot-reload after the player selected a reply but before the
+        // final reveal callback was autosaved. That snapshot has enough
+        // authored evidence to finish UNKNOWN's exchange and restore the
+        // missing Freestyle message without replaying completed assignments.
+        if (ChapterOneStoryPolicy.ShouldRepairSecondUnknownAfterHotReload(
+                data.version,
+                completedTasks.Length > 3 && completedTasks[3],
+                anonymousHeartbreakJokeUnlocked,
+                anonymousHeartbreakDialogueStep,
+                anonymousHeartbreakDialogueChoice,
+                storyFlags.producerContact2Complete))
+        {
+            anonymousHeartbreakResponseRevealCount =
+                anonymousHeartbreakDialogueChoice == 2 ? 10 : 11;
+            CompleteAnonymousHeartbreakConversation(false);
+        }
+
+        // The v5 authored order inserts UNKNOWN's HEARTBREAK reaction before
+        // Freestyle. Recover saves that had finished HEARTBREAK but had only
+        // received the old premature radio invitation.
+        if (completedTasks.Length > 3 && completedTasks[3] &&
+            !storyFlags.producerContact2Complete &&
+            !anonymousHeartbreakJokeUnlocked)
+        {
+            anonymousContactUnlocked = true;
+            anonymousHeartbreakJokeUnlocked = true;
+            anonymousContactUnread = true;
+            taskUnread = true;
+            contactsUnread = true;
+        }
+
+        // Reconcile only after every persisted story flag has been restored.
+        // Running this near the top of ApplyCareerSaveData used default false
+        // values and allowed a completed chapter ending to be pulled back to
+        // HEARTBREAK after a hot reload.
+        ReconcileCareerProgress();
+        RestoreCompletedTaskInternetTraffic(data.version);
+        RestoreProducerFeatArchiveMetadata();
 
         // Older saves could persist careerEventSeen[0] from the former random
         // radio event and expose Freestyle as early as the second assignment.
@@ -708,6 +835,7 @@ public sealed partial class ShowMeTheRapDemo
 
         completedTasks[3] = false;
         completedTaskScores[3] = 0;
+        completedTaskInternetTraffic[3] = 0;
         completedTaskVocalScores[3] = 0;
         completedTaskBeatScores[3] = 0;
         completedTaskAttempts[3] = 0;
@@ -733,19 +861,86 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (completedTasks == null || completedTasks.Length == 0) return;
 
+        RestoreCompletedTaskFlags();
+
+        var track05Complete = completedTasks.Length > 4 && completedTasks[4];
+        var chapterEndingComplete = storyFlags.producerArrivalComplete;
+
+        // These downstream checkpoints are authoritative evidence that the
+        // corresponding UNKNOWN conversations were already completed.  They
+        // repair hot-reload saves which retained the missions/results but
+        // dropped the transient contact flags.
+        if (freestyleStoryComplete || anonymousTrack05Unlocked ||
+            track05Complete || chapterEndingComplete)
+            storyFlags.producerContact2Complete = true;
+        if (track05Complete || chapterEndingComplete)
+            storyFlags.producerContact3Complete = true;
+
+        if (chapterEndingComplete)
+        {
+            feyaArrivalPending = false;
+            feyaArrivalActive = false;
+            briefIndex = Mathf.Min(
+                ChapterOneStoryPolicy.AuthoredBriefCount - 1,
+                completedTasks.Length - 1);
+        }
+
+        // FEAT cannot occur before UNKNOWN's first conversation in the
+        // authored chapter-one order. Older/debug saves could persist the
+        // downstream checkpoint without its prerequisite and then keep every
+        // post-DISS assignment locked behind AvailableJobCount().
+        if (producerFeatStoryComplete &&
+            !storyFlags.producerContact1Complete)
+        {
+            storyFlags.producerContact1Complete = true;
+            anonymousContactUnlocked = true;
+        }
+
+        // A former hot-reload snapshot could save step 3 while all three
+        // choices were still -1. That fabricated a finished transcript, but
+        // HEARTBREAK had no valid assignment to start. Reopen the conversation
+        // instead of treating missing choices as the third response branch.
+        RepairInvalidHeartbreakDialogueState();
+
         // Retire the old BLOCK FM / VANTA generic commissions without
         // invalidating numeric publisher/task ids from earlier builds.
         if (IsRetiredPublisher(selectedPublisher))
             selectedPublisher = -1;
         if (IsRetiredCareerBrief(briefIndex))
         {
+            var replacementFound = false;
             for (var task = 0; task < completedTasks.Length &&
                  task < briefPublishers.Length; task++)
             {
                 if (IsRetiredCareerBrief(task) || completedTasks[task]) continue;
                 briefIndex = task;
+                replacementFound = true;
                 break;
             }
+            if (!replacementFound)
+                briefIndex = Mathf.Min(
+                    ChapterOneStoryPolicy.AuthoredBriefCount - 1,
+                    completedTasks.Length - 1);
+        }
+
+        // Older builds could unlock the placeholder sixth commission as soon
+        // as TRACK 05 completed. Remove that stale notification and any queued
+        // post-return audition when restoring a chapter-one ending save.
+        if (completedTasks.Length >=
+                ChapterOneStoryPolicy.AuthoredBriefCount &&
+            completedTasks[ChapterOneStoryPolicy.AuthoredBriefCount - 1])
+        {
+            if (careerEventPending && careerEventIndex == 2)
+            {
+                careerEventPending = false;
+                careerEventResolved = false;
+                careerEventIndex = -1;
+                careerEventResult = "";
+            }
+            taskUnread = listenerContactNew || dissContactNew ||
+                         producerContactUnread || anonymousContactUnread ||
+                         freestyleContactUnread;
+            contactsUnread = taskUnread;
         }
 
         // Completing the guided opening contract is authoritative proof that
@@ -753,6 +948,9 @@ public sealed partial class ShowMeTheRapDemo
         // release counter from the result screen before its archive flag.
         if (!completedTasks[0] && firstSongTutorialComplete && releaseCount > 0)
             completedTasks[0] = true;
+
+        if (completedTasks[0] && releaseCount > 0)
+            firstSongTutorialComplete = true;
 
         // Safe-load returns to the studio hub. Do not leave an archived first
         // song selected there when Street Story is the next pending contract.
@@ -804,6 +1002,136 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
+    private void RestoreCompletedTaskFlags()
+    {
+        // Archive WAVs are durable release evidence. In particular, they
+        // survive an Editor domain reload even if a newly-versioned save is
+        // written before its non-serialized arrays have been restored.
+        var count = Math.Min(completedTasks.Length,
+            ChapterOneStoryPolicy.AuthoredBriefCount);
+        for (var task = 0; task < count; task++)
+        {
+            if (completedTasks[task]) continue;
+            if (File.Exists(CareerArchiveAudioPath(task, "beat")) ||
+                File.Exists(CareerArchiveAudioPath(task, "vocal")))
+                completedTasks[task] = true;
+        }
+
+        // Story checkpoints provide a second recovery path if an archive WAV
+        // was moved or could not be written. Only downstream checkpoints that
+        // unambiguously require the corresponding release are used here.
+        if (completedTasks.Length > 0 &&
+            (oldSchoolDrumKitUnlocked || djMikeDialogueStep > 0 ||
+             producerFeatStoryComplete || dissStoryComplete ||
+             freestyleStoryComplete || storyFlags.producerArrivalComplete))
+            completedTasks[0] = true;
+        if (completedTasks.Length > 1 &&
+            (producerFeatStoryComplete || dissStoryComplete ||
+             freestyleStoryComplete || storyFlags.producerArrivalComplete))
+            completedTasks[1] = true;
+        if (completedTasks.Length > 2 &&
+            (dissStoryComplete || freestyleStoryComplete ||
+             storyFlags.producerArrivalComplete))
+            completedTasks[2] = true;
+        if (completedTasks.Length > 3 &&
+            (storyFlags.producerContact2Complete || freestyleStoryComplete ||
+             storyFlags.producerArrivalComplete))
+            completedTasks[3] = true;
+        if (completedTasks.Length > 4 &&
+            (track05DemoSubmitted || storyFlags.producerContact3Complete ||
+             storyFlags.producerArrivalComplete))
+            completedTasks[4] = true;
+    }
+
+    private void RestoreCompletedTaskInternetTraffic(int sourceVersion)
+    {
+        // v10 starts storing the exact release traffic for every archived
+        // song. Older saves only kept a rolling three-release history. Use
+        // that history only when the release count proves it maps one-to-one
+        // to career songs; producer/free releases make that mapping ambiguous.
+        var releasedTasks = new System.Collections.Generic.List<int>();
+        for (var task = 0; task < completedTasks.Length &&
+             task < completedTaskScores.Length; task++)
+        {
+            // TRACK 05 is a Beat demo delivery, not a public song release.
+            if (task == 4 || !completedTasks[task] ||
+                completedTaskScores[task] <= 0)
+                continue;
+            releasedTasks.Add(task);
+        }
+
+        if (sourceVersion < 10 && releaseCount == releasedTasks.Count &&
+            recentReleasePlays != null && recentReleasePlays.Count > 0)
+        {
+            var historyCount = Math.Min(recentReleasePlays.Count,
+                releasedTasks.Count);
+            var taskStart = releasedTasks.Count - historyCount;
+            var historyStart = recentReleasePlays.Count - historyCount;
+            for (var index = 0; index < historyCount; index++)
+            {
+                var task = releasedTasks[taskStart + index];
+                if (completedTaskInternetTraffic[task] > 0) continue;
+                completedTaskInternetTraffic[task] = Mathf.Max(0,
+                    recentReleasePlays[historyStart + index]);
+            }
+        }
+
+        // Earlier releases can have fallen out of the rolling history. Their
+        // base settlement is deterministic from the archived rating; recover
+        // that value without involving today's fans or total internet traffic.
+        foreach (var task in releasedTasks)
+        {
+            if (completedTaskInternetTraffic[task] > 0) continue;
+            var score = completedTaskScores[task];
+            completedTaskInternetTraffic[task] = Mathf.Max(0,
+                620 + score * score + (task + 1) * 731);
+        }
+    }
+
+    private void RestoreProducerFeatArchiveMetadata()
+    {
+        if (!producerFeatStoryComplete) return;
+
+        // FEAT is the one authored release between Street Story and DREAM.
+        // If it still falls inside the rolling three-release history and no
+        // unrelated free releases exist, its original settlement can be
+        // recovered exactly from that position.
+        var officialReleaseCount = 0;
+        var officialReleasesAfterFeat = 0;
+        for (var task = 0; task < completedTasks.Length; task++)
+        {
+            if (task == 4 || !completedTasks[task] ||
+                completedTaskScores[task] <= 0)
+                continue;
+            officialReleaseCount++;
+            if (task >= 2) officialReleasesAfterFeat++;
+        }
+        var historyIndex = recentReleasePlays.Count - 1 -
+                           officialReleasesAfterFeat;
+        var exactHistoryMapping = releaseCount == officialReleaseCount + 1 &&
+                                  historyIndex >= 0 &&
+                                  historyIndex < recentReleasePlays.Count &&
+                                  historyIndex < recentReleaseRatings.Count;
+        if (exactHistoryMapping)
+        {
+            if (producerFeatArchiveScore <= 0)
+                producerFeatArchiveScore = Mathf.Clamp(
+                    recentReleaseRatings[historyIndex], 0, 100);
+            if (producerFeatArchiveInternetTraffic <= 0)
+                producerFeatArchiveInternetTraffic = Mathf.Max(0,
+                    recentReleasePlays[historyIndex]);
+        }
+
+        // Older saves did not have a dedicated FEAT archive. Keep the song
+        // visible even when its exact rolling-history entry has expired.
+        if (producerFeatArchiveScore <= 0)
+            producerFeatArchiveScore = 58;
+        if (producerFeatArchiveInternetTraffic <= 0)
+            producerFeatArchiveInternetTraffic = 620 +
+                producerFeatArchiveScore * producerFeatArchiveScore +
+                4 * 731;
+    }
+
     private static string CareerArchiveGrade(int score)
     {
         if (score >= 88) return "S";
@@ -828,6 +1156,8 @@ public sealed partial class ShowMeTheRapDemo
             current.completedTasks[task] = true;
             PreservePositiveValue(current.completedTaskScores,
                 existing.completedTaskScores, task);
+            PreservePositiveValue(current.completedTaskInternetTraffic,
+                existing.completedTaskInternetTraffic, task);
             PreservePositiveValue(current.completedTaskVocalScores,
                 existing.completedTaskVocalScores, task);
             PreservePositiveValue(current.completedTaskBeatScores,
@@ -841,6 +1171,19 @@ public sealed partial class ShowMeTheRapDemo
             PreserveTextValue(current.completedTaskAudienceComments,
                 existing.completedTaskAudienceComments, task);
         }
+
+        if (existing.producerFeatStoryComplete)
+            current.producerFeatStoryComplete = true;
+        current.producerFeatArchiveScore = Math.Max(
+            current.producerFeatArchiveScore,
+            existing.producerFeatArchiveScore);
+        current.producerFeatArchiveInternetTraffic = Math.Max(
+            current.producerFeatArchiveInternetTraffic,
+            existing.producerFeatArchiveInternetTraffic);
+        if (Math.Abs(current.producerFeatArchiveVocalOffset) < .0001f &&
+            Math.Abs(existing.producerFeatArchiveVocalOffset) >= .0001f)
+            current.producerFeatArchiveVocalOffset =
+                existing.producerFeatArchiveVocalOffset;
 
         // These histories are readonly Lists at runtime and are among the
         // fields Unity can recreate empty during an assembly reload.

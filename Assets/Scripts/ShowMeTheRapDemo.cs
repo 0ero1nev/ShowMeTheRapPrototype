@@ -90,7 +90,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     }
 
     private const string LabelName = "UNDERGO RECORDS";
-    private const string LabelNameCn = "UNDERGO 唱片";
     private enum Stage { Brief, Beat, Lyrics, Record, Mix, Release, Freestyle }
     private enum VocalTakeKind { Missing, Silent, Fragmented, Unscripted, Performed, Simulated, Quiet }
     // RapHead is the professional voice in the release feed. Casual is kept
@@ -424,6 +423,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     // Radio must stay distinct from the anonymous chapter contact.
     private const int RadioContactIndex = 9;
     private const int UnknownContactIndex = 8;
+    private const int InternetChallengeContactIndex = 10;
     private string[] dissWeakPointLabels =
     {
         "RUSTY KID 天天炫耀限量金链，但批发网站出现了同款。",
@@ -457,6 +457,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool cityMapOpen;
     private string cityMapMessage = "";
     private bool internetStudioActive;
+    private bool internetDistrictStoryUnlocked;
     private bool careerCityLockMaskInternetUnlocked;
     private bool settingsVolumeDragging;
     private float masterVolume = .82f;
@@ -465,6 +466,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int selectedPublisher = -1;
     private readonly bool[] completedTasks = new bool[10];
     private readonly int[] completedTaskScores = new int[10];
+    private readonly int[] completedTaskInternetTraffic = new int[10];
     private readonly int[] completedTaskVocalScores = new int[10];
     private readonly int[] completedTaskBeatScores = new int[10];
     private readonly int[] completedTaskAttempts = new int[10];
@@ -478,6 +480,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioClip archivePlaybackPreviousBeatClip;
     private AudioClip archivePlaybackPreviousVocalClip;
     private bool archivePlaybackPreviousBeatLoop;
+    private bool archivePlaybackPreviousVocalLoop;
     private float archivedTaskPlaybackEndsAt;
     // Dialogue choices do not branch the Street Story plot. They build the
     // player's version of the protagonist: terse, strange, or sharp-tongued.
@@ -506,6 +509,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly EndingTendency ending = new EndingTendency();
     private bool anonymousContactUnlocked;
     private bool anonymousContactUnread;
+    private bool internetChallengeContactUnlocked;
+    private bool internetChallengeContactUnread;
     private int anonymousDialogueStep;
     private int anonymousDialogueChoice = -1;
     private int anonymousResponseRevealCount;
@@ -530,6 +535,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int track05SubmittedMelodyNotes;
     private bool feyaArrivalPending;
     private bool feyaArrivalActive;
+    private bool internetEpiloguePending;
+    private bool internetEpilogueActive;
+    private int internetEpilogueLineIndex;
+    private float internetEpilogueLineStartedAt;
+    private int internetEpilogueLastVisibleCount;
+    private bool internetStudioIntroSeen;
+    private bool internetStudioIntroActive;
+    private int internetStudioIntroLineIndex;
+    private float internetStudioIntroLineStartedAt;
+    private int internetStudioIntroLastVisibleCount;
+    private bool surveyFeedbackPromptPending;
+    private bool surveyFeedbackPromptOpen;
     private int feyaArrivalPhase;
     private int feyaArrivalDialogueIndex;
     private int feyaArrivalChoice = -1;
@@ -591,6 +608,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int dissSemanticAnalysisGeneration;
     private bool dissSemanticAnalysisPending;
     private bool dissTranscriptReady;
+    private readonly HashSet<string> dissSubmittedVerseKeys =
+        new HashSet<string>(StringComparer.Ordinal);
+    private bool dissLastSubmissionRepeated;
     private bool dissPreviousLyricGuide;
     private Vector2 dissTranscriptScroll;
     private float dissKnifeStartedAt;
@@ -598,6 +618,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private float dissOpponentHitUntil;
     private float dissPlayerHitUntil;
     private float dissChainCeremonyStartedAt = -10f;
+    private int dissResultFanDelta;
+    private int dissResultStreetDelta;
+    private int dissResultTrafficDelta;
+    private int dissResultHostLineIndex = -1;
     private bool dissRewardClaimed;
     private bool dissStoryComplete;
     private int dissBattleGeneration;
@@ -605,7 +629,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool contactsUnread = true;
     private bool freeSessionMode;
     private bool firstSongTutorialComplete;
-    private const bool EnableTutorialFlow = true;
+    private const bool EnableTutorialFlow = false;
     private bool tutorialRunActive;
     private bool tutorialBeatEdited;
     private bool tutorialMelodyTabOpened;
@@ -846,6 +870,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource dialogueSource;
     private AudioSource phoneNotificationSource;
     private AudioSource releaseSfxSource;
+    private AudioSource releaseCommentSfxSource;
+    private AudioSource dissSettlementSfxSource;
+    private AudioSource dissArrowSfxSource;
     private AudioSource lyricPhraseSfxSource;
     private AudioClip dialogueBlipClip;
     private AudioClip phoneNotificationClip;
@@ -855,6 +882,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioClip releaseRevealClip;
     private AudioClip releaseRewardClip;
     private AudioClip releaseCommentClip;
+    private AudioClip releaseCommentPopClip;
+    private AudioClip releaseChartTickClip;
+    private AudioClip releaseChartLockClip;
+    private AudioClip releaseGoalClearClip;
+    private AudioClip dissDamageCalculateClip;
+    private AudioClip dissDamageConfirmClip;
+    private AudioClip dissArrowLaunchClip;
+    private AudioClip dissArrowImpactClip;
+    private AudioClip dissArrowFinalImpactClip;
     private AudioClip lyricPhraseSelectClip;
     private AudioClip lyricFirstLineLockClip;
     private AudioClip lyricRhymeHitClip;
@@ -902,6 +938,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly float[] studioMeterPeaks = new float[5];
     private readonly float[] studioMeterPeakHoldUntil = new float[5];
     private readonly float[] studioMeterSpectrum = new float[256];
+    private readonly float[] studioWaveformSamples = new float[512];
     private readonly int[] studioMeterBandStarts = { 1, 2, 5, 12, 28 };
     private readonly int[] studioMeterBandEnds = { 2, 5, 12, 28, 92 };
     private readonly float[] studioMeterBandGains = { 72f, 86f, 104f, 136f, 184f };
@@ -1019,6 +1056,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int careerEventIndex = -1;
     private string careerEventResult = "";
     private bool freestyleContactUnread;
+    private bool freestyleStoryComplete;
     private bool producerCollabActive;
     private const int ProducerCollabBeatIndex = 5;
     private const int ProducerCollabBeatScore = 82;
@@ -1027,6 +1065,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool producerContactUnread;
     private bool producerContactAccepted;
     private bool producerFeatStoryComplete;
+    private const int ProducerFeatArchiveAudioId = 99;
+    private int producerFeatArchiveScore;
+    private int producerFeatArchiveInternetTraffic;
+    private float producerFeatArchiveVocalOffset;
+    private AudioClip producerFeatArchiveBeatClip;
+    private AudioClip producerFeatArchiveVocalClip;
     private int producerFeatDialogueStep;
     private readonly int[] producerFeatDialogueChoices = { -1, -1 };
     private int producerFeatOpeningRevealCount;
@@ -1039,9 +1083,61 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private static readonly string[] DissOpponentNames =
         { "RUSTY KID", "VANTA VEE", "STATIC GHOST" };
     private static readonly string[] DissOpponentTagsChinese =
-        { "北区传说", "紫线女王", "地下频道幽灵" };
+        { "北区传说", "热榜女王", "地下频道幽灵" };
     private static readonly string[] DissOpponentTagsEnglish =
-        { "NORTHSIDE LEGEND", "PURPLE-LINE QUEEN", "PIRATE SIGNAL GHOST" };
+        { "NORTHSIDE LEGEND", "CHART QUEEN", "PIRATE SIGNAL GHOST" };
+    private static readonly string[] DissVictoryHostLinesChinese =
+    {
+        "主持人：对手的麦克风还开着，但他的说唱生涯已经静音了。",
+        "主持人：观众要求加赛，对手要求重新投胎。",
+        "主持人：对手刚才还想要金链，现在只想要个台阶。",
+        "主持人：你控制了全场，对手只控制住了眼泪。",
+        "主持人：你把 Diss 战打成了对手的道歉发布会。",
+        "主持人：对手准备了三页狠话，最后只用上了遗言。",
+        "主持人：金链归你，对手的评论区也归你了。",
+        "主持人：医护人员已入场，准备抢救对手的播放量。",
+        "主持人：比赛结束了，不是时间到了，是对手没词了。",
+        "主持人：胜负已定，对手唯一押中的韵是“完了”和“算了”。"
+    };
+    private static readonly string[] DissVictoryHostLinesEnglish =
+    {
+        "HOST: THEIR MIC IS STILL LIVE, BUT THEIR RAP CAREER HAS BEEN MUTED.",
+        "HOST: THE CROWD WANTS A REMATCH. YOUR OPPONENT WANTS A NEW LIFE.",
+        "HOST: THEY WANTED THE GOLD CHAIN. NOW THEY JUST WANT A WAY OFF THE STAGE.",
+        "HOST: YOU CONTROLLED THE ROOM. YOUR OPPONENT BARELY CONTROLLED THE TEARS.",
+        "HOST: YOU TURNED THE DISS BATTLE INTO YOUR OPPONENT'S PUBLIC APOLOGY.",
+        "HOST: YOUR OPPONENT BROUGHT THREE PAGES OF THREATS AND ONLY USED THEIR LAST WORDS.",
+        "HOST: THE CHAIN IS YOURS, AND SO IS YOUR OPPONENT'S COMMENT SECTION.",
+        "HOST: THE MEDICS ARE HERE TO RESUSCITATE YOUR OPPONENT'S STREAMS.",
+        "HOST: THE MATCH ENDED NOT BECAUSE TIME RAN OUT, BUT BECAUSE YOUR OPPONENT RAN OUT OF BARS.",
+        "HOST: IT'S SETTLED. THE ONLY RHYME THEY LANDED WAS ‘DONE’ WITH ‘GONE.’"
+    };
+    private static readonly string[] DissDefeatHostLinesChinese =
+    {
+        "主持人：你的麦克风还开着，但观众已经开始退场了。",
+        "主持人：你要求加赛，观众要求直接结算。",
+        "主持人：金链没拿到，台阶也快下不去了。",
+        "主持人：对手控制了全场，你只控制住了眼泪。",
+        "主持人：你把 Diss 战打成了自己的退圈发布会。",
+        "主持人：你准备了三页狠话，最后听起来像求职简历。",
+        "主持人：金链归对手，你的评论区也快守不住了。",
+        "主持人：医护人员已入场，你说你还能再抢救一下。",
+        "主持人：比赛结束了，不是时间到了，是你没词了。",
+        "主持人：胜负已定，你唯一押中的韵是“输了”和“服了”。"
+    };
+    private static readonly string[] DissDefeatHostLinesEnglish =
+    {
+        "HOST: YOUR MIC IS STILL LIVE, BUT THE CROWD IS ALREADY LEAVING.",
+        "HOST: YOU WANT A REMATCH. THE CROWD WANTS TO GO STRAIGHT TO THE RESULT.",
+        "HOST: YOU DIDN'T GET THE CHAIN, AND YOU'RE RUNNING OUT OF WAYS OFF THE STAGE.",
+        "HOST: YOUR OPPONENT CONTROLLED THE ROOM. YOU BARELY CONTROLLED THE TEARS.",
+        "HOST: YOU TURNED THE DISS BATTLE INTO YOUR OWN RETIREMENT ANNOUNCEMENT.",
+        "HOST: YOU BROUGHT THREE PAGES OF THREATS. THEY SOUNDED LIKE A JOB APPLICATION.",
+        "HOST: THE CHAIN GOES TO YOUR OPPONENT, AND YOUR COMMENT SECTION IS NEXT.",
+        "HOST: THE MEDICS ARE HERE. YOU SAY THERE'S STILL TIME TO SAVE YOU.",
+        "HOST: THE MATCH ENDED NOT BECAUSE TIME RAN OUT, BUT BECAUSE YOU RAN OUT OF BARS.",
+        "HOST: IT'S SETTLED. THE ONLY RHYME YOU LANDED WAS ‘LOST’ WITH ‘TOSSED.’"
+    };
     private string DissOpponent => DissOpponentNames[Mathf.Clamp(
         dissOpponentProfileIndex, 0, DissOpponentNames.Length - 1)];
     private string DissOpponentTag => UsesEnglishContent()
@@ -1088,6 +1184,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D noiseTexture;
     private Texture2D recordingDeskTexture;
     private Texture2D internetStudioTexture;
+    private Texture2D viralChallengeRoomTexture;
     private readonly Texture2D[] openingComicPanels = new Texture2D[4];
     private Texture2D studioInteractableOutlineTexture;
     private Texture2D phoneHomeScreenTexture;
@@ -1114,6 +1211,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D mixEngineerFramesTexture;
     private Texture2D releaseForumPlateTexture;
     private Texture2D releaseCommentAvatarsTexture;
+    private Texture2D viralInfluencerFramesTexture;
     private Texture2D oldSchoolKitRevealFramesTexture;
     private Texture2D settingsButtonIconTexture;
     private Texture2D studioCareerHudPlateTexture;
@@ -1125,6 +1223,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D dissPlayerFramesTexture;
     private Texture2D dissOpponentFramesTexture;
     private Texture2D[] dissOpponentFrameVariants;
+    private Texture2D dissDefeatCeremonyFramesTexture;
     private Texture2D dissNoteArrowTexture;
     private Texture2D dissNoteImpactFramesTexture;
     private Texture2D dissEnemyNoteArrowTexture;
@@ -1196,13 +1295,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         padSource = gameObject.AddComponent<AudioSource>();
         melodyPadSource = gameObject.AddComponent<AudioSource>();
         lobbyBgmSource = gameObject.AddComponent<AudioSource>();
-        dialogueSource = gameObject.AddComponent<AudioSource>();
+        EnsurePixelDialogueAudio();
         var dissVoiceObject = new GameObject("Diss Opponent Voice");
         dissVoiceObject.transform.SetParent(transform, false);
         dissOpponentVoiceSource = dissVoiceObject.AddComponent<AudioSource>();
         ConfigureOpponentElectronicVoice();
         phoneNotificationSource = gameObject.AddComponent<AudioSource>();
         releaseSfxSource = gameObject.AddComponent<AudioSource>();
+        releaseCommentSfxSource = gameObject.AddComponent<AudioSource>();
+        dissSettlementSfxSource = gameObject.AddComponent<AudioSource>();
+        dissArrowSfxSource = gameObject.AddComponent<AudioSource>();
         lyricPhraseSfxSource = gameObject.AddComponent<AudioSource>();
         beatSource.loop = true;
         beatSource.volume = 0.55f;
@@ -1214,19 +1316,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         melodyPadSource.spatialBlend = 0f;
         melodyPadSource.priority = 0;
         melodyPadSource.ignoreListenerPause = true;
-        dialogueSource.playOnAwake = false;
-        // Pixel speech must remain audible beneath the studio and release
-        // ambience. Per-scene calls still control their own volume scale.
-        dialogueSource.volume = .48f;
-        dialogueSource.spatialBlend = 0f;
-        dialogueSource.priority = 0;
-        dialogueSource.ignoreListenerPause = true;
         dissOpponentVoiceSource.playOnAwake = false;
         dissOpponentVoiceSource.loop = false;
         dissOpponentVoiceSource.spatialBlend = 0f;
         dissOpponentVoiceSource.volume = .96f;
         dissOpponentVoiceSource.pitch = 1f;
-        dialogueBlipClip = BuildDialogueBlipClip();
         phoneNotificationSource.playOnAwake = false;
         phoneNotificationSource.volume = .48f;
         phoneNotificationClip = BuildPhoneNotificationClip();
@@ -1236,11 +1330,38 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             "Audio/Feat/BasementChromeFeat60");
         releaseSfxSource.playOnAwake = false;
         releaseSfxSource.volume = .72f;
+        releaseSfxSource.spatialBlend = 0f;
+        releaseSfxSource.priority = 0;
+        releaseSfxSource.ignoreListenerPause = true;
+        releaseCommentSfxSource.playOnAwake = false;
+        releaseCommentSfxSource.volume = .92f;
+        releaseCommentSfxSource.spatialBlend = 0f;
+        releaseCommentSfxSource.priority = 0;
+        releaseCommentSfxSource.ignoreListenerPause = true;
+        dissSettlementSfxSource.playOnAwake = false;
+        dissSettlementSfxSource.volume = .96f;
+        dissSettlementSfxSource.spatialBlend = 0f;
+        dissSettlementSfxSource.priority = 0;
+        dissSettlementSfxSource.ignoreListenerPause = true;
+        dissArrowSfxSource.playOnAwake = false;
+        dissArrowSfxSource.volume = .92f;
+        dissArrowSfxSource.spatialBlend = 0f;
+        dissArrowSfxSource.priority = 0;
+        dissArrowSfxSource.ignoreListenerPause = true;
         ConfigureLyricPhraseSfxSource();
         releaseTickClip = BuildReleaseSfxClip(0);
         releaseRevealClip = BuildReleaseSfxClip(1);
         releaseRewardClip = BuildReleaseSfxClip(2);
         releaseCommentClip = BuildReleaseSfxClip(3);
+        releaseCommentPopClip = BuildReleaseCommentPopClip();
+        releaseChartTickClip = BuildReleaseChartSfxClip(0);
+        releaseChartLockClip = BuildReleaseChartSfxClip(1);
+        releaseGoalClearClip = BuildReleaseChartSfxClip(2);
+        dissDamageCalculateClip = BuildDissDamageCalculationClip(false);
+        dissDamageConfirmClip = BuildDissDamageCalculationClip(true);
+        dissArrowLaunchClip = BuildDissArrowSfxClip(0);
+        dissArrowImpactClip = BuildDissArrowSfxClip(1);
+        dissArrowFinalImpactClip = BuildDissArrowSfxClip(2);
         lyricPhraseSelectClip = BuildLyricPhraseSelectClip();
         lyricFirstLineLockClip = BuildLyricFirstLineLockClip();
         lyricRhymeHitClip = BuildLyricRhymeHitClip();
@@ -1267,14 +1388,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         SyncMelodyRollFromPattern();
         lyrics = SuggestedLyrics();
         SelectBeat(0, false);
-        TryLoadCareerProgress();
+        careerSaveAvailable = TryLoadCareerProgress();
+        var startFreshCareer = startFreshCareerAfterReload;
+        startFreshCareerAfterReload = false;
+        titleScreenOpen = !startFreshCareer;
+        titleScreenStartedAt = Time.unscaledTime;
+        titleMenuSelection = careerSaveAvailable ? 0 : 1;
+        if (titleScreenOpen)
+            StartTitleScreenMusicImmediately();
         StartBundledOllamaServer();
         StartCoroutine(WarmupLocalAi());
     }
 
     private void OnDestroy()
     {
-        if (!CareerSaveSuppressedForHotReload())
+        if (!suppressCareerSaveForTitleReload &&
+            !CareerSaveSuppressedForHotReload())
             SaveCareerProgress();
         StopCustomMelodyCapture(true);
         CancelLiveTranscription(false);
@@ -1282,6 +1411,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         StopQwenLiveServer();
         StopBundledOllamaServer();
         StopOpponentDissVoice();
+        DisposeTitleScreenMotionResources();
+        DisposeInternetStudioMotionResources();
         Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         if (handCursorTexture != null)
             Destroy(handCursorTexture);
@@ -1297,6 +1428,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (releaseRevealClip != null) Destroy(releaseRevealClip);
         if (releaseRewardClip != null) Destroy(releaseRewardClip);
         if (releaseCommentClip != null) Destroy(releaseCommentClip);
+        if (releaseCommentPopClip != null) Destroy(releaseCommentPopClip);
+        if (releaseChartTickClip != null) Destroy(releaseChartTickClip);
+        if (releaseChartLockClip != null) Destroy(releaseChartLockClip);
+        if (releaseGoalClearClip != null) Destroy(releaseGoalClearClip);
+        if (dissDamageCalculateClip != null) Destroy(dissDamageCalculateClip);
+        if (dissDamageConfirmClip != null) Destroy(dissDamageConfirmClip);
+        if (dissArrowLaunchClip != null) Destroy(dissArrowLaunchClip);
+        if (dissArrowImpactClip != null) Destroy(dissArrowImpactClip);
+        if (dissArrowFinalImpactClip != null) Destroy(dissArrowFinalImpactClip);
         if (lyricPhraseSelectClip != null) Destroy(lyricPhraseSelectClip);
         if (lyricFirstLineLockClip != null) Destroy(lyricFirstLineLockClip);
         if (lyricRhymeHitClip != null) Destroy(lyricRhymeHitClip);
@@ -1319,12 +1459,38 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             Destroy(studioLampGlowTexture);
         if (careerCityLockMaskTexture != null)
             Destroy(careerCityLockMaskTexture);
+        if (producerFeatArchiveBeatClip != null)
+            Destroy(producerFeatArchiveBeatClip);
+        if (producerFeatArchiveVocalClip != null)
+            Destroy(producerFeatArchiveVocalClip);
+        DisposeViralSongCardTextures();
         StopMicrophoneInput();
     }
 
     private void Update()
     {
+        if (titleScreenOpen)
+        {
+            UpdateTitleScreenMotion();
+            UpdateLobbyBgm();
+            UpdateTitleScreenInput();
+            return;
+        }
+        if (viralChallengeOpen)
+        {
+            UpdateViralChallenge();
+            UpdateCareerAutosave();
+            if (Input.GetKeyDown(KeyCode.Escape))
+                ExitViralChallenge();
+            return;
+        }
 #if UNITY_EDITOR
+        if (Input.GetKeyDown(KeyCode.F9) && !showingPrologue &&
+            stage == Stage.Brief)
+        {
+            OpenViralChallenge();
+            return;
+        }
         if (Input.GetKeyDown(KeyCode.F8) && !showingPrologue &&
             stage != Stage.Freestyle &&
             FreestyleStoryPrerequisitesComplete())
@@ -1391,6 +1557,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         UpdateArchivedTaskPlayback();
         UpdateLobbyBgm();
         UpdateStudioMusicMeters();
+        UpdateInternetStudioMotion();
         UpdateMicrophoneAmbientBaseline();
         UpdateBeatPad();
         UpdateBeatGame();
@@ -1433,7 +1600,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // also runs underneath the opening comic instead of waiting for the
         // player to finish the prologue.
         var shouldPlay = !dissBattleOpen && archivedTaskPlaybackTask < 0 &&
-                         (showingPrologue || stage == Stage.Brief ||
+                         !viralChallengeOpen &&
+                         (titleScreenOpen || showingPrologue ||
+                          stage == Stage.Brief ||
                           ordinaryLyricsPage);
         if (shouldPlay && !lobbyBgmSource.isPlaying)
         {
@@ -1476,7 +1645,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
-        var pending = taskUnread && !phoneOpen && !showingPrologue && stage == Stage.Brief;
+        var pending = taskUnread && !phoneOpen && !showingPrologue &&
+                      !dissBattleOpen && stage == Stage.Brief;
         if (pending && !phoneNotificationWasPending)
         {
             phoneNotificationSoundActive = true;
@@ -1518,6 +1688,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int PendingPhoneMessageContact()
     {
+        if (internetChallengeContactUnread)
+            return InternetChallengeContactIndex;
         // The post-Street Story message must be read before the boss starts
         // the DREAM conversation. It is a character beat, not a new job.
         if (anonymousContactUnread)
@@ -1549,7 +1721,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var playing = lobbyBgmSource != null && lobbyBgmSource.isPlaying &&
                       lobbyBgmSource.volume > .001f;
         if (playing)
+        {
             lobbyBgmSource.GetSpectrumData(studioMeterSpectrum, 0, FFTWindow.BlackmanHarris);
+            lobbyBgmSource.GetOutputData(studioWaveformSamples, 0);
+        }
 
         for (var band = 0; band < studioMeterLevels.Length; band++)
         {
@@ -1589,12 +1764,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         frameTooltip = "";
         EnsureBundledVisualResources();
         InitStyles();
+        if (titleScreenOpen)
+        {
+            DrawTitleScreenRoot();
+            return;
+        }
         var studioHub = !showingPrologue && stage == Stage.Brief;
         if (studioHub && track05InvitePending && !phoneOpen)
             ActivateTrack05Invite();
         if (studioHub && feyaArrivalPending && !phoneOpen &&
             !feyaArrivalActive)
             BeginFeyaArrival();
+        if (studioHub && internetEpiloguePending && !phoneOpen &&
+            !feyaArrivalActive && !internetEpilogueActive)
+            BeginInternetEpilogue();
+        if (studioHub && internetStudioActive && !internetStudioIntroSeen &&
+            !internetStudioIntroActive && !internetEpilogueActive &&
+            !feyaArrivalActive)
+            BeginInternetStudioIntro();
         var freestylePage = !showingPrologue && stage == Stage.Freestyle;
         var productionFlowPage = !showingPrologue &&
                                  (stage == Stage.Beat || stage == Stage.Lyrics ||
@@ -1611,6 +1798,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 (Screen.height - canvasHeight * scale) * 0.5f, 0),
             Quaternion.identity,
             new Vector3(scale, scale, 1));
+
+        if (viralChallengeOpen)
+        {
+            DrawViralChallenge();
+            GUI.matrix = oldMatrix;
+            return;
+        }
+
+        // The feedback card is a true modal: skip the interactive scene so
+        // clicks cannot leak through to the studio or phone behind it.
+        if (surveyFeedbackPromptOpen)
+        {
+            DrawBackground();
+            DrawSurveyFeedbackPrompt();
+            GUI.matrix = oldMatrix;
+            return;
+        }
 
         HandleSettingsPointerInput();
         DrawBackground();
@@ -1641,14 +1845,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             if (!dissBattleOpen)
             {
-                if (feyaArrivalActive)
+                if (internetEpilogueActive)
+                    DrawInternetEpilogueEvent();
+                else if (feyaArrivalActive)
                     DrawFeyaArrivalEvent();
+                else if (internetStudioIntroActive)
+                    DrawInternetStudioIntro();
                 else if (internetStudioActive)
                     DrawInternetStudioHubInteractables();
                 else
                     DrawStudioHubInteractables();
-                if (!feyaArrivalActive)
+                if (!feyaArrivalActive && !internetEpilogueActive &&
+                    !internetStudioIntroActive)
+                {
                     DrawStudioCareerHud();
+                    DrawStudioSurveyLauncher();
+                }
             }
         }
         else
@@ -1700,7 +1912,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawCustomMelodyRecorder();
 
         if (!showingPrologue && stage == Stage.Brief && !dissBattleOpen &&
-            !cityMapOpen && !feyaArrivalActive)
+            !cityMapOpen && !feyaArrivalActive && !internetEpilogueActive &&
+            !internetStudioIntroActive)
             DrawPhone();
         if (!showingPrologue && !dissBattleOpen &&
             !cityMapOpen &&
@@ -1709,7 +1922,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             stage != Stage.Release && stage != Stage.Freestyle)
         {
             GUI.enabled = !tutorialRunActive;
-            if (!feyaArrivalActive)
+            if (!feyaArrivalActive && !internetEpilogueActive &&
+                !internetStudioIntroActive)
                 DrawStore();
             GUI.enabled = true;
         }
@@ -1744,7 +1958,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (dissBattleOpen)
             DrawDissBattle();
         DrawSettingsControl();
-        if (!settingsOpen)
+        if (surveyFeedbackPromptOpen)
+            DrawSurveyFeedbackPrompt();
+        else if (!settingsOpen)
             DrawTooltip();
 
         GUI.matrix = oldMatrix;

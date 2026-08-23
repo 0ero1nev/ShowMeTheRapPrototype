@@ -199,5 +199,10 @@ public sealed class BossLyricsAnalyzerTests
         Assert.AreNotEqual(BossLyricFeature.WeirdNumber, second.primaryFeature);
         StringAssert.DoesNotContain("55", second.standoutText);
         StringAssert.Contains("声音送到整条街", second.standoutText);
+
+        var reaction = BossReactionPool.Select(second, false, null, 7);
+        Assert.AreEqual(1, reaction.lineIndex);
+        Assert.AreEqual(lines[1], reaction.sourceLine);
+        StringAssert.DoesNotContain(lines[0], reaction.sourceLine);
     }
 }

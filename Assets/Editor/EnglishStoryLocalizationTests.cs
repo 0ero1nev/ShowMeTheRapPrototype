@@ -8,6 +8,23 @@ public sealed class EnglishStoryLocalizationTests
     {
         var keys = new[]
         {
+            "app.header.incoming_call",
+            "app.header.release_incident",
+            "opening.prompt.continue",
+            "opening.prompt.answer",
+            "opening.prompt.studio",
+            "opening.identity.title",
+            "opening.identity.subtitle",
+            "opening.identity.copy",
+            "opening.identity.stage_name",
+            "opening.identity.placeholder",
+            "opening.identity.preview",
+            "opening.identity.waiting",
+            "opening.identity.registered",
+            "opening.identity.unregistered",
+            "opening.identity.action",
+            "opening.identity.entered",
+            "opening.boss.speech",
             "beat.boss.opening_guidance",
             "contact.unknown.opening.0", "contact.unknown.merge.3",
             "contact.unknown.heartbreak.opening",
@@ -33,6 +50,32 @@ public sealed class EnglishStoryLocalizationTests
             Assert.That(line, Does.Not.StartWith("["), key);
             Assert.That(line.Any(character =>
                 character >= 0x3400 && character <= 0x9fff), Is.False, key);
+        }
+    }
+
+    [Test]
+    public void OpeningFlowHasDedicatedTranslationsForEveryUiLanguage()
+    {
+        var keys = new[]
+        {
+            "app.header.incoming_call", "app.header.release_incident",
+            "opening.prompt.continue", "opening.prompt.answer",
+            "opening.prompt.studio", "opening.identity.title",
+            "opening.identity.subtitle", "opening.identity.copy",
+            "opening.identity.stage_name", "opening.identity.placeholder",
+            "opening.identity.preview", "opening.identity.waiting",
+            "opening.identity.registered", "opening.identity.unregistered",
+            "opening.identity.action", "opening.identity.entered",
+            "opening.boss.speech"
+        };
+        foreach (var key in keys)
+        {
+            var english = GameLocalization.Get(GameUiLanguage.English, key);
+            Assert.That(english, Does.Not.StartWith("["), key);
+            Assert.That(GameLocalization.Get(GameUiLanguage.Japanese, key),
+                Is.Not.EqualTo(english), key + " Japanese fallback");
+            Assert.That(GameLocalization.Get(GameUiLanguage.Korean, key),
+                Is.Not.EqualTo(english), key + " Korean fallback");
         }
     }
 

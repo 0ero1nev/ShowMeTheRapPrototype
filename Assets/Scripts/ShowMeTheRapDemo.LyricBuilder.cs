@@ -400,10 +400,28 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (producerCollabActive)
             return BuildProducerFeatLyricMode();
+        if (LyricWritingModePolicy.IsStandaloneFreeSession(
+                freeSessionMode, producerCollabActive, specialDissActive))
+            return BuildFreeSessionLyricMode();
         return BuildFirstChapterGuidedTheme(taskIndex);
     }
 
+    private SongThemeData BuildFreeSessionLyricMode()
+    {
+        return BuildThemeContinuationLyricMode(
+            "free_session",
+            "FREE SESSION // OPEN VERSE");
+    }
+
     private SongThemeData BuildProducerFeatLyricMode()
+    {
+        return BuildThemeContinuationLyricMode(
+            "producer_feat",
+            "FEAT // BASEMENT CHROME");
+    }
+
+    private SongThemeData BuildThemeContinuationLyricMode(string id,
+        string title)
     {
         var verses = new[]
         {
@@ -419,8 +437,8 @@ public sealed partial class ShowMeTheRapDemo
         return new SongThemeData
         {
             // This is a writing-mode identifier, not a narrative theme.
-            id = "producer_feat",
-            title = "FEAT // BASEMENT CHROME",
+            id = id,
+            title = title,
             description = SettingsText(
                 "输入一个词确认主题；第二、三句自动续写，你只填最后一个词。",
                 "ENTER ONE WORD TO SET THE THEME; LINES 02 AND 03 CONTINUE AUTOMATICALLY, AND YOU FILL ONLY THE FINAL WORD."),
@@ -1724,8 +1742,7 @@ public sealed partial class ShowMeTheRapDemo
                       ConfirmedLyricLineCount() + " / 4"
                     : SettingsText("确认这句\n", "CONFIRM LINE\n") +
                       ConfirmedLyricLineCount() + " / 4", beatIce,
-                false, !firstChapterPhraseLine && CurrentLineHasAllPhrases() &&
-                       !bossLyricAiPending,
+                false, !firstChapterPhraseLine && CurrentLineHasAllPhrases(),
                 firstChapterPhraseLine
                     ? SettingsText("点击任意一张 Phrase 卡后自动保存",
                         "Picking a Phrase card saves the line automatically")
@@ -1794,7 +1811,7 @@ public sealed partial class ShowMeTheRapDemo
         tutorialLyricsGenerateRect = TutorialContentRect(confirmRect);
         if (DrawLyricPlateButton(confirmRect,
                 SettingsText("确认这一句  ▶", "CONFIRM LINE  ▶"), beatIce,
-                false, CurrentLineHasAllPhrases() && !bossLyricAiPending,
+                false, CurrentLineHasAllPhrases(),
                 SettingsText("保存歌词并进入下一句",
                     "Save the line and continue"), 11))
             ConfirmCurrentLyricLine();
@@ -2429,7 +2446,6 @@ public sealed partial class ShowMeTheRapDemo
             PlayLyricPhraseSelectSfx(phraseType);
         if (UsesFirstChapterGuidedLyrics())
         {
-            if (bossLyricAiPending) return;
             if (lyricBuilderLineIndex == 0)
             {
                 firstChapterTemplateInputs[0] = "";
@@ -2687,12 +2703,6 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ConfirmCurrentLyricLine()
     {
-        if (bossLyricAiPending)
-        {
-            status = SettingsText("老板还在看上一句……",
-                "BOSS IS STILL READING THE LAST LINE...");
-            return;
-        }
         if (!CurrentLineHasAllPhrases()) return;
         var line = lyricBuilderLines[lyricBuilderLineIndex];
         line.rawLine = BuildRawLyricLine(lyricBuilderLineIndex);
@@ -2700,6 +2710,10 @@ public sealed partial class ShowMeTheRapDemo
         InvalidateLyricBuilderPolish();
         SyncLyricsFromBuilder();
         var completedLine = lyricBuilderLineIndex;
+        // Keep the exact submitted sentence before advancing the editor to
+        // the next slot. Boss feedback must react to this completed line, not
+        // to the next input field or only the one-word blank the player filled.
+        var completedLineSnapshot = line.rawLine;
         if (UsesFirstChapterGuidedLyrics() && completedLine == 0 &&
             !UsesFixedTaskOpeningChoice())
             PlayLyricFirstLineLockSfx();
@@ -2725,7 +2739,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         else
         {
-            RequestBossLyricReaction(completedLine);
+            RequestBossLyricReaction(completedLine, completedLineSnapshot);
             ResetLyricRushState();
             status = SettingsText("第 ", "LINE ") +
                      (completedLine + 1).ToString("00") +
@@ -2829,10 +2843,10 @@ public sealed partial class ShowMeTheRapDemo
     private IEnumerator PolishLyricBuilderLines(int generation)
     {
         var rawLines = RawLyricBuilderLines();
-        var writingContextEnglish = UsesProducerFeatContinuationLyrics()
+        var writingContextEnglish = UsesThemeWordContinuationLyrics()
             ? "The player's first word is the theme. Preserve that theme word and the logical continuation from each line into the next. "
             : "Theme: " + stillAliveLyricTheme.title + ". ";
-        var writingContextChinese = UsesProducerFeatContinuationLyrics()
+        var writingContextChinese = UsesThemeWordContinuationLyrics()
             ? "玩家输入的第一个词就是主题。保留主题词，并保持每一句对上一句的逻辑续写。"
             : "主题：" + stillAliveLyricTheme.title + "。";
         var prompt = UsesEnglishContent()
@@ -3061,29 +3075,28 @@ public sealed partial class ShowMeTheRapDemo
                right.Substring(right.Length - length);
     }
 
-    private string[] BossReactionLyricLines(int focusLineIndex)
+    private string[] BossReactionLyricLines(int focusLineIndex,
+        string focusedLineSnapshot = null)
     {
         var result = new string[lyricBuilderLines.Length];
         for (var index = 0; index < result.Length; index++)
             result[index] = CompletedLyricLineText(index);
-        // For immediate guided-line feedback, judge what the player actually
-        // entered rather than the long sentence starter supplied by the game.
-        // Otherwise an input such as "uu" inherits the starter's apparent
-        // completeness and can be misclassified as a strong lyric.
-        if (focusLineIndex >= 0 &&
-            focusLineIndex < firstChapterTemplateInputs.Length)
-        {
-            var authored = (firstChapterTemplateInputs[focusLineIndex] ?? "")
-                .Trim();
-            if (!string.IsNullOrWhiteSpace(authored))
-                result[focusLineIndex] = authored;
-        }
+        // The UI advances lyricBuilderLineIndex immediately after a submit.
+        // Pin the reaction to the sentence captured at confirmation time so a
+        // line-02 request can never fall back to line 01 or the new line-03
+        // editor state. The analyzer still detects placeholder tokens (such
+        // as "uu") inside a complete generated sentence.
+        if (focusLineIndex >= 0 && focusLineIndex < result.Length &&
+            !string.IsNullOrWhiteSpace(focusedLineSnapshot))
+            result[focusLineIndex] = focusedLineSnapshot.Trim();
         return result;
     }
 
-    private void RequestBossLyricReaction(int focusLineIndex = -1)
+    private void RequestBossLyricReaction(int focusLineIndex = -1,
+        string focusedLineSnapshot = null)
     {
-        var lines = BossReactionLyricLines(focusLineIndex);
+        var lines = BossReactionLyricLines(focusLineIndex,
+            focusedLineSnapshot);
         var theme = stillAliveLyricTheme != null
             ? stillAliveLyricTheme.id : "still_alive";
         var knownRhyme = focusLineIndex < 0 && lyricBuilderAnalysis != null
@@ -3621,7 +3634,7 @@ public sealed partial class ShowMeTheRapDemo
                 : SettingsText("我不敢说每一句都听懂了，但这里面有别人写不出来的东西。大家可能会记住。",
                     "I cannot say I understood every line, but nobody else would have written this. People may remember it.")
             : UsesFirstChapterGuidedLyrics()
-                ? UsesProducerFeatContinuationLyrics()
+                ? UsesThemeWordContinuationLyrics()
                     ? SettingsText(
                         "四句围绕你定下的主题词，一句接一句走到收尾。逻辑接住了，可以录。",
                         "ALL FOUR LINES STAY WITH THE THEME WORD YOU SET AND MOVE ONE LINE AT A TIME. THE LOGIC HELD. READY TO RECORD.")

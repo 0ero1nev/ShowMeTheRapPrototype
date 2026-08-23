@@ -1,9 +1,12 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
     private const string DissHeroFramesResource =
         "UI/DissFighters/DissPlayerHeroFramesV2";
+    private const string DissDefeatCeremonyFramesResource =
+        "UI/DissFighters/DissDefeatCeremonyFramesV1";
     private static readonly string[] DissOpponentFramesResources =
     {
         "UI/DissFighters/DissOpponentRustyKidFramesV2",
@@ -51,8 +54,29 @@ public sealed partial class ShowMeTheRapDemo
 
     private void LoadBundledVisualResources()
     {
+        var regeneratedTitleScreen = LoadBundledTexture(
+            "UI/RapOrDieTitleScreenV6");
+        if (regeneratedTitleScreen == null)
+            regeneratedTitleScreen = LoadBundledTexture(
+                "UI/RapOrDieTitleScreenV5");
+        if (regeneratedTitleScreen == null)
+            regeneratedTitleScreen = LoadBundledTexture(
+                "UI/RapOrDieTitleScreenV4");
+        if (regeneratedTitleScreen == null)
+            regeneratedTitleScreen = LoadBundledTexture(
+                "UI/RapOrDieTitleScreenV3");
+        if (regeneratedTitleScreen == null)
+            regeneratedTitleScreen = LoadBundledTexture(
+                "UI/RapOrDieTitleScreenV2");
+        if (regeneratedTitleScreen != null)
+            titleScreenTexture = regeneratedTitleScreen;
+        else
+            LoadTextureIfMissing(ref titleScreenTexture,
+                "UI/RapOrDieTitleScreen");
         LoadTextureIfMissing(ref recordingDeskTexture, "PixelRecordingDesk");
         LoadTextureIfMissing(ref internetStudioTexture, "InternetStudioNear");
+        LoadTextureIfMissing(ref viralChallengeRoomTexture,
+            "UI/ViralChallengeRoomBackgroundV1");
         LoadTextureIfMissing(ref openingComicPanels[0], "Intro/OpeningRoomPanel");
         LoadTextureIfMissing(ref openingComicPanels[1], "Intro/OpeningPhonePanel");
         LoadTextureIfMissing(ref openingComicPanels[2], "Intro/OpeningBossPanel");
@@ -64,8 +88,12 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref contactAvatars, "UI/ContactAvatars");
         LoadTextureIfMissing(ref feyaAvatarTexture,
             "UI/UnknownContactAvatar-v2");
-        LoadTextureIfMissing(ref feyaHalfBodyTexture,
-            "UI/UnknownContactHalfBody-v2");
+        // Replace the former opaque v2 even when Enter Play Mode/hot reload
+        // preserves the old non-null Texture2D field in memory.
+        var transparentFeyaHalfBody = LoadBundledTexture(
+            "UI/UnknownContactHalfBody-v3");
+        if (transparentFeyaHalfBody != null)
+            feyaHalfBodyTexture = transparentFeyaHalfBody;
         LoadTextureIfMissing(ref contactsAppIcon, "UI/ContactsAppIcon");
         LoadTextureIfMissing(ref beatHardwarePlateTexture,
             "UI/BeatHardwarePlateBakedV4");
@@ -108,6 +136,10 @@ public sealed partial class ShowMeTheRapDemo
             "UI/ReleaseForumPlate");
         LoadTextureIfMissing(ref releaseCommentAvatarsTexture,
             "UI/ReleaseCommentAvatars");
+        if (viralInfluencerFramesTexture == null)
+            viralInfluencerFramesTexture =
+                BuildTransparentViralInfluencerTexture(
+                    LoadBundledTexture("UI/ViralInfluencerFrames"));
         LoadTextureIfMissing(ref oldSchoolKitRevealFramesTexture,
             "UI/OldSchoolKitRevealFrames");
         LoadTextureIfMissing(ref settingsButtonIconTexture,
@@ -156,6 +188,9 @@ public sealed partial class ShowMeTheRapDemo
         };
         if (dissOpponentFrameVariants[0] != null)
             dissOpponentFramesTexture = dissOpponentFrameVariants[0];
+        dissDefeatCeremonyFramesTexture =
+            BuildCleanDissDefeatCeremonyTexture(LoadBundledTexture(
+                DissDefeatCeremonyFramesResource));
         LoadTextureIfMissing(ref dissNoteArrowTexture, "UI/DissNoteArrow");
         LoadTextureIfMissing(ref dissNoteImpactFramesTexture,
             "UI/DissNoteImpactFrames");
@@ -176,6 +211,7 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureDissAnimationTexture(dissForegroundCrowdFramesTexture);
         ConfigureDissAnimationTexture(dissPlayerFramesTexture);
         ConfigureDissAnimationTexture(dissOpponentFramesTexture);
+        ConfigureDissAnimationTexture(dissDefeatCeremonyFramesTexture);
         if (dissOpponentFrameVariants != null)
         {
             for (var index = 0; index < dissOpponentFrameVariants.Length;
@@ -196,13 +232,76 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureBundledTexture(beatDrumCutInTexture);
         ConfigureBundledTexture(beatMelodyCutInTexture);
         ConfigureBundledTexture(releaseCommentAvatarsTexture);
+        ConfigureDissAnimationTexture(viralInfluencerFramesTexture);
         ConfigureBundledTexture(feyaAvatarTexture);
         ConfigureBundledTexture(feyaHalfBodyTexture);
         ConfigureBundledTexture(oldSchoolKitRevealFramesTexture);
         ConfigureBundledTexture(careerCityMapTexture);
         ConfigureBundledTexture(careerMapLauncherIconTexture);
         ConfigureBundledTexture(settingsButtonIconTexture);
+        ConfigureBundledTexture(titleScreenTexture);
         ConfigureBundledTexture(internetStudioTexture);
+        ConfigureBundledTexture(viralChallengeRoomTexture);
+    }
+
+    private static Texture2D BuildTransparentViralInfluencerTexture(
+        Texture2D source)
+    {
+        if (source == null || !source.isReadable) return source;
+        var width = source.width;
+        var height = source.height;
+        var pixels = source.GetPixels32();
+        var outside = new bool[pixels.Length];
+        var queue = new Queue<int>();
+
+        bool IsChecker(int index)
+        {
+            var pixel = pixels[index];
+            var maximum = Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b));
+            var minimum = Mathf.Min(pixel.r, Mathf.Min(pixel.g, pixel.b));
+            return minimum >= 218 && maximum - minimum <= 14;
+        }
+
+        void Enqueue(int index)
+        {
+            if (index < 0 || index >= pixels.Length || outside[index] ||
+                !IsChecker(index)) return;
+            outside[index] = true;
+            queue.Enqueue(index);
+        }
+
+        for (var x = 0; x < width; x++)
+        {
+            Enqueue(x);
+            Enqueue((height - 1) * width + x);
+        }
+        for (var y = 0; y < height; y++)
+        {
+            Enqueue(y * width);
+            Enqueue(y * width + width - 1);
+        }
+        while (queue.Count > 0)
+        {
+            var index = queue.Dequeue();
+            var x = index % width;
+            if (x > 0) Enqueue(index - 1);
+            if (x < width - 1) Enqueue(index + 1);
+            if (index >= width) Enqueue(index - width);
+            if (index < pixels.Length - width) Enqueue(index + width);
+        }
+        for (var index = 0; index < pixels.Length; index++)
+            if (outside[index]) pixels[index].a = 0;
+
+        var result = new Texture2D(width, height, TextureFormat.RGBA32,
+            false)
+        {
+            name = "Viral Influencer Frames Transparent",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        result.SetPixels32(pixels);
+        result.Apply(false, false);
+        return result;
     }
 
     private static Texture2D BuildDissEnemyAttackTexture(Texture2D source,
@@ -237,6 +336,64 @@ public sealed partial class ShowMeTheRapDemo
         return texture;
     }
 
+    private static Texture2D BuildCleanDissDefeatCeremonyTexture(
+        Texture2D source)
+    {
+        if (source == null || !source.isReadable) return source;
+
+        var pixels = source.GetPixels32();
+        var frameWidth = source.width / 4;
+        var frameHeight = source.height / 4;
+        var changed = false;
+
+        // The generated handoff frames contain three neutral-white matte
+        // patches inside the chain loop. Limit cleanup to that small area in
+        // the final column so white hair, shoes and character highlights stay
+        // untouched.
+        for (var y = 0; y < source.height; y++)
+        {
+            var topY = source.height - 1 - y;
+            var row = topY / frameHeight;
+            if (row < 1 || row > 3) continue;
+            var localTopY = topY - row * frameHeight;
+            if (localTopY < frameHeight * .27f ||
+                localTopY > frameHeight * .72f) continue;
+
+            for (var x = frameWidth * 3; x < source.width; x++)
+            {
+                var localX = x - frameWidth * 3;
+                if (localX < frameWidth * .38f ||
+                    localX > frameWidth * .80f) continue;
+
+                var pixelIndex = y * source.width + x;
+                var pixel = pixels[pixelIndex];
+                var brightest = Mathf.Max(pixel.r,
+                    Mathf.Max(pixel.g, pixel.b));
+                var darkest = Mathf.Min(pixel.r,
+                    Mathf.Min(pixel.g, pixel.b));
+                var neutralBrightMatte = darkest >= 190 &&
+                                         brightest - darkest <= 28;
+                if (!neutralBrightMatte || pixel.a == 0) continue;
+                pixel.a = 0;
+                pixels[pixelIndex] = pixel;
+                changed = true;
+            }
+        }
+
+        if (!changed) return source;
+        var texture = new Texture2D(source.width, source.height,
+            TextureFormat.RGBA32, false)
+        {
+            name = "DissDefeatCeremonyFramesV1 Clean",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.DontSave
+        };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
+    }
+
     private static void ConfigureBundledTexture(Texture2D texture)
     {
         if (texture == null) return;
@@ -246,7 +403,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool BundledVisualResourcesReady()
     {
-        return recordingDeskTexture != null && internetStudioTexture != null &&
+        return titleScreenTexture != null && recordingDeskTexture != null &&
+               internetStudioTexture != null &&
                openingComicPanels[0] != null && openingComicPanels[1] != null &&
                openingComicPanels[2] != null && openingComicPanels[3] != null &&
                studioInteractableOutlineTexture != null &&
@@ -274,6 +432,7 @@ public sealed partial class ShowMeTheRapDemo
                dissCrowdFramesTexture != null &&
                dissForegroundCrowdFramesTexture != null &&
                dissPlayerFramesTexture != null && dissOpponentFramesTexture != null &&
+               dissDefeatCeremonyFramesTexture != null &&
                dissNoteArrowTexture != null && dissNoteImpactFramesTexture != null &&
                customMelodySamplerPlateTexture != null && careerCityMapTexture != null &&
                careerMapLauncherIconTexture != null;
@@ -287,6 +446,7 @@ public sealed partial class ShowMeTheRapDemo
         // immediately, without requiring the editor or the current run to be
         // restarted.
         EnsureDissFighterVisualResources();
+        EnsureFeyaHalfBodyVisualResource();
         if (BundledVisualResourcesReady() ||
             Time.unscaledTime < nextBundledVisualResourceRetryAt)
             return;
@@ -295,8 +455,31 @@ public sealed partial class ShowMeTheRapDemo
         LoadBundledVisualResources();
     }
 
+    private void EnsureFeyaHalfBodyVisualResource()
+    {
+        const string transparentPortraitName = "UnknownContactHalfBody-v3";
+        if (feyaHalfBodyTexture != null &&
+            feyaHalfBodyTexture.name == transparentPortraitName)
+            return;
+        var transparentPortrait = LoadBundledTexture(
+            "UI/" + transparentPortraitName);
+        if (transparentPortrait != null)
+        {
+            feyaHalfBodyTexture = transparentPortrait;
+            ConfigureBundledTexture(feyaHalfBodyTexture);
+        }
+    }
+
     private void EnsureDissFighterVisualResources()
     {
+        if (dissDefeatCeremonyFramesTexture == null)
+        {
+            dissDefeatCeremonyFramesTexture =
+                BuildCleanDissDefeatCeremonyTexture(LoadBundledTexture(
+                    DissDefeatCeremonyFramesResource));
+            ConfigureDissAnimationTexture(dissDefeatCeremonyFramesTexture);
+        }
+
         var heroChanged = dissPlayerFramesTexture == null ||
                           dissPlayerFramesTexture.name !=
                           "DissPlayerHeroFramesV2";

@@ -313,6 +313,20 @@ public static class DissWeaknessAnalyzer
         public bool creative;
     }
 
+    public static string NormalizeForRepeatComparison(string bars)
+    {
+        if (string.IsNullOrWhiteSpace(bars)) return string.Empty;
+        var normalized = bars.Normalize(NormalizationForm.FormKC);
+        var compact = new StringBuilder(normalized.Length);
+        for (var index = 0; index < normalized.Length; index++)
+        {
+            var character = normalized[index];
+            if (char.IsLetterOrDigit(character))
+                compact.Append(char.ToLowerInvariant(character));
+        }
+        return compact.ToString();
+    }
+
     public static DissVerseAnalysis Analyze(string bars, int opponentIndex)
     {
         var profile = DissWeaknessCatalog.GetProfile(opponentIndex);
