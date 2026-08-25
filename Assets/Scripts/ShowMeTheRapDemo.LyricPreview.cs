@@ -626,7 +626,8 @@ public sealed partial class ShowMeTheRapDemo
             return false;
         if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
             return true;
-        return MandarinSlantRhymeMatch(left, right);
+        return MandarinSlantRhymeMatch(left, right) ||
+               CrossLanguageRhymeMatcher.KeysMatch(left, right);
     }
 
     private static bool MandarinSlantRhymeMatch(string left, string right)
@@ -1037,13 +1038,23 @@ public sealed partial class ShowMeTheRapDemo
         return string.Join(SettingsText("，", ", "), parts) + suffix;
     }
 
-    private static RhymeLevel AnalyzeLyricRhyme(string left, string right)
+    private RhymeLevel AnalyzeLyricRhyme(string left, string right)
     {
         if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
             return RhymeLevel.None;
-        if (ContainsCjk(left) || ContainsCjk(right))
+        var leftLanguage = LanguageDetector.DetectEndingLanguage(left);
+        var rightLanguage = LanguageDetector.DetectEndingLanguage(right);
+        if (leftLanguage != rightLanguage)
+        {
+            var leftKey = FirstChapterRhymeKeyFromText(left);
+            var rightKey = FirstChapterRhymeKeyFromText(right);
+            return CrossLanguageRhymeMatcher.KeysMatch(leftKey, rightKey)
+                ? RhymeLevel.Good : RhymeLevel.None;
+        }
+        if (leftLanguage == RhymeLanguage.Chinese)
             return AnalyzeChineseRhyme(left, right);
-        return AnalyzeEnglishRhyme(left, right);
+        return leftLanguage == RhymeLanguage.English
+            ? AnalyzeEnglishRhyme(left, right) : RhymeLevel.None;
     }
 
     private static RhymeLevel AnalyzeEnglishRhyme(string left, string right)

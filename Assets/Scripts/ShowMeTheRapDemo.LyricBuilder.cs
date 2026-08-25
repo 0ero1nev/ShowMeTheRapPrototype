@@ -1737,7 +1737,9 @@ public sealed partial class ShowMeTheRapDemo
                     "Number of completed lyric lines"), 12);
         }
         else if (DrawLyricPlateButton(confirmRect,
-                firstChapterPhraseLine
+                firstChapterAiOpeningPending
+                    ? SettingsText("模型生成中……", "AI WRITING...")
+                    : firstChapterPhraseLine
                     ? SettingsText("选卡自动确认\n", "AUTO SAVE ON PICK\n") +
                       ConfirmedLyricLineCount() + " / 4"
                     : SettingsText("确认这句\n", "CONFIRM LINE\n") +
@@ -1810,7 +1812,9 @@ public sealed partial class ShowMeTheRapDemo
         var confirmRect = LyricPlateRect(450f, 776f, 258f, 132f);
         tutorialLyricsGenerateRect = TutorialContentRect(confirmRect);
         if (DrawLyricPlateButton(confirmRect,
-                SettingsText("确认这一句  ▶", "CONFIRM LINE  ▶"), beatIce,
+                firstChapterAiOpeningPending
+                    ? SettingsText("模型生成中……", "AI WRITING...")
+                    : SettingsText("确认这一句  ▶", "CONFIRM LINE  ▶"), beatIce,
                 false, CurrentLineHasAllPhrases(),
                 SettingsText("保存歌词并进入下一句",
                     "Save the line and continue"), 11))
@@ -2529,6 +2533,56 @@ public sealed partial class ShowMeTheRapDemo
         return clip;
     }
 
+    private void PlayLyricLineConfirmSfx()
+    {
+        if (lyricPhraseSfxSource == null)
+            lyricPhraseSfxSource = gameObject.AddComponent<AudioSource>();
+        ConfigureLyricPhraseSfxSource();
+        if (lyricLineConfirmClip == null)
+            lyricLineConfirmClip = BuildLyricLineConfirmClip();
+        lyricPhraseSfxSource.pitch = 1f;
+        lyricPhraseSfxSource.PlayOneShot(lyricLineConfirmClip, .94f);
+    }
+
+    private static AudioClip BuildLyricLineConfirmClip()
+    {
+        const int sampleRate = 44100;
+        const float duration = .22f;
+        const float lightAt = .052f;
+        var sampleCount = Mathf.RoundToInt(sampleRate * duration);
+        var samples = new float[sampleCount];
+        uint noiseState = 0xC01F1A4Du;
+
+        for (var index = 0; index < sampleCount; index++)
+        {
+            var time = index / (float)sampleRate;
+            var pressEnvelope = Mathf.Exp(-time * 78f);
+            noiseState = noiseState * 1664525u + 1013904223u;
+            var click = ((noiseState >> 9) / 8388607f * 2f - 1f) *
+                        pressEnvelope * .24f;
+            var latch = Mathf.Sin(time * 205f * Mathf.PI * 2f) *
+                        pressEnvelope * .34f;
+
+            var lightTime = time - lightAt;
+            var light = 0f;
+            if (lightTime >= 0f)
+            {
+                var lightEnvelope = Mathf.Clamp01(lightTime / .003f) *
+                                    Mathf.Exp(-lightTime * 18f);
+                light = (Mathf.Sin(lightTime * 659.25f * Mathf.PI * 2f) * .38f +
+                         Mathf.Sin(lightTime * 987.77f * Mathf.PI * 2f) * .13f) *
+                        lightEnvelope;
+            }
+
+            samples[index] = Mathf.Clamp(click + latch + light, -.86f, .86f);
+        }
+
+        var clip = AudioClip.Create("Lyric Line Confirm", sampleCount, 1,
+            sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
     private void PlayLyricFirstLineLockSfx()
     {
         if (lyricPhraseSfxSource == null)
@@ -2686,6 +2740,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (UsesFirstChapterGuidedLyrics())
         {
+            if (lyricBuilderLineIndex == 0)
+                InvalidateFirstChapterAiOpening();
             firstChapterTemplateInputs[lyricBuilderLineIndex] = "";
             firstChapterDetectedRhymeKeys[lyricBuilderLineIndex] = "";
         }
@@ -2704,6 +2760,7 @@ public sealed partial class ShowMeTheRapDemo
     private void ConfirmCurrentLyricLine()
     {
         if (!CurrentLineHasAllPhrases()) return;
+        if (TryBeginFirstChapterAiOpening()) return;
         var line = lyricBuilderLines[lyricBuilderLineIndex];
         line.rawLine = BuildRawLyricLine(lyricBuilderLineIndex);
         line.confirmed = true;
@@ -2714,6 +2771,7 @@ public sealed partial class ShowMeTheRapDemo
         // the next slot. Boss feedback must react to this completed line, not
         // to the next input field or only the one-word blank the player filled.
         var completedLineSnapshot = line.rawLine;
+        PlayLyricLineConfirmSfx();
         if (UsesFirstChapterGuidedLyrics() && completedLine == 0 &&
             !UsesFixedTaskOpeningChoice())
             PlayLyricFirstLineLockSfx();
@@ -2751,6 +2809,9 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (UsesFirstChapterGuidedLyrics())
         {
+            if (firstChapterAiOpeningPending && lyricBuilderLineIndex == 0 &&
+                UsesThemeWordContinuationLyrics())
+                return false;
             if (lyricBuilderLineIndex == 0 && UsesFixedTaskOpeningChoice())
                 return FirstChapterSelectedPhrase(0) != null;
             return !string.IsNullOrWhiteSpace(

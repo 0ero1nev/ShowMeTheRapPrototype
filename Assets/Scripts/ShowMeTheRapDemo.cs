@@ -469,6 +469,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly int[] completedTaskInternetTraffic = new int[10];
     private readonly int[] completedTaskVocalScores = new int[10];
     private readonly int[] completedTaskBeatScores = new int[10];
+    private readonly int[] completedTaskBeatBpms = new int[10];
+    private readonly int[] completedTaskBeatStyles = new int[10];
+    private readonly string[] completedTaskBeatPatterns = new string[10];
     private readonly int[] completedTaskAttempts = new int[10];
     private readonly string[] completedTaskGrades = new string[10];
     private readonly string[] completedTaskBossComments = new string[10];
@@ -685,6 +688,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "厂牌旧合成器", "立式钢琴", "葫芦丝", "短拨电吉他", "NEON DUST SAMPLE",
         "OIIA CAT", "MY SAMPLE"
     };
+    // Every selectable timbre owns explicit 0-100 musical attributes. The
+    // custom slot is analyzed at recording/load time and kept separately.
+    private readonly SoundTimbreAttributes[] melodyInstrumentTimbres =
+    {
+        new SoundTimbreAttributes(58, 48, 55, 0),   // old synth
+        new SoundTimbreAttributes(46, 82, 54, 0),   // upright piano
+        new SoundTimbreAttributes(42, 90, 68, 8),   // hulusi
+        new SoundTimbreAttributes(68, 64, 58, 0),   // electric guitar
+        new SoundTimbreAttributes(48, 80, 68, 15),  // Neon Dust
+        new SoundTimbreAttributes(38, 48, 92, 100)  // OIIA meme sample
+    };
     private const int OiiaCatMelodyInstrument = 5;
     private const float OiiaCatSampleRoot = 220f;
     private const int CustomMelodyInstrumentStart = 6;
@@ -694,6 +708,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         new float[CustomMelodySlotCount][];
     private readonly float[] customMelodySampleRoots =
         { 220f };
+    private readonly SoundTimbreAttributes[] customMelodySampleTimbres =
+        { new SoundTimbreAttributes(50, 50, 50, 0) };
     private bool customMelodyRecorderOpen;
     private bool customMelodyRecording;
     private bool customMelodyRecorderError;
@@ -892,6 +908,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioClip dissArrowImpactClip;
     private AudioClip dissArrowFinalImpactClip;
     private AudioClip lyricPhraseSelectClip;
+    private AudioClip lyricLineConfirmClip;
     private AudioClip lyricFirstLineLockClip;
     private AudioClip lyricRhymeHitClip;
     private AudioClip lyricRhymeBonusClip;
@@ -1157,6 +1174,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private GUIStyle phoneHeaderStyle;
     private GUIStyle phoneContactNameStyle;
     private GUIStyle phoneNavStyle;
+    private GUIStyle phoneStatusStyle;
     private GUIStyle phoneButtonLabelStyle;
     private GUIStyle beatHeaderStyle;
     private GUIStyle beatButtonLabelStyle;
@@ -1180,6 +1198,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private GUIStyle tagStyle;
     private GUIStyle tooltipStyle;
     private string frameTooltip = "";
+    private const string TooltipResetMarker = "__RAPORDIE_TOOLTIP_RESET__";
     private Texture2D whiteTexture;
     private Texture2D noiseTexture;
     private Texture2D recordingDeskTexture;
@@ -1211,7 +1230,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D mixEngineerFramesTexture;
     private Texture2D releaseForumPlateTexture;
     private Texture2D releaseCommentAvatarsTexture;
+    private Texture2D viralInfluencerAvatarTexture;
+    private Texture2D viralActionIconsTexture;
     private Texture2D viralInfluencerFramesTexture;
+    private readonly Texture2D[] viralInfluencerActionFramesTextures =
+        new Texture2D[6];
+    private readonly Texture2D[] viralPlayerActionFramesTextures =
+        new Texture2D[6];
     private Texture2D oldSchoolKitRevealFramesTexture;
     private Texture2D settingsButtonIconTexture;
     private Texture2D studioCareerHudPlateTexture;
@@ -1363,6 +1388,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissArrowImpactClip = BuildDissArrowSfxClip(1);
         dissArrowFinalImpactClip = BuildDissArrowSfxClip(2);
         lyricPhraseSelectClip = BuildLyricPhraseSelectClip();
+        lyricLineConfirmClip = BuildLyricLineConfirmClip();
         lyricFirstLineLockClip = BuildLyricFirstLineLockClip();
         lyricRhymeHitClip = BuildLyricRhymeHitClip();
         lyricRhymeBonusClip = BuildLyricRhymeBonusClip();
@@ -1438,6 +1464,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (dissArrowImpactClip != null) Destroy(dissArrowImpactClip);
         if (dissArrowFinalImpactClip != null) Destroy(dissArrowFinalImpactClip);
         if (lyricPhraseSelectClip != null) Destroy(lyricPhraseSelectClip);
+        if (lyricLineConfirmClip != null) Destroy(lyricLineConfirmClip);
         if (lyricFirstLineLockClip != null) Destroy(lyricFirstLineLockClip);
         if (lyricRhymeHitClip != null) Destroy(lyricRhymeHitClip);
         if (lyricRhymeBonusClip != null) Destroy(lyricRhymeBonusClip);
@@ -1476,6 +1503,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             UpdateTitleScreenInput();
             return;
         }
+#if UNITY_EDITOR
+        EnsureInternetChallengeDebugAccess();
+#endif
         if (viralChallengeOpen)
         {
             UpdateViralChallenge();
@@ -1688,7 +1718,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int PendingPhoneMessageContact()
     {
-        if (internetChallengeContactUnread)
+        if (InternetChallengeContactHasUnread())
             return InternetChallengeContactIndex;
         // The post-Street Story message must be read before the boss starts
         // the DREAM conversation. It is a character beat, not a new job.
@@ -1798,6 +1828,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 (Screen.height - canvasHeight * scale) * 0.5f, 0),
             Quaternion.identity,
             new Vector3(scale, scale, 1));
+
+        // Force standalone IMGUI to begin every pass without the tooltip from
+        // the previous hovered control. Any real control drawn below replaces
+        // this marker during the same pass.
+        GUI.Label(new Rect(-2048f, -2048f, 5276f, 4856f),
+            new GUIContent("", TooltipResetMarker), GUIStyle.none);
 
         if (viralChallengeOpen)
         {

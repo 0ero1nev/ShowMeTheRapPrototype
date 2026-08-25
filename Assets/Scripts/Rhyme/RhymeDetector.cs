@@ -49,8 +49,8 @@ public sealed class RhymeDetector
             return RhymeResult.Create(RhymeType.None, ending1, ending2,
                 "No pronounceable ending was found.");
         if (language1 != language2)
-            return RhymeResult.Create(RhymeType.None, ending1, ending2,
-                "The two ending tokens use different languages.");
+            return CrossLanguageRhymeMatcher.Compare(text1, language1,
+                text2, language2, comparisonConfig);
 
         var analyzer = language1 == RhymeLanguage.Chinese
             ? chineseAnalyzer : englishAnalyzer;

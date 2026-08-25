@@ -748,40 +748,40 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (beatEvents.Count < 4)
             return SettingsText(
-                "继续，先把一小节的骨架说完整。",
-                "KEEP GOING. GIVE ME THE WHOLE BAR." );
+                "继续。先打一小节。",
+                "KEEP GOING. PLAY THE WHOLE BAR." );
         if (kick == 0)
             return SettingsText(
-                "上面有声音，下面还没重心。补一颗 Kick。",
-                "THE TOP IS MOVING, BUT IT NEEDS WEIGHT. ADD A KICK.");
+                "少 Kick。补一颗。",
+                "NO KICK YET. ADD ONE.");
         if (snare == 0)
             return SettingsText(
-                "Kick 已经往前走了，再加一颗 Snare，让节奏有个回答。",
-                "THE KICK IS MOVING. ADD A SNARE SO THE RHYTHM ANSWERS BACK.");
+                "少 Snare。补一颗，别跟 Kick 同时下。",
+                "NO SNARE YET. ADD ONE AWAY FROM THE KICK.");
         if (hat == 0 && beatEvents.Count >= 7)
             return SettingsText(
-                "骨架站住了。加一点 Hi-Hat，把速度带出来。",
-                "THE FRAME IS SOLID. ADD HI-HAT TO BRING OUT THE MOTION.");
+                "鼓够了。加一点 Hi-Hat。",
+                "THE DRUMS WORK. ADD A LITTLE HI-HAT.");
         if (beatEvents.Count >= 3)
         {
             var last = beatEvents[beatEvents.Count - 1].time;
             var previous = beatEvents[beatEvents.Count - 2].time;
             if (last - previous < .075f)
                 return SettingsText(
-                    "别把声音都挤在一起。留一点空，下一下才有重量。",
-                    "DON'T CROWD EVERY HIT. LEAVE SPACE SO THE NEXT ONE HAS WEIGHT.");
+                    "太挤。下一下晚一点。",
+                    "TOO CROWDED. PLAY THE NEXT HIT LATER.");
         }
         if (beatBossPocket >= .78f)
             return SettingsText(
-                "对，就在这个 Pocket 里。稳住，别突然抢拍。",
-                "THAT'S THE POCKET. HOLD IT AND DON'T RUSH.");
+                "这个拍子准。别抢。",
+                "THE TIMING IS RIGHT. DON'T RUSH.");
         if (beatBossPocket >= .52f)
             return SettingsText(
-                "开始像一段 Beat 了。下一下别追着上一下跑。",
-                "IT'S STARTING TO FEEL LIKE A BEAT. DON'T CHASE THE LAST HIT.");
+                "比刚才好。下一下别追上一下。",
+                "BETTER. DON'T CHASE THE PREVIOUS HIT.");
         return SettingsText(
-            "我听见想法了。把每一下放得再果断一点。",
-            "I HEAR THE IDEA. PLACE EACH HIT WITH MORE INTENT.");
+            "拍点还偏。每一下打准。",
+            "THE TIMING IS STILL OFF. PLACE EACH HIT CLEANLY.");
     }
 
     private float CalculateBeatPadPocket()
@@ -1368,8 +1368,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             drumAlignment = noteCount > 0 ? alignmentTotal / noteCount : 0f,
             repetition = Mathf.Max(repeatedPitchScore * .72f, mirroredScore),
             pitchRange = noteCount > 1 ? (maxPitch - minPitch) / 4f : 0f,
-            pitchShares = shares
+            pitchShares = shares,
+            hasTimbreAttributes = true,
+            timbreAttributes = ActiveMelodyTimbreAttributes()
         });
+    }
+
+    private SoundTimbreAttributes ActiveMelodyTimbreAttributes()
+    {
+        var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
+        if (customSlot >= 0 && customSlot < customMelodySampleTimbres.Length)
+            return customMelodySampleTimbres[customSlot];
+        if (melodyInstrument >= 0 &&
+            melodyInstrument < melodyInstrumentTimbres.Length)
+            return melodyInstrumentTimbres[melodyInstrument];
+        return new SoundTimbreAttributes(50, 50, 50, 0);
     }
 
     private void SyncMelodyAttributeScores()
@@ -1619,25 +1632,25 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string BuildBeatSuggestion(BeatAnalysisResult result)
     {
         if (result.kickCount == 0)
-            return SettingsText("加一颗 Kick，把重心压下来。",
-                "ADD A KICK TO GIVE THE BEAT SOME WEIGHT.");
+            return SettingsText("少 Kick。先加一颗。",
+                "NO KICK. ADD ONE.");
         if (result.snareCount == 0)
-            return SettingsText("在第二拍或第四拍试一颗 Snare，让节奏有个回答。",
-                "TRY A SNARE ON BEAT TWO OR FOUR SO THE RHYTHM ANSWERS BACK.");
+            return SettingsText("少 Snare。第二拍或第四拍加一颗。",
+                "NO SNARE. ADD ONE ON BEAT TWO OR FOUR.");
         if (result.hatCount == 0)
-            return SettingsText("加一点 Hi-Hat，把速度感带出来。",
-                "ADD SOME HI-HAT TO BRING OUT THE MOTION.");
+            return SettingsText("少 Hi-Hat。先加两颗。",
+                "NO HI-HAT. ADD TWO HITS.");
         if (result.density > .60f)
-            return SettingsText("删掉几颗声音，给 Kick 和 Snare 留点空气。",
-                "REMOVE A FEW HITS AND GIVE THE KICK AND SNARE SOME AIR.");
+            return SettingsText("太密。删两颗 Hi-Hat。",
+                "TOO DENSE. REMOVE TWO HI-HATS.");
         if (result.repeatsSecondHalf)
-            return SettingsText("后八格别完全照抄，最后四格换一颗 Kick。",
-                "CHANGE ONE KICK IN THE LAST FOUR STEPS SO THE LOOP CAN TURN AROUND.");
+            return SettingsText("太像复制。最后四格换一颗 Kick。",
+                "TOO REPETITIVE. MOVE ONE KICK IN THE LAST FOUR STEPS.");
         if (result.hatCount >= 8 && result.hatCount % 2 == 0)
-            return SettingsText("Hi-Hat 很规整，可以在最后四格做一次变化。",
-                "THE HI-HAT IS STEADY. TRY A SMALL CHANGE IN THE LAST FOUR STEPS.");
-        return SettingsText("先别继续加。播放一遍，听听现在的留白。",
-            "DON'T ADD MORE YET. PLAY IT BACK AND LISTEN TO THE SPACE.");
+            return SettingsText("Hi-Hat 太规律。最后四格改一颗。",
+                "THE HI-HAT IS TOO REGULAR. CHANGE ONE HIT IN THE LAST FOUR STEPS.");
+        return SettingsText("够了。先听一圈。",
+            "THAT'S ENOUGH. PLAY ONE LOOP.");
     }
 
     private BossComment BuildBossComment(BeatAnalysisResult result)
@@ -1648,32 +1661,32 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         };
 
         if (result.kickCount + result.snareCount + result.hatCount == 0)
-            comment.comment = SettingsText("现在还是空的，我还听不出方向。",
-                "IT'S STILL EMPTY. I CAN'T HEAR A DIRECTION YET.");
+            comment.comment = SettingsText("还是空的。先打一颗 Kick。",
+                "STILL EMPTY. START WITH ONE KICK.");
         else if (result.grooveStyle == "BOOM BAP")
             comment.comment = SettingsText(
-                "第二拍和第四拍的 Snare 很稳，这个鼓点有经典 Hip-Hop 的骨架。",
-                "THE SNARE IS SOLID ON TWO AND FOUR. THIS HAS A CLASSIC HIP-HOP FRAME.");
+                "二四拍的 Snare 对。这个可以留。",
+                "THE SNARE IS RIGHT ON TWO AND FOUR. KEEP IT.");
         else if (result.grooveStyle == "TRAP")
             comment.comment = SettingsText(
-                "高速 Hi-Hat 把速度感撑起来了，这个 Beat 已经有明显的 Trap 方向。",
-                "THE FAST HI-HAT CARRIES THE MOTION. THIS BEAT IS LEANING INTO TRAP.");
+                "Hi-Hat 够快，Trap 方向对。先别加。",
+                "THE HI-HAT IS FAST ENOUGH FOR TRAP. DON'T ADD MORE.");
         else if (result.grooveStyle == "EXPERIMENTAL")
             comment.comment = SettingsText(
-                "Kick 没有走直线，这个错位挺有意思，节奏有自己的想法。",
-                "THE KICK DOESN'T WALK A STRAIGHT LINE. THAT OFFSET GIVES IT A VOICE.");
+                "Kick 没走直线。这个错位可以留。",
+                "THE KICK IS OFF THE GRID. KEEP THAT OFFSET.");
         else if (result.energy < .38f)
             comment.comment = SettingsText(
-                "这个鼓点留了不少空间，比较松弛，适合叙事型 Rap。",
-                "THIS BEAT LEAVES ROOM. IT FEELS RELAXED AND SUITS STORYTELLING.");
+                "鼓比较松，适合叙事。先这样。",
+                "THE DRUMS ARE LOOSE ENOUGH FOR STORYTELLING. LEAVE THEM.");
         else if (result.energy >= .68f)
             comment.comment = SettingsText(
-                "鼓的能量很直接，放在 Battle 或现场里会比较有冲击力。",
-                "THE DRUM ENERGY IS DIRECT. THIS COULD HIT HARD IN A BATTLE OR LIVE SET.");
+                "鼓够硬，适合 Battle。别再加了。",
+                "THE DRUMS HIT HARD ENOUGH FOR A BATTLE. DON'T ADD MORE.");
         else
             comment.comment = SettingsText(
-                "Kick、Snare 和 Hi-Hat 各自都有位置，节奏已经站住了。",
-                "KICK, SNARE, AND HI-HAT EACH HAVE A PLACE. THE GROOVE IS STANDING UP.");
+                "Kick、Snare、Hi-Hat 分得开。这个可以。",
+                "KICK, SNARE, AND HI-HAT ARE DISTINCT. THIS WORKS.");
 
         comment.advice = result.suggestion;
         return comment;
@@ -1693,32 +1706,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 var trackName = ArrangementTrackName(track);
                 var stepLabel = ArrangementStepLabel(step);
                 var waitingZh = beatBossMelodyWaitMentioned
-                    ? "" : " Melody 还没进场，先听鼓本身。";
+                    ? "" : " Melody 还没录，先听鼓。";
                 var waitingEn = beatBossMelodyWaitMentioned
-                    ? "" : " THE MELODY ISN'T IN YET, SO LISTEN TO THE DRUMS THEMSELVES.";
+                    ? "" : " THE MELODY ISN'T RECORDED YET. JUDGE THE DRUMS.";
                 beatBossMelodyWaitMentioned = true;
                 if (!added)
                     comment.comment = SettingsText(
-                        $"拿掉{stepLabel}的 {trackName}，循环松开了一点。{waitingZh}",
-                        $"REMOVING THE {trackName.ToUpperInvariant()} AT {stepLabel} " +
-                        $"OPENS THE LOOP UP.{waitingEn}");
+                        $"{stepLabel}的 {trackName} 删得对。{waitingZh}",
+                        $"REMOVING THE {trackName.ToUpperInvariant()} AT {stepLabel} WORKS.{waitingEn}");
                 else if (track == 0)
                     comment.comment = SettingsText(
-                        $"{stepLabel}这颗 Kick 把循环的重心钉住了。{waitingZh}",
-                        $"THE KICK AT {stepLabel} PINS DOWN THE LOOP'S CENTER.{waitingEn}");
+                        $"{stepLabel}的 Kick 位置对。{waitingZh}",
+                        $"THE KICK AT {stepLabel} IS IN THE RIGHT PLACE.{waitingEn}");
                 else if (track == 1 && (step == 4 || step == 12))
                     comment.comment = SettingsText(
-                        $"{stepLabel}这颗 Snare 把回拍立起来了。{waitingZh}",
-                        $"THE SNARE AT {stepLabel} SETS UP THE BACKBEAT.{waitingEn}");
+                        $"{stepLabel}的 Snare 准。{waitingZh}",
+                        $"THE SNARE AT {stepLabel} IS RIGHT.{waitingEn}");
                 else if (track == 1)
                     comment.comment = SettingsText(
-                        $"{stepLabel}这颗 Snare 没走标准回拍，循环开始有点歪劲。{waitingZh}",
-                        $"THE SNARE AT {stepLabel} DODGES THE USUAL BACKBEAT AND " +
-                        $"GIVES THE LOOP A CROOKED EDGE.{waitingEn}");
+                        $"{stepLabel}的 Snare 偏了。听一圈再定。{waitingZh}",
+                        $"THE SNARE AT {stepLabel} IS OFF THE BACKBEAT. PLAY THE LOOP.{waitingEn}");
                 else
                     comment.comment = SettingsText(
-                        $"{stepLabel}这颗 Hi-Hat 把循环往前推了。{waitingZh}",
-                        $"THE HI-HAT AT {stepLabel} PUSHES THE LOOP FORWARD.{waitingEn}");
+                        $"{stepLabel}的 Hi-Hat 可以留。{waitingZh}",
+                        $"KEEP THE HI-HAT AT {stepLabel}.{waitingEn}");
                 // The right-hand response panel already says that Melody is
                 // waiting. A second instruction here only repeats the same
                 // instrument and step, so keep the boss reaction to one idea.
@@ -1727,8 +1738,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             else
             {
                 comment.comment = SettingsText(
-                    "鼓点已经记下了，但 Melody 还是空的，现在还谈不上互相回应。",
-                    "THE DRUM LOOP IS CAPTURED, BUT THE EMPTY MELODY HAS NOTHING TO ANSWER WITH YET.");
+                    "鼓已经录了，Melody 还是空的。",
+                    "THE DRUM LOOP IS RECORDED. THE MELODY IS EMPTY.");
                 comment.advice = SettingsText(
                     "先在第 1 拍第 1 格的 STEADY 画一个 2 格长音符。",
                     "DRAW ONE 2-STEP STEADY NOTE AT BEAT 1.1.");
@@ -1742,33 +1753,36 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (MelodyStartsAtStep(step))
             {
                 SetArrangementResponse("MELODY RESPONSE", "↑ IMPACT",
-                    "KICK LIFTS THE MELODY", 1);
+                    "KICK AND NOTE MATCH", 1);
                 comment.comment = SettingsText(
-                    $"这颗 Kick 正好顶在旋律起点，{ArrangementStepLabel(step)}更有重量了。",
-                    $"THAT KICK SUPPORTS THE MELODY START AT {ArrangementStepLabel(step)}.");
+                    $"这颗 Kick 和旋律同时下。{ArrangementStepLabel(step)}可以留。",
+                    $"THE KICK AND MELODY HIT TOGETHER AT {ArrangementStepLabel(step)}. KEEP IT.");
             }
             else if (beat.density >= .34f && melody.brightness >= .65f)
             {
-                SetArrangementResponse("MELODY RESPONSE", "↓ SPACE",
+                SetArrangementResponse("MELODY RESPONSE", "↓ CLARITY",
                     "BRIGHT MELODY FEELS CROWDED", -1);
                 comment.comment = SettingsText(
-                    "旋律已经够亮了，这颗 Kick 再一压，主线就挤了。",
-                    "THE MELODY IS ALREADY BRIGHT; THIS KICK MAKES THE MAIN LINE FEEL CROWDED.");
+                    "Kick 抢旋律了。",
+                    "THE KICK COVERS THE MELODY.");
             }
             else
             {
                 SetArrangementResponse("MELODY RESPONSE", "↑ ENERGY",
                     "MELODY FEELS STRONGER", 1);
                 comment.comment = SettingsText(
-                    "这颗 Kick 一顶，旋律立马站稳了。",
-                    "THE EXTRA KICK GIVES THE MELODY A CLEARER CENTER AND MORE ENERGY.");
+                    "这颗 Kick 可以留。",
+                    "KEEP THIS KICK.");
             }
-            comment.advice = unsupportedStep >= 0 && early
+            comment.advice = beat.density >= .34f && melody.brightness >= .65f &&
+                             !MelodyStartsAtStep(step)
+                ? SettingsText("把这颗 Kick 移一格。",
+                    "MOVE THIS KICK BY ONE STEP.")
+                : unsupportedStep >= 0 && early
                 ? SettingsText(
                     $"下一步只做一件事：在{ArrangementStepLabel(unsupportedStep)}再加 1 颗 Kick。",
                     $"NEXT, ADD EXACTLY ONE KICK AT {ArrangementStepLabel(unsupportedStep)}.")
-                : SettingsText("先播放一遍，不要马上继续堆 Kick。",
-                    "PLAY IT ONCE BEFORE ADDING ANOTHER KICK.");
+                : "";
             return comment;
         }
 
@@ -1780,19 +1794,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 clashes ? "SNARE COVERS THE PHRASE" : "MELODY HAS AN ANSWER",
                 clashes ? -1 : 1);
             comment.comment = clashes
-                ? SettingsText("Snare 和旋律同时抢这个落点，旋律的轮廓被盖住了。",
-                    "THE SNARE AND MELODY FIGHT FOR THE SAME LANDING.")
-                : SettingsText("这颗 Snare 一回嘴，前后两句就接上了。",
-                    "THIS SNARE ANSWERS THE MELODY AND CLARIFIES THE PHRASE.");
+                ? SettingsText("Snare 和旋律撞了。",
+                    "THE SNARE AND MELODY COLLIDE.")
+                : SettingsText("这颗 Snare 正好接在旋律后面。可以留。",
+                    "THIS SNARE FOLLOWS THE MELODY. KEEP IT.");
             var target = step < 8 ? 4 : 12;
             comment.advice = clashes && step != target
                 ? SettingsText($"把它移到{ArrangementStepLabel(target)}，只移动这一颗。",
                     $"MOVE ONLY THIS SNARE TO {ArrangementStepLabel(target)}.")
                 : unsupportedStep >= 0 && early
-                    ? SettingsText($"在{ArrangementStepLabel(unsupportedStep)}加 1 颗 Kick 托住旋律。",
-                        $"ADD ONE KICK AT {ArrangementStepLabel(unsupportedStep)} TO ANCHOR THE MELODY.")
-                    : SettingsText("保持这个位置，先听完整的一圈。",
-                        "KEEP IT THERE AND LISTEN TO A FULL LOOP.");
+                    ? SettingsText($"在{ArrangementStepLabel(unsupportedStep)}加 1 颗 Kick。",
+                        $"ADD ONE KICK AT {ArrangementStepLabel(unsupportedStep)}.")
+                    : "";
             return comment;
         }
 
@@ -1801,45 +1814,44 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var crowded = beat.density >= .38f || melody.density >= .75f;
             SetArrangementResponse("MELODY RESPONSE",
                 crowded ? "↓ CLARITY" : "↑ MOTION",
-                crowded ? "MELODY NEEDS MORE AIR" : "MELODY MOVES FORWARD",
+                crowded ? "MELODY IS HARD TO HEAR" : "HI-HAT TIMING WORKS",
                 crowded ? -1 : 1);
             comment.comment = crowded
                 ? SettingsText("Hi-Hat 太密，旋律的长短变化听不清了。",
                     "THE HI-HAT IS TOO DENSE TO HEAR THE MELODY SHAPE.")
-                : SettingsText("Hi-Hat 把速度带起来了，旋律开始往前走。",
-                    "THE HI-HAT ADDS MOTION AND PULLS THE MELODY FORWARD.");
+                : SettingsText("这颗 Hi-Hat 可以留。",
+                    "KEEP THIS HI-HAT.");
             comment.advice = crowded
                 ? SettingsText($"先删掉{ArrangementStepLabel(step)}这 1 颗 Hi-Hat。",
                     $"REMOVE ONLY THE HI-HAT AT {ArrangementStepLabel(step)}.")
-                : SettingsText("先保持这个密度，再听一遍旋律是否还清楚。",
-                    "KEEP THIS DENSITY AND CHECK THAT THE MELODY STAYS CLEAR.");
+                : "";
             return comment;
         }
 
         if (track >= 0 && !added)
         {
-            SetArrangementResponse("MELODY RESPONSE", "↑ SPACE",
-                "MELODY CAN BREATHE", 1);
+            SetArrangementResponse("MELODY RESPONSE", "↑ CLARITY",
+                "MELODY IS CLEARER", 1);
             comment.comment = SettingsText(
-                $"删掉{ArrangementStepLabel(step)}的 {ArrangementTrackName(track)} 后，旋律多了一点呼吸。",
-                $"REMOVING THE {ArrangementTrackName(track).ToUpperInvariant()} AT {ArrangementStepLabel(step)} GIVES THE MELODY AIR.");
-            comment.advice = SettingsText("先播放一圈；如果主线更清楚，就别把它补回去。",
-                "PLAY ONE LOOP. IF THE MELODY IS CLEARER, LEAVE THAT SPACE OPEN.");
+                $"删掉{ArrangementStepLabel(step)}的 {ArrangementTrackName(track)} 后，旋律更清楚。",
+                $"THE MELODY IS CLEARER WITHOUT THE {ArrangementTrackName(track).ToUpperInvariant()} AT {ArrangementStepLabel(step)}.");
+            comment.advice = SettingsText("别补回去。",
+                "DON'T PUT IT BACK.");
             return comment;
         }
 
         if (unsupportedStep >= 0)
         {
             SetArrangementResponse("MELODY RESPONSE", "↔ NEEDS ANCHOR",
-                "ONE NOTE IS FLOATING", 0);
+                "ADD ONE KICK", 0);
             comment.advice = SettingsText(
-                $"在{ArrangementStepLabel(unsupportedStep)}加 1 颗 Kick，先让旋律落地。",
-                $"ADD ONE KICK AT {ArrangementStepLabel(unsupportedStep)} TO ANCHOR THE MELODY.");
+                $"{ArrangementStepLabel(unsupportedStep)}少一颗 Kick。加上。",
+                $"ADD ONE KICK AT {ArrangementStepLabel(unsupportedStep)}.");
         }
         else
         {
             SetArrangementResponse("MELODY RESPONSE", "↑ CONNECTED",
-                "RHYTHM SUPPORTS THE PHRASE", 1);
+                "RHYTHM MATCHES THE PHRASE", 1);
         }
         return comment;
     }
@@ -1853,8 +1865,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("BEAT RESPONSE", "↓ FOCUS",
                 "MELODY IS EMPTY", -1);
-            comment.comment = SettingsText("旋律都删没了，鼓只能跟空气聊天。",
-                "WITH THE MELODY EMPTY, THE DRUMS HAVE NOTHING TO ANSWER.");
+            comment.comment = SettingsText("Melody 删空了。",
+                "THE MELODY IS EMPTY.");
             comment.advice = SettingsText(
                 "在第 1 拍第 1 格的 STEADY 加一个 2 格长音符。",
                 "ADD ONE 2-STEP STEADY NOTE AT BEAT 1.1.");
@@ -1863,22 +1875,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (removed)
         {
-            SetArrangementResponse("BEAT RESPONSE", "↑ SPACE",
-                "DRUMS BREATHE MORE", 1);
-            comment.comment = SettingsText("这颗音一拿掉，鼓和旋律终于能喘口气了。",
-                "REMOVING THAT NOTE MAKES THE SPACE BETWEEN DRUMS AND MELODY CLEARER.");
-            comment.advice = SettingsText("先听一圈，别急着把空位补回去。",
-                "PLAY ONE LOOP BEFORE FILLING THE GAP AGAIN.");
+            SetArrangementResponse("BEAT RESPONSE", "↑ CLARITY",
+                "DRUMS ARE CLEARER", 1);
+            comment.comment = SettingsText("这颗音删得对。",
+                "REMOVING THIS NOTE WORKS.");
+            comment.advice = SettingsText("别补回去。",
+                "DON'T PUT IT BACK.");
             return comment;
         }
 
         if (melody.brightness >= .68f &&
             (beat.density >= .25f || beat.energy >= .58f))
         {
-            SetArrangementResponse("BEAT RESPONSE", "↓ SPACE",
-                "BRIGHT MELODY NEEDS AIR", -1);
-            comment.comment = SettingsText("这旋律已经够亮了，鼓再塞就要抢戏。",
-                "THIS MELODY IS VERY BRIGHT; THE DRUMS SHOULD BE SIMPLER.");
+            SetArrangementResponse("BEAT RESPONSE", "↓ CLARITY",
+                "DRUMS ARE TOO BUSY", -1);
+            comment.comment = SettingsText("旋律太亮，鼓也太满。",
+                "THE MELODY IS BRIGHT AND THE DRUMS ARE TOO BUSY.");
             if (FindDrumHitToRemove(out var removeTrack, out var removeStep))
                 comment.advice = SettingsText(
                     $"先删掉{ArrangementStepLabel(removeStep)}的 1 颗 {ArrangementTrackName(removeTrack)}，其他位置别动。",
@@ -1893,8 +1905,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("BEAT RESPONSE", "↓ CLARITY",
                 "MELODY IS TOO BUSY", -1);
-            comment.comment = SettingsText("旋律塞太满，鼓的重拍都快被埋了。",
-                "THE MELODY IS SO BUSY THAT THE DRUM ACCENTS DISAPPEAR.");
+            comment.comment = SettingsText("旋律太满，鼓点听不清。",
+                "THE MELODY IS TOO BUSY. THE DRUM HITS ARE HARD TO HEAR.");
             comment.advice = SettingsText(
                 $"先缩短{ArrangementStepLabel(step)}这个音符 2 格，不要再加新音符。",
                 $"SHORTEN THE NOTE AT {ArrangementStepLabel(step)} BY 2 STEPS; ADD NOTHING ELSE.");
@@ -1906,9 +1918,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             var anchorStep = unsupportedStep >= 0 ? unsupportedStep : melody.firstStep;
             SetArrangementResponse("BEAT RESPONSE", "↔ NEEDS WEIGHT",
-                "MELODY NEEDS A KICK", 0);
-            comment.comment = SettingsText("旋律出来了，脚底下还是空的。",
-                "THE MELODY IS THERE, BUT IT STILL NEEDS WEIGHT UNDER IT.");
+                "KICK IS MISSING", 0);
+            comment.comment = SettingsText("这颗音下面没有 Kick。",
+                "THERE IS NO KICK UNDER THIS NOTE.");
             comment.advice = SettingsText(
                 $"在{ArrangementStepLabel(anchorStep)}加 1 颗 Kick，先只加这一颗。",
                 $"ADD EXACTLY ONE KICK AT {ArrangementStepLabel(anchorStep)}.");
@@ -1919,8 +1931,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("BEAT RESPONSE", "↓ LOW END",
                 "KICK AND MELODY FEEL HEAVY", -1);
-            comment.comment = SettingsText("旋律压这么低，Kick 还一堆，低频全堵上了。",
-                "THE MELODY IS LOW AND THE KICKS ARE DENSE; THE LOW END IS MASKING ITSELF.");
+            comment.comment = SettingsText("下面糊了。",
+                "THE LOW END IS MUDDY.");
             if (FindDrumHitToRemove(out var removeTrack, out var removeStep))
                 comment.advice = SettingsText(
                     $"先删掉{ArrangementStepLabel(removeStep)}的 1 颗 {ArrangementTrackName(removeTrack)}。",
@@ -1930,16 +1942,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var aligned = step >= 0 && pattern[0, step];
         SetArrangementResponse("BEAT RESPONSE",
-            aligned ? "↑ LOCKED" : "↑ BALANCE",
-            aligned ? "KICK SUPPORTS THE NOTE" : "BEAT LEAVES ROOM",
+            aligned ? "↑ MATCHED" : "↑ CLEAR",
+            aligned ? "KICK AND NOTE MATCH" : "NOTE DOESN'T COVER DRUMS",
             1);
         comment.comment = aligned
-            ? SettingsText("这颗音跟 Kick 一起落，开头一下就站稳了。",
-                "THIS NOTE LANDS WITH THE KICK, SO THE PHRASE HAS A CLEAR START.")
-            : SettingsText("这颗音没跟鼓抢位置，前后终于能聊起来了。",
-                "THE MELODY AND DRUMS LEAVE ROOM FOR EACH OTHER.");
-        comment.advice = SettingsText("先放一圈，别急着再动。",
-            "PLAY A FULL LOOP BEFORE MAKING THE NEXT CHANGE.");
+            ? SettingsText("这颗音和 Kick 同时下。这个可以。",
+                "THIS NOTE HITS WITH THE KICK. KEEP IT.")
+            : SettingsText("这个音没抢鼓。可以留。",
+                "THIS NOTE DOESN'T COVER THE DRUMS. KEEP IT.");
+        comment.advice = "";
         return comment;
     }
 
@@ -2132,17 +2143,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "empty_melody");
         else if (removed)
             SetBeatReactionFeature(request, "RemovedNoteCreatesSpace", "NoticeRemovedNote",
-                request.focus, stepLabel, "removing this note gives drums more space",
+                request.focus, stepLabel, "removing this note makes the drums clearer",
                 "removed_note");
         else if (melodyGrooveScore >= 70 && melodyEmotionScore < 50)
         {
             SetBeatReactionFeature(request, "GrooveWithoutEmotion",
                 "ConnectBeatAndMelody", request.focus, stepLabel,
-                "melody locks to the drums but has little pitch expression",
+                "melody hits the drum timing but has little pitch expression",
                 "groove_without_emotion");
             request.fallback = SettingsText(
-                "鼓跟得挺紧，但这旋律一点脾气都没有。把一颗音往DARK或AIRY推，再听一圈。",
-                "THE DRUM LOCK IS TIGHT, BUT THE MELODY HAS NO ATTITUDE. PUSH ONE NOTE TOWARD DARK OR AIRY, THEN LOOP IT.");
+                "鼓和旋律拍点对，但旋律太平。把一颗音换成 DARK 或 AIRY。",
+                "THE DRUM AND MELODY TIMING MATCH, BUT THE MELODY IS FLAT. CHANGE ONE NOTE TO DARK OR AIRY.");
         }
         else if (melodyEmotionScore >= 75 && melodyGrooveScore < 55)
         {
@@ -2151,18 +2162,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "pitch movement is expressive but note starts miss drum support",
                 "emotion_without_pocket");
             request.fallback = SettingsText(
-                "情绪有了，落点还在飘。把一颗音往最近的Kick靠，不用把整段改平。",
-                "THE FEELING IS THERE, BUT THE LANDINGS FLOAT. MOVE ONE NOTE TOWARD THE NEAREST KICK—DON'T FLATTEN THE WHOLE PHRASE.");
+                "旋律变化可以，拍点偏了。把一颗音移到最近的 Kick。",
+                "THE MELODY CHANGES WORK, BUT THE TIMING IS OFF. MOVE ONE NOTE TO THE NEAREST KICK.");
         }
         else if (melodyCatchyScore >= 80)
         {
             SetBeatReactionFeature(request, "HookTakesShape",
                 "PraiseSpecificHook", request.focus, stepLabel,
-                "repetition and space create a memorable melody shape",
+                "the repeated phrase is easy to remember",
                 "hook_shape");
             request.fallback = SettingsText(
-                "这个Hook已经会自己回来。先别继续塞音，完整放一圈。",
-                "THAT HOOK ALREADY COMES BACK ON ITS OWN. STOP ADDING NOTES AND PLAY THE FULL LOOP.");
+                "这个 Hook 记得住。别再加音。",
+                "THIS HOOK IS MEMORABLE. DON'T ADD MORE NOTES.");
         }
         else if (melody.brightness >= .68f &&
                  (beat.density >= .25f || beat.energy >= .58f))
@@ -2373,11 +2384,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"RECENT JOKE KEYS TO AVOID: {recentKeys}\n" +
                 "Write 1-2 short spoken sentences. React only to PRIMARY FEATURE. " +
                 "Keep the required opening exactly as written. Prove you noticed the exact edited instrument, " +
-                "step, or melody register. Explain one audible consequence and give at most one " +
-                "concrete next edit. Do not explain the task, praise the player, list scores, or sound like a report. " +
+                "step, or melody register. Use plain studio verbs: keep, remove, move, add, early, late, " +
+                "covers, collides, or misses. One judgment may name at most one music concept and one next action. " +
+                "Do not use producer metaphors about standing, breathing, space, floors, floating, locking, " +
+                "supporting, carrying, lifting, or finding a voice. Do not explain the task, praise the player, " +
+                "list scores, or sound like a report. " +
                 "Never say good feeling, nice energy, keep trying, lots of potential, amazing, talent, " +
                 "overall, designed, perfectly, suggestion, or recommendation. " +
-                "Tone sample only: That landing gave the melody a floor. Now it stops floating. " +
+                "Tone sample only: The kick covers the melody. Move it one step later. " +
                 "Output only the boss response.";
         return "/no_think\n" +
             "你是地下说唱厂牌老板，就坐在玩家旁边听 Beat。像真人制作人随口点评：短、狠、" +
@@ -2396,15 +2410,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             $"{requiredOpening}\n" +
             $"最近回复，禁止重复句式：\n{recent}\n" +
             $"最近笑点Key，禁止复用：{recentKeys}\n" +
-            "只写1到2句口语短句，每句尽量不超过24个汉字，只回应唯一主要特征。保留指定开头，" +
-            "必须证明你听到了具体乐器、拍位或旋律高低。像人在控制台前脱口而出，多用“顶、压、挤、" +
-            "托、飘、拽、站住、喘口气”，少用抽象名词。说清一个听感后果，最多给一个具体动作。" +
+            "只写1到2句口语短句，每句尽量不超过20个汉字，只回应唯一主要特征。保留指定开头，" +
+            "必须证明你听到了具体乐器、拍位或旋律高低。语言像录音棚里直接改 Beat：判断短，动作明确。" +
+            "动作词优先：留、删、移、换、加、别加、往前、往后、早了、晚了、撞了、抢了、糊了。" +
+            "一句评价最多一个音乐概念和一个动作。不要用拟人、空间或支撑类比喻。" +
             "不要复述数据，不要解释原理，不要表扬玩家，不要写成制作报告。不要说“旋律音符”，" +
             "改说“这颗音”或“这下”。禁止使用：支撑点、起始鼓点、使得、更加、原本、从而、" +
             "呈现出、形成了、互相连接、节奏感、饱满和有力、很有感觉、" +
             "能量不错、继续努力、很有潜力、整体、可以加强节奏、太棒、真有天赋、这是基于、" +
-            "设计者、创意结果、完美、建议、听感上。口吻示例只用于学习语气，禁止照抄：" +
-            "这颗DEEP落在第一拍——Kick一顶，整句就站住了。先别加，听一圈。只输出老板台词。";
+            "设计者、创意结果、完美、建议、听感上、给住了、站住了、站稳了、撑起来、托住、" +
+            "顶住、呼吸、喘口气、有空间、留空间、锁住了、开始说话、情绪出来了、律动出来了。" +
+            "口吻示例只用于学习语气，禁止照抄：Kick 和 Melody 撞了。往后一格。只输出老板台词。";
     }
 
     private static string BeatBossRequiredOpening(
@@ -2417,12 +2433,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (reaction.source == "MELODY")
             return english
                 ? reaction.requiredTerm2 + " AT " + reaction.requiredTerm + "—"
-                : "这颗 " + reaction.requiredTerm2 + " 落在" +
-                  reaction.requiredTerm + "——";
+                : reaction.requiredTerm + "的 " + reaction.requiredTerm2 + "——";
         return english
             ? reaction.requiredTerm + " AT " + reaction.requiredTerm2 + "—"
-            : "这下 " + reaction.requiredTerm + " 落在" +
-              reaction.requiredTerm2 + "——";
+            : reaction.requiredTerm2 + "的 " + reaction.requiredTerm + "——";
     }
 
     private static string BeatBossCategoryInstruction(string category,
@@ -2440,8 +2454,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (category == "PraiseSpecificLock" ||
             category == "PraiseSpecificPocket")
             return english
-                ? "Name the exact landing that locks together and say why that landing works."
-                : "点名对上的具体落点，并说清这个落点为什么成立。";
+                ? "Name the exact matching hit, say it is right, and tell the player to keep it."
+                : "点名对上的具体落点，直接说“对”或“准”，再让玩家保留。";
         if (category == "RequestOneConcreteFix")
             return english
                 ? "Request exactly one instrument at one concrete step."
@@ -2520,6 +2534,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             rejectReason = "response did not behave like " + reaction.category;
             return false;
         }
+        if (BossBeatVoicePolicy.TryFindAiMetaphor(response,
+                out var aiMetaphor))
+        {
+            rejectReason = "AI producer metaphor: " + aiMetaphor;
+            return false;
+        }
         var banned = new[]
         {
             "很有感觉", "能量不错", "继续努力", "很有潜力", "整体来说",
@@ -2570,18 +2590,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return ContainsBossCue(response, "挤", "满", "密", "挡", "抢", "盖",
                 "crowd", "dense", "mask", "fight", "cover");
         if (category == "PraiseSpecificLock" || category == "PraiseSpecificPocket")
-            return ContainsBossCue(response, "一起", "对上", "落", "锁", "稳", "托",
-                "顶", "起点", "卡在", "重合", "together", "land", "lock", "solid",
-                "anchor", "support", "start");
+            return ContainsBossCue(response, "一起", "对上", "同时", "准", "位置对",
+                "可以留", "right", "same hit", "together", "keep it");
         if (category == "RequestOneConcreteFix")
             return ContainsBossCue(response, "一颗", "一个", "加", "放", "one",
                 "add", "place");
         if (category == "NoticeRemovedHit" || category == "NoticeRemovedNote")
-            return ContainsBossCue(response, "删", "移除", "空", "呼吸", "remove",
-                "space", "breathe");
+            return ContainsBossCue(response, "删", "拿掉", "少了", "清楚", "remove",
+                "without", "clear");
         if (category == "ConnectBeatAndMelody")
-            return ContainsBossCue(response, "因为", "所以", "让", "跟着", "同时",
-                "because", "so", "makes", "causes", "with");
+            return ContainsBossCue(response, "因为", "所以", "跟着", "同时", "撞",
+                "抢", "挡", "赶", "拖", "跟不上", "because", "so", "with",
+                "collide", "cover", "rush", "drag");
         return true;
     }
 
@@ -2737,13 +2757,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft,
             padding = new RectOffset(0, 4, 0, 0)
         };
-        GUI.color = Color.white;
-        GUI.Label(new Rect(feedback.x + 14f,
+        var feedbackTextRect = new Rect(feedback.x + 14f,
             feedback.y + (openingGuidance ? 27f : 31f),
             feedback.width - 28f,
             feedback.height - (openingGuidance ? 30f :
-                showMelodyReminder ? 64f : 38f)),
-            VisibleBeatBossFeedback(), feedbackStyle);
+                showMelodyReminder ? 64f : 38f));
+        if (openingGuidance)
+        {
+            var fullGuidance = new GUIContent(beatBossFeedback);
+            while (feedbackStyle.fontSize > 8 &&
+                   feedbackStyle.CalcHeight(fullGuidance,
+                       feedbackTextRect.width) > feedbackTextRect.height)
+                feedbackStyle.fontSize--;
+        }
+        GUI.color = Color.white;
+        GUI.Label(feedbackTextRect, VisibleBeatBossFeedback(), feedbackStyle);
         if (showMelodyReminder)
         {
             var reminder = new Rect(feedback.x + 13f,
@@ -2964,11 +2992,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             comment = raised
                 ? SettingsText(
-                    $"{next} BPM 把鼓往前推了，旋律的空隙也跟着变短了。",
-                    $"{next} BPM PUSHES THE DRUMS FORWARD AND SHORTENS THE MELODY'S BREATHS.")
+                    $"{next} BPM 快了，鼓在赶旋律。",
+                    $"AT {next} BPM, THE DRUMS RUSH THE MELODY.")
                 : SettingsText(
-                    $"{next} BPM 让鼓松开一点，旋律现在有时间把尾音落稳。",
-                    $"{next} BPM LOOSENS THE DRUMS AND GIVES THE MELODY TIME TO LAND."),
+                    $"{next} BPM 慢了，旋律尾音有点拖。",
+                    $"AT {next} BPM, THE MELODY TAIL DRAGS BEHIND THE DRUMS."),
             advice = raised
                 ? SettingsText("先别加音符，播放一圈听旋律有没有开始赶。",
                     "DON'T ADD NOTES YET; PLAY ONE LOOP AND CHECK WHETHER THE MELODY RUSHES.")
@@ -2976,8 +3004,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     "PLAY ONE LOOP; IF THE PHRASE DRAGS, SHORTEN ONE LONG NOTE.")
         };
         SetArrangementResponse("MELODY RESPONSE",
-            raised ? "↑ PRESSURE" : "↑ SPACE",
-            raised ? "PHRASE HAS LESS AIR" : "PHRASE CAN BREATHE",
+            raised ? "↑ RUSHING" : "↓ DRAGGING",
+            raised ? "DRUMS RUSH MELODY" : "MELODY TAIL DRAGS",
             raised ? -1 : 1);
         var request = NewBeatReaction("TEMPO",
             $"CHANGED TEMPO FROM {previous} BPM TO {next} BPM", fallback,
@@ -2988,11 +3016,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         request.requiredTerm = $"{next} BPM";
         request.jokeKey = raised ? "tempo_pressure" : "tempo_space";
         request.reason = raised
-            ? "faster playhead gives melody less space"
-            : "slower playhead gives melody more space";
+            ? "faster playhead makes the drums rush the melody"
+            : "slower playhead makes the melody tail drag";
         request.facts += raised
-            ? "; PrimaryReason=faster playhead gives melody less space"
-            : "; PrimaryReason=slower playhead gives melody more space";
+            ? "; PrimaryReason=faster playhead makes the drums rush the melody"
+            : "; PrimaryReason=slower playhead makes the melody tail drag";
         QueueBeatBossReaction(request);
     }
 

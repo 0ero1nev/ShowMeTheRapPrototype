@@ -972,13 +972,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                (producerCollabActive || producerCollabReleased);
     }
 
+    private bool IsPurchasedMasteredBeatRelease()
+    {
+        return BackboardBeatArrangementLocked;
+    }
+
     private int ReleaseBeatScore()
     {
         // FEAT bypasses the Beat editor because @808ARCHIVE supplies a locked
         // mastered audio file. An empty player pattern therefore means "not
         // editable", not "no beat authored". Score the supplied production as
         // fixed evidence and leave the release outcome to lyrics + delivery.
-        if (IsProducerCollabRelease()) return ProducerCollabBeatScore;
+        if (ImportedBeatScoringPolicy.TryGetFixedScore(
+                IsProducerCollabRelease(), IsPurchasedMasteredBeatRelease(),
+                ProducerCollabBeatScore, out var importedScore))
+            return importedScore;
 
         var kickHits = CountReleasePatternHits(0);
         var snareHits = CountReleasePatternHits(1);
@@ -2146,7 +2154,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     ? "This is not one standout bar; the writing holds together across the full verse."
                     : author == "@pocketwatcher"
                         ? "The delivery, pocket, and emphasis finally operate as one performance."
-                        : "The arrangement has a clear hierarchy and every layer supports the record.";
+                        : "The arrangement is clear, and no layer covers another.";
             if (context.grade == "D")
                 return author == "@barcounter_16"
                     ? "This still reads like a draft; establish one concrete idea before polishing rhyme."
@@ -2164,7 +2172,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     ? "The theme is readable, but the endings stop building a rhyme relationship."
                     : focus == ReleaseCommentFocus.WeakLyrics
                         ? "The theme stays broad; one concrete image would give the verse a center."
-                        : "The rhyme links support the idea instead of replacing it this time.";
+                        : "The rhyme links fit the idea instead of replacing it this time.";
             if (author == "@pocketwatcher")
                 return focus == ReleaseCommentFocus.WeakFlow
                     ? "The second phrase runs dense and lands behind the pocket; trim a few syllables."
@@ -2196,13 +2204,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? "主题能听懂，但几个句尾没有继续建立韵脚关系。"
                 : focus == ReleaseCommentFocus.WeakLyrics
                     ? "主题表达偏泛，再补一个具体物件或动作，整段会更集中。"
-                    : "这次韵脚在支撑表达，没有为了押韵把句子挤变形。";
+                : "这次韵脚贴着表达，没有为了押韵把句子挤变形。";
         if (author == "@pocketwatcher")
             return focus == ReleaseCommentFocus.WeakFlow
                 ? "第二个短句字数偏密，落点明显晚于Pocket，删几个音节会稳很多。"
                 : "这次Delivery贴着鼓走，没有硬抢每一个入口。";
         return focus == ReleaseCommentFocus.HighGroove
-            ? "Kick和Snare建立了可用的Pocket，也给人声留出了位置。"
+            ? "Kick和Snare拍点对，也没抢人声。"
             : "旋律方向成立，但编排还需要一个更明确的主层。";
     }
 
@@ -2558,11 +2566,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (IsProducerCollabRelease())
             return UsesEnglishContent()
                 ? praise
-                    ? "I left space in that beat. You finally knew what to do with it."
-                    : "The beat left you room. Your vocal still showed up late."
+                    ? "The beat was ready. Your vocal followed it this time."
+                    : "The beat was ready. Your vocal still showed up late."
                 : praise
-                    ? "我在这个 Beat 里留了空间，你这次终于知道怎么用了。"
-                    : "Beat 给你留了位置，你的人声还是迟到了。";
+                    ? "这个 Beat 没问题。你的人声这次跟上了。"
+                    : "这个 Beat 没问题。你的人声还是晚了。";
+        if (IsPurchasedMasteredBeatRelease())
+            return UsesEnglishContent()
+                ? praise
+                    ? "The purchased instrumental arrived ready. Your vocal followed it."
+                    : "The instrumental arrived mastered. Your vocal still treated it like a rough demo."
+                : praise
+                    ? "买来的伴奏是成品。你的人声这次跟上了。"
+                    : "伴奏交付时已经是成品了，你的人声还是把它唱成了草稿。";
 
         var kickHits = CountReleasePatternHits(0);
         var snareHits = CountReleasePatternHits(1);
@@ -2571,32 +2587,32 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (UsesEnglishContent())
         {
-            if (kickHits == 0) return "This loop forgot the kick, so the floor never arrived.";
-            if (snareHits == 0) return "The kick asked a question for sixteen steps and the snare never answered.";
-            if (hatHits == 0) return "Kick and snare built the room, but the hats forgot to turn on the lights.";
+            if (kickHits == 0) return "This loop has no kick. Add one.";
+            if (snareHits == 0) return "This loop has no snare. Add one on two or four.";
+            if (hatHits == 0) return "There is no hi-hat. Add a few hits.";
             if (bassTrackUnlocked && bassHits == 0)
-                return "The bass track is unlocked, but nobody invited it into this loop.";
-            if (hatHits >= 12) return "The hi-hat typed the whole comment before the snare could blink.";
-            if (kickHits >= 7) return "That many kicks in sixteen steps is less a groove and more an eviction notice.";
+                return "The bass track is unlocked but empty. Add one note.";
+            if (hatHits >= 12) return "The hi-hat is too dense. Remove a few hits.";
+            if (kickHits >= 7) return "There are too many kicks. Remove two.";
             if (praise && kickHits >= 2 && snareHits >= 2)
-                return "The kick and snare finally sound like they planned to meet here.";
+                return "The kick and snare timing is right. Keep it.";
             return praise
-                ? "The drum loop leaves just enough space for the vocal to move."
-                : "The hits are all present, but they still look like strangers in an elevator.";
+                ? "The drums do not cover the vocal. Keep them."
+                : "Every drum is present, but the timing does not match.";
         }
 
-        if (kickHits == 0) return "这段循环忘了放Kick，地板一直没来。";
-        if (snareHits == 0) return "Kick问了十六格，Snare一句都没回。";
-        if (hatHits == 0) return "Kick和Snare把房间搭好了，Hi-Hat忘了开灯。";
+        if (kickHits == 0) return "这段循环没有Kick。加一颗。";
+        if (snareHits == 0) return "这段循环没有Snare。二拍或四拍加一颗。";
+        if (hatHits == 0) return "这段循环没有Hi-Hat。加几颗。";
         if (bassTrackUnlocked && bassHits == 0)
-            return "低音轨已经解锁了，但这段循环没请它进来。";
-        if (hatHits >= 12) return "Hi-Hat在Snare眨眼前就把整条评论打完了。";
-        if (kickHits >= 7) return "十六格里塞这么多Kick，这不像律动，像催迁通知。";
+            return "低音轨是空的。加一个音。";
+        if (hatHits >= 12) return "Hi-Hat太密。删几个。";
+        if (kickHits >= 7) return "Kick太多。删两颗。";
         if (praise && kickHits >= 2 && snareHits >= 2)
-            return "这次Kick和Snare终于像约好在这里见面。";
+            return "Kick和Snare拍点对。这个可以留。";
         return praise
-            ? "这段鼓给人声留了刚好能走动的空间。"
-            : "鼓点都到齐了，但站在一起还像电梯里的陌生人。";
+            ? "这段鼓没抢人声。可以留。"
+            : "鼓点都在，但拍点各走各的。";
     }
 
     private int CountReleasePatternHits(int track)
@@ -2614,6 +2630,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return UsesEnglishContent()
                 ? $"producer-supplied locked 60-second audio; not player-authored or editable; verified production score {ProducerCollabBeatScore}"
                 : $"制作人提供并锁定的60秒音频；不由玩家编排或编辑；制作分固定为 {ProducerCollabBeatScore}";
+        if (IsPurchasedMasteredBeatRelease())
+            return UsesEnglishContent()
+                ? $"licensed store beat; mastered, locked, and not scored from the player's empty step pattern; verified production score {ImportedBeatScoringPolicy.StoreMasteredBeatScore}"
+                : $"商店购买的完整成品伴奏；锁定且不按玩家空白鼓点格评分；制作分固定为 {ImportedBeatScoringPolicy.StoreMasteredBeatScore}";
 
         var kickHits = CountReleasePatternHits(0);
         var snareHits = CountReleasePatternHits(1);
@@ -3437,6 +3457,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var audienceInstruction = "";
         var expectedAiLines = releaseAiCommentSlots + (releaseBossReviewUsesAi ? 1 : 0);
         var producerBeatRelease = IsProducerCollabRelease();
+        var storeMasteredBeatRelease = IsPurchasedMasteredBeatRelease();
         string prompt;
 
         if (englishMode)
@@ -3446,6 +3467,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "The boss is a professional A&R and producer. Pick the two most noticeable aspects of this song " +
                   "from lyrics/bars, flow/pocket, and beat/drums/808, then evaluate them using the evidence below. " +
                   "Write it as two natural sentences: first evaluate the song itself, then land one short absurd or sarcastic joke. " +
+                  "Use direct studio judgments: misses, rushes, drags, covers, collides, keep, remove, or move. " +
+                  "Do not use producer metaphors about standing, breathing, space, floors, floating, locking, support, roads, or finding a voice. " +
                   "Do not print raw scores, list categories, use report-card phrasing, or chain three clauses with semicolons. " +
                   "Never use labels such as 'Boss note', 'summary', 'extra note', or 'advice'. " +
                   "The joke must feel like part of the review, not an appended report field. One line max, 180 characters max. " +
@@ -3462,10 +3485,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@basementkid, @scrollingpast, @busstop.wav are casual listeners; " +
                   "@barcounter_16 only judges lyrics/wordplay, @pocketwatcher only judges flow and delivery, " +
                   (producerBeatRelease
-                      ? "@808archive supplied this locked beat and only judges how the vocal uses its space. "
+                      ? "@808archive supplied this locked beat and only judges whether the vocal follows or covers it. "
+                      : storeMasteredBeatRelease
+                          ? "@808archive judges the licensed mastered beat and how the vocal fits it; never claim the player programmed its drums. "
                       : "@808archive only judges the player's current drum loop and low-end. ") +
                   "Never use a preset beat/style name. " +
-                  (producerBeatRelease
+                  (producerBeatRelease || storeMasteredBeatRelease
                       ? "Do not invent editable stems or player drum decisions for the supplied audio.\n"
                       : "Never mention an 808 when the bass track is locked or has zero steps.\n") +
                   "Keep those specialist identities visible: when @barcounter_16 appears, react to or briefly " +
@@ -3489,7 +3514,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@refundmyears|I listened for free and still want a refund. / " +
                   "@barcounter_16|Four bars entered. One bar made it out. / " +
                   "@pocketwatcher|The vocal chased the beat for two blocks and still missed it. / " +
-                  "@808archive|The kick left the snare just enough room to answer.\n" +
+                  "@808archive|The kick and snare timing is right. Keep it.\n" +
                   "Prefer absurd metaphors, self-owns, and specific internet reactions. Vary the accounts " +
                   "and do not repeat a handle in this batch. Match this short, real-human tone without copying it.\n" +
                   "One sentence max per comment, 80 characters max. No explaining the joke. No made-up handles. " +
@@ -3522,8 +3547,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"Keyword: {CurrentKeyword()}\n" +
                 $"Keyword in lyrics: {safeLyrics.Contains(CurrentKeyword())}\n" +
                 (specialDissActive ? $"Diss opponent: {DissOpponent}. The opponent is hinting the player went silent after their old crew disbanded. Don't explain this backstory.\n" : "") +
-                (producerBeatRelease
-                    ? "Beat: producer-supplied locked audio; the player could not edit it.\n"
+                (producerBeatRelease || storeMasteredBeatRelease
+                    ? storeMasteredBeatRelease
+                        ? "Beat: licensed store-supplied mastered audio; the player could not edit its pattern.\n"
+                        : "Beat: producer-supplied locked audio; the player could not edit it.\n"
                     : $"Beat: player-authored loop, {beatBpms[beatIndex]} BPM\n") +
                 $"Beat evidence: {ReleaseBeatEvidenceSummary()}; production score {ReleaseBeatScore()}/100; " +
                 $"active rhythm hits {rhythmHits}. Do not call it {beatNames[beatIndex]} or any preset style name.\n" +
@@ -3550,11 +3577,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         else
         {
             bossInstruction = releaseBossReviewUsesAi
-                ? "第1行必须以\"BOSS|\"开头，后面只写一条中文老板评价；老板毒舌、抽象、像真人网络短评，" +
+                ? "第1行必须以\"BOSS|\"开头，后面只写一条中文老板评价；老板毒舌、直接、像真人网络短评，" +
                   "同时也是专业A&R和制作人；从歌词/押韵、玩家Flow/pocket、Beat/鼓/808中挑这首歌最明显的两个方面评价，" +
                   "并使用下方真实证据；自然写成两句话：第一句评价歌曲本身，第二句用一句简短、荒谬或毒舌的话收尾；" +
+                  "第一句只用直接判断和动作词：没跟上、赶拍、拖拍、撞了、抢了、糊了、留、删、移、换；" +
+                  "禁止用站住、站稳、撑起、托住、顶住、呼吸、留空间、空间关系、锁住、咬住、开始说话、走到一起、落地、飘走、铺路、骨架等制作人比喻；" +
                   "禁止直接念具体分数、逐项列清单、写成评测报告，禁止用多个分号硬拼三项结论；" +
-                  "禁止出现“老板补充”“总结”“额外评价”“建议”等报告式标签，抽象评论必须像评价自然延伸出来；" +
+                  "禁止出现“老板补充”“总结”“额外评价”“建议”等报告式标签，毒舌收尾必须像评价自然延伸出来；" +
                   "最多一行、最多180个中文字符；必须符合当前等级强度；" +
                   "不要照抄参考句，也不要凭空引用不存在的歌词。\n" +
                   $"老板等级：{ReleaseGrade()}；同等级语气参考：" +
@@ -3568,10 +3597,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@basementkid、@scrollingpast、@busstop.wav 是普通路人；" +
                   "@barcounter_16 只看歌词结构，@pocketwatcher 只看flow与节奏，" +
                   (producerBeatRelease
-                      ? "@808archive 是本次锁定 Beat 的制作人，只评价人声有没有用好 Beat 留出的空间；"
+                      ? "@808archive 是本次锁定 Beat 的制作人，只评价人声有没有跟上或盖住 Beat；"
+                      : storeMasteredBeatRelease
+                          ? "@808archive 评价商店成品伴奏以及人声是否贴合，但禁止声称玩家编排了其中的鼓点；"
                       : "@808archive 只看玩家当前做出的鼓循环和低频；") +
                   "禁止引用任何预设Beat或曲风名称；" +
-                  (producerBeatRelease
+                  (producerBeatRelease || storeMasteredBeatRelease
                       ? "禁止编造这段外部音频的可编辑分轨或玩家鼓点选择。\n"
                       : "低音轨未解锁或没有格子时，禁止凭空提到808。\n") +
                   "专业人格必须明显：@barcounter_16 出现时，只在允许引用歌词证据时针对或简短引用玩家真正唱的一句；" +
@@ -3591,7 +3622,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   "@refundmyears|免费听的我也觉得亏。 / " +
                   "@barcounter_16|四句进去，只有一句活着出来。 / " +
                   "@pocketwatcher|人声追了Beat两条街，最后还是没赶上。 / " +
-                  "@808archive|这次Kick给Snare留了刚好能回答的位置。\n" +
+                  "@808archive|Kick和Snare拍点对。这个可以留。\n" +
                   "优先使用荒诞比喻、自嘲和具体的互联网反应；同一批不重复ID。" +
                   "学习这种简短、抽象、像真人留言的语气，但禁止照抄参考句。\n" +
                   "每条最多一句、最多80个中文字符；像真人短评，不解释梗，不使用陌生账号。" +
@@ -3620,8 +3651,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"必须词：{CurrentKeyword()}\n" +
                 $"是否完成必须词：{safeLyrics.Contains(CurrentKeyword())}\n" +
                 (specialDissActive ? $"Diss对手：{DissOpponent}；对手正在暗示玩家旧组合解散后曾长期停麦，但不要解释完整背景。\n" : "") +
-                (producerBeatRelease
-                    ? "Beat：制作人提供并锁定的音频，玩家无法编辑。\n"
+                (producerBeatRelease || storeMasteredBeatRelease
+                    ? storeMasteredBeatRelease
+                        ? "Beat：从商店购买的完整成品音频，玩家无法编辑其鼓点。\n"
+                        : "Beat：制作人提供并锁定的音频，玩家无法编辑。\n"
                     : $"Beat：玩家自制16格循环，{beatBpms[beatIndex]} BPM\n") +
                 $"Beat证据：{ReleaseBeatEvidenceSummary()}；制作分 {ReleaseBeatScore()}/100；" +
                 $"有效节奏触发 {rhythmHits} 次。禁止称它为{beatNames[beatIndex]}或任何预设曲风名。\n" +
@@ -3962,10 +3995,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var hasFocusedLyricReaction = hasUsableVocalPerformance &&
                                       !string.IsNullOrWhiteSpace(bossLyricResponse) &&
                                       bossLyricReaction != null;
-        releaseBossReview = hasFocusedLyricReaction
+        var focusedLyricReactionIsDirect = hasFocusedLyricReaction &&
+            !ReleaseReviewVoicePolicy.TryFindAiProducerMetaphor(
+                bossLyricResponse, out _);
+        releaseBossReview = focusedLyricReactionIsDirect
             ? bossLyricResponse : PickBossReview();
         releaseBossReviewUsesAi = hasUsableVocalPerformance &&
-                                  !hasFocusedLyricReaction &&
+                                  !focusedLyricReactionIsDirect &&
                                   localAiEnabled && UnityEngine.Random.value < .5f;
         // Arm from what was actually released, not from the previous value of
         // completedTasks[0]. In Editor hot reloads and first-song retests that
@@ -4100,6 +4136,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         completedTaskInternetTraffic[briefIndex] = Mathf.Max(0, plays);
         completedTaskVocalScores[briefIndex] = ReleaseRecordingScore();
         completedTaskBeatScores[briefIndex] = ReleaseBeatScore();
+        completedTaskBeatBpms[briefIndex] = beatBpms[Mathf.Clamp(beatIndex,
+            0, beatBpms.Length - 1)];
+        completedTaskBeatStyles[briefIndex] = beatIndex;
+        completedTaskBeatPatterns[briefIndex] = EncodeCurrentBeatPattern();
         completedTaskGrades[briefIndex] = ReleaseGrade();
         completedTaskBossComments[briefIndex] = releaseBossReview;
         completedTaskAudienceComments[briefIndex] = "";
@@ -4139,6 +4179,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             contactsUnread = true;
             phoneNotificationWasPending = false;
         }
+    }
+
+    private string EncodeCurrentBeatPattern()
+    {
+        var encoded = new char[pattern.GetLength(0) * pattern.GetLength(1)];
+        var index = 0;
+        for (var track = 0; track < pattern.GetLength(0); track++)
+        for (var step = 0; step < pattern.GetLength(1); step++)
+            encoded[index++] = pattern[track, step] ? '1' : '0';
+        return new string(encoded);
     }
 
     private void StoreProducerFeatArchiveSnapshot()
@@ -4397,20 +4447,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         string songReview;
         if (!lyricEvidenceAvailable)
             songReview = beatScore >= 70
-                ? "Beat的骨架是立住了，但人声糊得像隔着一堵墙交稿"
-                : "人声没留下足够证据，鼓和低频也没替你把场面撑起来";
+                ? "Beat没问题，但人声像隔着一堵墙录的"
+                : "人声听不清，鼓和低频也太乱";
         else if (recordingScore >= 75 && beatScore >= 75 && flowRhymeHits > 0)
-            songReview = "词有回收，Flow也咬住了鼓点，整首歌终于不是Beat一个人在上班";
+            songReview = "歌词有回收，Flow也跟得上鼓";
         else if (recordingScore < 50)
-            songReview = "词里有东西，但每一句都还在追拍子，Beat给你的空间也被你自己堵住了";
+            songReview = "歌词有内容，但人声一直赶拍";
         else if (beatScore < 58)
-            songReview = "Flow勉强站住了，歌词也有几个点，可鼓和低频挤得像在一间小屋里打架";
+            songReview = "歌词有几个点，但鼓和低频太挤";
         else if (flowRhymeHits == 0)
-            songReview = "人声和Beat算是走到了一起，可歌词每次刚要落地就又飘走了";
+            songReview = "人声跟得上Beat，但几个句尾没押上";
         else if (recordingScore >= 72)
-            songReview = "几处押韵接得挺顺，Flow也没掉出鼓点，只是副歌还差一句能把人留下来";
+            songReview = "押韵对，Flow也跟得上鼓，但副歌还差一句能记住的";
         else
-            songReview = "Beat把路铺好了，歌词也不是空的，但你的Flow一路走得像刚拿到地址";
+            songReview = "歌词不是空的，但Flow没跟上Beat";
         return $"{songReview}。{BossComedyTag()}";
     }
 
@@ -4515,6 +4565,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private static bool IsProfessionalBossReview(string review)
     {
         if (string.IsNullOrWhiteSpace(review)) return false;
+        if (ReleaseReviewVoicePolicy.TryFindAiProducerMetaphor(
+                review, out _)) return false;
         var lower = review.ToLowerInvariant();
         var mentionsLyrics = lower.Contains("lyric") || lower.Contains("bar") ||
                              review.Contains("歌词") || review.Contains("押韵") ||

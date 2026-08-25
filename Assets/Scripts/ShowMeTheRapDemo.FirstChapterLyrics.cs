@@ -9,6 +9,10 @@ public sealed partial class ShowMeTheRapDemo
         { "", "", "", "" };
     private readonly string[] firstChapterDetectedRhymeKeys =
         { "", "", "", "" };
+    private string firstChapterAiOpeningLine = "";
+    private string firstChapterAiOpeningSeed = "";
+    private bool firstChapterAiOpeningPending;
+    private int firstChapterAiOpeningGeneration;
 
     private bool UsesThemeWordContinuationLyrics()
     {
@@ -345,6 +349,15 @@ public sealed partial class ShowMeTheRapDemo
     {
         seed = CompactLyricInput(seed);
         if (string.IsNullOrWhiteSpace(seed)) return "";
+        if (string.Equals(firstChapterAiOpeningSeed, seed,
+                System.StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(firstChapterAiOpeningLine))
+            return firstChapterAiOpeningLine;
+        return GenerateThemeContinuationOpeningFallback(seed);
+    }
+
+    private string GenerateThemeContinuationOpeningFallback(string seed)
+    {
         var flavor = ThemeContinuationFlavor(seed);
         if (UsesEnglishContent())
         {
@@ -374,6 +387,223 @@ public sealed partial class ShowMeTheRapDemo
         if (flavor == 5)
             return "第一拍落下，我没有回头，继续" + seed;
         return "录音灯刚亮，我把第一句话留给" + seed;
+    }
+
+    private string PreviewThemeContinuationOpeningLine(string seed)
+    {
+        seed = CompactLyricInput(seed);
+        if (string.IsNullOrWhiteSpace(seed)) return "";
+        if (string.Equals(firstChapterAiOpeningSeed, seed,
+                System.StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(firstChapterAiOpeningLine))
+            return firstChapterAiOpeningLine;
+        if (firstChapterAiOpeningPending)
+            return SettingsText("正在根据主题生成第一句……",
+                "WRITING LINE 01 FROM THE THEME...");
+        return SettingsText($"确认后，模型会围绕“{seed}”生成第一句",
+            $"CONFIRM TO WRITE LINE 01 AROUND “{seed}”");
+    }
+
+    private bool TryBeginFirstChapterAiOpening()
+    {
+        if (lyricBuilderLineIndex != 0 ||
+            !UsesThemeWordContinuationLyrics())
+            return false;
+        var seed = CompactLyricInput(ThemeContinuationSeedWord());
+        if (string.IsNullOrWhiteSpace(seed)) return false;
+        if (string.Equals(firstChapterAiOpeningSeed, seed,
+                System.StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(firstChapterAiOpeningLine))
+            return false;
+        if (firstChapterAiOpeningPending) return true;
+        if (!localAiEnabled)
+        {
+            firstChapterAiOpeningSeed = seed;
+            firstChapterAiOpeningLine =
+                GenerateThemeContinuationOpeningFallback(seed);
+            return false;
+        }
+
+        var generation = ++firstChapterAiOpeningGeneration;
+        firstChapterAiOpeningPending = true;
+        firstChapterAiOpeningSeed = seed;
+        firstChapterAiOpeningLine = "";
+        status = SettingsText("正在根据主题生成第一句……",
+            "WRITING LINE 01 FROM THE THEME...");
+        SetLyricBuilderBossFeedback(SettingsText(
+            $"主题是“{seed}”。等写手把它变成一句能唱的开场。",
+            $"THE THEME IS “{seed}.” LET THE WRITER TURN IT INTO A PERFORMABLE OPENING."));
+        StartCoroutine(GenerateFirstChapterAiOpening(generation, seed));
+        return true;
+    }
+
+    private System.Collections.IEnumerator GenerateFirstChapterAiOpening(
+        int generation, string seed)
+    {
+        var englishMode = UsesEnglishContent();
+        var prompt = englishMode
+            ? "/no_think\n" +
+              "Write exactly one original English rap opening line and nothing else. " +
+              "The player's unpredictable theme phrase must appear exactly as written and feel natural in the sentence. " +
+              "Use one concrete image or action, conversational language, and a performable cadence. " +
+              "Keep it to one short sentence with no more than two short clauses. " +
+              "Do not add a title, label, quotation marks, numbering, explanation, or a second line. " +
+              "Avoid generic phrases about a recording light, starting a verse, or leaving the first line to the theme.\n" +
+              $"THEME PHRASE (copy exactly): {seed}\n" +
+              $"DIRECTION: {CurrentLyricDirection().displayName}\n" +
+              $"BEAT: {beatBpms[beatIndex]} BPM, {beatNames[beatIndex]}\n" +
+              "Length: 5 to 14 words. Output the lyric line only."
+            : "/no_think\n" +
+              "只写一句原创中文 Rap 开场歌词，不要输出任何其他内容。" +
+              "玩家输入的主题不可预测，必须原样保留主题词，并让它自然地成为句子的一部分。" +
+              "句子要有一个具体画面或动作，口语化、能唱，不要像说明文字。" +
+              "整句最多两个短分句，只能有一个逗号，不要重复任何分句。" +
+              "不要标题、标签、引号、编号、解释或第二行。" +
+              "不要使用“录音灯刚亮”“第一句话留给”“这首歌写的是”这类通用模板。\n" +
+              $"主题词（必须原样出现）：{seed}\n" +
+              $"方向：{CurrentLyricDirection().displayName}\n" +
+              $"Beat：{beatBpms[beatIndex]} BPM，{beatNames[beatIndex]}\n" +
+              "长度：10到22个汉字。只输出歌词本身。";
+        var requestData = new OllamaRequest
+        {
+            prompt = prompt,
+            options = new OllamaOptions
+            {
+                temperature = .78f,
+                num_predict = 48
+            }
+        };
+        using (var request = CreateOllamaRequest(requestData, 20))
+        {
+            yield return request.SendWebRequest();
+            if (generation != firstChapterAiOpeningGeneration) yield break;
+            firstChapterAiOpeningPending = false;
+            if (stage != Stage.Lyrics || lyricBuilderLineIndex != 0 ||
+                !UsesThemeWordContinuationLyrics() ||
+                !string.Equals(CompactLyricInput(
+                        ThemeContinuationSeedWord()), seed,
+                    System.StringComparison.OrdinalIgnoreCase))
+                yield break;
+
+            var candidate = "";
+            if (request.result ==
+                UnityEngine.Networking.UnityWebRequest.Result.Success)
+            {
+                try
+                {
+                    var response = JsonUtility.FromJson<OllamaResponse>(
+                        request.downloadHandler.text);
+                    candidate = CleanFirstChapterAiOpening(
+                        response != null ? response.response : "", seed,
+                        englishMode);
+                }
+                catch
+                {
+                    candidate = "";
+                }
+            }
+
+            var accepted = !string.IsNullOrWhiteSpace(candidate);
+            firstChapterAiOpeningSeed = seed;
+            firstChapterAiOpeningLine = accepted
+                ? candidate
+                : GenerateThemeContinuationOpeningFallback(seed);
+            Debug.Log($"[LYRIC OPENING AI] " +
+                      $"{(accepted ? "ACCEPTED" : "FALLBACK")} // " +
+                      $"THEME: {seed} // LINE: {firstChapterAiOpeningLine}");
+            ConfirmCurrentLyricLine();
+            status = accepted
+                ? SettingsText("模型已生成第一句 · 主题词已保留",
+                    "AI OPENING READY · THEME PRESERVED")
+                : SettingsText("模型未返回合格句子 · 已使用安全开场",
+                    "AI OPENING REJECTED · USING SAFE FALLBACK");
+        }
+    }
+
+    private static string CleanFirstChapterAiOpening(string raw, string seed,
+        bool englishMode)
+    {
+        var lines = CleanAiLines(raw, 4, englishMode ? 110 : 44);
+        foreach (var source in lines)
+        {
+            var candidate = StripFirstChapterAiOpeningPrefix(source);
+            candidate = LimitFirstChapterAiOpeningClauses(candidate, seed,
+                englishMode);
+            if (string.IsNullOrWhiteSpace(candidate) ||
+                candidate.IndexOf(seed,
+                    System.StringComparison.OrdinalIgnoreCase) < 0 ||
+                !GeneratedTextMatchesLanguage(candidate, englishMode))
+                continue;
+            if (englishMode)
+            {
+                var wordCount = candidate.Split(new[] { ' ', '\t' },
+                    System.StringSplitOptions.RemoveEmptyEntries).Length;
+                if (wordCount < 5 || wordCount > 14) continue;
+            }
+            else
+            {
+                var compactLength = candidate.Replace(" ", "").Length;
+                var maxLength = Mathf.Max(24,
+                    seed.Replace(" ", "").Length + 10);
+                if (compactLength < 8 || compactLength > maxLength) continue;
+            }
+            if (string.Equals(candidate.Trim(), seed.Trim(),
+                    System.StringComparison.OrdinalIgnoreCase))
+                continue;
+            return candidate.Trim();
+        }
+        return "";
+    }
+
+    private static string LimitFirstChapterAiOpeningClauses(string value,
+        string seed, bool englishMode)
+    {
+        var candidate = (value ?? "").Trim();
+        if (englishMode || string.IsNullOrWhiteSpace(candidate))
+            return candidate;
+
+        var rawClauses = candidate.Split(new[]
+        {
+            '，', '。', '！', '？', '；', ',', '.', '!', '?', ';'
+        }, System.StringSplitOptions.RemoveEmptyEntries);
+        var clauses = new System.Collections.Generic.List<string>();
+        foreach (var rawClause in rawClauses)
+        {
+            var clause = rawClause.Trim();
+            if (string.IsNullOrWhiteSpace(clause)) continue;
+            var repeated = false;
+            foreach (var existing in clauses)
+                if (string.Equals(existing, clause,
+                        System.StringComparison.OrdinalIgnoreCase))
+                {
+                    repeated = true;
+                    break;
+                }
+            if (!repeated) clauses.Add(clause);
+        }
+        if (clauses.Count == 0) return "";
+        if (clauses.Count <= 2) return string.Join("，", clauses);
+
+        var themeClause = clauses.FindIndex(clause =>
+            clause.IndexOf(seed, System.StringComparison.OrdinalIgnoreCase) >= 0);
+        var start = themeClause < 0 ? 0 : Mathf.Clamp(themeClause - 1, 0,
+            clauses.Count - 2);
+        return clauses[start] + "，" + clauses[start + 1];
+    }
+
+    private static string StripFirstChapterAiOpeningPrefix(string value)
+    {
+        var candidate = (value ?? "").Trim();
+        var prefixes = new[]
+        {
+            "第一句：", "第一句:", "歌词：", "歌词:", "开场：", "开场:",
+            "LINE 01:", "LINE 1:", "LINE:", "LYRIC:"
+        };
+        foreach (var prefix in prefixes)
+            if (candidate.StartsWith(prefix,
+                    System.StringComparison.OrdinalIgnoreCase))
+                return candidate.Substring(prefix.Length).Trim();
+        return candidate;
     }
 
     private int ThemeContinuationFlavor(string theme)
@@ -629,6 +859,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ResetFirstChapterTemplateInputs()
     {
+        InvalidateFirstChapterAiOpening();
         for (var index = 0; index < firstChapterTemplateInputs.Length; index++)
         {
             firstChapterTemplateInputs[index] = "";
@@ -636,6 +867,14 @@ public sealed partial class ShowMeTheRapDemo
         }
         firstChapterLyricTemplates = null;
         firstChapterTemplateBriefIndex = -1;
+    }
+
+    private void InvalidateFirstChapterAiOpening()
+    {
+        firstChapterAiOpeningGeneration++;
+        firstChapterAiOpeningPending = false;
+        firstChapterAiOpeningLine = "";
+        firstChapterAiOpeningSeed = "";
     }
 
     private string BuildFirstChapterTemplateLine(int lineIndex)
@@ -1388,7 +1627,10 @@ public sealed partial class ShowMeTheRapDemo
         var currentDraftInput = (firstChapterTemplateInputs[
             lyricBuilderLineIndex] ?? "").Trim();
         var generatedFirstLine = settingFirstRhyme
-            ? GenerateFirstChapterOpeningLine(currentDraftInput) : "";
+            ? producerSeedLine
+                ? PreviewThemeContinuationOpeningLine(currentDraftInput)
+                : GenerateFirstChapterOpeningLine(currentDraftInput)
+            : "";
         var previousLine = settingFirstRhyme
             ? (string.IsNullOrWhiteSpace(generatedFirstLine)
                 ? producerSeedLine
@@ -1586,6 +1828,9 @@ public sealed partial class ShowMeTheRapDemo
         updated = updated.Replace('\r', ' ').Replace('\n', ' ');
         if (!string.Equals(previous, updated))
         {
+            if (lyricBuilderLineIndex == 0 &&
+                UsesThemeWordContinuationLyrics())
+                InvalidateFirstChapterAiOpening();
             firstChapterTemplateInputs[lyricBuilderLineIndex] = updated;
             firstChapterDetectedRhymeKeys[lyricBuilderLineIndex] = "";
             var line = lyricBuilderLines[lyricBuilderLineIndex];
@@ -1980,8 +2225,11 @@ public sealed partial class ShowMeTheRapDemo
                                 "TYPE A THEME WORD TO SET THE VERSE...")
                             : SettingsText("输入结尾词，生成第一句……",
                                 "TYPE AN END WORD TO BUILD LINE 01...")
-                        : GenerateFirstChapterOpeningLine(
-                            firstChapterTemplateInputs[0])
+                        : UsesThemeWordContinuationLyrics()
+                            ? PreviewThemeContinuationOpeningLine(
+                                firstChapterTemplateInputs[0])
+                            : GenerateFirstChapterOpeningLine(
+                                firstChapterTemplateInputs[0])
                     : lineIndex == 3
                         ? SettingsText("自由写下最后一句……", "WRITE THE LAST LINE...")
                         : UsesThemeWordContinuationLyrics()

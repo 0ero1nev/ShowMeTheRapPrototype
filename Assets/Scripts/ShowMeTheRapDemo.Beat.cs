@@ -37,6 +37,7 @@ public sealed partial class ShowMeTheRapDemo
         DrawBeatDrumCutIn();
         DrawMelodyRoll(BeatPlateRect(1026f, 294f, 632f, 456f));
         DrawBeatMelodyCutIn();
+        DrawBeatPerformanceKeyHints();
         GUI.enabled = controlsWereEnabled;
         if (!tutorialRunActive && !arrangementLocked)
         {
@@ -57,13 +58,15 @@ public sealed partial class ShowMeTheRapDemo
             tutorialBeatPlayRect = TutorialContentRect(playRect);
         if (DrawPlateTransportControl(playRect, beatSource.isPlaying, beatIce))
         {
-            beatSource.UnPause();
-            status = Loc("beat.status.play");
+            status = ResumeOrStartBeatPlayback()
+                ? Loc("beat.status.play")
+                : SettingsText("Beat 音频加载失败 · 请重新选择鼓组",
+                    "BEAT AUDIO FAILED TO LOAD · SELECT THE KIT AGAIN");
         }
         DrawBeatLocalizedHardwareCaption(
-            BeatPlateRect(438f, 807f, 92f, 54f),
+            BeatPlateRect(438f, 816f, 92f, 38f),
             Loc("beat.control.play"), beatIce,
-            new Color(.025f, .027f, .038f, .98f), 13);
+            new Color(.045f, .052f, .064f, .94f), 13);
         if (tutorialRunActive)
         {
             GUI.Label(BeatPlateRect(670f, 805f, 540f, 90f),
@@ -80,9 +83,9 @@ public sealed partial class ShowMeTheRapDemo
             status = Loc("beat.status.pause");
         }
         DrawBeatLocalizedHardwareCaption(
-            BeatPlateRect(606f, 807f, 95f, 54f),
+            BeatPlateRect(606f, 816f, 95f, 38f),
             Loc("beat.control.pause"), beatLavender,
-            new Color(.025f, .027f, .038f, .98f), 13);
+            new Color(.045f, .052f, .064f, .94f), 13);
 
         GUI.enabled = controlsWereEnabled && !arrangementLocked;
         DrawMelodyPadRecordControl();
@@ -170,6 +173,36 @@ public sealed partial class ShowMeTheRapDemo
     {
         DrawBeatSelectorReadout(934f, ActiveDrumKitName());
         DrawBeatSelectorReadout(1092f, MelodyInstrumentPanelName());
+    }
+
+    private void DrawBeatPerformanceKeyHints()
+    {
+        var drumHint = BeatPlateRect(434f, 752f, 350f, 25f);
+        var melodyHint = BeatPlateRect(804f, 752f, 374f, 25f);
+        var hintStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0),
+            clipping = TextClipping.Clip
+        };
+
+        // A one-pixel shadow keeps the persistent shortcuts legible on the
+        // open black rail without turning the hint into another UI panel.
+        DrawPinnedLabel(new Rect(drumHint.x + 1f, drumHint.y + 1f,
+                drumHint.width, drumHint.height),
+            Loc("beat.hint.drum_keys"), hintStyle,
+            new Color(0f, 0f, 0f, .92f));
+        DrawPinnedLabel(drumHint, Loc("beat.hint.drum_keys"), hintStyle,
+            new Color(beatRose.r, beatRose.g, beatRose.b, .94f));
+        DrawPinnedLabel(new Rect(melodyHint.x + 1f, melodyHint.y + 1f,
+                melodyHint.width, melodyHint.height),
+            Loc("beat.hint.melody_keys"), hintStyle,
+            new Color(0f, 0f, 0f, .92f));
+        DrawPinnedLabel(melodyHint, Loc("beat.hint.melody_keys"), hintStyle,
+            new Color(beatIce.r, beatIce.g, beatIce.b, .94f));
+        GUI.color = Color.white;
     }
 
     private void DrawMelodyPadRecordControl()
@@ -289,31 +322,39 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = beatIce;
         GUI.Label(new Rect(rect.x + 11f, rect.y + 6f,
                 rect.width - 22f, 15f),
-            "MELODY DNA", headerStyle);
+            Loc("beat.melody_dna.title"), headerStyle);
         GUI.color = beatLavender;
         GUI.Label(new Rect(rect.x + 11f, rect.y + 20f,
                 rect.width - 22f, 14f),
             MelodyDirectionHeader(), directionStyle);
         GUI.color = Color.white;
 
-        DrawMelodyDnaRow(rect, 0, "GROOVE", melodyGrooveScore,
+        DrawMelodyDnaRow(rect, 0, Loc("beat.melody_dna.groove"), melodyGrooveScore,
             melodyGrooveDelta, beatIce);
-        DrawMelodyDnaRow(rect, 1, "EMOTION", melodyEmotionScore,
+        DrawMelodyDnaRow(rect, 1, Loc("beat.melody_dna.emotion"), melodyEmotionScore,
             melodyEmotionDelta, beatRose);
-        DrawMelodyDnaRow(rect, 2, "CATCHY", melodyCatchyScore,
+        DrawMelodyDnaRow(rect, 2, Loc("beat.melody_dna.catchy"), melodyCatchyScore,
             melodyCatchyDelta, acid);
-        GUI.Label(rect, new GUIContent("", SettingsText(
-            "旋律没有满分答案：贴近鼓点提高 Groove；拉大音高提高 Emotion；重复和留白提高 Catchy，但都会牺牲其他属性。",
-            "There is no perfect melody: drum alignment raises Groove; wider pitch motion raises Emotion; repetition and space raise Catchy while trading other traits.")),
+        GUI.Label(rect, new GUIContent("", Loc("beat.melody_dna.tooltip")),
             GUIStyle.none);
     }
 
     private string MelodyDirectionHeader()
     {
-        return $"{MelodyProductionDirection()}  " +
-               $"G{MelodyStars(MelodyDirectionPriority(0))} " +
-               $"E{MelodyStars(MelodyDirectionPriority(1))} " +
-               $"C{MelodyStars(MelodyDirectionPriority(2))}";
+        return $"{MelodyProductionDirectionLabel()}  " +
+               $"{Loc("beat.melody_dna.short.groove")}{MelodyStars(MelodyDirectionPriority(0))} " +
+               $"{Loc("beat.melody_dna.short.emotion")}{MelodyStars(MelodyDirectionPriority(1))} " +
+               $"{Loc("beat.melody_dna.short.catchy")}{MelodyStars(MelodyDirectionPriority(2))}";
+    }
+
+    private string MelodyProductionDirectionLabel()
+    {
+        switch (MelodyProductionDirection())
+        {
+            case "STREET": return Loc("beat.melody_dna.direction.street");
+            case "EMOTIONAL": return Loc("beat.melody_dna.direction.emotional");
+            default: return Loc("beat.melody_dna.direction.viral");
+        }
     }
 
     private static string MelodyStars(int count)
@@ -400,7 +441,8 @@ public sealed partial class ShowMeTheRapDemo
         }
         else
         {
-            return DrawBeatHardwareButton(drawn, "REC SAMPLE", false);
+            return DrawBeatHardwareButton(drawn,
+                SettingsText("采样声音", "SAMPLE SOUND"), false);
         }
         if (hovered && studioLampGlowTexture != null)
         {
@@ -415,6 +457,8 @@ public sealed partial class ShowMeTheRapDemo
                 drawn.width - 8f, drawn.height - 8f), whiteTexture);
             UseHandCursor(rect);
         }
+        DrawCustomSamplerRecordLabel(drawn,
+            SettingsText("采样声音", "SAMPLE SOUND"));
         GUI.color = Color.white;
         return GUI.Button(rect, new GUIContent("",
             SettingsText(
@@ -521,8 +565,11 @@ public sealed partial class ShowMeTheRapDemo
         var recordRect = CustomSamplerRect(plate, 160f, 881f, 438f, 142f);
         var previewRect = CustomSamplerRect(plate, 640f, 881f, 342f, 142f);
         var closeRect = CustomSamplerRect(plate, 1010f, 881f, 310f, 142f);
+        var recordLabel = customMelodyRecording
+            ? SettingsText("停止并保存", "STOP & SAVE")
+            : SettingsText("采样声音", "SAMPLE SOUND");
         if (DrawCustomSamplerHotspot(recordRect, customMelodyRecording,
-                beatRose, customMelodyRecording ? "STOP & SAVE" : "RECORD"))
+                beatRose, recordLabel, true))
         {
             if (customMelodyRecording) FinishCustomMelodyRecording();
             else StartCustomMelodyRecording();
@@ -531,6 +578,7 @@ public sealed partial class ShowMeTheRapDemo
         if (DrawCustomSamplerHotspot(previewRect, false, beatIce, "PREVIEW"))
         {
             melodyInstrument = CustomMelodyInstrumentStart;
+            SyncMelodyAttributeScores();
             padPreviewStyle = -1;
             PreviewSelectedMelodyInstrument();
         }
@@ -618,7 +666,7 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private bool DrawCustomSamplerHotspot(Rect rect, bool active,
-        Color accent, string tooltip)
+        Color accent, string label, bool drawRuntimeLabel = false)
     {
         var interactive = GUI.enabled;
         var hovered = interactive && rect.Contains(Event.current.mousePosition);
@@ -636,9 +684,30 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(new Rect(rect.x + 6f, rect.y + 6f,
                 rect.width - 12f, rect.height - 12f), whiteTexture);
         }
+        if (drawRuntimeLabel)
+            DrawCustomSamplerRecordLabel(rect, label);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        return GUI.Button(rect, new GUIContent("", label), GUIStyle.none);
+    }
+
+    private void DrawCustomSamplerRecordLabel(Rect rect, string label)
+    {
+        var labelStyle = new GUIStyle(beatButtonLabelStyle)
+        {
+            fontSize = Mathf.RoundToInt(Mathf.Clamp(rect.height * .23f,
+                12f, 18f)),
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0),
+            normal = { textColor = new Color(.16f, .025f, .055f, .98f) }
+        };
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + rect.width * .30f,
+            rect.y + rect.height * .18f, rect.width * .66f,
+            rect.height * .64f), label, labelStyle);
     }
 
     private void StartCustomMelodyRecording()
@@ -756,17 +825,20 @@ public sealed partial class ShowMeTheRapDemo
         customMelodyRecorderError = false;
         customMelodySampleRoots[customMelodySlot] =
             EstimateCustomSampleRoot(processed);
+        customMelodySampleTimbres[customMelodySlot] =
+            AnalyzeCustomSampleTimbre(processed);
         var instrument = CustomMelodyInstrumentStart + customMelodySlot;
         melodyInstrumentUnlocked[instrument] = true;
         melodyInstrument = instrument;
         SaveCustomMelodySample(customMelodySlot);
+        SyncMelodyAttributeScores();
         padPreviewStyle = -1;
         RebuildBeat();
         if (beatSource != null) beatSource.Pause();
         PreviewSelectedMelodyInstrument();
         customMelodyRecorderStatus = SettingsText(
-            "MY SAMPLE 已保存 · 已自动映射成 5 个旋律音高",
-            "MY SAMPLE SAVED · AUTOMATICALLY MAPPED ACROSS 5 MELODY PITCHES");
+            $"MY SAMPLE 已保存 · {CustomMelodyTimbreSummary(customMelodySlot)}",
+            $"MY SAMPLE SAVED · {CustomMelodyTimbreSummary(customMelodySlot)}");
         status = "MELODY · MY SAMPLE";
     }
 
@@ -853,6 +925,103 @@ public sealed partial class ShowMeTheRapDemo
         return Mathf.Clamp(MicrophoneSampleRate / (float)bestLag, 70f, 700f);
     }
 
+    private static SoundTimbreAttributes AnalyzeCustomSampleTimbre(float[] sample)
+    {
+        if (sample == null || sample.Length < 2)
+            return new SoundTimbreAttributes(50, 50, 50, 0);
+
+        var zeroCrossings = 0;
+        for (var i = 1; i < sample.Length; i++)
+            if ((sample[i - 1] < 0f) != (sample[i] < 0f)) zeroCrossings++;
+        var crossingRate = zeroCrossings / (float)(sample.Length - 1);
+
+        const int frameSize = 256;
+        var frameCount = Mathf.Max(1, Mathf.CeilToInt(sample.Length /
+            (float)frameSize));
+        var previousRms = 0f;
+        var rmsTotal = 0f;
+        var maximumRms = 0f;
+        var transients = 0;
+        for (var frame = 0; frame < frameCount; frame++)
+        {
+            var start = frame * frameSize;
+            var end = Mathf.Min(sample.Length, start + frameSize);
+            var energy = 0f;
+            for (var i = start; i < end; i++) energy += sample[i] * sample[i];
+            var rms = Mathf.Sqrt(energy / Mathf.Max(1, end - start));
+            rmsTotal += rms;
+            maximumRms = Mathf.Max(maximumRms, rms);
+            if (frame > 0 && rms - previousRms > .055f &&
+                rms > previousRms * 1.45f) transients++;
+            previousRms = rms;
+        }
+
+        var averageRms = rmsTotal / frameCount;
+        var duration = sample.Length / (float)MicrophoneSampleRate;
+        var evidence = new SampleTimbreEvidence
+        {
+            duration = duration,
+            transientDensity = Mathf.Clamp01(transients /
+                Mathf.Max(1f, duration * 5f)),
+            tonalConfidence = EstimateCustomSampleTonality(sample),
+            zeroCrossingComplexity = Mathf.Clamp01(crossingRate / .25f),
+            dynamicContrast = maximumRms > .0001f
+                ? Mathf.Clamp01((maximumRms - averageRms) / maximumRms)
+                : 0f
+        };
+        return SoundTimbreAttributePolicy.Evaluate(evidence);
+    }
+
+    private static float EstimateCustomSampleTonality(float[] sample)
+    {
+        if (sample == null || sample.Length < 512) return 0f;
+        var window = Mathf.Min(4096, sample.Length);
+        var start = Mathf.Max(0, (sample.Length - window) / 3);
+        var minimumLag = Mathf.RoundToInt(MicrophoneSampleRate / 700f);
+        var maximumLag = Mathf.Min(window / 2,
+            Mathf.RoundToInt(MicrophoneSampleRate / 70f));
+        var bestNormalized = 0f;
+        for (var lag = minimumLag; lag <= maximumLag; lag += 2)
+        {
+            var correlation = 0f;
+            var energyA = 0f;
+            var energyB = 0f;
+            for (var i = 0; i < window - lag; i += 2)
+            {
+                var a = sample[start + i];
+                var b = sample[start + i + lag];
+                correlation += a * b;
+                energyA += a * a;
+                energyB += b * b;
+            }
+            var normalized = correlation /
+                             Mathf.Sqrt(Mathf.Max(.000001f, energyA * energyB));
+            bestNormalized = Mathf.Max(bestNormalized, normalized);
+        }
+        return Mathf.Clamp01((bestNormalized - .15f) / .75f);
+    }
+
+    private string ActiveMelodyTimbreSummary()
+    {
+        var attributes = ActiveMelodyTimbreAttributes();
+        return TimbreSummary(attributes);
+    }
+
+    private string CustomMelodyTimbreSummary(int slot)
+    {
+        if (slot < 0 || slot >= customMelodySampleTimbres.Length) return "";
+        return TimbreSummary(customMelodySampleTimbres[slot]);
+    }
+
+    private string TimbreSummary(SoundTimbreAttributes attributes)
+    {
+        return SettingsText(
+            $"律动 {attributes.rhythm} · 情绪 {attributes.emotion} · " +
+            $"记忆 {attributes.memorability} · MEME {attributes.meme}",
+            $"RHYTHM {attributes.rhythm} · EMOTION {attributes.emotion} · " +
+            $"MEMORY {attributes.memorability} · MEME {attributes.meme}");
+    }
+
     private static string CustomMelodySamplePath(int slot)
     {
         return Path.Combine(Application.persistentDataPath,
@@ -869,8 +1038,13 @@ public sealed partial class ShowMeTheRapDemo
                        CustomMelodySamplePath(slot), FileMode.Create)))
             {
                 writer.Write(0x524F4453); // RODS / RapOrDie sample
-                writer.Write(1);
+                writer.Write(2);
                 writer.Write(customMelodySampleRoots[slot]);
+                var timbre = customMelodySampleTimbres[slot];
+                writer.Write(timbre.rhythm);
+                writer.Write(timbre.emotion);
+                writer.Write(timbre.memorability);
+                writer.Write(timbre.meme);
                 writer.Write(customMelodySamples[slot].Length);
                 foreach (var value in customMelodySamples[slot])
                     writer.Write(value);
@@ -890,19 +1064,31 @@ public sealed partial class ShowMeTheRapDemo
             if (!File.Exists(path)) continue;
             try
             {
+                var migrateLegacyAttributes = false;
                 using (var reader = new BinaryReader(File.OpenRead(path)))
                 {
-                    if (reader.ReadInt32() != 0x524F4453 || reader.ReadInt32() != 1)
+                    if (reader.ReadInt32() != 0x524F4453) continue;
+                    var version = reader.ReadInt32();
+                    if (version != 1 && version != 2)
                         continue;
                     var root = reader.ReadSingle();
+                    SoundTimbreAttributes storedTimbre = default;
+                    if (version >= 2)
+                        storedTimbre = new SoundTimbreAttributes(
+                            reader.ReadInt32(), reader.ReadInt32(),
+                            reader.ReadInt32(), reader.ReadInt32());
                     var length = reader.ReadInt32();
                     if (length < 2 || length > MicrophoneSampleRate * 4) continue;
                     var sample = new float[length];
                     for (var i = 0; i < length; i++) sample[i] = reader.ReadSingle();
                     customMelodySamples[slot] = sample;
                     customMelodySampleRoots[slot] = Mathf.Clamp(root, 70f, 700f);
+                    customMelodySampleTimbres[slot] = version >= 2
+                        ? storedTimbre : AnalyzeCustomSampleTimbre(sample);
+                    migrateLegacyAttributes = version == 1;
                     melodyInstrumentUnlocked[CustomMelodyInstrumentStart + slot] = true;
                 }
+                if (migrateLegacyAttributes) SaveCustomMelodySample(slot);
             }
             catch (Exception exception)
             {
@@ -1262,10 +1448,10 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
         DrawBeatLocalizedHardwareCaption(
-            BeatPlateScreenRect(73f, 807f, 90f, 52f),
+            BeatPlateScreenRect(73f, 816f, 90f, 38f),
             Loc("beat.control.back"),
             new Color(.88f, .84f, .78f),
-            new Color(.025f, .027f, .038f, .98f), 12);
+            new Color(.045f, .052f, .064f, .94f), 12);
 
         // Match the actual generated metal frame instead of the wider placeholder
         // bounds. The face is centered around source X=1337, so both caption lines
@@ -1350,9 +1536,22 @@ public sealed partial class ShowMeTheRapDemo
         }
         // The source artwork contains an English caption, so this patch is
         // always drawn. That keeps every UI language on the same physical key.
-        GUI.color = new Color(.105f, .025f, .070f, .96f);
-        GUI.DrawTexture(new Rect(rect.x + rect.width * .16f, rect.y + rect.height * .25f,
-            rect.width * .68f, rect.height * .48f), whiteTexture);
+        var captionPatch = new Rect(rect.x + rect.width * .16f,
+            rect.y + rect.height * .25f, rect.width * .68f,
+            rect.height * .48f);
+        if (beatHardwarePlateTexture != null)
+        {
+            // Stretch a clean vertical slice of this same red key across the
+            // baked English caption. This retains the face's original red
+            // gradient instead of placing a purple rectangle over it.
+            DrawBeatPlateCrop(captionPatch,
+                new Rect(1415f, 808f, 12f, 58f));
+        }
+        else
+        {
+            GUI.color = new Color(.25f, .032f, .052f, .98f);
+            GUI.DrawTexture(captionPatch, whiteTexture);
+        }
         GUI.color = interactive
             ? new Color(accent.r, accent.g, accent.b, .96f)
             : new Color(.36f, .34f, .40f);
@@ -2742,11 +2941,10 @@ public sealed partial class ShowMeTheRapDemo
             previewSnare = ActiveSnareSample(beatIndex);
             previewHat = ActiveHatSample(beatIndex);
         }
-        var previewMelody = StyleSample(styleAccents, beatIndex, kitBass);
         var previewBass = StyleSample(styleBassSamples, beatIndex, kit808);
-        var melodyClip = melodyInstrument == 0
-            ? CreatePreviewClip("Pad Melody", previewMelody, 44100)
-            : CreateInstrumentPreviewClip();
+        // Preview the actual selected instrument. The old synth previously
+        // fell back to a style accent sample which may be absent or inaudible.
+        var melodyClip = CreateInstrumentPreviewClip();
         padPreviewClips = new[]
         {
             CreatePreviewClip("Pad Kick", previewKick, 44100),

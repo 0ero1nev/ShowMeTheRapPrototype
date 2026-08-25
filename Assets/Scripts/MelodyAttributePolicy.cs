@@ -16,6 +16,84 @@ public struct MelodyAttributes
 }
 
 [Serializable]
+public struct SoundTimbreAttributes
+{
+    // All four fields use a 0-100 scale. 50 is neutral for the three musical
+    // traits, while meme is an additive novelty signal with 0 as its default.
+    public int rhythm;
+    public int emotion;
+    public int memorability;
+    public int meme;
+
+    public SoundTimbreAttributes(int rhythm, int emotion, int memorability,
+        int meme)
+    {
+        this.rhythm = ClampScore(rhythm);
+        this.emotion = ClampScore(emotion);
+        this.memorability = ClampScore(memorability);
+        this.meme = ClampScore(meme);
+    }
+
+    private static int ClampScore(int value)
+    {
+        return Math.Max(0, Math.Min(100, value));
+    }
+}
+
+[Serializable]
+public sealed class SampleTimbreEvidence
+{
+    public float duration;
+    public float transientDensity;
+    public float tonalConfidence;
+    public float zeroCrossingComplexity;
+    public float dynamicContrast;
+}
+
+/// <summary>
+/// Turns measurable properties of a microphone sample into the same timbre
+/// fields used by authored instruments. This does not try to identify semantic
+/// content; it treats short, sharp and acoustically unusual sounds as stronger
+/// meme candidates.
+/// </summary>
+public static class SoundTimbreAttributePolicy
+{
+    public static SoundTimbreAttributes Evaluate(SampleTimbreEvidence input)
+    {
+        if (input == null)
+            return new SoundTimbreAttributes(50, 50, 50, 0);
+
+        var transient = Clamp01(input.transientDensity);
+        var tonal = Clamp01(input.tonalConfidence);
+        var complexity = Clamp01(input.zeroCrossingComplexity);
+        var contrast = Clamp01(input.dynamicContrast);
+        var shortness = 1f - Clamp01((input.duration - .15f) / 2.85f);
+        var unusual = Math.Max(complexity, 1f - tonal);
+
+        var rhythm = 40f + transient * 42f + contrast * 14f;
+        var emotion = 40f + tonal * 38f +
+                      (1f - complexity) * 12f;
+        var memorability = 38f + shortness * 16f + transient * 16f +
+                           contrast * 18f + unusual * 12f;
+        var meme = (shortness * .30f + transient * .25f +
+                    contrast * .25f + unusual * .20f) * 100f - 25f;
+
+        return new SoundTimbreAttributes(ClampScore(rhythm),
+            ClampScore(emotion), ClampScore(memorability), ClampScore(meme));
+    }
+
+    private static float Clamp01(float value)
+    {
+        return Math.Max(0f, Math.Min(1f, value));
+    }
+
+    private static int ClampScore(float value)
+    {
+        return Math.Max(0, Math.Min(100, (int)Math.Round(value)));
+    }
+}
+
+[Serializable]
 public sealed class MelodyAttributeInput
 {
     public int noteCount;
@@ -25,6 +103,8 @@ public sealed class MelodyAttributeInput
     public float pitchRange;
     // DEEP, DARK, STEADY, BRIGHT, AIRY.
     public float[] pitchShares = new float[5];
+    public bool hasTimbreAttributes;
+    public SoundTimbreAttributes timbreAttributes;
 }
 
 /// <summary>
@@ -61,6 +141,17 @@ public static class MelodyAttributePolicy
             groove += GrooveByPitch[pitch] * share;
             emotion += EmotionByPitch[pitch] * share;
             catchy += CatchyByPitch[pitch] * share;
+        }
+
+        if (input.hasTimbreAttributes)
+        {
+            // Authored and sampled timbres share this path. Musical fields are
+            // centered at 50; meme is an additional memorability boost so a
+            // meme sound can make an otherwise identical motif more distinctive.
+            groove += (input.timbreAttributes.rhythm - 50f) * .16f;
+            emotion += (input.timbreAttributes.emotion - 50f) * .16f;
+            catchy += (input.timbreAttributes.memorability - 50f) * .16f;
+            catchy += input.timbreAttributes.meme * .12f;
         }
 
         var alignment = Clamp01(input.drumAlignment);

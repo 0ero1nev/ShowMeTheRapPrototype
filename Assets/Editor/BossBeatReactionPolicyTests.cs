@@ -50,4 +50,25 @@ public sealed class BossBeatReactionPolicyTests
         Assert.AreEqual(BossBeatFeature.SyncopatedKick,
             BossBeatReactionPolicy.AnalyzeLoop(4, 2, 6, .25f, .5f, .75f));
     }
+
+    [TestCase("Kick 给住了。")]
+    [TestCase("低频站住了。")]
+    [TestCase("Hi-Hat 把速度撑起来了。")]
+    [TestCase("鼓和旋律终于能喘口气了。")]
+    [TestCase("The kick gives the melody a floor.")]
+    public void AiProducerMetaphorsAreRejected(string response)
+    {
+        Assert.That(BossBeatVoicePolicy.TryFindAiMetaphor(response,
+            out var phrase), Is.True);
+        Assert.That(phrase, Is.Not.Empty);
+    }
+
+    [TestCase("Kick 和 Bass 撞了。移一下。")]
+    [TestCase("Snare 准。这个可以留。")]
+    [TestCase("Hat 太密。删两个。")]
+    public void DirectEngineerCommentsAreAllowed(string response)
+    {
+        Assert.That(BossBeatVoicePolicy.TryFindAiMetaphor(response,
+            out _), Is.False);
+    }
 }

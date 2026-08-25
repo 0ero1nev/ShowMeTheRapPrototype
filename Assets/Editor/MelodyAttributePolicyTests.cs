@@ -78,6 +78,64 @@ public sealed class MelodyAttributePolicyTests
         Assert.AreEqual(0, score.catchy);
     }
 
+    [Test]
+    public void MemeTimbreRaisesCatchyForTheSameNotes()
+    {
+        var neutral = EvaluatePitchWithTimbre(
+            new SoundTimbreAttributes(50, 50, 50, 0));
+        var meme = EvaluatePitchWithTimbre(
+            new SoundTimbreAttributes(50, 50, 92, 100));
+
+        Assert.Greater(meme.catchy, neutral.catchy);
+        Assert.AreEqual(neutral.groove, meme.groove);
+        Assert.AreEqual(neutral.emotion, meme.emotion);
+    }
+
+    [Test]
+    public void SampleEvidenceProducesAllPersistedTimbreFields()
+    {
+        var attributes = SoundTimbreAttributePolicy.Evaluate(
+            new SampleTimbreEvidence
+            {
+                duration = .35f,
+                transientDensity = .9f,
+                tonalConfidence = .2f,
+                zeroCrossingComplexity = .85f,
+                dynamicContrast = .9f
+            });
+
+        Assert.Greater(attributes.rhythm, 50);
+        Assert.Greater(attributes.memorability, 50);
+        Assert.Greater(attributes.meme, 0);
+        Assert.That(attributes.emotion, Is.InRange(0, 100));
+    }
+
+    [Test]
+    public void ShortUnusualSampleIsMoreMemeLikeThanSteadyTone()
+    {
+        var steady = SoundTimbreAttributePolicy.Evaluate(
+            new SampleTimbreEvidence
+            {
+                duration = 2.5f,
+                transientDensity = .05f,
+                tonalConfidence = .95f,
+                zeroCrossingComplexity = .1f,
+                dynamicContrast = .15f
+            });
+        var unusual = SoundTimbreAttributePolicy.Evaluate(
+            new SampleTimbreEvidence
+            {
+                duration = .25f,
+                transientDensity = .85f,
+                tonalConfidence = .15f,
+                zeroCrossingComplexity = .9f,
+                dynamicContrast = .85f
+            });
+
+        Assert.Greater(unusual.meme, steady.meme);
+        Assert.Greater(unusual.memorability, steady.memorability);
+    }
+
     private static MelodyAttributes EvaluatePitch(int pitch,
         float alignment = 0f, float repetition = 0f)
     {
@@ -91,6 +149,19 @@ public sealed class MelodyAttributePolicyTests
             repetition = repetition,
             pitchRange = 0f,
             pitchShares = shares
+        });
+    }
+
+    private static MelodyAttributes EvaluatePitchWithTimbre(
+        SoundTimbreAttributes timbre)
+    {
+        return MelodyAttributePolicy.Evaluate(new MelodyAttributeInput
+        {
+            noteCount = 1,
+            occupiedSteps = 4,
+            pitchShares = new[] { 0f, 0f, 1f, 0f, 0f },
+            hasTimbreAttributes = true,
+            timbreAttributes = timbre
         });
     }
 }

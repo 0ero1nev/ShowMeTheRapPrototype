@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using UnityEngine;
 
-internal static class WavAudioFile
+public static class WavAudioFile
 {
     public static void Write(AudioClip clip, string path)
     {
@@ -14,6 +14,93 @@ internal static class WavAudioFile
         if (!clip.GetData(samples, 0))
             throw new InvalidOperationException("无法读取人声采样");
 
+        WritePcm16(samples, clip.channels, clip.frequency, path);
+    }
+
+    public static void WriteMix(AudioClip beat, float beatGain,
+        AudioClip vocal, float vocalGain, float vocalOffset, string path)
+    {
+        if (beat == null && vocal == null)
+            throw new InvalidOperationException("没有可导出的音频");
+
+        var sampleRate = Math.Max(beat != null ? beat.frequency : 0,
+            vocal != null ? vocal.frequency : 0);
+        var channels = Math.Max(beat != null ? beat.channels : 0,
+            vocal != null ? vocal.channels : 0);
+        if (sampleRate <= 0 || channels <= 0)
+            throw new InvalidOperationException("音频格式无效");
+
+        var beatSamples = ReadSamples(beat, "Beat");
+        var vocalSamples = ReadSamples(vocal, "人声");
+        // This mirrors archive playback: a negative offset skips the start of
+        // the vocal, while a positive offset inserts silence before it. Keep
+        // the timeline in integer frames so float precision cannot append an
+        // accidental silent sample to the exported WAV.
+        var beatFrameCount = ResampledFrameCount(beat, sampleRate);
+        var vocalFrameCount = ResampledFrameCount(vocal, sampleRate);
+        var vocalStartFrame = (int)Math.Round(vocalOffset * sampleRate,
+            MidpointRounding.AwayFromZero);
+        var frameCount = Math.Max(1, Math.Max(beatFrameCount,
+            vocal != null ? vocalStartFrame + vocalFrameCount : 0));
+        var mix = new float[frameCount * channels];
+        for (var frame = 0; frame < frameCount; frame++)
+        {
+            var time = (double)frame / sampleRate;
+            for (var channel = 0; channel < channels; channel++)
+            {
+                var value = SampleAt(beat, beatSamples, time, channel) *
+                            beatGain;
+                value += SampleAt(vocal, vocalSamples,
+                    (double)(frame - vocalStartFrame) / sampleRate,
+                    channel) * vocalGain;
+                mix[frame * channels + channel] = Mathf.Clamp(value, -1f, 1f);
+            }
+        }
+
+        WritePcm16(mix, channels, sampleRate, path);
+    }
+
+    private static int ResampledFrameCount(AudioClip clip, int sampleRate)
+    {
+        if (clip == null) return 0;
+        return (int)Math.Ceiling(clip.samples *
+            (double)sampleRate / clip.frequency);
+    }
+
+    private static float[] ReadSamples(AudioClip clip, string label)
+    {
+        if (clip == null) return null;
+        var samples = new float[clip.samples * clip.channels];
+        if (!clip.GetData(samples, 0))
+            throw new InvalidOperationException($"无法读取{label}采样");
+        return samples;
+    }
+
+    private static float SampleAt(AudioClip clip, float[] samples,
+        double time, int outputChannel)
+    {
+        if (clip == null || samples == null || time < 0d ||
+            time >= clip.length)
+            return 0f;
+
+        var position = time * clip.frequency;
+        var firstFrame = Math.Min((int)position, clip.samples - 1);
+        var secondFrame = Math.Min(firstFrame + 1, clip.samples - 1);
+        var blend = (float)(position - firstFrame);
+        var sourceChannel = clip.channels == 1
+            ? 0 : outputChannel % clip.channels;
+        var first = samples[firstFrame * clip.channels + sourceChannel];
+        var second = samples[secondFrame * clip.channels + sourceChannel];
+        return Mathf.Lerp(first, second, blend);
+    }
+
+    private static void WritePcm16(float[] samples, int channels,
+        int sampleRate, string path)
+    {
+        if (samples == null || samples.Length == 0 || channels <= 0 ||
+            sampleRate <= 0)
+            throw new InvalidOperationException("音频采样无效");
+
         using (var writer = new BinaryWriter(File.Open(path, FileMode.Create)))
         {
             var dataSize = samples.Length * 2;
@@ -23,10 +110,10 @@ internal static class WavAudioFile
             writer.Write(Encoding.ASCII.GetBytes("fmt "));
             writer.Write(16);
             writer.Write((short)1);
-            writer.Write((short)clip.channels);
-            writer.Write(clip.frequency);
-            writer.Write(clip.frequency * clip.channels * 2);
-            writer.Write((short)(clip.channels * 2));
+            writer.Write((short)channels);
+            writer.Write(sampleRate);
+            writer.Write(sampleRate * channels * 2);
+            writer.Write((short)(channels * 2));
             writer.Write((short)16);
             writer.Write(Encoding.ASCII.GetBytes("data"));
             writer.Write(dataSize);

@@ -34,6 +34,32 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
+    private bool ResumeOrStartBeatPlayback()
+    {
+        if (beatSource == null || beatClips == null || beatIndex < 0 ||
+            beatIndex >= beatClips.Length) return false;
+
+        // The Beat workspace deliberately enters with a stopped AudioSource.
+        // AudioSource.UnPause() only resumes a paused source and does nothing
+        // after Stop(), which left newly purchased beats loaded but silent.
+        if (beatSource.clip == null)
+        {
+            beatClips[beatIndex] = LoadBeatClip(beatIndex, false);
+            beatSource.clip = beatClips[beatIndex];
+        }
+        if (beatSource.clip == null) return false;
+
+        beatSource.loop = true;
+        beatSource.UnPause();
+        if (!beatSource.isPlaying)
+        {
+            if (beatSource.time >= beatSource.clip.length - .01f)
+                beatSource.time = 0f;
+            beatSource.Play();
+        }
+        return beatSource.isPlaying;
+    }
+
     private AudioClip LoadBeatClip(int index, bool rebuildProcedural)
     {
         if (index == BackboardBeatIndex)
@@ -969,6 +995,10 @@ public sealed partial class ShowMeTheRapDemo
 
         var semitones = safeMelodyDegrees[pitchLane];
         var note = melodyRoots[style] * Mathf.Pow(2f, semitones / 12f);
+        // The original label synth used the raw style roots (often 73-110 Hz),
+        // while sample-based instruments were already mapped one octave up.
+        // Keep it in the audible lead register so kick/808 energy cannot mask it.
+        if (melodyInstrument == 0) note *= 2f;
         if (melodyInstrument == OiiaCatMelodyInstrument)
         {
             if (oiiaCatWave == null || oiiaCatWave.Length < 2)
@@ -1119,7 +1149,8 @@ public sealed partial class ShowMeTheRapDemo
               Mathf.Exp(-(melodyAgeSteps - 2f) * .7f) * .16f
             : 0f;
         var melodyGain = style == 3 ? .085f : style == 5 ? .075f : .105f;
-        var instrumentGain = melodyInstrument == 1 ? 1.34f :
+        var instrumentGain = melodyInstrument == 0 ? 1.42f :
+            melodyInstrument == 1 ? 1.34f :
             melodyInstrument == 3 ? 1.46f :
             melodyInstrument >= CustomMelodyInstrumentStart ? 1.28f : 1f;
         var sharedLayerGain = melodyInstrument == 0 ? 1f :
@@ -1306,6 +1337,7 @@ public sealed partial class ShowMeTheRapDemo
                     var semitones = safeMelodyDegrees[pitchLane];
                     var laneNote = melodyRoots[style] *
                                    Mathf.Pow(2f, semitones / 12f);
+                    if (melodyInstrument == 0) laneNote *= 2f;
                     var laneAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
                     var laneEnvelope = Mathf.Clamp01(laneAgeSeconds * 16f) *
                                        Mathf.Clamp01((laneLength - melodyAgeSteps) * 3f);

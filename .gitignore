@@ -19,6 +19,8 @@
 *.suo
 *.user
 *.userprefs
+*.orig
+*.orig.meta
 *.pidb
 *.booproj
 *.svd

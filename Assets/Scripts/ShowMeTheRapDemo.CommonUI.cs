@@ -2452,7 +2452,9 @@ public sealed partial class ShowMeTheRapDemo
             releaseCommentStyle != null && beatTrackTitleStyle != null &&
             beatSectionTitleStyle != null && beatHardwareLabelStyle != null &&
             beatHardwareSmallLabelStyle != null &&
-            releaseStatIconStyle != null) return;
+            releaseStatIconStyle != null && phoneStatusStyle != null &&
+            phoneNavStyle != null && phoneNavStyle.padding.top == 0 &&
+            phoneNavStyle.padding.bottom == 0) return;
         whiteTexture = new Texture2D(1, 1);
         whiteTexture.SetPixel(0, 0, Color.white);
         whiteTexture.Apply();
@@ -2514,7 +2516,16 @@ public sealed partial class ShowMeTheRapDemo
             fontSize = 11,
             alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip,
-            wordWrap = false
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        phoneStatusStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 14,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
         };
         phoneButtonLabelStyle = new GUIStyle(smallStyle)
         {
@@ -2759,16 +2770,17 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawTooltip()
     {
-        // Contact rows live inside a scroll view. Unity's global GUI.tooltip
-        // can retain the last row's value after the pointer leaves that clip,
-        // so this page uses the per-pass value registered from an explicit,
-        // viewport-clipped hover test instead.
+        // Standalone IMGUI can retain GUI.tooltip after the pointer leaves its
+        // source control (the Editor Game view clears it for us). OnGUI seeds
+        // the pass with a reset marker; a genuinely hovered control must replace
+        // it before a tooltip can be drawn here.
         var contactsPage = phoneOpen &&
                            (phoneAppPage == 1 || phoneAppPage == 2);
         var tooltip = contactsPage
             ? frameTooltip
             : GUI.tooltip;
-        if (string.IsNullOrEmpty(tooltip)) return;
+        if (string.IsNullOrEmpty(tooltip) || tooltip == TooltipResetMarker)
+            return;
         const float width = 330f;
         var height = tooltipStyle.CalcHeight(new GUIContent(tooltip), width);
         var mouse = Event.current.mousePosition;

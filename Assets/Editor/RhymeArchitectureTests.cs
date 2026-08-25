@@ -66,15 +66,28 @@ public sealed class RhymeArchitectureTests
     }
 
     [Test]
-    public void DifferentEndingLanguagesDoNotEnterEitherAnalyzer()
+    public void DifferentEndingLanguagesUseCrossLanguageRapFamilies()
     {
         var detector = new RhymeDetector(
             new StubAnalyzer(RhymeLanguage.Chinese, RhymeType.Perfect),
             new StubAnalyzer(RhymeLanguage.English, RhymeType.Perfect));
-        var result = detector.Compare("月光", "night");
+        var result = detector.Compare("站在远方", "never back down");
 
-        Assert.AreEqual(RhymeType.None, result.Type);
-        Assert.IsFalse(result.IsRhyme);
+        Assert.AreEqual(RhymeType.Rhyme, result.Type);
+        Assert.IsTrue(result.IsRhyme);
+        Assert.AreEqual("ANG", result.RhymeUnit1);
+        Assert.AreEqual("AW N", result.RhymeUnit2);
+    }
+
+    [Test]
+    public void UnrelatedCrossLanguageEndingsStayRejected()
+    {
+        var detector = new RhymeDetector(
+            new StubAnalyzer(RhymeLanguage.Chinese, RhymeType.Perfect),
+            new StubAnalyzer(RhymeLanguage.English, RhymeType.Perfect));
+
+        Assert.AreEqual(RhymeType.None,
+            detector.Compare("站在远方", "alone at night").Type);
     }
 
     [Test]

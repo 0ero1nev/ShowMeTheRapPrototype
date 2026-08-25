@@ -970,7 +970,56 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool IsInternetDistrictUnlocked()
     {
+#if UNITY_EDITOR
+        // Debug access: keep the Internet district clickable in Play Mode
+        // without completing chapter one or writing progression flags into
+        // the career save. Player builds still use the real story unlock.
+        return true;
+#else
         return internetDistrictStoryUnlocked;
+#endif
+    }
+
+#if UNITY_EDITOR
+    private bool internetChallengeDebugAccessInitialized;
+    private bool internetChallengeDebugInviteUnread = true;
+
+    private void EnsureInternetChallengeDebugAccess()
+    {
+        if (internetChallengeDebugAccessInitialized || showingPrologue) return;
+        internetChallengeDebugAccessInitialized = true;
+        internetChallengeDebugInviteUnread = true;
+        taskUnread = true;
+        contactsUnread = true;
+        phoneNotificationWasPending = false;
+    }
+#endif
+
+    private bool InternetChallengeContactIsUnlocked()
+    {
+#if UNITY_EDITOR
+        return true;
+#else
+        return internetChallengeContactUnlocked;
+#endif
+    }
+
+    private bool InternetChallengeContactHasUnread()
+    {
+#if UNITY_EDITOR
+        return internetChallengeContactUnread ||
+               internetChallengeDebugInviteUnread;
+#else
+        return internetChallengeContactUnread;
+#endif
+    }
+
+    private void MarkInternetChallengeContactRead()
+    {
+        internetChallengeContactUnread = false;
+#if UNITY_EDITOR
+        internetChallengeDebugInviteUnread = false;
+#endif
     }
 
     private void DrawUnlockedInternetDistrict(Rect hotspot)
@@ -2610,10 +2659,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
             DrawPhoneDesktopHotspots(screen);
             GUI.color = new Color(.01f, .008f, .018f, .78f);
-            GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 26), whiteTexture);
+            GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 30), whiteTexture);
             GUI.color = Color.white;
-            GUI.Label(new Rect(screen.x + 12, screen.y + 3, 150, 20),
-                phoneClock + "　● Wi-Fi", smallStyle);
+            GUI.Label(new Rect(screen.x + 12, screen.y + 2, 180, 26),
+                phoneClock + "　● Wi-Fi", phoneStatusStyle);
         }
         else
         {
@@ -2886,7 +2935,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         phoneOpen = true;
         phoneAppPage = 4;
         selectedPublisher = phoneMessagePopupContact;
-        phoneScroll = Vector2.zero;
+        phoneScroll = phoneMessagePopupContact == UnknownContactIndex
+            ? new Vector2(0f, 99999f)
+            : Vector2.zero;
         taskUnread = false;
         contactsUnread = false;
         if (phoneMessagePopupContact == 1)
@@ -2900,10 +2951,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (phoneMessagePopupContact == DissContactIndex)
             dissContactNew = false;
         if (phoneMessagePopupContact == InternetChallengeContactIndex)
-            internetChallengeContactUnread = false;
+            MarkInternetChallengeContactRead();
         taskUnread = listenerContactNew || dissContactNew ||
                      producerContactUnread || anonymousContactUnread ||
-                     freestyleContactUnread || internetChallengeContactUnread;
+                     freestyleContactUnread ||
+                     InternetChallengeContactHasUnread();
         contactsUnread = taskUnread;
         phoneNotificationSoundActive = false;
         if (phoneNotificationSource != null)
@@ -3082,8 +3134,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             padding = new RectOffset(2, 2, 0, 0),
             margin = new RectOffset(0, 0, 0, 0)
         };
-        GUI.color = new Color(.008f, .006f, .014f, .82f);
-        GUI.DrawTexture(labelRect, whiteTexture);
+        // A full opaque caption plate looked like a stray black rectangle on
+        // the wallpaper. A one-pixel shadow keeps the label legible without
+        // covering the desktop artwork.
+        GUI.color = new Color(.035f, .018f, .055f, .92f);
+        GUI.Label(new Rect(labelRect.x + 1f, labelRect.y + 1f,
+            labelRect.width, labelRect.height), label, labelStyle);
         GUI.color = Color.white;
         GUI.Label(labelRect, label, labelStyle);
     }
@@ -3390,6 +3446,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (challengeUnlocked)
         {
+            var challengeUnread = InternetChallengeContactHasUnread();
             var challengeRow = new Rect(0,
                 contactOrder.IndexOf(InternetChallengeContactIndex) *
                 contactRowStep, viewWidth - 4f, contactRowHeight);
@@ -3413,7 +3470,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
             var challengeTimeRect = new Rect(drawnChallengeRow.xMax - 69f,
                 drawnChallengeRow.y + 9f, 56f, 22f);
-            var challengeStatusRect = internetChallengeContactUnread
+            var challengeStatusRect = challengeUnread
                 ? new Rect(challengeTimeRect.x - 40f, challengeTimeRect.y,
                     challengeTimeRect.width + 40f,
                     challengeTimeRect.height)
@@ -3427,7 +3484,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(challengeNameRect, challengeName,
                 FitPhoneContactSingleLineStyle(contactNameStyle,
                     challengeName, challengeNameRect.width));
-            if (internetChallengeContactUnread)
+            if (challengeUnread)
             {
                 GUI.color = acid;
                 GUI.Label(challengeStatusRect,
@@ -3457,7 +3514,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
             if (GUI.Button(challengeRow, GUIContent.none, GUIStyle.none))
             {
-                internetChallengeContactUnread = false;
+                MarkInternetChallengeContactRead();
                 phoneNotificationWasPending = false;
                 selectedPublisher = InternetChallengeContactIndex;
                 phoneAppPage = 4;
@@ -3639,7 +3696,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 phoneNotificationWasPending = false;
                 selectedPublisher = UnknownContactIndex;
                 phoneAppPage = 4;
-                phoneScroll = Vector2.zero;
+                // UNKNOWN later reveals herself as FEYA, but this remains one
+                // continuous chat. Open on the latest exchange while keeping
+                // the complete earlier transcript available above it.
+                phoneScroll = new Vector2(0f, 99999f);
             }
         }
 
@@ -3799,7 +3859,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool PhoneContactHasNewMessage(int contact)
     {
         if (contact == InternetChallengeContactIndex)
-            return internetChallengeContactUnread;
+            return InternetChallengeContactHasUnread();
         if (contact == RadioContactIndex) return freestyleContactUnread;
         if (contact == UnknownContactIndex) return anonymousContactUnread;
         if (contact == ProducerContactIndex) return producerContactUnread;
@@ -4732,11 +4792,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (track05) UpdateAnonymousTrack05DialogueReveal();
         else if (heartbreakJoke) UpdateAnonymousHeartbreakDialogueReveal();
         else UpdateAnonymousDialogueReveal();
-        var conversation = track05
-            ? BuildAnonymousTrack05Conversation()
-            : heartbreakJoke
-                ? BuildAnonymousHeartbreakConversation()
-                : BuildAnonymousConversation();
+        var conversation = BuildAnonymousContactHistory();
         var waitingForReply = track05
             ? AnonymousTrack05ResponsePending() || Track05ReviewPending()
             : heartbreakJoke
@@ -4905,6 +4961,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         });
         AddRevealedDjMikeLines(result, AnonymousResponseLines(),
             anonymousResponseRevealCount);
+        return result;
+    }
+
+    private List<DjMikeChatLine> BuildAnonymousContactHistory()
+    {
+        // UNKNOWN and FEYA are the same contact. Keep every authored exchange
+        // in one chronological transcript instead of replacing the previous
+        // thread whenever the next chapter-one checkpoint unlocks.
+        var result = BuildAnonymousConversation();
+        if (anonymousHeartbreakJokeUnlocked)
+            result.AddRange(BuildAnonymousHeartbreakConversation());
+        if (anonymousTrack05Unlocked)
+            result.AddRange(BuildAnonymousTrack05Conversation());
         return result;
     }
 
@@ -9903,6 +9972,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (publisher == InternetChallengeContactIndex)
         {
+            if (viralInfluencerAvatarTexture != null)
+            {
+                DrawReleasePortraitFrame(rect, acid);
+                var inset = new Rect(rect.x + 4f, rect.y + 4f,
+                    rect.width - 8f, rect.height - 8f);
+                GUI.color = new Color(.018f, .012f, .027f);
+                GUI.DrawTexture(inset, whiteTexture);
+                GUI.color = Color.white;
+                GUI.DrawTexture(inset, viralInfluencerAvatarTexture,
+                    ScaleMode.ScaleAndCrop);
+                return;
+            }
             DrawReleaseCommentAvatar(rect, "@challenge_kid", acid);
             return;
         }
@@ -9976,7 +10057,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool IsPhoneContactUnlocked(int contact)
     {
         if (contact == InternetChallengeContactIndex)
-            return internetChallengeContactUnlocked;
+            return InternetChallengeContactIsUnlocked();
         if (contact == RadioContactIndex)
             return FreestyleContactWasTriggered();
         if (contact == UnknownContactIndex)
@@ -10352,11 +10433,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     ? completedTaskScores[task].ToString("000")
                     : "—", archiveScoreStyle);
 
-            var buttonGap = 10f;
-            var buttonWidth = (card.width - 46f) * .5f;
+            var buttonGap = 8f;
+            var buttonWidth = (card.width - 52f) / 3f;
             var playRect = new Rect(card.x + 18f, card.y + 110f,
                 buttonWidth, 38f);
-            var rerecordRect = new Rect(playRect.xMax + buttonGap,
+            var exportRect = new Rect(playRect.xMax + buttonGap,
+                card.y + 110f, buttonWidth, 38f);
+            var rerecordRect = new Rect(exportRect.xMax + buttonGap,
                 card.y + 110f, buttonWidth, 38f);
             var hasPlayback = completedTaskBeatClips[task] != null ||
                               completedTaskVocalClips[task] != null;
@@ -10365,12 +10448,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.enabled = archiveControlsEnabled && hasPlayback;
             if (DrawPhoneActionButton(playRect,
                     !hasPlayback
-                        ? SettingsText("音频未存档", "NO AUDIO SAVED")
+                        ? SettingsText("无音频", "NO AUDIO")
                         : playingThis
                         ? SettingsText("停止", "STOP")
-                        : SettingsText("播放一遍", "PLAY ONCE"),
+                        : SettingsText("播放", "PLAY"),
                     hasPlayback))
                 ToggleArchivedTaskPlayback(task);
+            if (DrawPhoneActionButton(exportRect,
+                    SettingsText("导出 WAV", "EXPORT WAV"), hasPlayback))
+                ExportArchivedTaskAudio(task);
             GUI.enabled = archiveControlsEnabled;
             if (DrawPhoneActionButton(rerecordRect,
                     SettingsText("重新录制", "RERECORD"), true))
@@ -10382,6 +10468,69 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
         }
         EndFunctionalVerticalScrollView(scrollArea, ref phoneScroll, viewHeight);
+    }
+
+    private void ExportArchivedTaskAudio(int task)
+    {
+        if (task < 0 || task >= completedTaskBeatClips.Length) return;
+        var beat = completedTaskBeatClips[task];
+        var vocal = completedTaskVocalClips[task];
+        if (beat == null && vocal == null) return;
+
+        try
+        {
+            var directory = ArchiveExportDirectory();
+            Directory.CreateDirectory(directory);
+            var title = SafeArchiveExportName(BriefTitleAt(task));
+            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            var path = UniqueArchiveExportPath(directory,
+                $"{title}_{timestamp}.wav");
+            WavAudioFile.WriteMix(beat, .55f, vocal, 1f,
+                completedTaskVocalOffsets[task], path);
+            status = SettingsText(
+                $"已导出《{BriefTitleAt(task)}》→ {path}",
+                $"EXPORTED {BriefTitleAt(task)} → {path}");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"Archive audio export failed: {exception}");
+            status = SettingsText($"导出失败：{exception.Message}",
+                $"EXPORT FAILED: {exception.Message}");
+        }
+    }
+
+    private static string ArchiveExportDirectory()
+    {
+        var music = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+        if (string.IsNullOrWhiteSpace(music))
+            music = Application.persistentDataPath;
+        return Path.Combine(music, "Show Me The Rap", "Exports");
+    }
+
+    private static string SafeArchiveExportName(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return "Untitled";
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new StringBuilder(title.Length);
+        foreach (var character in title.Trim())
+            safe.Append(Array.IndexOf(invalid, character) >= 0 ? '_' : character);
+        var value = safe.ToString().Trim().TrimEnd('.');
+        return string.IsNullOrWhiteSpace(value) ? "Untitled" : value;
+    }
+
+    private static string UniqueArchiveExportPath(string directory,
+        string fileName)
+    {
+        var path = Path.Combine(directory, fileName);
+        if (!File.Exists(path)) return path;
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var extension = Path.GetExtension(fileName);
+        for (var copy = 2; copy < 10000; copy++)
+        {
+            path = Path.Combine(directory, $"{stem}_{copy}{extension}");
+            if (!File.Exists(path)) return path;
+        }
+        return Path.Combine(directory, $"{stem}_{Guid.NewGuid():N}{extension}");
     }
 
     private Color GradeColor(string grade)
@@ -10661,7 +10810,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "UNDERGROUND CHART OPEN · UNRANKED IS STILL A POSITION");
         }
         GUI.color = beatLavender;
-        GUI.Label(new Rect(contentX, phone.y + 544f, contentWidth, 18f),
+        GUI.Label(new Rect(contentX, phone.y + 544f, contentWidth, 22f),
             undergroundChartRank > 0
                 ? SettingsText($"你：#{undergroundChartRank:00} / TOP 50",
                     $"YOU: #{undergroundChartRank:00} / TOP 50")
@@ -12166,6 +12315,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (instrumentIndex < 0 || instrumentIndex >= melodyInstrumentUnlocked.Length ||
             !melodyInstrumentUnlocked[instrumentIndex]) return;
         melodyInstrument = instrumentIndex;
+        SyncMelodyAttributeScores();
         padPreviewStyle = -1;
         DisposeMelodyPadPreviewClips();
         if (stage == Stage.Beat)

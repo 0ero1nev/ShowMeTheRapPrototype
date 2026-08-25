@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 11;
+    private const int CareerSaveVersion = 13;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
 #if UNITY_EDITOR
@@ -55,6 +55,9 @@ public sealed partial class ShowMeTheRapDemo
         public int[] completedTaskInternetTraffic;
         public int[] completedTaskVocalScores;
         public int[] completedTaskBeatScores;
+        public int[] completedTaskBeatBpms;
+        public int[] completedTaskBeatStyles;
+        public string[] completedTaskBeatPatterns;
         public int[] completedTaskAttempts;
         public string[] completedTaskGrades;
         public string[] completedTaskBossComments;
@@ -102,6 +105,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool anonymousContactUnread;
         public int anonymousDialogueStep;
         public int anonymousDialogueChoice = -1;
+        public int anonymousResponseRevealCount;
         public bool anonymousHeartbreakJokeUnlocked;
         public int anonymousHeartbreakDialogueStep;
         public int anonymousHeartbreakDialogueChoice = -1;
@@ -110,9 +114,11 @@ public sealed partial class ShowMeTheRapDemo
         public bool track05InvitePending;
         public int anonymousTrack05DialogueStep;
         public int anonymousTrack05DialogueChoice = -1;
+        public int anonymousTrack05ResponseRevealCount;
         public bool track05MissionAccepted;
         public bool track05BeatActive;
         public bool track05DemoSubmitted;
+        public int track05ReviewRevealCount;
         public int track05ReviewTier;
         public int track05SubmittedMelodyNotes;
 
@@ -389,6 +395,10 @@ public sealed partial class ShowMeTheRapDemo
                 (int[])completedTaskInternetTraffic.Clone(),
             completedTaskVocalScores = (int[])completedTaskVocalScores.Clone(),
             completedTaskBeatScores = (int[])completedTaskBeatScores.Clone(),
+            completedTaskBeatBpms = (int[])completedTaskBeatBpms.Clone(),
+            completedTaskBeatStyles = (int[])completedTaskBeatStyles.Clone(),
+            completedTaskBeatPatterns =
+                (string[])completedTaskBeatPatterns.Clone(),
             completedTaskAttempts = (int[])completedTaskAttempts.Clone(),
             completedTaskGrades = (string[])completedTaskGrades.Clone(),
             completedTaskBossComments = (string[])completedTaskBossComments.Clone(),
@@ -433,6 +443,7 @@ public sealed partial class ShowMeTheRapDemo
             anonymousContactUnread = anonymousContactUnread,
             anonymousDialogueStep = anonymousDialogueStep,
             anonymousDialogueChoice = anonymousDialogueChoice,
+            anonymousResponseRevealCount = anonymousResponseRevealCount,
             anonymousHeartbreakJokeUnlocked = anonymousHeartbreakJokeUnlocked,
             anonymousHeartbreakDialogueStep = anonymousHeartbreakDialogueStep,
             anonymousHeartbreakDialogueChoice = anonymousHeartbreakDialogueChoice,
@@ -442,9 +453,12 @@ public sealed partial class ShowMeTheRapDemo
             track05InvitePending = track05InvitePending,
             anonymousTrack05DialogueStep = anonymousTrack05DialogueStep,
             anonymousTrack05DialogueChoice = anonymousTrack05DialogueChoice,
+            anonymousTrack05ResponseRevealCount =
+                anonymousTrack05ResponseRevealCount,
             track05MissionAccepted = track05MissionAccepted,
             track05BeatActive = track05BeatActive,
             track05DemoSubmitted = track05DemoSubmitted,
+            track05ReviewRevealCount = track05ReviewRevealCount,
             track05ReviewTier = track05ReviewTier,
             track05SubmittedMelodyNotes = track05SubmittedMelodyNotes,
             feyaArrivalPending = feyaArrivalPending,
@@ -583,6 +597,10 @@ public sealed partial class ShowMeTheRapDemo
             completedTaskInternetTraffic);
         CopySaveArray(data.completedTaskVocalScores, completedTaskVocalScores);
         CopySaveArray(data.completedTaskBeatScores, completedTaskBeatScores);
+        CopySaveArray(data.completedTaskBeatBpms, completedTaskBeatBpms);
+        CopySaveArray(data.completedTaskBeatStyles, completedTaskBeatStyles);
+        CopySaveArray(data.completedTaskBeatPatterns,
+            completedTaskBeatPatterns);
         CopySaveArray(data.completedTaskAttempts, completedTaskAttempts);
         CopySaveArray(data.completedTaskGrades, completedTaskGrades);
         CopySaveArray(data.completedTaskBossComments, completedTaskBossComments);
@@ -672,6 +690,9 @@ public sealed partial class ShowMeTheRapDemo
         anonymousContactUnread = data.anonymousContactUnread;
         anonymousDialogueStep = Mathf.Max(0, data.anonymousDialogueStep);
         anonymousDialogueChoice = data.anonymousDialogueChoice;
+        anonymousResponseRevealCount = Mathf.Max(0,
+            data.anonymousResponseRevealCount);
+        anonymousNextRevealAt = Time.unscaledTime + .34f;
         anonymousHeartbreakJokeUnlocked = data.anonymousHeartbreakJokeUnlocked;
         anonymousHeartbreakDialogueStep = Mathf.Max(0,
             data.anonymousHeartbreakDialogueStep);
@@ -686,12 +707,47 @@ public sealed partial class ShowMeTheRapDemo
         anonymousTrack05DialogueStep = Mathf.Max(0,
             data.anonymousTrack05DialogueStep);
         anonymousTrack05DialogueChoice = data.anonymousTrack05DialogueChoice;
+        anonymousTrack05ResponseRevealCount = Mathf.Max(0,
+            data.anonymousTrack05ResponseRevealCount);
+        anonymousTrack05NextRevealAt = Time.unscaledTime + .34f;
         track05MissionAccepted = data.track05MissionAccepted;
         track05BeatActive = data.track05BeatActive && !data.track05DemoSubmitted;
         track05DemoSubmitted = data.track05DemoSubmitted;
+        track05ReviewRevealCount = Mathf.Max(0,
+            data.track05ReviewRevealCount);
+        track05NextReviewRevealAt = Time.unscaledTime + .34f;
         track05ReviewTier = Mathf.Clamp(data.track05ReviewTier, 0, 2);
         track05SubmittedMelodyNotes = Mathf.Max(0,
             data.track05SubmittedMelodyNotes);
+
+        // v12 and earlier saved the chosen branches and completion flags but
+        // omitted three per-line reveal counters. Restore only conversations
+        // whose downstream checkpoints prove that every message was seen.
+        anonymousResponseRevealCount =
+            AnonymousChatHistoryPolicy.RestoreRevealCount(data.version,
+                anonymousResponseRevealCount,
+                storyFlags.producerContact1Complete,
+                AnonymousResponseLines().Count);
+        anonymousHeartbreakResponseRevealCount =
+            AnonymousChatHistoryPolicy.RestoreRevealCount(data.version,
+                anonymousHeartbreakResponseRevealCount,
+                storyFlags.producerContact2Complete,
+                AnonymousHeartbreakResponseLines().Count);
+        var track05BriefWasDelivered = track05MissionAccepted ||
+            track05BeatActive || track05DemoSubmitted ||
+            storyFlags.producerContact3Complete ||
+            storyFlags.producerArrivalComplete;
+        anonymousTrack05ResponseRevealCount =
+            AnonymousChatHistoryPolicy.RestoreRevealCount(data.version,
+                anonymousTrack05ResponseRevealCount,
+                track05BriefWasDelivered,
+                AnonymousTrack05ResponseLines().Count);
+        track05ReviewRevealCount =
+            AnonymousChatHistoryPolicy.RestoreRevealCount(data.version,
+                track05ReviewRevealCount,
+                storyFlags.producerContact3Complete ||
+                storyFlags.producerArrivalComplete,
+                Track05ReviewLines().Count);
 
         feyaArrivalActive = false;
         feyaArrivalPending = !storyFlags.producerArrivalComplete &&
@@ -1164,6 +1220,12 @@ public sealed partial class ShowMeTheRapDemo
                 existing.completedTaskBeatScores, task);
             PreservePositiveValue(current.completedTaskAttempts,
                 existing.completedTaskAttempts, task);
+            PreservePositiveValue(current.completedTaskBeatBpms,
+                existing.completedTaskBeatBpms, task);
+            PreservePositiveValue(current.completedTaskBeatStyles,
+                existing.completedTaskBeatStyles, task);
+            PreserveTextValue(current.completedTaskBeatPatterns,
+                existing.completedTaskBeatPatterns, task);
             PreserveTextValue(current.completedTaskGrades,
                 existing.completedTaskGrades, task);
             PreserveTextValue(current.completedTaskBossComments,

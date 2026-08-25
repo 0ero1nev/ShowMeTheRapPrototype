@@ -3,21 +3,43 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private static readonly string[] ViralInfluencerActionFramesResources =
+    {
+        "UI/ViralInfluencerActions/ViralInfluencerHeadNodFrames",
+        "UI/ViralInfluencerActions/ViralInfluencerFingerGunFrames",
+        "UI/ViralInfluencerActions/ViralInfluencerHandDanceFrames",
+        "UI/ViralInfluencerActions/ViralInfluencerFingerHeartFrames",
+        "UI/ViralInfluencerActions/ViralInfluencerShrugFrames",
+        "UI/ViralInfluencerActions/ViralInfluencerWaveFrames"
+    };
+    private static readonly string[] ViralPlayerActionFramesResources =
+    {
+        "UI/ViralPlayerActions/ViralPlayerHeadNodFrames",
+        "UI/ViralPlayerActions/ViralPlayerFingerGunFrames",
+        "UI/ViralPlayerActions/ViralPlayerHandDanceFrames",
+        "UI/ViralPlayerActions/ViralPlayerFingerHeartFrames",
+        "UI/ViralPlayerActions/ViralPlayerShrugFrames",
+        "UI/ViralPlayerActions/ViralPlayerWaveFrames"
+    };
+    private const string ViralInfluencerFramesResource =
+        "UI/ViralInfluencerFramesPixelatedV5";
+    private const string ViralInfluencerRuntimeTextureName =
+        "Viral Influencer Frames Transparent V5";
     private const string DissHeroFramesResource =
-        "UI/DissFighters/DissPlayerHeroFramesV2";
+        "UI/DissFighters/DissPlayerHeroFramesV4";
     private const string DissDefeatCeremonyFramesResource =
         "UI/DissFighters/DissDefeatCeremonyFramesV1";
     private static readonly string[] DissOpponentFramesResources =
     {
-        "UI/DissFighters/DissOpponentRustyKidFramesV2",
-        "UI/DissFighters/DissOpponentVantaVeeFramesV2",
-        "UI/DissFighters/DissOpponentStaticGhostFramesV2"
+        "UI/DissFighters/DissOpponentRustyKidFramesV4",
+        "UI/DissFighters/DissOpponentVantaVeeFramesV4",
+        "UI/DissFighters/DissOpponentStaticGhostFramesV4"
     };
     private static readonly string[] DissOpponentFramesAssetNames =
     {
-        "DissOpponentRustyKidFramesV2",
-        "DissOpponentVantaVeeFramesV2",
-        "DissOpponentStaticGhostFramesV2"
+        "DissOpponentRustyKidFramesV4",
+        "DissOpponentVantaVeeFramesV4",
+        "DissOpponentStaticGhostFramesV4"
     };
     private float nextBundledVisualResourceRetryAt;
     private bool editorResourceFallbackReported;
@@ -73,7 +95,8 @@ public sealed partial class ShowMeTheRapDemo
         else
             LoadTextureIfMissing(ref titleScreenTexture,
                 "UI/RapOrDieTitleScreen");
-        LoadTextureIfMissing(ref recordingDeskTexture, "PixelRecordingDesk");
+        LoadTextureIfMissing(ref recordingDeskTexture,
+            "PixelRecordingDeskRepairedV3");
         LoadTextureIfMissing(ref internetStudioTexture, "InternetStudioNear");
         LoadTextureIfMissing(ref viralChallengeRoomTexture,
             "UI/ViralChallengeRoomBackgroundV1");
@@ -135,11 +158,24 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref releaseForumPlateTexture,
             "UI/ReleaseForumPlate");
         LoadTextureIfMissing(ref releaseCommentAvatarsTexture,
+            "UI/ReleaseCommentAvatarsV2");
+        LoadTextureIfMissing(ref releaseCommentAvatarsTexture,
             "UI/ReleaseCommentAvatars");
-        if (viralInfluencerFramesTexture == null)
-            viralInfluencerFramesTexture =
-                BuildTransparentViralInfluencerTexture(
-                    LoadBundledTexture("UI/ViralInfluencerFrames"));
+        LoadTextureIfMissing(ref viralInfluencerAvatarTexture,
+            "UI/ViralInfluencerAvatar");
+        LoadTextureIfMissing(ref viralActionIconsTexture,
+            "UI/ViralActionIcons");
+        EnsureViralInfluencerVisualResource();
+        for (var action = 0;
+             action < viralInfluencerActionFramesTextures.Length &&
+             action < ViralInfluencerActionFramesResources.Length; action++)
+            LoadTextureIfMissing(
+                ref viralInfluencerActionFramesTextures[action],
+                ViralInfluencerActionFramesResources[action]);
+        for (var action = 0; action < viralPlayerActionFramesTextures.Length &&
+             action < ViralPlayerActionFramesResources.Length; action++)
+            LoadTextureIfMissing(ref viralPlayerActionFramesTextures[action],
+                ViralPlayerActionFramesResources[action]);
         LoadTextureIfMissing(ref oldSchoolKitRevealFramesTexture,
             "UI/OldSchoolKitRevealFrames");
         LoadTextureIfMissing(ref settingsButtonIconTexture,
@@ -202,7 +238,7 @@ public sealed partial class ShowMeTheRapDemo
             dissEnemyNoteImpactFramesTexture = BuildDissEnemyAttackTexture(
                 dissNoteImpactFramesTexture, "Diss Enemy Red Impact Frames");
         LoadTextureIfMissing(ref customMelodySamplerPlateTexture,
-            "UI/CustomMelodySamplerPlate");
+            "UI/CustomMelodySamplerPlateV2");
         LoadTextureIfMissing(ref careerCityMapTexture, "UI/CareerCityMap");
         LoadTextureIfMissing(ref careerMapLauncherIconTexture,
             "UI/CareerMapLauncherIcon");
@@ -232,7 +268,17 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureBundledTexture(beatDrumCutInTexture);
         ConfigureBundledTexture(beatMelodyCutInTexture);
         ConfigureBundledTexture(releaseCommentAvatarsTexture);
+        ConfigureBundledTexture(viralInfluencerAvatarTexture);
+        ConfigureBundledTexture(viralActionIconsTexture);
         ConfigureDissAnimationTexture(viralInfluencerFramesTexture);
+        for (var action = 0;
+             action < viralInfluencerActionFramesTextures.Length; action++)
+            ConfigureDissAnimationTexture(
+                viralInfluencerActionFramesTextures[action]);
+        for (var action = 0; action < viralPlayerActionFramesTextures.Length;
+             action++)
+            ConfigureDissAnimationTexture(
+                viralPlayerActionFramesTextures[action]);
         ConfigureBundledTexture(feyaAvatarTexture);
         ConfigureBundledTexture(feyaHalfBodyTexture);
         ConfigureBundledTexture(oldSchoolKitRevealFramesTexture);
@@ -245,7 +291,7 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private static Texture2D BuildTransparentViralInfluencerTexture(
-        Texture2D source)
+        Texture2D source, string textureName)
     {
         if (source == null || !source.isReadable) return source;
         var width = source.width;
@@ -295,13 +341,35 @@ public sealed partial class ShowMeTheRapDemo
         var result = new Texture2D(width, height, TextureFormat.RGBA32,
             false)
         {
-            name = "Viral Influencer Frames Transparent",
+            name = textureName,
             filterMode = FilterMode.Point,
-            wrapMode = TextureWrapMode.Clamp
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.DontSave
         };
         result.SetPixels32(pixels);
         result.Apply(false, false);
         return result;
+    }
+
+    private void EnsureViralInfluencerVisualResource()
+    {
+        if (viralInfluencerFramesTexture != null &&
+            viralInfluencerFramesTexture.name ==
+            ViralInfluencerRuntimeTextureName)
+            return;
+
+        var source = LoadBundledTexture(ViralInfluencerFramesResource);
+        if (source == null) return;
+        var replacement = BuildTransparentViralInfluencerTexture(source,
+            ViralInfluencerRuntimeTextureName);
+        if (replacement == null) return;
+
+        var previous = viralInfluencerFramesTexture;
+        viralInfluencerFramesTexture = replacement;
+        ConfigureDissAnimationTexture(viralInfluencerFramesTexture);
+        if (previous != null && previous.name.StartsWith(
+                "Viral Influencer Frames Transparent"))
+            Destroy(previous);
     }
 
     private static Texture2D BuildDissEnemyAttackTexture(Texture2D source,
@@ -424,6 +492,8 @@ public sealed partial class ShowMeTheRapDemo
                recordHardwarePlateTexture != null && mixHardwarePlateTexture != null &&
                mixEngineerFramesTexture != null && releaseForumPlateTexture != null &&
                releaseCommentAvatarsTexture != null &&
+               viralInfluencerAvatarTexture != null &&
+               viralActionIconsTexture != null &&
                feyaAvatarTexture != null &&
                feyaHalfBodyTexture != null &&
                settingsButtonIconTexture != null && studioCareerHudPlateTexture != null &&
@@ -441,12 +511,12 @@ public sealed partial class ShowMeTheRapDemo
     private void EnsureBundledVisualResources()
     {
         // Script recompiles preserve the old runtime texture references. Keep
-        // the Diss roster outside the generic "everything is non-null" early
-        // return so the new modular fighters replace the legacy silhouettes
-        // immediately, without requiring the editor or the current run to be
-        // restarted.
+        // versioned character resources outside the generic "everything is
+        // non-null" early return so new Diss and Viral sheets replace cached
+        // runtime textures immediately after a script reload.
         EnsureDissFighterVisualResources();
         EnsureFeyaHalfBodyVisualResource();
+        EnsureViralInfluencerVisualResource();
         if (BundledVisualResourcesReady() ||
             Time.unscaledTime < nextBundledVisualResourceRetryAt)
             return;

@@ -1034,7 +1034,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (freestyleHostReactionsTexture == null)
             freestyleHostReactionsTexture = Resources.Load<Texture2D>(
-                "Freestyle/RadioHostReactions");
+                "Freestyle/RadioHostReactionsV2");
         var stylesReady = freestyleHeaderStyle != null &&
                           freestyleWordStyle != null &&
                           freestylePanelTitleStyle != null &&
@@ -1482,25 +1482,29 @@ public sealed partial class ShowMeTheRapDemo
             var editableRect = new Rect(inputRect.x + 6f,
                 inputRect.y + 6f, inputRect.width - 12f,
                 inputRect.height - 12f);
-            var displayStyle = new GUIStyle(freestyleInputStyle)
+            // Draw text through the real editor. Keeping its glyphs
+            // transparent breaks IME composition: the candidate text has not
+            // entered freestyleInput yet, so the rich label underneath is
+            // empty while the active composition is also invisible.
+            var editingStyle = new GUIStyle(freestyleInputStyle)
             {
-                richText = true
+                richText = false
             };
-            GUI.Label(editableRect,
-                HighlightFreestyleRhymeToken(freestyleInput,
-                    currentRhymeHit), displayStyle);
-
-            // The real TextArea stays on top for selection, caret and IME,
-            // while its glyphs are transparent so the rich label underneath
-            // can colour only the matched ending instead of the whole input.
-            var editingStyle = new GUIStyle(freestyleInputStyle);
-            editingStyle.normal.textColor = Color.clear;
-            editingStyle.hover.textColor = Color.clear;
-            editingStyle.active.textColor = Color.clear;
-            editingStyle.focused.textColor = Color.clear;
+            var inputTextColor = new Color(.88f, .94f, .94f);
+            SetFreestyleStyleTextColor(editingStyle, inputTextColor);
+            editingStyle.active.textColor = Color.white;
+            editingStyle.focused.textColor = Color.white;
+            editingStyle.onActive.textColor = Color.white;
+            editingStyle.onFocused.textColor = Color.white;
+            var savedGuiColor = GUI.color;
+            var savedContentColor = GUI.contentColor;
+            GUI.color = Color.white;
+            GUI.contentColor = Color.white;
             GUI.SetNextControlName("FreestyleBarInput");
             freestyleInput = GUI.TextArea(editableRect, freestyleInput, 120,
                 editingStyle);
+            GUI.contentColor = savedContentColor;
+            GUI.color = savedGuiColor;
             DrawReactiveInputFx("FreestyleBarInput", editableRect,
                 editingStyle, previousInput, freestyleInput,
                 inputEventType, inputEventCharacter, beatIce,

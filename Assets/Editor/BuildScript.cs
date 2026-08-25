@@ -22,6 +22,11 @@ public static class BuildScript
         var scenes = new[] { "Assets/Scenes/ShowMeTheRapDemo.unity" };
         var projectRoot = Directory.GetParent(Application.dataPath).FullName;
         var outputDir = Path.Combine(projectRoot, "Builds", "Windows-x64-FullAI");
+        // A Windows player is a group of sibling files and directories. Clear
+        // the previous group first so renamed Unity/Tuanjie binaries or stale
+        // managed assemblies cannot leak into the new test package.
+        if (Directory.Exists(outputDir))
+            Directory.Delete(outputDir, true);
         Directory.CreateDirectory(outputDir);
         var path = Path.Combine(outputDir, "RapOrDie.exe");
 
@@ -49,6 +54,10 @@ public static class BuildScript
         var outputDir = Path.Combine(projectRoot, "Builds", outputFolder);
         Directory.CreateDirectory(outputDir);
         var path = Path.Combine(outputDir, "RapOrDie.app");
+        // BuildPipeline overwrites known files but can leave stale executables
+        // and resources from an older player name. Always produce a clean app.
+        if (Directory.Exists(path))
+            Directory.Delete(path, true);
         var report = BuildPipeline.BuildPlayer(
             scenes, path, BuildTarget.StandaloneOSX, BuildOptions.None);
         if (report.summary.result != BuildResult.Succeeded)

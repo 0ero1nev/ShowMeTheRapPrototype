@@ -45,19 +45,19 @@ public static class EnglishReleaseReviewPolicy
     {
         if (!lyricEvidenceAvailable)
             return beatScore >= 70
-                ? "The beat has a backbone, but the vocal sounds like it was submitted through a wall"
-                : "The vocal left no evidence and the low end failed to provide an alibi";
+                ? "The beat works, but the vocal sounds like it was recorded through a wall"
+                : "The vocal is unclear, and the drums and low end are a mess";
         if (recordingScore >= 75 && beatScore >= 75 && rhymeHits > 0)
-            return "The bars connect and the flow locks into the drums, so the beat finally isn't working alone";
+            return "The bars connect and the flow stays with the drums";
         if (recordingScore < 50)
-            return "There are ideas in the bars, but every line is chasing the pocket and blocking the beat's breathing room";
+            return "The bars have ideas, but the vocal keeps missing the pocket";
         if (beatScore < 58)
-            return "The flow is standing and a few bars land, but the drums and low end are fighting in a tiny room";
+            return "A few bars land, but the drums and low end are crowded";
         if (rhymeHits == 0)
-            return "The vocal and beat found each other, but every bar floats away right before the payoff";
+            return "The vocal follows the beat, but the bar endings do not rhyme";
         if (recordingScore >= 72)
-            return "The rhyme links move cleanly and the flow stays with the drums, but the hook still needs one line that sticks";
-        return "The beat paved the road and the lyrics aren't empty, but your flow sounds like it just got the address";
+            return "The rhymes connect and the flow stays with the drums, but the hook still needs one memorable line";
+        return "The lyrics are not empty, but the flow keeps missing the beat";
     }
 
     public static string ComedyTag(string grade, int seed)
@@ -129,5 +129,39 @@ public static class EnglishReleaseReviewPolicy
                     "Hate-listens still count. Release it."
                 };
         }
+    }
+}
+
+public static class ReleaseReviewVoicePolicy
+{
+    private static readonly string[] AiProducerMetaphors =
+    {
+        "给住", "站住", "站稳", "撑起", "撑住", "托住", "托起",
+        "顶住", "顶起", "呼吸", "喘口气", "留空间", "留出空间",
+        "留出了空间", "空间关系", "给人声空间", "给鼓空间", "锁住", "咬住",
+        "开始说话", "走到一起", "落地", "飘走", "铺路", "骨架",
+        "has a backbone", "locks into", "breathing room", "flow is standing",
+        "groove is standing", "found each other", "floats away", "stops floating",
+        "paved the road", "left space", "leaves space", "uses its space",
+        "use of space", "space for the vocal", "space between", "leaves room",
+        "gives the vocal room", "gives the beat room", "gives the melody room",
+        "supports the record", "supports the idea", "supporting the vocal",
+        "floor never arrived", "gives the melody a floor", "gave the flow a floor"
+    };
+
+    public static bool TryFindAiProducerMetaphor(string review,
+        out string phrase)
+    {
+        review = review ?? "";
+        for (var index = 0; index < AiProducerMetaphors.Length; index++)
+        {
+            if (review.IndexOf(AiProducerMetaphors[index],
+                    StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+            phrase = AiProducerMetaphors[index];
+            return true;
+        }
+        phrase = "";
+        return false;
     }
 }

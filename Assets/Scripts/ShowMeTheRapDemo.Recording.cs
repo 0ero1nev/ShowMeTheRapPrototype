@@ -2618,6 +2618,8 @@ public sealed partial class ShowMeTheRapDemo
         if (leftExact == rightExact) return 1f;
         if (leftFamily.StartsWith("char:") || rightFamily.StartsWith("char:"))
             return 0f;
+        if (CrossLanguageRhymeMatcher.KeysMatch(leftExact, rightExact))
+            return .68f;
         if (MandarinSlantRhymeMatch(leftExact, rightExact)) return .58f;
         if (leftFamily == rightFamily) return .68f;
         var leftVowel = leftFamily.Split(':')[0];
