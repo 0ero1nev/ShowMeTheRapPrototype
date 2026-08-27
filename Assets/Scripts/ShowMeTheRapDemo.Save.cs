@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 13;
+    private const int CareerSaveVersion = 14;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
 #if UNITY_EDITOR
@@ -26,6 +26,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool firstSongTutorialComplete;
         public bool taskUnread;
         public bool contactsUnread;
+        public bool studioTaskAccepted;
         public bool internetStudioActive;
         public bool internetDistrictStoryUnlocked;
         public bool internetStudioIntroSeen;
@@ -46,6 +47,9 @@ public sealed partial class ShowMeTheRapDemo
         public int cumulativeReleaseIncome;
         public int releaseControversyScore;
         public int playerStyleWeirdness;
+        public string signatureSoundKey = "";
+        public int signatureSoundExposureCount;
+        public bool signatureSoundEstablished;
         public int protagonistDeadpan;
         public int protagonistWeird;
         public int protagonistSavage;
@@ -184,6 +188,13 @@ public sealed partial class ShowMeTheRapDemo
         // the old managed instance. OnDestroy deliberately skips saves during
         // compilation, so this callback is the last reliable pre-reload hook.
         SaveCareerProgress();
+        // The project-file library is persisted separately from career data.
+        // Save it before Unity rebuilds readonly runtime collections, otherwise
+        // a later single-file save can overwrite library.json with a partial
+        // post-reload list.
+        if (firstChapterMusicLibraryLoaded &&
+            firstChapterMusicLibrary.Count > 0)
+            SaveFirstChapterMusicLibrary();
         UnityEditor.SessionState.SetBool(CareerHotReloadSessionKey, true);
     }
 
@@ -194,6 +205,7 @@ public sealed partial class ShowMeTheRapDemo
         yield return null;
         if (!Application.isPlaying) yield break;
         TryLoadCareerProgress();
+        ReloadFirstChapterMusicLibraryAfterHotReload();
     }
 #endif
 
@@ -365,6 +377,7 @@ public sealed partial class ShowMeTheRapDemo
             firstSongTutorialComplete = firstSongTutorialComplete,
             taskUnread = taskUnread,
             contactsUnread = contactsUnread,
+            studioTaskAccepted = studioTaskAccepted,
             internetStudioActive = internetStudioActive,
             internetDistrictStoryUnlocked = internetDistrictStoryUnlocked,
             internetStudioIntroSeen = internetStudioIntroSeen,
@@ -386,6 +399,9 @@ public sealed partial class ShowMeTheRapDemo
             cumulativeReleaseIncome = cumulativeReleaseIncome,
             releaseControversyScore = releaseControversyScore,
             playerStyleWeirdness = playerStyleWeirdness,
+            signatureSoundKey = signatureSoundKey,
+            signatureSoundExposureCount = signatureSoundExposureCount,
+            signatureSoundEstablished = signatureSoundEstablished,
             protagonistDeadpan = protagonistDeadpan,
             protagonistWeird = protagonistWeird,
             protagonistSavage = protagonistSavage,
@@ -497,6 +513,10 @@ public sealed partial class ShowMeTheRapDemo
             data = ReadCareerSave(CareerSaveBackupPath());
         if (!CareerSaveIsSupported(data))
             return false;
+#if UNITY_EDITOR
+        // Temporary play-mode override for economy/store debugging.
+        data.cash = 9999;
+#endif
         ApplyCareerSaveData(data);
         LoadCareerArchiveAudio();
         // Persist migrations immediately so the contradictory v1 snapshot
@@ -568,6 +588,7 @@ public sealed partial class ShowMeTheRapDemo
         tutorialRunActive = false;
         taskUnread = data.taskUnread;
         contactsUnread = data.contactsUnread;
+        studioTaskAccepted = data.studioTaskAccepted;
         if (internetChallengeContactUnread)
         {
             taskUnread = true;
@@ -587,11 +608,19 @@ public sealed partial class ShowMeTheRapDemo
         cumulativeReleaseIncome = Mathf.Max(0, data.cumulativeReleaseIncome);
         releaseControversyScore = Mathf.Clamp(data.releaseControversyScore, 0, 100);
         playerStyleWeirdness = Mathf.Clamp(data.playerStyleWeirdness, 0, 100);
+        signatureSoundKey = data.signatureSoundKey ?? "";
+        signatureSoundExposureCount = Mathf.Max(0,
+            data.signatureSoundExposureCount);
+        signatureSoundEstablished = data.signatureSoundEstablished ||
+                                    signatureSoundExposureCount >= 4;
         protagonistDeadpan = Mathf.Max(0, data.protagonistDeadpan);
         protagonistWeird = Mathf.Max(0, data.protagonistWeird);
         protagonistSavage = Mathf.Max(0, data.protagonistSavage);
 
         CopySaveArray(data.completedTasks, completedTasks);
+        if (briefIndex < 0 || briefIndex >= completedTasks.Length ||
+            completedTasks[briefIndex])
+            studioTaskAccepted = false;
         CopySaveArray(data.completedTaskScores, completedTaskScores);
         CopySaveArray(data.completedTaskInternetTraffic,
             completedTaskInternetTraffic);

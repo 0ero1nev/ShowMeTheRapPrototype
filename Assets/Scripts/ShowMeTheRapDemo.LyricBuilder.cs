@@ -281,6 +281,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawLyrics()
     {
+        if (chapterOneFlowDirectEntry && firstChapterLyricModeSelection < 0)
+        {
+            DrawFirstChapterLyricModePicker();
+            return;
+        }
         if (UsesLyricPhraseBuilder())
         {
             DrawLyricPhraseBuilder();

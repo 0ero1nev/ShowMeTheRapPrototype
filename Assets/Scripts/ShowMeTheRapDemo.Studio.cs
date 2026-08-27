@@ -15,6 +15,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     // the career HUD. Moving the texture down by this amount makes its visible
     // top edge begin at y=108, directly below the HUD reservation.
     private const float StudioBackgroundShiftY = 60f;
+    // Center the 92 px store/phone launchers on the production shortcut row
+    // (the shortcut screens run from y=130 to y=178, center y=154).
+    private const float ChapterOneHubLauncherY = 108f;
     private const string PlayerSurveyUrl =
         "https://docs.google.com/forms/d/e/1FAIpQLSeOo5B-BIb3--xgboWqJ1b5GaCwQEUN3DzKJ8rs26Ad3jTg-w/viewform";
     private int cachedPhoneClockHour = -1;
@@ -179,7 +182,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             DrawStudioInteractableOutlines(microphone, notebook);
             DrawStudioMixerPads();
-            DrawEmbeddedBeatDeskHotspot();
             DrawWorldHotspot(microphone, Loc("studio.microphone.hotspot.title"),
                 Loc("studio.microphone.hotspot.hint"));
             DrawWorldHotspot(notebook, Loc("studio.notebook.hotspot.title"),
@@ -1395,28 +1397,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return 0;
     }
 
-    private void DrawEmbeddedBeatDeskHotspot()
-    {
-        // Use the physical key's source-art bounds. The previous oversized
-        // GUI rect began above the key and depended on a MouseUp-driven
-        // GUI.Button whose control state could be lost during pressed redraws.
-        var playButtonSource = new Rect(1178f, 391f, 37f, 37f);
-        var playButton = StudioSourceToGuiRect(playButtonSource);
-        var hovered = UseHandCursor(playButton);
-        var pressed = hovered && Event.current.type == EventType.MouseDown &&
-                      Event.current.button == 0;
-
-        if (recordingDeskTexture != null && pressed)
-            DrawPressedStudioControl(playButton, playButtonSource);
-
-        GUI.color = Color.white;
-        GUI.Label(playButton,
-            new GUIContent("", Loc("studio.beat_desk.tooltip")), GUIStyle.none);
-        if (!pressed) return;
-        Event.current.Use();
-        EnterBeatWorkspace(false);
-    }
-
     private void DrawStudioMixerPads()
     {
         // These are physical drum triggers on the studio console. They used
@@ -2597,7 +2577,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (storeOpen || notebookOpen || microphoneInspectOpen) return;
         var shake = taskUnread && !phoneOpen ? Mathf.Sin(Time.unscaledTime * 38f) * 5f : 0f;
         var launcher = new Rect(1072 + shake,
-            98 + StudioBackgroundShiftY, 84, 92);
+            ChapterOneHubLauncherY, 84, 92);
         if (!phoneOpen && DrawHubLauncher(launcher, 0,
                 taskUnread
                     ? Loc("phone.launcher.unread")
@@ -4339,11 +4319,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             card.width - 100f, 39f);
         GUI.enabled = job >= 0;
         if (DrawPhoneActionButton(action,
-                Loc("phone.contact.start_making"), true))
-        {
-            SelectPhoneJob(job);
-            EnterBeatWorkspace(true);
-        }
+                SettingsText("接入任务 >", "ACCEPT TASK >"), true))
+            AcceptPhoneTaskToStudio(job);
         GUI.enabled = true;
     }
 
@@ -5508,7 +5485,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             briefStyle);
         if (DrawPhoneActionButton(new Rect(drawn.x + 14f,
                 drawn.yMax - 39f, drawn.width - 28f, 32f),
-                SettingsText("开始制作 Beat >", "START BEAT >"), true))
+                SettingsText("接入任务 >", "ACCEPT TASK >"), true))
             StartTrack05BeatDemo();
     }
 
@@ -5523,7 +5500,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         beatWorkspaceNeedsFreshStart = true;
         phoneOpen = false;
         selectedPublisher = -1;
-        EnterBeatWorkspace(true);
+        stage = Stage.Brief;
+        freeSessionMode = false;
+        studioTaskAccepted = true;
+        chapterOneFlowDirectEntry = false;
+        studioToast = SettingsText("任务已接入 · 已显示在主页任务栏",
+            "TASK ACCEPTED · NOW SHOWN ON THE STUDIO TASK BAR");
+        studioToastUntil = Time.unscaledTime + 3.2f;
+        SaveCareerProgress();
         SetBeatBossFeedback(SettingsText(
             "TRACK 05：鼓别塞满，Melody 别绕。留空间。",
             "TRACK 05: KEEP THE DRUMS AND MELODY SIMPLE. LEAVE SPACE."));
@@ -6077,11 +6061,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.enabled = enabled;
         if (DrawPhoneActionButton(new Rect(card.x + 14f, card.y + 78f,
                 card.width - 28f, 38f),
-                SettingsText("开始制作 >", "START MAKING >"), true))
-        {
-            SelectPhoneJob(3);
-            EnterBeatWorkspace(true);
-        }
+                SettingsText("接入任务 >", "ACCEPT TASK >"), true))
+            AcceptPhoneTaskToStudio(3);
         GUI.enabled = true;
     }
 
@@ -6668,8 +6649,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 rect.width - 8f, rect.height - 8f), whiteTexture);
 
             // Use the upper body of the first animation frame so every card
-            // matches the full-body fighter seen in the arena. The fixed hero
-            // stays anonymous here too: the hood interior contains no face.
+            // matches the full-body fighter seen in the arena.
             GUI.color = Color.white;
             GUI.DrawTextureWithTexCoords(new Rect(rect.x + 3f, rect.y + 3f,
                     rect.width - 6f, rect.height - 6f), fighterSheet,
@@ -7061,7 +7041,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawDissCeremonyLoser(Rect slot, bool player, float elapsed)
     {
-        if (dissDefeatCeremonyFramesTexture == null)
+        var defeatSheet = player
+            ? dissPlayerDefeatCeremonyFramesTexture
+            : dissDefeatCeremonyFramesTexture;
+        if (defeatSheet == null)
         {
             DrawDissCeremonyWinner(player ? dissPlayerFramesTexture :
                 dissOpponentFramesTexture, slot, player, elapsed);
@@ -7070,11 +7053,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var frame = elapsed < .28f ? 0 : elapsed < .78f ? 1
             : elapsed < 1.34f ? 2 : 3;
-        var row = player ? 0 : dissOpponentProfileIndex == 0 ? 1
+        var row = dissOpponentProfileIndex == 0 ? 1
             : dissOpponentProfileIndex == 1 ? 3 : 2;
         var sourceY = 1f - (row + 1) * .25f;
         var source = player
-            ? new Rect(frame * .25f, sourceY, .25f, .25f)
+            ? new Rect(frame * .25f, 0f, .25f, 1f)
             : new Rect((frame + 1) * .25f, sourceY, -.25f, .25f);
         var size = slot.height;
         var towardCenter = player ? 1f : -1f;
@@ -7083,7 +7066,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             slot.yMax - size, size, size);
         GUI.color = Color.white;
         GUI.DrawTextureWithTexCoords(destination,
-            dissDefeatCeremonyFramesTexture, source, true);
+            defeatSheet, source, true);
         GUI.color = Color.white;
     }
 
@@ -10291,8 +10274,33 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (DrawPhoneActionButton(new Rect(contentX, phone.y + 568, contentWidth, 42),
                     SettingsText($"接受《{BriefTitleAt(briefIndex)}》 >",
                         $"ACCEPT // {BriefTitleAt(briefIndex)} >"), true))
-                EnterBeatWorkspace(true);
+                AcceptPhoneTaskToStudio(briefIndex);
         }
+    }
+
+    private void AcceptPhoneTaskToStudio(int task)
+    {
+        task = Mathf.Clamp(task, 0, briefs.Length - 1);
+        SelectPhoneJob(task);
+        if (briefIndex != task) return;
+
+        PlayDialogueChoiceConfirm();
+        studioTaskAccepted = true;
+        freeSessionMode = false;
+        chapterOneFlowDirectEntry = false;
+        beatWorkspaceNeedsFreshStart = true;
+        phoneOpen = false;
+        phoneAppPage = 1;
+        stage = Stage.Brief;
+        taskUnread = false;
+        studioToast = SettingsText(
+            $"任务已接入 · {BriefTitleAt(briefIndex)}",
+            $"TASK ACCEPTED · {BriefTitleAt(briefIndex)}");
+        studioToastUntil = Time.unscaledTime + 3.2f;
+        status = SettingsText(
+            "任务已显示在主页 · 从右侧选择制作步骤",
+            "TASK SHOWN ON THE STUDIO PAGE · CHOOSE A PRODUCTION STEP ON THE RIGHT");
+        SaveCareerProgress();
     }
 
     private void SelectPhoneJob(int task)
@@ -10337,6 +10345,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         briefIndex = task;
+        studioTaskAccepted = false;
         lyrics = SuggestedLyrics();
         taskUnread = false;
         status = SettingsText(
@@ -12100,14 +12109,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawStore()
     {
-        var launcher = new Rect(978, 98 + StudioBackgroundShiftY, 88, 92);
+        var launcher = new Rect(978, ChapterOneHubLauncherY, 88, 92);
+        var launcherTooltip = internetStudioActive
+            ? SettingsText("互联网 Beat 商店｜购买完整音频并加入 Mixer。",
+                "INTERNET BEAT MARKET | BUY MASTERED AUDIO FOR THE MIXER.")
+            : Loc("studio.store.launcher");
         if (!storeOpen && !phoneOpen && !notebookOpen && !microphoneInspectOpen &&
-            DrawHubLauncher(launcher, 1, Loc("studio.store.launcher")))
+            DrawHubLauncher(launcher, 1, launcherTooltip))
         {
             storeOpen = true;
             phoneOpen = false;
-            status = SettingsText("UNDERGO 地下商城 · 售后由卖家心情决定",
-                "UNDERGO UNDERGROUND SHOP · SUPPORT DEPENDS ON THE SELLER'S MOOD");
+            status = internetStudioActive
+                ? SettingsText("NET MARKET 已连接 · 所有 Beat 均可试听",
+                    "NET MARKET CONNECTED · EVERY BEAT CAN BE PREVIEWED")
+                : SettingsText("UNDERGO 地下商城 · 售后由卖家心情决定",
+                    "UNDERGO UNDERGROUND SHOP · SUPPORT DEPENDS ON THE SELLER'S MOOD");
         }
         if (notebookOpen || microphoneInspectOpen) return;
         if (!storeOpen) return;
@@ -12125,11 +12141,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
 
         GUI.Label(new Rect(panel.x + 28, panel.y + 17, 570, 38),
-            Loc("studio.store.title"), subtitleStyle);
+            internetStudioActive
+                ? SettingsText("NET MARKET // 第二章 BEATS",
+                    "NET MARKET // CHAPTER TWO BEATS")
+                : Loc("studio.store.title"), subtitleStyle);
         GUI.Label(new Rect(panel.x + 700, panel.y + 17, 150, 38),
             SettingsText($"余额 ¥{cash}", $"BALANCE ¥{cash}"), subtitleStyle);
         if (GUI.Button(new Rect(panel.x + 878, panel.y + 13, 48, 42), "×", buttonStyle))
         {
+            StopStoreMixerBeatPreview();
             storeOpen = false;
             status = SettingsText("商店已关闭 · 贫穷仍在后台运行",
                 "SHOP CLOSED · POVERTY IS STILL RUNNING IN THE BACKGROUND");
@@ -12140,8 +12160,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // can be restored later, but are temporarily hidden from the shop.
         var visibleStoreItems = new List<int>();
         for (var index = 0; index < storeNames.Length; index++)
-            if (storePrices[index] > 0)
-                visibleStoreItems.Add(index);
+        {
+            if (index == DuplicateCrateDrop09StoreIndex) continue;
+            if (storePrices[index] <= 0) continue;
+            var belongsToSecondChapter =
+                index >= SecondChapterStoreItemStartIndex;
+            if (belongsToSecondChapter != internetStudioActive) continue;
+            visibleStoreItems.Add(index);
+        }
         var pageCount = Mathf.Max(1,
             Mathf.CeilToInt(visibleStoreItems.Count / (float)itemsPerPage));
         storePage = Mathf.Clamp(storePage, 0, pageCount - 1);
@@ -12169,10 +12195,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var isMelodyInstrument = i == StoreHulusiIndex || i == StoreNeonDustIndex;
             var isVocalEffect = i == StoreAutoToneIndex;
             var isGear = i >= StoreGearStartIndex && i <= StoreGearEndIndex;
-            var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument || isVocalEffect || isGear);
+            var isMixerBeat = IsStoreMixerBeatIndex(i);
+            var canSwitchPurchase = owned && (isSoundPack || isMelodyInstrument ||
+                                              isVocalEffect || isGear || isMixerBeat);
             GUI.enabled = canSwitchPurchase || (!owned && canAfford);
             var buttonText = owned ? (canSwitchPurchase ?
-                    (isMelodyInstrument ? "切换旋律" :
+                    (isMixerBeat ? (StoreMixerBeatPreviewing(i)
+                            ? "停止试听" : "试听 Beat") :
+                        isMelodyInstrument ? "切换旋律" :
                         isVocalEffect ? (autoToneEnabled ? "关闭效果" : "启用效果") :
                         isGear ? (gearEquipped[i - StoreGearStartIndex] ? "卸下道具" : "装备道具") : "切换试听") : "已拥有") :
                 storePrices[i] == 0 ? "免费领取并试听" :
@@ -12182,10 +12212,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 if (owned && isVocalEffect) ToggleAutoTone();
                 else if (owned && isMelodyInstrument) SelectMelodyInstrument(StoreMelodyInstrumentIndex(i));
                 else if (owned && isGear) ToggleGear(i - StoreGearStartIndex);
+                else if (owned && isMixerBeat) PreviewStoreMixerBeat(i);
                 else if (owned) PreviewStoreSound(i);
                 else BuyStoreItem(i);
             }
             GUI.enabled = true;
+
+            if (!owned && isMixerBeat &&
+                GUI.Button(new Rect(card.x + 276, card.y + 123, 122, 44),
+                    StoreMixerBeatPreviewing(i)
+                        ? SettingsText("停止", "STOP")
+                        : SettingsText("试听", "PREVIEW"), buttonStyle))
+                PreviewStoreMixerBeat(i);
 
             if (owned && i == 2 &&
                 GUI.Button(new Rect(card.x + 276, card.y + 123, 122, 44),
@@ -12230,6 +12268,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (index == 3) soundUnlocked[5] = true;
         if (index == 4) soundUnlocked[6] = true;
         if (index == StoreBackboardBeatIndex) soundUnlocked[BackboardBeatIndex] = true;
+        if (IsStoreMixerBeatIndex(index))
+        {
+            var alreadyPreviewing = StoreMixerBeatPreviewing(index);
+            RegisterPurchasedStoreMixerBeat(index);
+            if (!alreadyPreviewing) PreviewStoreMixerBeat(index);
+            SaveCareerProgress();
+            status = SettingsText(
+                $"{storeNames[index]} 购买成功 · 已加入作品文档与 Mixer",
+                $"{storeNames[index]} PURCHASED · ADDED TO PROJECT FILES AND MIXER");
+            return;
+        }
         if (index == StoreAutoToneIndex)
         {
             autoToneUnlocked = true;
@@ -12419,6 +12468,73 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             status = SettingsText($"已选择 {beatNames[beatIndex]} · 进入编曲页后播放",
                 $"SELECTED {beatNames[beatIndex]} · PLAYS IN BEAT LAB");
         }
+    }
+
+    private bool StoreMixerBeatPreviewing(int storeIndex)
+    {
+        if (!IsStoreMixerBeatIndex(storeIndex)) return false;
+        var slot = storeIndex - StoreMixerBeatStartIndex;
+        var clip = storeMixerBeatClips[slot];
+        return clip != null && storeBeatPreviewSource != null &&
+               storeBeatPreviewSource.isPlaying &&
+               storeBeatPreviewSource.clip == clip;
+    }
+
+    private void PreviewStoreMixerBeat(int storeIndex)
+    {
+        EnsureStoreBeatPreviewSource();
+        var clip = LoadStoreMixerBeatClip(storeIndex);
+        if (clip == null || storeBeatPreviewSource == null)
+        {
+            status = SettingsText("商店 Beat 音频暂时无法读取",
+                "STORE BEAT AUDIO COULD NOT BE LOADED");
+            return;
+        }
+        if (storeBeatPreviewSource.isPlaying &&
+            storeBeatPreviewSource.clip == clip)
+        {
+            StopStoreMixerBeatPreview();
+            status = SettingsText("商店 Beat 试听已停止",
+                "STORE BEAT PREVIEW STOPPED");
+            return;
+        }
+        if (archivedTaskPlaybackTask >= 0)
+            StopArchivedTaskPlayback();
+        if (vocalSource != null) vocalSource.Stop();
+        storeBeatPreviewSource.Stop();
+        storeBeatPreviewSource.enabled = true;
+        storeBeatPreviewSource.mute = false;
+        storeBeatPreviewSource.clip = clip;
+        storeBeatPreviewSource.loop = false;
+        storeBeatPreviewSource.pitch = 1f;
+        storeBeatPreviewSource.panStereo = 0f;
+        storeBeatPreviewSource.spatialBlend = 0f;
+        storeBeatPreviewSource.volume = .82f;
+        storeBeatPreviewSource.time = 0f;
+        storeBeatPreviewSource.Play();
+        status = SettingsText($"正在试听：{storeNames[storeIndex]}",
+            $"PREVIEWING: {storeNames[storeIndex]}");
+    }
+
+    private void EnsureStoreBeatPreviewSource()
+    {
+        if (storeBeatPreviewSource == null)
+            storeBeatPreviewSource = gameObject.AddComponent<AudioSource>();
+        storeBeatPreviewSource.playOnAwake = false;
+        storeBeatPreviewSource.loop = false;
+        storeBeatPreviewSource.volume = .82f;
+        storeBeatPreviewSource.pitch = 1f;
+        storeBeatPreviewSource.spatialBlend = 0f;
+        storeBeatPreviewSource.priority = 0;
+        storeBeatPreviewSource.ignoreListenerPause = true;
+    }
+
+    private void StopStoreMixerBeatPreview()
+    {
+        if (storeBeatPreviewSource == null) return;
+        storeBeatPreviewSource.Stop();
+        if (storeBeatPreviewSource.clip != null)
+            storeBeatPreviewSource.time = 0f;
     }
 
     private int UnlockedSoundCount()

@@ -630,10 +630,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int dissBattleGeneration;
     private bool taskUnread = true;
     private bool contactsUnread = true;
+    private bool studioTaskAccepted;
     private bool freeSessionMode;
     private bool firstSongTutorialComplete;
     private const bool EnableTutorialFlow = false;
     private bool tutorialRunActive;
+    private bool chapterOneFlowDirectEntry;
     private bool tutorialBeatEdited;
     private bool tutorialMelodyTabOpened;
     private bool tutorialMelodyAdded;
@@ -726,7 +728,40 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private const int StoreGearStartIndex = 8;
     private const int StoreGearEndIndex = 10;
     private const int StoreNeonDustIndex = 11;
-    private readonly bool[] storePurchased = new bool[13];
+    private const int StoreMixerBeatStartIndex = 13;
+    private const int DuplicateCrateDrop09StoreIndex = 21;
+    private const int SecondChapterStoreItemStartIndex = 22;
+    private const int StoreMixerBeatCount = 19;
+    private readonly bool[] storePurchased = new bool[32];
+    private readonly string[] storeMixerBeatResources =
+    {
+        "Audio/StoreBeats/CrateBeat01", "Audio/StoreBeats/CrateBeat02",
+        "Audio/StoreBeats/CrateBeat03", "Audio/StoreBeats/CrateBeat04",
+        "Audio/StoreBeats/CrateBeat05", "Audio/StoreBeats/CrateBeat06",
+        "Audio/StoreBeats/CrateBeat07", "Audio/StoreBeats/CrateBeat08",
+        "Audio/StoreBeats/CrateBeat09",
+        "Audio/StoreBeats/InternetBeat01", "Audio/StoreBeats/CrateBeat09",
+        "Audio/StoreBeats/InternetBeat03", "Audio/StoreBeats/InternetBeat04",
+        "Audio/StoreBeats/InternetBeat05", "Audio/StoreBeats/InternetBeat06",
+        "Audio/StoreBeats/InternetBeat07", "Audio/StoreBeats/InternetBeat08",
+        "Audio/StoreBeats/InternetBeat09", "Audio/StoreBeats/InternetBeat10"
+    };
+    private readonly string[] storeMixerBeatFileNames =
+    {
+        "Night Crate 01.wav", "Pocket Bounce 02.wav",
+        "Chrome Sprint 03.wav", "Afterhours Loop 04.wav",
+        "Crate Drop 05.wav", "Crate Drop 06.wav",
+        "Crate Drop 07.wav", "Crate Drop 08.wav",
+        "Crate Drop 09.wav",
+        "Net Drop 01.wav", "Net Drop 02.wav",
+        "Net Drop 03.wav", "Net Drop 04.wav",
+        "Net Drop 05.wav", "Net Drop 06.wav",
+        "Net Drop 07.wav", "Net Drop 08.wav",
+        "Net Drop 09.wav", "Net Drop 10.wav"
+    };
+    private readonly int[] storeMixerBeatBpms =
+        { 160, 120, 158, 133, 185, 152, 152, 144, 136,
+          162, 136, 136, 162, 129, 129, 152, 108, 152, 123 };
     private readonly bool[] gearEquipped = new bool[3];
     private readonly string[] storeNames =
     {
@@ -742,7 +777,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "劳力士（卖家自称）",
         "匪帮头巾 // 便利店限定",
         "NEON DUST // 朦胧音色切片",
-        "Backboard Beat"
+        "Backboard Beat",
+        "NIGHT CRATE 01",
+        "POCKET BOUNCE 02",
+        "CHROME SPRINT 03",
+        "AFTERHOURS LOOP 04",
+        "CRATE DROP 05",
+        "CRATE DROP 06",
+        "CRATE DROP 07",
+        "CRATE DROP 08",
+        "CRATE DROP 09",
+        "NET DROP 01",
+        "NET DROP 02",
+        "NET DROP 03",
+        "NET DROP 04",
+        "NET DROP 05",
+        "NET DROP 06",
+        "NET DROP 07",
+        "NET DROP 08",
+        "NET DROP 09",
+        "NET DROP 10"
     };
     private readonly string[] storeDescriptions =
     {
@@ -758,9 +812,31 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "没人能看清表盘，但厂牌报价立刻自信。装备后本次发行收入 +12%。",
         "无法证明你来自哪个街区。装备后 DISS 攻击伤害 +10，家人担忧 +20。",
         "从你提供的参考 Beat 分离并重制的朦胧旋律切片。不是换皮：每颗 MELODY 格都会触发真实采样。",
-        "听起来是 bing 咚呲哒呲 bing 咚呲哒呲 噗呲 噗呲"
+        "听起来是 bing 咚呲哒呲 bing 咚呲哒呲 噗呲 噗呲",
+        "时长：12 秒　｜　风格：暗黑 Trap",
+        "时长：4 秒　｜　风格：Bounce Hip-Hop",
+        "时长：3 秒　｜　风格：高速 Trap",
+        "时长：7 秒　｜　风格：夜间 Lo-Fi",
+        "时长：5 秒　｜　风格：高速 Glitch Trap",
+        "时长：6 秒　｜　风格：Trap Bounce",
+        "时长：6 秒　｜　风格：Cyber Trap",
+        "时长：10 秒　｜　风格：暗黑 Trap",
+        "时长：11 秒　｜　风格：氛围 Trap",
+        "时长：7.4 秒　｜　风格：失真 Bass Trap",
+        "时长：10.5 秒　｜　风格：氛围 Trap",
+        "时长：0.4 秒　｜　风格：Glitch Perc",
+        "时长：1.0 秒　｜　风格：Cyber Bounce",
+        "时长：0.8 秒　｜　风格：高速 Trap",
+        "时长：7.4 秒　｜　风格：Cloud Trap",
+        "时长：6.4 秒　｜　风格：Melodic Trap",
+        "时长：5.9 秒　｜　风格：Sub Bass Trap",
+        "时长：12.6 秒　｜　风格：Glitch Trap",
+        "时长：5.2 秒　｜　风格：Lo-Fi Trap"
     };
-    private readonly int[] storePrices = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 150, 100, 0, 100 };
+    private readonly int[] storePrices =
+        { 0, 0, 0, 0, 0, 0, 0, 0, 0, 150, 100, 0, 100,
+          80, 70, 70, 90, 80, 70, 80, 100, 100,
+          120, 120, 60, 70, 70, 120, 110, 100, 140, 100 };
     private int briefIndex;
     private int beatIndex;
     private int uiLanguageIndex = -1;
@@ -883,6 +959,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource padSource;
     private AudioSource melodyPadSource;
     private AudioSource lobbyBgmSource;
+    private AudioSource storeBeatPreviewSource;
     private AudioSource dialogueSource;
     private AudioSource phoneNotificationSource;
     private AudioSource releaseSfxSource;
@@ -913,6 +990,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioClip lyricRhymeHitClip;
     private AudioClip lyricRhymeBonusClip;
     private AudioClip[] beatClips;
+    private readonly AudioClip[] storeMixerBeatClips =
+        new AudioClip[StoreMixerBeatCount];
+    private readonly bool[] storeMixerBeatClipOwned =
+        new bool[StoreMixerBeatCount];
     private AudioClip[] padPreviewClips;
     private readonly AudioClip[] internetPianoKeyClips = new AudioClip[24];
     private int internetPianoLastSemitone = -1;
@@ -977,6 +1058,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int daysLeft = 7;
     private int plays;
     private int rating;
+    private int releaseTaskRelevanceScore = -1;
     private int releaseCount;
     private int undergroundChartRank;
     private int releaseChartRankBefore;
@@ -1035,6 +1117,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private float releaseNextCountTickAt;
     private float releaseCommentPopUntil;
     private bool releaseResultAcknowledged;
+    private bool releaseUploadPending;
     private const float ReleaseResultHoldAt = 6.55f;
     private const float ReleaseSequenceDuration = 7.95f;
     private const float ReleaseCommentsBeginAt = 7.72f;
@@ -1249,6 +1332,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D dissOpponentFramesTexture;
     private Texture2D[] dissOpponentFrameVariants;
     private Texture2D dissDefeatCeremonyFramesTexture;
+    private Texture2D dissPlayerDefeatCeremonyFramesTexture;
     private Texture2D dissNoteArrowTexture;
     private Texture2D dissNoteImpactFramesTexture;
     private Texture2D dissEnemyNoteArrowTexture;
@@ -1320,6 +1404,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         padSource = gameObject.AddComponent<AudioSource>();
         melodyPadSource = gameObject.AddComponent<AudioSource>();
         lobbyBgmSource = gameObject.AddComponent<AudioSource>();
+        EnsureStoreBeatPreviewSource();
         EnsurePixelDialogueAudio();
         var dissVoiceObject = new GameObject("Diss Opponent Voice");
         dissVoiceObject.transform.SetParent(transform, false);
@@ -1453,6 +1538,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (releaseTickClip != null) Destroy(releaseTickClip);
         if (releaseRevealClip != null) Destroy(releaseRevealClip);
         if (releaseRewardClip != null) Destroy(releaseRewardClip);
+        if (mixAlchemyStartSfxClip != null) Destroy(mixAlchemyStartSfxClip);
+        if (mixAlchemyCompleteSfxClip != null) Destroy(mixAlchemyCompleteSfxClip);
+        for (var slot = 0; slot < storeMixerBeatClips.Length; slot++)
+            if (storeMixerBeatClipOwned[slot] &&
+                storeMixerBeatClips[slot] != null)
+                Destroy(storeMixerBeatClips[slot]);
         if (releaseCommentClip != null) Destroy(releaseCommentClip);
         if (releaseCommentPopClip != null) Destroy(releaseCommentPopClip);
         if (releaseChartTickClip != null) Destroy(releaseChartTickClip);
@@ -1506,6 +1597,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 #if UNITY_EDITOR
         EnsureInternetChallengeDebugAccess();
 #endif
+        if (MusicFileNamingOpen())
+        {
+            // Naming is modal. Escape accepts the safe default instead of
+            // navigating away and leaving a half-finished save behind.
+            if (Input.GetKeyDown(KeyCode.Escape))
+                CommitMusicFileName(true);
+            return;
+        }
+        if (MusicLibraryCapacityOpen())
+        {
+            // Capacity management is mandatory: Escape cannot discard the
+            // newly saved file or bypass choosing an older file to delete.
+            return;
+        }
         if (viralChallengeOpen)
         {
             UpdateViralChallenge();
@@ -1515,8 +1620,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 #if UNITY_EDITOR
-        if (Input.GetKeyDown(KeyCode.F9) && !showingPrologue &&
-            stage == Stage.Brief)
+        if (Input.GetKeyDown(KeyCode.F9) && !showingPrologue)
         {
             OpenViralChallenge();
             return;
@@ -1531,7 +1635,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 #endif
         UpdateFreestyle();
         UpdateFirstReleaseKitDialogueVoice();
-        if (stage == Stage.Release && !firstReleaseKitEventActive &&
+        if (stage == Stage.Release && !releaseUploadPending &&
+            !firstReleaseKitEventActive &&
             !ReleaseSequenceComplete() &&
             (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return)))
             AdvanceReleasePresentation();
@@ -1557,9 +1662,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 CloseDissBattle();
             else if (stage == Stage.Freestyle)
                 ExitFreestyleToStudio();
+            else if (chapterOneFlowDirectEntry &&
+                     (stage == Stage.Beat || stage == Stage.Lyrics ||
+                      stage == Stage.Record || stage == Stage.Mix ||
+                      stage == Stage.Release))
+                NavigateBack();
             else if (stage == Stage.Release)
             {
-                if (firstReleaseKitEventActive)
+                if (releaseUploadPending)
+                    NavigateBack();
+                else if (firstReleaseKitEventActive)
                     AdvanceFirstReleaseKitEvent();
                 else if (ReleaseSequenceComplete())
                     ContinueAfterReleaseResult(true);
@@ -1613,6 +1725,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void UpdateLobbyBgm()
     {
+        if (!storeOpen && storeBeatPreviewSource != null &&
+            storeBeatPreviewSource.isPlaying)
+            StopStoreMixerBeatPreview();
         if (lobbyBgmSource == null || lobbyBgmSource.clip == null) return;
         var ordinaryLyricsPage = stage == Stage.Lyrics &&
                                  !specialDissActive && !dissBattleOpen &&
@@ -1641,8 +1756,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             lobbyBgmSource.Play();
         }
 
+        var storePreviewActive = storeOpen && storeBeatPreviewSource != null &&
+                                 storeBeatPreviewSource.isPlaying;
         var targetVolume = shouldPlay
-            ? (phoneNotificationSoundActive ? .020f : .14f)
+            ? storePreviewActive
+                ? .018f
+                : (phoneNotificationSoundActive ? .020f : .14f)
             : 0f;
         var fadeSpeed = phoneNotificationSoundActive ? .85f : .25f;
         lobbyBgmSource.volume = Mathf.MoveTowards(
@@ -1854,6 +1973,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         HandleSettingsPointerInput();
         DrawBackground();
+        if (MusicFileNamingOpen())
+        {
+            DrawMusicFileNamingModal();
+            GUI.matrix = oldMatrix;
+            return;
+        }
+        if (MusicLibraryCapacityOpen())
+        {
+            DrawMusicLibraryCapacityModal();
+            GUI.matrix = oldMatrix;
+            return;
+        }
         if (studioHub && !dissBattleOpen && !internetStudioActive)
             DrawStudioLampFlicker();
         if (studioHub && !dissBattleOpen && !internetStudioActive)
@@ -1901,7 +2032,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         else
         {
-            GUI.enabled = !phoneOpen && !storeOpen && !tutorialRunActive &&
+            // The rebuilt Mixing Alchemy page owns its own input gating.
+            // The legacy tutorial used to disable the whole Mix page and
+            // expose only an old "submit to label" control; that control no
+            // longer exists, leaving every label and card in Unity's nearly
+            // black disabled state. Keep the new mixer fully interactive.
+            var tutorialLocksProductionPage = tutorialRunActive &&
+                                              stage != Stage.Mix;
+            GUI.enabled = !phoneOpen && !storeOpen &&
+                          !tutorialLocksProductionPage &&
                           !customMelodyRecorderOpen;
             var fullHardwarePage = showingPrologue ||
                                    stage == Stage.Beat || stage == Stage.Lyrics ||
@@ -1933,8 +2072,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.enabled = true;
         }
 
-        if (!showingPrologue && productionFlowPage && !phoneOpen && !storeOpen)
-            DrawProgress();
+        if (studioHub && !phoneOpen && !storeOpen && !notebookOpen &&
+            !microphoneInspectOpen && !cityMapOpen && !dissBattleOpen &&
+            !feyaArrivalActive && !internetEpilogueActive &&
+            !internetStudioIntroActive && !settingsOpen)
+            DrawStudioProductionFlow();
 
         if (!showingPrologue && stage == Stage.Beat)
         {

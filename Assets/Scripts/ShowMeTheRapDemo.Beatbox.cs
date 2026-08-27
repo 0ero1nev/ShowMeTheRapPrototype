@@ -3074,8 +3074,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             DrawBeatLocalizedHardwareCaption(
                 BeatPlateRect(260f, 798f, 94f, 66f),
-                Loc("beat.control.record_drums"), beatRose,
-                new Color(.25f, .025f, .045f, .98f), 12);
+                Loc("beat.control.record_drums"), beatRose, 12);
         }
         GUI.color = Color.white;
 

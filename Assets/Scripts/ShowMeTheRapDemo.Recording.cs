@@ -10,6 +10,8 @@ using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private string recordingBackingMusicFileId = "";
+
     private void DrawRecord()
     {
         var pageEnabled = GUI.enabled;
@@ -37,11 +39,8 @@ public sealed partial class ShowMeTheRapDemo
         DrawPinnedLabel(RecordPlateRect(88f, 67f, 442f, 68f),
             "UNDERGO // VOCAL BOOTH", boothTitleStyle,
             new Color(.90f, .84f, .96f));
-        GUI.color = beatIce;
-        GUI.Label(RecordPlateRect(570f, 69f, 146f, 62f),
-            $"{beatBpms[beatIndex]} BPM", phoneButtonLabelStyle);
-        GUI.Label(RecordPlateRect(730f, 69f, 142f, 62f),
-            $"TAKE {(vocalClip == null ? 1 : 2):00}", phoneButtonLabelStyle);
+        GUI.color = Color.white;
+        DrawRecordingBackingSelector(pageEnabled);
         DrawRecordMiniWaveform(RecordPlateRect(892f, 76f, 202f, 48f),
             isRecording ? liveInputLevel : .08f);
         GUI.Label(RecordPlateRect(1087f, 69f, 132f, 62f),
@@ -216,13 +215,209 @@ public sealed partial class ShowMeTheRapDemo
         // attach an action until the mode is actually implemented for release.
         DrawRecordPlateButton(quietRect, "QUIET\nMODE", beatLavender,
             false, false, RecordPlateRect(1231f, 748f, 115f, 112f));
-        if (DrawRecordPlateButton(mixRect, "SEND TO\nMIX", beatRose,
+        if (DrawRecordPlateButton(mixRect, "SAVE\nTAKE", beatRose,
                 vocalClip != null && !isRecording, false,
                 RecordPlateRect(1432f, 748f, 137f, 112f)))
-            StartMix();
+            SaveCurrentVocalTake();
         tutorialTakeUseRect = TutorialContentRect(mixRect);
         GUI.enabled = pageEnabled;
         DrawLowVoiceWarningOverlay();
+    }
+
+    private void DrawRecordingBackingSelector(bool pageEnabled)
+    {
+        var selector = RecordPlateRect(558f, 54f, 326f, 91f);
+        var previous = RecordPlateRect(568f, 62f, 66f, 75f);
+        var display = RecordPlateRect(638f, 62f, 166f, 75f);
+        var next = RecordPlateRect(808f, 62f, 66f, 75f);
+        var file = FindFileForRecordingBacking();
+        var displayName = file != null
+            ? Path.GetFileNameWithoutExtension(file.displayName)
+            : beatNames[Mathf.Clamp(beatIndex, 0, beatNames.Length - 1)];
+        var bpm = CurrentRecordingBackingBpm();
+        var selectorEnabled = pageEnabled && !isRecording &&
+                              !isArmingRecording &&
+                              !producerCollabActive && !dissBattleOpen;
+        var previousHovered = selectorEnabled &&
+                              previous.Contains(Event.current.mousePosition);
+        var nextHovered = selectorEnabled &&
+                          next.Contains(Event.current.mousePosition);
+        var pulse = .72f + Mathf.Sin(Time.unscaledTime * 2.4f) * .12f;
+
+        GUI.color = new Color(.008f, .018f, .028f, .98f);
+        GUI.DrawTexture(selector, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b,
+            selectorEnabled ? pulse : .32f);
+        DrawOutline(selector, 2f);
+
+        GUI.color = previousHovered
+            ? new Color(beatIce.r, beatIce.g, beatIce.b, .32f)
+            : new Color(beatIce.r, beatIce.g, beatIce.b, .10f);
+        GUI.DrawTexture(previous, whiteTexture);
+        GUI.color = nextHovered
+            ? new Color(beatIce.r, beatIce.g, beatIce.b, .32f)
+            : new Color(beatIce.r, beatIce.g, beatIce.b, .10f);
+        GUI.DrawTexture(next, whiteTexture);
+        GUI.color = new Color(.003f, .010f, .017f, .98f);
+        GUI.DrawTexture(display, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .72f);
+        DrawOutline(previous, 1f);
+        DrawOutline(display, 1f);
+        DrawOutline(next, 1f);
+
+        var arrowStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 21,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var headingStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.UpperCenter,
+            fontSize = 8,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(1, 1, 3, 0)
+        };
+        var nameStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(2, 2, 0, 0)
+        };
+        var bpmStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.LowerCenter,
+            fontSize = 9,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 4)
+        };
+
+        GUI.color = selectorEnabled
+            ? beatIce : new Color(.34f, .40f, .44f);
+        GUI.Label(previous, "<", arrowStyle);
+        GUI.Label(next, ">", arrowStyle);
+        GUI.Label(new Rect(display.x, display.y, display.width,
+                display.height * .30f),
+            SettingsText("选择伴奏", "CHOOSE BACKING"), headingStyle);
+        GUI.Label(new Rect(display.x, display.y + display.height * .23f,
+                display.width, display.height * .48f),
+            displayName, nameStyle);
+        GUI.Label(display, $"{Mathf.RoundToInt(bpm)} BPM", bpmStyle);
+        GUI.color = Color.white;
+
+        var previousEnabled = GUI.enabled;
+        GUI.enabled = previousEnabled && selectorEnabled;
+        if (GUI.enabled)
+        {
+            UseHandCursor(previous);
+            UseHandCursor(next);
+        }
+        if (GUI.Button(previous, new GUIContent("",
+                SettingsText("上一首伴奏", "PREVIOUS BACKING")),
+                GUIStyle.none))
+            CycleRecordingBacking(-1);
+        if (GUI.Button(next, new GUIContent("",
+                SettingsText("下一首伴奏", "NEXT BACKING")),
+                GUIStyle.none))
+            CycleRecordingBacking(1);
+        GUI.enabled = previousEnabled;
+    }
+
+    private List<MusicFileData> RecordingBackingFiles()
+    {
+        EnsureFirstChapterMusicLibrary();
+        var files = new List<MusicFileData>();
+        for (var index = 0; index < firstChapterMusicLibrary.Count; index++)
+        {
+            var file = firstChapterMusicLibrary[index];
+            if (file == null || file.type != MusicFileType.Beat) continue;
+            EnsureMusicFileClip(file);
+            if (file.clip != null) files.Add(file);
+        }
+        return files;
+    }
+
+    private MusicFileData FindFileForRecordingBacking()
+    {
+        if (string.IsNullOrEmpty(recordingBackingMusicFileId)) return null;
+        var file = FindMusicFile(recordingBackingMusicFileId);
+        return file != null && file.type == MusicFileType.Beat ? file : null;
+    }
+
+    private void PrepareRecordingBackingSelection()
+    {
+        var files = RecordingBackingFiles();
+        var selected = FindFileForRecordingBacking();
+        if (selected == null && beatSource != null && beatSource.clip != null)
+        {
+            for (var index = files.Count - 1; index >= 0; index--)
+            {
+                if (files[index].clip != beatSource.clip) continue;
+                selected = files[index];
+                break;
+            }
+        }
+        if (selected == null && files.Count > 0)
+            selected = files[files.Count - 1];
+        if (selected == null) return;
+        ApplyRecordingBacking(selected, false);
+    }
+
+    private void CycleRecordingBacking(int direction)
+    {
+        var files = RecordingBackingFiles();
+        if (files.Count == 0)
+        {
+            var candidate = beatIndex;
+            for (var offset = 0; offset < beatNames.Length; offset++)
+            {
+                candidate = PositiveModulo(candidate + direction,
+                    beatNames.Length);
+                if (!soundUnlocked[candidate]) continue;
+                recordingBackingMusicFileId = "";
+                SelectBeat(candidate, true);
+                return;
+            }
+            return;
+        }
+
+        var current = files.FindIndex(file =>
+            file.id == recordingBackingMusicFileId);
+        if (current < 0) current = direction > 0 ? -1 : 0;
+        var selected = files[PositiveModulo(current + direction, files.Count)];
+        ApplyRecordingBacking(selected, true);
+    }
+
+    private void ApplyRecordingBacking(MusicFileData file, bool playPreview)
+    {
+        if (file == null || beatSource == null) return;
+        EnsureMusicFileClip(file);
+        if (file.clip == null) return;
+        StopTakePreview();
+        recordingBackingMusicFileId = file.id;
+        beatSource.clip = file.clip;
+        beatSource.loop = true;
+        beatSource.volume = .55f;
+        beatSource.time = 0f;
+        if (playPreview) beatSource.Play();
+        status = SettingsText(
+            $"录音伴奏：{Path.GetFileNameWithoutExtension(file.displayName)} · {Mathf.RoundToInt(file.bpm)} BPM",
+            $"RECORDING BACKING: {Path.GetFileNameWithoutExtension(file.displayName)} · {Mathf.RoundToInt(file.bpm)} BPM");
+    }
+
+    private float CurrentRecordingBackingBpm()
+    {
+        var file = FindFileForRecordingBacking();
+        return file != null && file.bpm > 0f
+            ? file.bpm
+            : beatBpms[Mathf.Clamp(beatIndex, 0, beatBpms.Length - 1)];
     }
 
     private static GUIStyle FitRecordLyricRowStyle(GUIStyle source,
@@ -993,6 +1188,17 @@ public sealed partial class ShowMeTheRapDemo
         if (isRecording || isArmingRecording)
             return;
 
+        // Stop any preview immediately on RECORD. The chosen backing restarts
+        // from bar one after the countdown while the microphone remains the
+        // only source written into the vocal clip.
+        if (stage == Stage.Record && !dissBattleOpen)
+        {
+            beatSource.Stop();
+            if (beatSource.clip != null) beatSource.time = 0f;
+            vocalSource.Stop();
+            StopFreestyleRecordingBgm();
+        }
+
         // Change the visible state before doing any process or audio cleanup.
         // On macOS both CoreAudio startup and terminating an ASR process can
         // briefly occupy the main thread, so the button event itself must stay light.
@@ -1115,9 +1321,13 @@ public sealed partial class ShowMeTheRapDemo
             CurrentMicrophonePosition() + Mathf.RoundToInt((float)scheduleLead * MicrophoneSampleRate),
             microphoneInputClip.samples);
         var dspStart = AudioSettings.dspTime + scheduleLead;
-        // Freestyle uses its authored backing track; every other recording
-        // mode continues to use the beat assembled in the beat maker.
-        if (!ScheduleFreestyleRecordingBgm(dspStart))
+        var recordingWithSelectedBacking = stage == Stage.Record &&
+                                           !dissBattleOpen &&
+                                           beatSource.clip != null;
+        if (recordingWithSelectedBacking)
+            beatSource.volume = .38f;
+        if (!ScheduleFreestyleRecordingBgm(dspStart) &&
+            beatSource.clip != null)
             beatSource.PlayScheduled(dspStart);
         countInBeat = 0;
         isArmingRecording = false;
@@ -1127,8 +1337,11 @@ public sealed partial class ShowMeTheRapDemo
             "CHECKING INPUT LEVEL");
         var liveGeneration = liveTranscriptionGeneration;
         StartCoroutine(LiveTranscriptionRoutine(liveGeneration));
-        status = SettingsText("● REC　从第一拍开始 · 最多录60秒 · 可随时STOP",
-            "● REC  START ON BEAT ONE · UP TO 60 SECONDS · STOP ANY TIME");
+        status = recordingWithSelectedBacking
+            ? SettingsText("● REC　伴奏从第一拍开始 · 人声单独保存 · 可随时STOP",
+                "● REC  BACKING FROM BAR ONE · VOCAL SAVED SEPARATELY · STOP ANY TIME")
+            : SettingsText("● REC　从第一拍开始 · 最多录60秒 · 可随时STOP",
+                "● REC  START ON BEAT ONE · UP TO 60 SECONDS · STOP ANY TIME");
     }
 
     private void StopRecording()
@@ -1138,6 +1351,11 @@ public sealed partial class ShowMeTheRapDemo
         isRecording = false;
         isArmingRecording = false;
         StopFreestyleRecordingBgm();
+        if (!dissBattleOpen && stage == Stage.Record)
+        {
+            beatSource.Stop();
+            if (beatSource.clip != null) beatSource.time = 0f;
+        }
         beatSource.volume = .55f;
         CancelLiveTranscription(false);
         liveInputLevel = 0f;
@@ -1146,16 +1364,18 @@ public sealed partial class ShowMeTheRapDemo
         if (microphoneInputClip == null || recordedSamples <= 0)
         {
             CreateFallbackVocal();
-            status = SettingsText("麦克风没有返回有效声音，已使用模拟Take",
-                "MICROPHONE RETURNED NO VALID AUDIO · USING SIMULATED TAKE");
+            status = SettingsText(
+                "麦克风没有返回有效声音 · 模拟 Take 已就绪，可试听、重录或保存",
+                "NO VALID MIC AUDIO · SIMULATED TAKE READY TO PREVIEW, RETAKE, OR SAVE");
             return;
         }
         vocalClip = TrimCircularClipRange(microphoneInputClip, recordingStartSample, position);
         if (vocalClip == null)
         {
             CreateFallbackVocal();
-            status = SettingsText("录音缓冲区读取失败，已使用模拟Take",
-                "RECORDING BUFFER READ FAILED · USING SIMULATED TAKE");
+            status = SettingsText(
+                "录音缓冲区读取失败 · 模拟 Take 已就绪，可试听、重录或保存",
+                "BUFFER READ FAILED · SIMULATED TAKE READY TO PREVIEW, RETAKE, OR SAVE");
             return;
         }
         SuppressRecordedBeatLeak(vocalClip, recordingGateThreshold);
@@ -1163,17 +1383,29 @@ public sealed partial class ShowMeTheRapDemo
         quietModeTake = false;
         autoToneClip = null;
         FinalizeVocalPerformanceScores();
-        status = SettingsText("Take已保存 · 正在本地计算 FLOW SCORE",
-            "TAKE SAVED · CALCULATING FLOW SCORE LOCALLY");
+        status = SettingsText("Take录制完成 · 正在本地计算 FLOW SCORE",
+            "TAKE RECORDED · CALCULATING FLOW SCORE LOCALLY");
         transcriptionStatus = SettingsText("正在分析关键词与押韵……",
             "ANALYZING KEYWORDS AND RHYMES...");
         flowScoreFeedback = SettingsText("正在本地识别歌词并计算加分……",
             "TRANSCRIBING LOCALLY AND CALCULATING BONUSES...");
         var scoreGeneration = ++transcriptionGeneration;
+        // The take remains local to the recording page until SAVE TAKE is
+        // pressed. If it is saved while transcription is still running, the
+        // save action attaches the new file id so later results can sync.
+        transcribingVocalMusicFileId = "";
         if (dissBattleOpen && dissBattlePhase == 0)
             StartCoroutine(TranscribeDissVocalRoutine(scoreGeneration));
         else
             StartCoroutine(TranscribeVocalRoutine(scoreGeneration));
+    }
+
+    private void SaveCurrentVocalTake()
+    {
+        if (vocalClip == null || isRecording || isArmingRecording) return;
+        CaptureCurrentVocalMusicFile();
+        transcribingVocalMusicFileId = currentVocalMusicFileId;
+        FinishVocalDocumentSave();
     }
 
     private IEnumerator LiveTranscriptionRoutine(int generation)
@@ -2863,6 +3095,7 @@ public sealed partial class ShowMeTheRapDemo
                 flowScoreFeedback = RecognitionFallbackFeedback(
                     "未找到可用的本地识别组件",
                     "NO LOCAL TRANSCRIPTION COMPONENT AVAILABLE");
+            SyncTranscriptToCapturedVocalFile();
             isTranscribing = false;
             yield break;
         }
@@ -2874,6 +3107,7 @@ public sealed partial class ShowMeTheRapDemo
                 $"HIGH-ACCURACY LOCAL TRANSCRIPT COMPLETE · {transcribedLyrics.Length} CHARACTERS · AUDIO NOT UPLOADED");
             UpdateGuidedAlignmentFromTranscript(transcribedLyrics);
             UpdateFlowScore(transcribedLyrics, true);
+            SyncTranscriptToCapturedVocalFile();
             isTranscribing = false;
             yield break;
         }
@@ -2959,6 +3193,7 @@ public sealed partial class ShowMeTheRapDemo
         else
             flowScoreFeedback = RecognitionFallbackFeedback("没有听清实际唱词",
                 "COULD NOT HEAR THE ACTUAL PERFORMANCE");
+        SyncTranscriptToCapturedVocalFile();
         isTranscribing = false;
         process.Dispose();
         if (finalWhisperProcess == process) finalWhisperProcess = null;

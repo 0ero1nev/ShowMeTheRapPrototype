@@ -294,7 +294,7 @@ public static partial class GameLocalization
             { "story.internet_epilogue.line.18", new Entry("【解锁新区域：互联网】", "[ NEW DISTRICT UNLOCKED: INTERNET ]") },
             { "story.internet_epilogue.map_unlocked", new Entry("新区域已解锁 · 点击互联网区域进入", "NEW DISTRICT UNLOCKED · CLICK INTERNET TO ENTER") },
             { "story.internet_epilogue.complete", new Entry("第一章完成 · 互联网区域已解锁", "CHAPTER ONE COMPLETE · INTERNET DISTRICT UNLOCKED") },
-            { "contact.challenge.name", new Entry("@CHALLENGE_KID", "@CHALLENGE_KID") },
+            { "contact.challenge.name", new Entry("KID VIRAL", "KID VIRAL") },
             { "contact.challenge.role", new Entry("短视频创作者 // 本地热榜常客", "VIDEO CREATOR // LOCAL TREND REGULAR") },
             { "contact.challenge.description", new Entry("总能在一首歌变火之前先闻到它。", "ALWAYS SMELLS A TREND BEFORE IT BLOWS UP.") },
             { "contact.challenge.time", new Entry("刚刚", "JUST NOW") },
@@ -573,8 +573,8 @@ public static partial class GameLocalization
 
             { "record.status.get_ready", new Entry("GET READY // 倒数结束后从第一拍开始", "GET READY // START ON THE FIRST BEAT") },
             { "record.status.recording", new Entry("REC {0:0.0}s / 60.0s // STOP 可随时保存", "REC {0:0.0}s / 60.0s // PRESS STOP ANY TIME") },
-            { "record.status.take_analyzing", new Entry("TAKE SAVED {0:0.0}s // 正在识别完整唱词", "TAKE SAVED {0:0.0}s // ANALYZING FULL TRANSCRIPT") },
-            { "record.status.take_ready", new Entry("TAKE SAVED {0:0.0}s // 可试听、重录或送去混音", "TAKE SAVED {0:0.0}s // PREVIEW, RETAKE, OR SEND TO MIX") },
+            { "record.status.take_analyzing", new Entry("TAKE READY {0:0.0}s // 正在识别完整唱词", "TAKE READY {0:0.0}s // ANALYZING FULL TRANSCRIPT") },
+            { "record.status.take_ready", new Entry("TAKE READY {0:0.0}s // 可试听、重录或保存", "TAKE READY {0:0.0}s // PREVIEW, RETAKE, OR SAVE") },
             { "record.status.score", new Entry("演唱分 {0:000} // 关键词 +{1} // 押韵 {2}×5 = +{3}", "PERFORMANCE {0:000} // KEYWORDS +{1} // RHYMES {2}×5 = +{3}") },
             { "record.status.guide_idle", new Entry("最多录 60 秒 // 可随时 STOP // 唱出来更好", "UP TO 60 SECONDS // STOP ANY TIME // PERFORM IT YOUR WAY") },
             { "record.status.freestyle_idle", new Entry("最多录 60 秒 // 可随时 STOP // 戴耳机识别更准", "UP TO 60 SECONDS // STOP ANY TIME // HEADPHONES IMPROVE TRANSCRIPTION") },
@@ -627,7 +627,7 @@ public static partial class GameLocalization
             { "beat.boss.opening_guidance", new Entry("现在按键盘 J、K、L 找一下节奏。J 是 Kick，K 是 Snare，L 是 Hi-Hat。\n先随手敲几下，找到一个自己会点头的顺序。\n按键 1—5 是旋律键位。找到自己喜欢的旋律，录制下来，再进行调整。\n你也可以点击“采样声音”，录制自己需要的音色。", "START WITH J, K, AND L. J IS KICK, K IS SNARE, L IS HI-HAT.\nTAP A FEW COMBINATIONS AND FIND A PATTERN THAT MAKES YOU NOD.\nKEYS 1–5 PLAY MELODY NOTES. FIND A MELODY YOU LIKE, RECORD IT, THEN ADJUST IT.\nYOU CAN ALSO CLICK “SAMPLE SOUND” TO RECORD THE SOUND YOU NEED.") },
             { "beat.boss.melody_keys_reminder", new Entry("下一步 // 按数字键 1–5 唤起旋律键盘", "NEXT // PRESS 1–5 TO OPEN THE MELODY KEYBOARD") },
             { "beat.boss.refresh.recording", new Entry("行，我听着。照刚才的感觉来。", "I'M LISTENING. PLAY IT THE WAY YOU JUST FELT IT.") },
-            { "beat.boss.refresh.pattern", new Entry("我在听。再放一遍，听鼓和旋律有没有打架。", "I'M LISTENING. PLAY IT AGAIN AND CHECK WHETHER THE DRUMS COVER THE MELODY.") },
+            { "beat.boss.refresh.pattern", new Entry("我在听。再放一遍，看看鼓点和旋律有没有站在一起。", "I'M LISTENING. PLAY IT AGAIN AND CHECK WHETHER THE DRUMS AND MELODY MOVE TOGETHER.") },
             { "lyrics.boss.refresh", new Entry("继续第 {0} 句。先把意思说清楚，再考虑押韵。", "KEEP WORKING ON LINE {0}. MAKE THE THOUGHT CLEAR BEFORE CHASING THE RHYME.") }
         };
 

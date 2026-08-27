@@ -12,6 +12,11 @@ public sealed partial class ShowMeTheRapDemo
 {
     private void EnterRecordingStudio(bool useLyricGuide)
     {
+        // Enter with playback stopped, then bind the current saved/purchased
+        // Beat so the player can preview or change the recording backing.
+        beatSource.Stop();
+        if (beatSource.clip != null) beatSource.time = 0f;
+        vocalSource.Stop();
         transcriptionUsesLyricGuide = useLyricGuide && !string.IsNullOrWhiteSpace(lyrics);
         vocalContentMode = transcriptionUsesLyricGuide ? 1 : 2;
         liveTranscript = "";
@@ -25,6 +30,7 @@ public sealed partial class ShowMeTheRapDemo
             ? Loc("lyrics.record.guide_on")
             : Loc("lyrics.record.freestyle_on");
         stage = Stage.Record;
+        PrepareRecordingBackingSelection();
         status = Loc("lyrics.record.preparing");
         StartQwenLiveServer();
         BeginMicrophoneWarmup();

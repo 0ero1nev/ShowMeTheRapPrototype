@@ -13,6 +13,97 @@ public sealed partial class ShowMeTheRapDemo
     private string firstChapterAiOpeningSeed = "";
     private bool firstChapterAiOpeningPending;
     private int firstChapterAiOpeningGeneration;
+    // -1 = choose a mode, 0 = current task, 1 = free writing.
+    private int firstChapterLyricModeSelection = -1;
+
+    private void DrawFirstChapterLyricModePicker()
+    {
+        var full = new Rect(18f, 50f, 1144f, 640f);
+        DrawBeatChassisPanel(full, true);
+        GUI.color = new Color(.006f, .009f, .018f, .98f);
+        GUI.DrawTexture(new Rect(full.x + 12f, full.y + 12f,
+            full.width - 24f, full.height - 24f), whiteTexture);
+        GUI.color = Color.white;
+
+        GUI.Label(new Rect(52f, 76f, 620f, 42f),
+            SettingsText("写词 + 录音 // 选择创作模式",
+                "WRITE + RECORD // CHOOSE A MODE"), beatHeaderStyle);
+        var task = new Rect(92f, 190f, 470f, 330f);
+        var free = new Rect(618f, 190f, 470f, 330f);
+        DrawFirstChapterLyricModeCard(task, 0, beatRose,
+            SettingsText("任务模式", "TASK MODE"),
+            SettingsText($"当前任务：{CurrentBriefTitle()}",
+                $"CURRENT TASK: {CurrentBriefTitle()}"),
+            SettingsText("围绕任务主题写词\n录音会作为任务曲素材\n选择“发行任务曲”后推进任务",
+                "WRITE TO THE ACTIVE BRIEF\nTHE VOCAL BELONGS TO THE TASK SONG\nTASK RELEASE ADVANCES THE JOB"));
+        DrawFirstChapterLyricModeCard(free, 1, beatIce,
+            SettingsText("自由模式", "FREE MODE"),
+            SettingsText("不绑定当前任务", "NOT TIED TO THE CURRENT TASK"),
+            SettingsText("自由选择主题和表达\n录音保存为独立人声素材\n适合之后选择“自由发行”",
+                "CHOOSE YOUR OWN THEME\nSAVE AN INDEPENDENT VOCAL TAKE\nDESIGNED FOR A FREE RELEASE"));
+    }
+
+    private void DrawFirstChapterLyricModeCard(Rect rect, int mode,
+        Color accent, string title, string subtitle, string description)
+    {
+        var hovered = rect.Contains(Event.current.mousePosition);
+        GUI.color = hovered
+            ? new Color(accent.r, accent.g, accent.b, .15f)
+            : new Color(.012f, .010f, .025f, .99f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = hovered ? accent :
+            new Color(accent.r, accent.g, accent.b, .58f);
+        DrawOutline(rect, hovered ? 3f : 2f);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 5f), whiteTexture);
+        GUI.color = Color.white;
+
+        var titleStyle = new GUIStyle(beatHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 25
+        };
+        var subtitleStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 14
+        };
+        var body = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 14,
+            wordWrap = true
+        };
+        var actionStyle = new GUIStyle(buttonStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            fontSize = 16,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(rect.x + 24f, rect.y + 40f,
+            rect.width - 48f, 50f), title, titleStyle);
+        GUI.Label(new Rect(rect.x + 24f, rect.y + 102f,
+            rect.width - 48f, 34f), subtitle, subtitleStyle);
+        GUI.Label(new Rect(rect.x + 42f, rect.y + 150f,
+            rect.width - 84f, 96f), description, body);
+        GUI.Label(new Rect(rect.x + 80f, rect.yMax - 62f,
+                rect.width - 160f, 38f),
+            hovered ? SettingsText("点击进入", "CLICK TO ENTER") :
+                SettingsText("选择模式", "SELECT MODE"), actionStyle);
+        if (hovered) UseHandCursor(rect);
+        if (!GUI.Button(rect, GUIContent.none, GUIStyle.none)) return;
+
+        firstChapterLyricModeSelection = mode;
+        freeSessionMode = mode == 1;
+        ResetLyricBuilderSession();
+        status = mode == 0
+            ? SettingsText($"任务模式 · {CurrentBriefTitle()}",
+                $"TASK MODE · {CurrentBriefTitle()}")
+            : SettingsText("自由模式 · 输入你自己的主题开始创作",
+                "FREE MODE · START WITH YOUR OWN THEME");
+    }
 
     private bool UsesThemeWordContinuationLyrics()
     {

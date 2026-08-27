@@ -115,7 +115,6 @@ public static partial class GameLocalization
             { "studio.microphone.hotspot.title", new AsianEntry("マイク", "마이크") },
             { "studio.microphone.hotspot.hint", new AsianEntry("録音入口", "녹음 입구") },
             { "studio.microphone.tooltip", new AsianEntry("マイク｜すでに中古サイトへ出品されている古いマイク。", "마이크｜이미 중고 거래 사이트에 올라간 오래된 마이크입니다.") },
-            { "studio.beat_desk.tooltip", new AsianEntry("ピンクの再生キー｜クリックしてフリーセッションを始める。", "핑크색 재생 키｜클릭해서 프리 세션을 시작하세요.") },
             { "studio.microphone.dialogue.name", new AsianEntry("古いマイク", "오래된 마이크") },
             { "studio.microphone.dialogue.text", new AsianEntry("かなりくたびれた古いマイク。\nノブにはノイズがあり、ケーブルも接触不良。\nそれでも、自分たちを証明する一曲はまだ録れる。", "상태가 영 좋지 않은 오래된 마이크.\n노브에는 잡음이 끼고 케이블도 접촉이 불안정하다.\n그래도 우리를 증명할 노래 한 곡은 아직 녹음할 수 있다.") },
 
@@ -359,8 +358,8 @@ public static partial class GameLocalization
 
             { "record.status.get_ready", new AsianEntry("GET READY // カウント後、最初の拍から開始", "GET READY // 카운트 후 첫 박부터 시작") },
             { "record.status.recording", new AsianEntry("REC {0:0.0}s / 60.0s // STOPでいつでも保存", "REC {0:0.0}s / 60.0s // STOP으로 언제든 저장") },
-            { "record.status.take_analyzing", new AsianEntry("TAKE SAVED {0:0.0}s // 歌詞全体を認識中", "TAKE SAVED {0:0.0}s // 전체 가사 인식 중") },
-            { "record.status.take_ready", new AsianEntry("TAKE SAVED {0:0.0}s // 試聴、再録音、またはミックスへ", "TAKE SAVED {0:0.0}s // 미리 듣기, 재녹음 또는 믹스로 이동") },
+            { "record.status.take_analyzing", new AsianEntry("TAKE READY {0:0.0}s // 歌詞全体を認識中", "TAKE READY {0:0.0}s // 전체 가사 인식 중") },
+            { "record.status.take_ready", new AsianEntry("TAKE READY {0:0.0}s // 試聴、再録音、または保存", "TAKE READY {0:0.0}s // 미리 듣기, 재녹음 또는 저장") },
             { "record.status.score", new AsianEntry("パフォーマンス {0:000} // キーワード +{1} // ライム {2}×5 = +{3}", "퍼포먼스 {0:000} // 키워드 +{1} // 라임 {2}×5 = +{3}") },
             { "record.status.guide_idle", new AsianEntry("最大60秒 // いつでもSTOP // 声に出すほど良い", "최대 60초 // 언제든 STOP // 직접 부르면 더 좋음") },
             { "record.status.freestyle_idle", new AsianEntry("最大60秒 // いつでもSTOP // ヘッドホンで認識精度向上", "최대 60초 // 언제든 STOP // 헤드폰 사용 시 인식 향상") },

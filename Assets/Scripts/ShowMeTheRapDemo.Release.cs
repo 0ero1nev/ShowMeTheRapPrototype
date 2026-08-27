@@ -28,6 +28,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool ReleaseSequenceComplete()
     {
+        if (releaseUploadPending)
+            return false;
         if (ReleaseSequenceElapsed() < ReleaseSequenceDuration)
             return false;
 
@@ -330,6 +332,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTextureWithTexCoords(screen, noiseTexture,
             new Rect(Time.unscaledTime * .31f, Time.unscaledTime * .07f, 14f, 8f));
         GUI.color = Color.white;
+        if (DrawProductionExitButton(new Rect(1060f, 54f, 76f, 34f)))
+            return;
+
+        if (releaseUploadPending)
+        {
+            DrawEmptyReleaseTerminal();
+            GUI.color = Color.white;
+            return;
+        }
 
         GUI.Label(ReleasePlateRect(165f, 104f, 560f, 45f),
             "UNDERGO BBS // RELEASE THREAD", releaseHeaderStyle);
@@ -409,6 +420,273 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         GUI.color = Color.white;
+    }
+
+    private void DrawEmptyReleaseTerminal()
+    {
+        EnsureFirstChapterMusicLibrary();
+        var selectedMix = SelectedReleaseMusicFile();
+        var routeChosen = releaseRouteSelection >= 0;
+        var canUpload = routeChosen && selectedMix != null && selectedMix.clip != null;
+        var terminal = ReleasePlateRect(255f, 205f, 1060f, 480f);
+        GUI.color = new Color(.003f, .006f, .013f, .985f);
+        GUI.DrawTexture(terminal, whiteTexture);
+        GUI.color = new Color(beatLavender.r, beatLavender.g,
+            beatLavender.b, .72f);
+        DrawOutline(terminal, 2f);
+
+        GUI.color = Color.white;
+        var emptyTitleStyle = new GUIStyle(releaseHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 18,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(terminal.x + 24f, terminal.y + 8f,
+                terminal.width - 48f, 28f),
+            SettingsText("选择发行方式", "CHOOSE A RELEASE ROUTE"),
+            emptyTitleStyle);
+
+        const float sideInset = 24f;
+        const float routeGap = 12f;
+        var routeWidth = (terminal.width - sideInset * 2f - routeGap) * .5f;
+        var taskRoute = new Rect(terminal.x + sideInset, terminal.y + 42f,
+            routeWidth, 58f);
+        var freeRoute = new Rect(taskRoute.xMax + routeGap, taskRoute.y,
+            routeWidth, taskRoute.height);
+        DrawReleaseRouteChoice(taskRoute, 0,
+            SettingsText("发行任务曲", "RELEASE TASK SONG"),
+            SettingsText($"计入当前任务 · {CurrentBriefTitle()}",
+                $"COUNTS FOR CURRENT TASK · {CurrentBriefTitle()}"), beatRose);
+        DrawReleaseRouteChoice(freeRoute, 1,
+            SettingsText("自由发行", "FREE RELEASE"),
+            SettingsText("作为独立作品发行 · 不推进当前任务",
+                "INDEPENDENT RELEASE · DOES NOT ADVANCE THE TASK"), beatIce);
+
+        var picker = new Rect(terminal.x + sideInset, terminal.y + 108f,
+            terminal.width - sideInset * 2f, 132f);
+        GUI.color = new Color(.002f, .008f, .014f, .98f);
+        GUI.DrawTexture(picker, whiteTexture);
+        GUI.color = routeChosen
+            ? new Color(beatIce.r, beatIce.g, beatIce.b, .45f)
+            : new Color(beatLavender.r, beatLavender.g, beatLavender.b, .28f);
+        DrawOutline(picker, 2f);
+        GUI.color = Color.white;
+
+        var copyStyle = new GUIStyle(releaseSmallStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 12,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+
+        if (!routeChosen)
+        {
+            var promptStyle = new GUIStyle(copyStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 15
+            };
+            GUI.Label(new Rect(picker.x + 20f, picker.y + 24f,
+                    picker.width - 40f, picker.height - 48f),
+                SettingsText("STEP 01\n先选择“发行任务曲”或“自由发行”",
+                    "STEP 01\nCHOOSE TASK RELEASE OR FREE RELEASE FIRST"),
+                promptStyle);
+        }
+        else
+        {
+            DrawReleaseMixPicker(picker);
+        }
+
+        var footerY = terminal.y + 250f;
+        var upload = new Rect(terminal.xMax - sideInset - 260f,
+            footerY, 260f, 58f);
+        var selectionSummary = new Rect(terminal.x + sideInset,
+            footerY, upload.x - terminal.x - sideInset - 16f, 58f);
+        GUI.Label(selectionSummary,
+            selectedMix != null
+                ? SettingsText($"已选歌曲 · {selectedMix.displayName}",
+                    $"SELECTED SONG · {selectedMix.displayName}")
+                : routeChosen
+                    ? SettingsText("请选择一首混音成品",
+                        "SELECT A MIXED MASTER")
+                    : SettingsText("尚未选择发行方式",
+                        "NO RELEASE ROUTE SELECTED"),
+            copyStyle);
+
+        // Do not render a disabled instruction button. The actionable release
+        // button appears only after the player chooses a readable master.
+        if (!canUpload)
+        {
+            GUI.color = Color.white;
+            return;
+        }
+
+        var hovered = upload.Contains(Event.current.mousePosition);
+        GUI.color = hovered ? beatIce : beatRose;
+        DrawOutline(upload, 3f);
+        GUI.color = new Color(.018f, .012f, .032f, .98f);
+        GUI.DrawTexture(new Rect(upload.x + 4f, upload.y + 4f,
+            upload.width - 8f, upload.height - 8f), whiteTexture);
+
+        DrawProductionFlowIcon(new Rect(upload.x + 24f,
+            upload.center.y - 10f, 20f, 20f), 3,
+            hovered ? beatIce : beatRose);
+        var uploadStyle = new GUIStyle(releaseButtonStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 15,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(upload.x + 50f, upload.y + 4f,
+                upload.width - 60f, upload.height - 8f),
+            releaseRouteSelection == 0
+                ? SettingsText("确认发行任务曲", "RELEASE TASK SONG")
+                : SettingsText("确认自由发行", "CONFIRM FREE RELEASE"),
+            uploadStyle);
+        GUI.color = Color.white;
+
+        UseHandCursor(upload);
+        var clicked = GUI.Button(upload, GUIContent.none, GUIStyle.none);
+        if (!clicked)
+            return;
+
+        releaseUploadPending = false;
+        GenerateRelease();
+        BeginReleaseComments();
+        status = SettingsText("母带已上传 · 正在生成发行结算",
+            "MASTER UPLOADED · BUILDING RELEASE RESULTS");
+    }
+
+    private void DrawReleaseRouteChoice(Rect rect, int route, string title,
+        string description, Color accent)
+    {
+        var selected = releaseRouteSelection == route;
+        var hovered = rect.Contains(Event.current.mousePosition);
+        GUI.color = selected
+            ? new Color(accent.r, accent.g, accent.b, .17f)
+            : new Color(.014f, .012f, .027f, .98f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = selected || hovered ? accent :
+            new Color(.34f, .30f, .43f);
+        DrawOutline(rect, selected ? 3f : 2f);
+        GUI.color = Color.white;
+
+        var titleStyle = new GUIStyle(releaseButtonStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 14,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(rect.x + 14f, rect.y + 4f,
+            rect.width - 28f, 24f), selected ? $"✓ {title}" : title, titleStyle);
+        var descriptionStyle = new GUIStyle(releaseSmallStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 10,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(rect.x + 14f, rect.y + 29f,
+            rect.width - 28f, rect.height - 33f), description, descriptionStyle);
+        if (hovered) UseHandCursor(rect);
+        if (!GUI.Button(rect, GUIContent.none, GUIStyle.none)) return;
+
+        if (releaseRouteSelection != route)
+            selectedReleaseMusicFileId = "";
+        releaseRouteSelection = route;
+        freeSessionMode = route == 1;
+        status = route == 0
+            ? SettingsText("已选择发行任务曲 · 请选择混音成品",
+                "TASK RELEASE SELECTED · CHOOSE A MIXED MASTER")
+            : SettingsText("已选择自由发行 · 请选择混音成品",
+                "FREE RELEASE SELECTED · CHOOSE A MIXED MASTER");
+    }
+
+    private void DrawReleaseMixPicker(Rect rect)
+    {
+        var mixes = firstChapterMusicLibrary.FindAll(file =>
+            file != null && file.type == MusicFileType.FullMix);
+        var pickerTitleStyle = new GUIStyle(releaseSmallStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(rect.x + 14f, rect.y + 5f,
+                rect.width - 28f, 20f),
+            SettingsText("STEP 02 // 选择要发行的混音成品",
+                "STEP 02 // SELECT A MIXED MASTER"), pickerTitleStyle);
+        if (mixes.Count == 0)
+        {
+            var emptyStyle = new GUIStyle(releaseSmallStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 14
+            };
+            GUI.Label(new Rect(rect.x + 20f, rect.y + 47f,
+                    rect.width - 40f, 82f),
+                SettingsText("作品文档里还没有混音成品\n请先回混音页面完成并保存一首曲子",
+                    "NO MIXED MASTERS IN PROJECT FILES\nFINISH AND SAVE A MIX FIRST"),
+                emptyStyle);
+            return;
+        }
+
+        var viewport = new Rect(rect.x + 10f, rect.y + 29f,
+            rect.width - 20f, 94f);
+        const float cardWidth = 208f;
+        const float cardGap = 10f;
+        var contentWidth = Mathf.Max(viewport.width - 18f,
+            mixes.Count * (cardWidth + cardGap) + 4f);
+        releaseMixPickerScroll = GUI.BeginScrollView(viewport,
+            releaseMixPickerScroll, new Rect(0f, 0f, contentWidth, 78f));
+        var cardTitleStyle = new GUIStyle(releaseSmallStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var cardMetaStyle = new GUIStyle(cardTitleStyle) { fontSize = 10 };
+        for (var index = 0; index < mixes.Count; index++)
+        {
+            var file = mixes[mixes.Count - 1 - index];
+            var card = new Rect(4f + index * (cardWidth + cardGap),
+                2f, cardWidth, 72f);
+            var selected = selectedReleaseMusicFileId == file.id;
+            GUI.color = selected
+                ? new Color(acid.r, acid.g, acid.b, .14f)
+                : new Color(.017f, .014f, .031f, .98f);
+            GUI.DrawTexture(card, whiteTexture);
+            GUI.color = selected ? acid : beatLavender;
+            DrawOutline(card, selected ? 3f : 2f);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(card.x + 12f, card.y + 7f,
+                card.width - 24f, 22f), file.displayName, cardTitleStyle);
+            GUI.Label(new Rect(card.x + 12f, card.y + 35f,
+                    card.width - 24f, 25f),
+                MusicFileDescriptor(file), cardMetaStyle);
+            if (card.Contains(Event.current.mousePosition)) UseHandCursor(card);
+            if (!GUI.Button(card, GUIContent.none, GUIStyle.none)) continue;
+            selectedReleaseMusicFileId = selected ? "" : file.id;
+            if (!selected) EnsureMusicFileClip(file);
+            status = selected
+                ? SettingsText("已取消选择混音成品",
+                    "MIXED MASTER DESELECTED")
+                : SettingsText($"已选择发行曲 · {file.displayName}",
+                    $"RELEASE MASTER SELECTED · {file.displayName}");
+        }
+        GUI.EndScrollView();
     }
 
     private void DrawReleaseCinematicScores(float elapsed)
@@ -1624,6 +1902,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                         ? "你没被我的 Beat 甩下去，还在上面留了指纹。趁我没反悔，合作费已转。"
                         : "我发给你的是 Beat，不是对手。你为什么整首都在跟它打架？");
         }
+        AddMixCultureReleaseComments();
         AddStructuredReleaseComments(takeKind);
         if (releaseMemeViral)
         {
@@ -3904,7 +4183,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void GenerateRelease()
     {
         FinalizeVocalPerformanceScores();
-        var evaluatedLyrics = !string.IsNullOrWhiteSpace(transcribedLyrics) ? transcribedLyrics : lyrics ?? "";
+        var alchemyMix = SelectedReleaseMusicFile();
+        // Uploading is non-destructive. Persist the selected master again at
+        // the release boundary; ResetRun only clears transient workstation
+        // selections, so the same song remains available for a later remix.
+        if (alchemyMix != null)
+            SaveFirstChapterMusicLibrary();
+        var mixedTranscript = ResolveMusicFileLyrics(alchemyMix, true);
+        var mixedDraft = ResolveMusicFileLyrics(alchemyMix, false);
+        PrepareMixCultureRelease(alchemyMix);
+        var evaluatedLyrics = !string.IsNullOrWhiteSpace(mixedTranscript)
+            ? mixedTranscript
+            : !string.IsNullOrWhiteSpace(transcribedLyrics)
+                ? transcribedLyrics
+                : !string.IsNullOrWhiteSpace(mixedDraft)
+                    ? mixedDraft
+                    : lyrics ?? "";
         var takeKind = AnalyzeVocalTake(out _, out _);
 
         // --- Voice quality multiplier ---
@@ -3936,6 +4230,28 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var raw = 9f + recordingContribution + beatContribution + lyricCraft +
                   keywordBonus;
         rating = Mathf.Clamp(Mathf.RoundToInt(raw * qualityMultiplier), 20, 100);
+        if (alchemyMix != null && alchemyMix.type == MusicFileType.FullMix)
+            rating = Mathf.Clamp(Mathf.RoundToInt(
+                rating * .42f + alchemyMix.mixQuality * .58f), 20, 100);
+
+        // Task releases must answer the contract. Apply this after the mix
+        // blend so a polished master cannot wash away completely unrelated
+        // lyrics. Free releases, special battles/collabs, and the Beat-only
+        // task keep their existing scoring behavior.
+        releaseTaskRelevanceScore = -1;
+        var scoresStandardTaskTheme = releaseRouteSelection == 0 &&
+                                      !freeSessionMode &&
+                                      !specialDissActive &&
+                                      !producerCollabActive &&
+                                      !producerCollabReleased &&
+                                      briefIndex != 4;
+        if (scoresStandardTaskTheme)
+        {
+            releaseTaskRelevanceScore = TaskLyricRelevancePolicy.Score(
+                briefIndex, evaluatedLyrics);
+            rating = Mathf.Clamp(TaskLyricRelevancePolicy.ApplyToTaskRating(
+                rating, releaseTaskRelevanceScore), 20, 100);
+        }
 
         plays = 620 + rating * rating + (briefIndex + 1) * 731;
         if (gearEquipped[0]) plays = Mathf.RoundToInt(plays * 1.08f);
@@ -4000,8 +4316,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 bossLyricResponse, out _);
         releaseBossReview = focusedLyricReactionIsDirect
             ? bossLyricResponse : PickBossReview();
+        if (releaseTaskRelevanceScore >= 0 &&
+            releaseTaskRelevanceScore < 60)
+        {
+            releaseBossReview = releaseTaskRelevanceScore < 16
+                ? SettingsText(
+                    "你唱的内容和任务完全没关系。录音和混音再干净，也不能把偏题变成完成。",
+                    "The performance does not answer the brief at all. A clean recording and mix cannot turn an off-topic song into a completed task.")
+                : releaseTaskRelevanceScore < 40
+                    ? SettingsText(
+                        "歌词只擦到一点任务边缘，主题没有真正写进去。",
+                        "The lyrics only brush the edge of the brief. The assigned theme never makes it into the song.")
+                    : SettingsText(
+                        "你提到了任务词，但其余内容没有围绕任务展开。",
+                        "You mention the required phrase, but the rest of the song does not develop the assigned theme.");
+            releaseBossReviewUsesAi = false;
+        }
         releaseBossReviewUsesAi = hasUsableVocalPerformance &&
                                   !focusedLyricReactionIsDirect &&
+                                  (releaseTaskRelevanceScore < 0 ||
+                                   releaseTaskRelevanceScore >= 60) &&
                                   localAiEnabled && UnityEngine.Random.value < .5f;
         // Arm from what was actually released, not from the previous value of
         // completedTasks[0]. In Editor hot reloads and first-song retests that
@@ -4129,6 +4463,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         var firstCompletion = !completedTasks[briefIndex];
         completedTasks[briefIndex] = true;
+        studioTaskAccepted = false;
         completedTaskScores[briefIndex] = rating;
         // `plays` is the exact amount added to internetTraffic by this release.
         // Keep it per song so later UI never has to recalculate historical
@@ -4750,6 +5085,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DemoPreferences.MarkTutorialComplete();
         }
         tutorialRunActive = false;
+        chapterOneFlowDirectEntry = false;
         tutorialBeatEdited = false;
         tutorialMelodyTabOpened = false;
         tutorialMelodyAdded = false;
@@ -4775,6 +5111,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseMemePotential = 0f;
         releaseBossReview = "";
         releaseBossReviewUsesAi = false;
+        releaseTaskRelevanceScore = -1;
         producerCollabReleased = false;
         producerCollabSucceeded = false;
         releaseSequenceStartedAt = -100f;
@@ -4784,6 +5121,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseNextCountTickAt = 0f;
         releaseCommentPopUntil = 0f;
         releaseResultAcknowledged = false;
+        releaseUploadPending = false;
         aiCommentStatus = localAiEnabled ? "厂牌舆情组待机" : "厂牌舆情组已下班";
         stage = Stage.Brief;
         freeSessionMode = false;
@@ -4805,6 +5143,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             : (releasedBriefIndex + 1) % briefs.Length;
         lyrics = SuggestedLyrics();
         vocalClip = null;
+        ResetMixAlchemySongSession();
         vocalIsFallback = false;
         quietModeTake = false;
         vocalContentMode = 0;

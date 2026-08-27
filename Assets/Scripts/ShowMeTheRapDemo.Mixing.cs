@@ -10,7 +10,7 @@ using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private void DrawMix()
+    private void DrawLegacyMix()
     {
         var pageEnabled = GUI.enabled;
         // Mastering and vocal transcription are independent jobs.  The local
@@ -405,15 +405,10 @@ public sealed partial class ShowMeTheRapDemo
         if (isRecording) StopRecording();
         StopMicrophoneInput();
         stage = Stage.Mix;
-        isMixing = true;
-        mixProgress = 0f;
-        mixStartedAt = Time.realtimeSinceStartup;
-        mixElapsedSeconds = 0f;
-        // StopRecording owns the single final-transcription request for a take.
-        // Do not start it again here when an earlier attempt produced no text.
-        status = SettingsText("本地处理：对齐句子、压缩、EQ、制造一点奇迹",
-            "LOCAL PROCESSING: ALIGNMENT, COMPRESSION, EQ, AND A SMALL MIRACLE");
-        StartCoroutine(MixRoutine());
+        isMixing = false;
+        PrepareMixAlchemySession();
+        status = SettingsText("混音炼金室已打开 · 从文件库选择 2～5 个素材",
+            "MIXING ALCHEMY OPEN · CHOOSE 2–5 FILES FROM THE LIBRARY");
     }
 
     private IEnumerator MixRoutine()

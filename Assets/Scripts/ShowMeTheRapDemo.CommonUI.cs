@@ -10,6 +10,8 @@ using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private AudioClip studioProductionFlowClickClip;
+
     private static Rect SettingsButtonRect()
     {
         return new Rect(1118f, 8f, 52f, 52f);
@@ -875,6 +877,93 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
+    private void DrawStudioCurrentTaskBar()
+    {
+        if (!studioTaskAccepted || briefIndex < 0 ||
+            briefIndex >= completedTasks.Length || completedTasks[briefIndex])
+            return;
+
+        // Keep the task card on the right rail, directly below the store and
+        // phone launchers. It no longer reads as a second row of the four
+        // production shortcuts.
+        var bar = new Rect(978f, 208f, 178f, 112f);
+        DrawBeatChassisPanel(bar, true);
+        var screen = new Rect(bar.x + 9f, bar.y + 8f,
+            bar.width - 18f, bar.height - 16f);
+        GUI.color = new Color(.004f, .008f, .015f, .98f);
+        GUI.DrawTexture(screen, whiteTexture);
+        GUI.color = new Color(acid.r, acid.g, acid.b, .72f);
+        GUI.DrawTexture(new Rect(screen.x, screen.y, 4f, screen.height),
+            whiteTexture);
+        GUI.color = Color.white;
+
+        GUI.Label(new Rect(screen.x + 10f, screen.y + 4f,
+                screen.width - 20f, 18f),
+            SettingsText("当前任务", "CURRENT TASK"), phoneNavStyle);
+        var titleStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            fontSize = 12,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(screen.x + 10f, screen.y + 23f,
+                screen.width - 20f, 39f),
+            CurrentBriefTitle(), titleStyle);
+        var moodStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 9,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
+                screen.width - 20f, 28f),
+            SettingsText($"方向：{CurrentBriefMood()}",
+                $"MOOD: {CurrentBriefMood()}"), moodStyle);
+        GUI.color = Color.white;
+    }
+
+    private bool DrawProductionExitButton(Rect rect)
+    {
+        var hovered = rect.Contains(Event.current.mousePosition);
+        GUI.color = hovered
+            ? new Color(beatRose.r, beatRose.g, beatRose.b, .92f)
+            : new Color(.055f, .035f, .082f, .98f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = hovered ? Color.white : beatLavender;
+        DrawOutline(rect, 2f);
+        GUI.color = Color.white;
+
+        var labelStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            fontSize = 12,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.Label(rect, SettingsText("退出", "EXIT"), labelStyle);
+        if (hovered) UseHandCursor(rect);
+        if (!GUI.Button(rect, GUIContent.none, GUIStyle.none)) return false;
+
+        PlayAlchemyClick(.78f);
+        if (stage == Stage.Release && !releaseUploadPending &&
+            releaseSequenceStartedAt >= 0f)
+        {
+            chapterOneFlowDirectEntry = false;
+            StopReleaseSongPlayback();
+            ReturnToStudioAfterRelease();
+        }
+        else
+        {
+            ReturnDirectProductionFlowToStudio();
+        }
+        return true;
+    }
+
     private void DrawSettingsVent(Rect rect)
     {
         GUI.color = new Color(.008f, .008f, .012f);
@@ -1071,7 +1160,7 @@ public sealed partial class ShowMeTheRapDemo
                 stage == Stage.Beat ? "UNDERGO // BEAT LAB" : "UNDERGO // FIRST RELEASE", beatHeaderStyle);
             GUI.Label(new Rect(header.x + 30f, header.y + 45f, 378f, 18f),
                 tutorialRunActive
-                    ? $"NO.{DisplayPlayerId()} · TUTORIAL {TutorialStepNumber()}/5"
+                    ? $"NO.{DisplayPlayerId()} · TUTORIAL {TutorialStepNumber()}/4"
                     : $"NO.{DisplayPlayerId()} · LOCAL SESSION", phoneNavStyle);
 
             var bpmPanel = new Rect(header.x + 414f, header.y + 13f, 112f, 48f);
@@ -1163,6 +1252,11 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         if (stage == Stage.Brief) return;
+        if (chapterOneFlowDirectEntry)
+        {
+            ReturnDirectProductionFlowToStudio();
+            return;
+        }
         StopTakePreview();
         switch (stage)
         {
@@ -1214,8 +1308,10 @@ public sealed partial class ShowMeTheRapDemo
                 break;
             case Stage.Mix:
                 isMixing = false;
+                CancelMixAlchemyRender();
                 CancelFinalTranscription();
                 stage = Stage.Record;
+                PrepareRecordingBackingSelection();
                 BeginMicrophoneWarmup();
                 status = SettingsText("已返回录音检查 · Beat、歌词和 Take 均已保留",
                     "BACK TO TAKE REVIEW · BEAT, LYRICS, AND TAKE KEPT");
@@ -1223,11 +1319,49 @@ public sealed partial class ShowMeTheRapDemo
             case Stage.Release:
                 releaseGeneration++;
                 aiGenerating = false;
-                stage = Stage.Mix;
-                status = SettingsText("已返回后期页面 · 发行结果暂时保留",
-                    "BACK TO MIX · RELEASE RESULT KEPT FOR NOW");
+                if (releaseUploadPending)
+                {
+                    releaseUploadPending = false;
+                    stage = Stage.Brief;
+                    status = SettingsText("已关闭发行电脑 · 返回录音棚",
+                        "RELEASE TERMINAL CLOSED · BACK IN THE STUDIO");
+                }
+                else
+                {
+                    stage = Stage.Mix;
+                    status = SettingsText("已返回后期页面 · 发行结果暂时保留",
+                        "BACK TO MIX · RELEASE RESULT KEPT FOR NOW");
+                }
                 break;
         }
+    }
+
+    private void ReturnDirectProductionFlowToStudio()
+    {
+        var uploadedRelease = stage == Stage.Release &&
+                              !releaseUploadPending &&
+                              releaseSequenceStartedAt >= 0f;
+        if (uploadedRelease)
+        {
+            chapterOneFlowDirectEntry = false;
+            ReturnToStudioAfterRelease();
+            return;
+        }
+
+        StopTakePreview();
+        StopBeatboxRecording();
+        StopMelodyPadRecording();
+        CancelRecordingForNavigation();
+        isMixing = false;
+        CancelMixAlchemyRender();
+        CancelFinalTranscription();
+        releaseGeneration++;
+        aiGenerating = false;
+        releaseUploadPending = false;
+        chapterOneFlowDirectEntry = false;
+        stage = Stage.Brief;
+        status = SettingsText("已返回录音棚主页面 · 当前草稿仍然保留",
+            "BACK IN THE STUDIO · CURRENT DRAFT KEPT");
     }
 
     private void CancelRecordingForNavigation()
@@ -1834,9 +1968,9 @@ public sealed partial class ShowMeTheRapDemo
         {
             case Stage.Beat: return 1;
             case Stage.Lyrics: return 2;
-            case Stage.Record: return 3;
-            case Stage.Mix: return 4;
-            case Stage.Release: return 5;
+            case Stage.Record: return 2;
+            case Stage.Mix: return 3;
+            case Stage.Release: return 4;
             default: return 1;
         }
     }
@@ -1851,31 +1985,24 @@ public sealed partial class ShowMeTheRapDemo
             localRect.width, localRect.height);
     }
 
-    private void DrawProgress()
+    private void DrawStudioProductionFlow()
     {
         if (tutorialRunActive) return;
-        var cnLabels = new[] { "BEAT", "歌词", "录音", "混音", "发布" };
-        var enLabels = new[] { "BEAT", "LYRICS", "RECORD", "MIX", "RELEASE" };
+        var cnLabels = new[] { "制作 BEAT", "写词+录音", "混音", "发行" };
+        var enLabels = new[] { "MAKE BEAT", "WRITE+REC", "MIX", "RELEASE" };
         var labels = UsesEnglishContent() ? enLabels : cnLabels;
-        // Stage.Brief is the studio task board and is intentionally excluded;
-        // the production journey starts when the player opens the Beat page.
-        var current = Mathf.Clamp((int)stage - (int)Stage.Beat, 0, labels.Length - 1);
-        // Every production machine starts below this strip. The progress UI
-        // never redraws or covers the original hardware artwork.
-        // A shallow rack chassis visually connects the five displays to the
-        // machine below without borrowing or replacing any page texture.
-        // The progress rack ends with step five. The settings cog remains a
-        // separate floating control, so the lower rail no longer looks like
-        // an empty sixth step.
-        DrawBeatChassisPanel(new Rect(12f, 2f, 1096f, 50f), true);
-        var barY = 7f;
-        var startX = 26f;
-        var totalW = 1074f;
-        var segW = (totalW - (labels.Length - 1) * 6f) / labels.Length;
+        // The flow belongs to the studio hub. It sits on the empty right-hand
+        // wall, immediately left of the shop and phone launchers.
+        var rack = new Rect(626f, 122f, 340f, 68f);
+        DrawBeatChassisPanel(rack, true);
+        var barY = rack.y + 8f;
+        var startX = rack.x + 10f;
+        var totalW = rack.width - 20f;
+        var segW = (totalW - (labels.Length - 1) * 5f) / labels.Length;
         var progressLabelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
-            fontSize = 12,
-            alignment = TextAnchor.MiddleLeft,
+            fontSize = 9,
+            alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip,
             wordWrap = false,
             padding = new RectOffset(0, 0, 0, 0)
@@ -1883,13 +2010,14 @@ public sealed partial class ShowMeTheRapDemo
 
         for (var i = 0; i < labels.Length; i++)
         {
-            var x = startX + i * (segW + 6f);
-            var done = i < current;
-            var active = i == current;
+            var x = startX + i * (segW + 5f);
+            // These are four equal hub shortcuts, not a progress indicator.
+            // Nothing is selected until the pointer moves over a card.
 
             // Recessed CRT window with a tiny state lamp, matching the
             // cassette-era display modules used throughout the studio.
-            var screen = new Rect(x, barY, segW, 32f);
+            var screen = new Rect(x, barY, segW, 48f);
+            var hovered = screen.Contains(Event.current.mousePosition);
             GUI.color = new Color(.006f, .009f, .018f, .97f);
             GUI.DrawTexture(screen, whiteTexture);
             GUI.color = new Color(.26f, .22f, .34f, .92f);
@@ -1899,35 +2027,27 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(new Rect(screen.x + 3f, screen.y + 3f,
                 screen.width - 6f, screen.height - 6f), whiteTexture);
 
-            var stateColor = active ? beatIce : done
-                ? new Color(.58f, .82f, .43f) : new Color(.29f, .25f, .36f);
-            if (active)
+            var stateColor = hovered
+                ? beatIce : new Color(.29f, .25f, .36f);
+            if (hovered)
             {
-                GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .28f);
-                GUI.DrawTexture(new Rect(screen.x + 6f, screen.y + 7f, 17f, 17f), whiteTexture);
+                GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .16f);
+                GUI.DrawTexture(new Rect(screen.center.x - 12f,
+                    screen.y + 4f, 24f, 23f), whiteTexture);
             }
             GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b,
-                active ? 1f : done ? .78f : .76f);
-            GUI.DrawTexture(new Rect(screen.x + 10f, screen.y + 11f, 9f, 9f), whiteTexture);
-            GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b,
-                active ? .72f : .38f);
-            GUI.DrawTexture(new Rect(screen.x + 26f, screen.y + 7f,
-                1f, screen.height - 14f), whiteTexture);
-            if (active)
-            {
-                GUI.color = beatIce;
-                GUI.DrawTexture(new Rect(screen.x + 4f, screen.yMax - 3f,
-                    screen.width - 8f, 2f), whiteTexture);
-            }
+                hovered ? 1f : .76f);
+            DrawProductionFlowIcon(new Rect(screen.center.x - 10f, screen.y + 5f,
+                20f, 20f), i, stateColor);
 
             // The state-lamp tint must not multiply the text colour. Without
             // this reset, inactive captions become almost black on the CRT.
             GUI.color = Color.white;
-            var labelColor = active ? new Color(.82f, .98f, 1f) : done
-                ? new Color(.68f, .88f, .57f) : new Color(.66f, .61f, .75f);
-            var labelRect = new Rect(screen.x + 36f, screen.y + 2f,
-                screen.width - 42f, 28f);
-            var labelText = $"0{i + 1}  {labels[i]}";
+            var labelColor = hovered
+                ? new Color(.82f, .98f, 1f) : new Color(.66f, .61f, .75f);
+            var labelRect = new Rect(screen.x + 3f, screen.y + 28f,
+                screen.width - 6f, 16f);
+            var labelText = labels[i];
             var fittedLabelStyle = new GUIStyle(progressLabelStyle);
             var labelContent = new GUIContent(labelText);
             while (fittedLabelStyle.fontSize > 8 &&
@@ -1935,6 +2055,109 @@ public sealed partial class ShowMeTheRapDemo
                 fittedLabelStyle.fontSize--;
             DrawPinnedLabel(labelRect, labelText,
                 fittedLabelStyle, labelColor);
+
+            UseHandCursor(screen);
+            var tooltip = UsesEnglishContent()
+                ? $"OPEN {labels[i]}"
+                : $"进入{labels[i]}页面";
+            if (GUI.Button(screen, new GUIContent("", tooltip), GUIStyle.none))
+            {
+                OpenStudioProductionStep(i);
+                GUI.color = Color.white;
+                return;
+            }
+        }
+        GUI.color = Color.white;
+        DrawStudioCurrentTaskBar();
+    }
+
+    private void OpenStudioProductionStep(int step)
+    {
+        step = Mathf.Clamp(step, 0, 3);
+        if (studioProductionFlowClickClip == null)
+            studioProductionFlowClickClip = LoadBundledAudioClip(
+                "Audio/UI/StudioProductionFlowClick");
+        PlayReleaseSfx(studioProductionFlowClickClip, 1f, .82f);
+        chapterOneFlowDirectEntry = true;
+        if (step == 0)
+        {
+            EnterBeatWorkspace(true);
+            return;
+        }
+
+        switch (step)
+        {
+            case 1:
+                firstChapterLyricModeSelection = -1;
+                if (stage == Stage.Brief)
+                {
+                    phoneOpen = false;
+                    ResetLyricBuilderSession();
+                }
+                stage = Stage.Lyrics;
+                status = SettingsText(
+                    "写词 + 录音 · 请选择任务模式或自由模式",
+                    "WRITE + RECORD · CHOOSE TASK MODE OR FREE MODE");
+                break;
+            case 2:
+                StartMix();
+                break;
+            default:
+                StopTakePreview();
+                isMixing = false;
+                CancelFinalTranscription();
+                PrepareReleaseTerminalFromLibrary();
+                break;
+        }
+    }
+
+    private void DrawProductionFlowIcon(Rect rect, int icon, Color color)
+    {
+        // Icons are drawn on the same pixel grid as the hardware UI, so they
+        // stay crisp without introducing four extra texture assets.
+        GUI.color = color;
+        switch (icon)
+        {
+            case 0: // Beat: four sampler pads and a play marker.
+                GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 2f, 7f, 6f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 11f, rect.y + 2f, 7f, 6f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 11f, 7f, 6f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 11f, rect.y + 11f, 7f, 6f), whiteTexture);
+                GUI.color = new Color(.006f, .009f, .018f, .95f);
+                GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 4f, 3f, 2f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 13f, rect.y + 13f, 3f, 2f), whiteTexture);
+                break;
+            case 1: // Writing + recording: lyric sheet beside a microphone.
+                GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 2f, 9f, 16f), whiteTexture);
+                GUI.color = new Color(.006f, .009f, .018f, .95f);
+                GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 6f, 5f, 1f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 10f, 5f, 1f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 14f, 4f, 1f), whiteTexture);
+                GUI.color = color;
+                GUI.DrawTexture(new Rect(rect.x + 13f, rect.y + 2f, 5f, 10f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 11f, rect.y + 8f, 2f, 6f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 18f, rect.y + 8f, 2f, 6f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 14f, rect.y + 12f, 3f, 6f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 11f, rect.y + 18f, 9f, 2f), whiteTexture);
+                break;
+            case 2: // Mix: three compact channel faders.
+                for (var column = 0; column < 3; column++)
+                {
+                    var x = rect.x + 3f + column * 6f;
+                    GUI.DrawTexture(new Rect(x, rect.y + 1f, 2f, 18f), whiteTexture);
+                    var knobY = column == 0 ? rect.y + 5f :
+                        column == 1 ? rect.y + 12f : rect.y + 8f;
+                    GUI.DrawTexture(new Rect(x - 2f, knobY, 6f, 4f), whiteTexture);
+                }
+                break;
+            default: // Release: upload arrow leaving the finished master.
+                GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 15f, 15f, 4f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 11f, 3f, 6f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 15f, rect.y + 11f, 3f, 6f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 9f, rect.y + 2f, 3f, 12f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 6f, rect.y + 5f, 9f, 3f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 8f, rect.y + 3f, 5f, 3f), whiteTexture);
+                break;
         }
         GUI.color = Color.white;
     }
@@ -2120,8 +2343,8 @@ public sealed partial class ShowMeTheRapDemo
                 {
                     target = tutorialRecordStartRect;
                     heading = SettingsText("REC // 唱完按 STOP", "REC // PRESS STOP WHEN DONE");
-                    instruction = SettingsText("最多录 60 秒，也可以随时点击 STOP 保存 Take。",
-                        "RECORD UP TO 60 SECONDS, OR PRESS STOP WHEN YOU ARE DONE.");
+                    instruction = SettingsText("最多录 60 秒；点击 STOP 后可以试听、重录或保存。",
+                        "RECORD UP TO 60 SECONDS; PRESS STOP TO PREVIEW, RETAKE, OR SAVE.");
                     action = StopRecording;
                 }
                 else if (vocalClip == null)
@@ -2147,10 +2370,10 @@ public sealed partial class ShowMeTheRapDemo
                 else
                 {
                     target = tutorialTakeUseRect;
-                    heading = SettingsText("STEP 10 // 使用这个 Take", "STEP 10 // USE THIS TAKE");
-                    instruction = SettingsText("确认后交给厂牌混音师处理。",
-                        "CONFIRM IT AND SEND THE TAKE TO THE MIX ENGINEER.");
-                    action = StartMix;
+                    heading = SettingsText("STEP 10 // 保存这个 Take", "STEP 10 // SAVE THIS TAKE");
+                    instruction = SettingsText("点击保存后，再为人声文件命名。",
+                        "SAVE THE TAKE, THEN NAME THE VOCAL FILE.");
+                    action = SaveCurrentVocalTake;
                 }
                 break;
 

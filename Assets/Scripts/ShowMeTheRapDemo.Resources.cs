@@ -14,19 +14,25 @@ public sealed partial class ShowMeTheRapDemo
     };
     private static readonly string[] ViralPlayerActionFramesResources =
     {
-        "UI/ViralPlayerActions/ViralPlayerHeadNodFrames",
-        "UI/ViralPlayerActions/ViralPlayerFingerGunFrames",
-        "UI/ViralPlayerActions/ViralPlayerHandDanceFrames",
-        "UI/ViralPlayerActions/ViralPlayerFingerHeartFrames",
-        "UI/ViralPlayerActions/ViralPlayerShrugFrames",
-        "UI/ViralPlayerActions/ViralPlayerWaveFrames"
+        "UI/ViralPlayerActions/ViralPlayerHeadNodFramesV2",
+        "UI/ViralPlayerActions/ViralPlayerFingerGunFramesV2",
+        "UI/ViralPlayerActions/ViralPlayerHandDanceFramesV2",
+        "UI/ViralPlayerActions/ViralPlayerFingerHeartFramesV2",
+        "UI/ViralPlayerActions/ViralPlayerShrugFramesV2",
+        "UI/ViralPlayerActions/ViralPlayerWaveFramesV2"
     };
     private const string ViralInfluencerFramesResource =
         "UI/ViralInfluencerFramesPixelatedV5";
     private const string ViralInfluencerRuntimeTextureName =
         "Viral Influencer Frames Transparent V5";
     private const string DissHeroFramesResource =
-        "UI/DissFighters/DissPlayerHeroFramesV4";
+        "UI/DissFighters/DissPlayerHeroFramesV5";
+    private const string DissHeroRuntimeTextureName =
+        "Diss Player Hero Frames Transparent V5";
+    private const string DissPlayerDefeatFramesResource =
+        "UI/DissFighters/DissPlayerDefeatCeremonyFramesV2";
+    private const string DissPlayerDefeatRuntimeTextureName =
+        "Diss Player Defeat Frames Transparent V2";
     private const string DissDefeatCeremonyFramesResource =
         "UI/DissFighters/DissDefeatCeremonyFramesV1";
     private static readonly string[] DissOpponentFramesResources =
@@ -118,8 +124,12 @@ public sealed partial class ShowMeTheRapDemo
         if (transparentFeyaHalfBody != null)
             feyaHalfBodyTexture = transparentFeyaHalfBody;
         LoadTextureIfMissing(ref contactsAppIcon, "UI/ContactsAppIcon");
-        LoadTextureIfMissing(ref beatHardwarePlateTexture,
-            "UI/BeatHardwarePlateBakedV4");
+        // Always replace the captioned plate after a hot reload; the old
+        // non-null V4 reference can otherwise survive in the running scene.
+        var languageNeutralBeatPlate = LoadBundledTexture(
+            "UI/BeatHardwarePlateBakedV5");
+        if (languageNeutralBeatPlate != null)
+            beatHardwarePlateTexture = languageNeutralBeatPlate;
         LoadTextureIfMissing(ref beatTrackIconsTexture, "UI/BeatTrackIcons");
         LoadTextureIfMissing(ref beatDrumCutInTexture, "UI/BeatDrumCutIn");
         LoadTextureIfMissing(ref beatMelodyCutInTexture, "UI/BeatMelodyCutIn");
@@ -176,6 +186,7 @@ public sealed partial class ShowMeTheRapDemo
              action < ViralPlayerActionFramesResources.Length; action++)
             LoadTextureIfMissing(ref viralPlayerActionFramesTextures[action],
                 ViralPlayerActionFramesResources[action]);
+        EnsureViralPlayerVisualResources();
         LoadTextureIfMissing(ref oldSchoolKitRevealFramesTexture,
             "UI/OldSchoolKitRevealFrames");
         LoadTextureIfMissing(ref settingsButtonIconTexture,
@@ -210,12 +221,12 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref dissCrowdFramesTexture, "UI/DissCrowdFrames");
         LoadTextureIfMissing(ref dissForegroundCrowdFramesTexture,
             "UI/DissForegroundCrowdFrames");
-        LoadTextureIfMissing(ref dissPlayerFramesTexture, "UI/DissPlayerFrames");
         LoadTextureIfMissing(ref dissOpponentFramesTexture,
             "UI/DissOpponentFrames");
         var fixedHeroFrames = LoadBundledTexture(DissHeroFramesResource);
         if (fixedHeroFrames != null)
-            dissPlayerFramesTexture = fixedHeroFrames;
+            dissPlayerFramesTexture = BuildTransparentCheckerboardTexture(
+                fixedHeroFrames, DissHeroRuntimeTextureName);
         dissOpponentFrameVariants = new[]
         {
             LoadBundledTexture(DissOpponentFramesResources[0]),
@@ -227,6 +238,10 @@ public sealed partial class ShowMeTheRapDemo
         dissDefeatCeremonyFramesTexture =
             BuildCleanDissDefeatCeremonyTexture(LoadBundledTexture(
                 DissDefeatCeremonyFramesResource));
+        dissPlayerDefeatCeremonyFramesTexture =
+            BuildTransparentCheckerboardTexture(LoadBundledTexture(
+                DissPlayerDefeatFramesResource),
+                DissPlayerDefeatRuntimeTextureName);
         LoadTextureIfMissing(ref dissNoteArrowTexture, "UI/DissNoteArrow");
         LoadTextureIfMissing(ref dissNoteImpactFramesTexture,
             "UI/DissNoteImpactFrames");
@@ -248,6 +263,7 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureDissAnimationTexture(dissPlayerFramesTexture);
         ConfigureDissAnimationTexture(dissOpponentFramesTexture);
         ConfigureDissAnimationTexture(dissDefeatCeremonyFramesTexture);
+        ConfigureDissAnimationTexture(dissPlayerDefeatCeremonyFramesTexture);
         if (dissOpponentFrameVariants != null)
         {
             for (var index = 0; index < dissOpponentFrameVariants.Length;
@@ -290,7 +306,7 @@ public sealed partial class ShowMeTheRapDemo
         ConfigureBundledTexture(viralChallengeRoomTexture);
     }
 
-    private static Texture2D BuildTransparentViralInfluencerTexture(
+    private static Texture2D BuildTransparentCheckerboardTexture(
         Texture2D source, string textureName)
     {
         if (source == null || !source.isReadable) return source;
@@ -360,7 +376,7 @@ public sealed partial class ShowMeTheRapDemo
 
         var source = LoadBundledTexture(ViralInfluencerFramesResource);
         if (source == null) return;
-        var replacement = BuildTransparentViralInfluencerTexture(source,
+        var replacement = BuildTransparentCheckerboardTexture(source,
             ViralInfluencerRuntimeTextureName);
         if (replacement == null) return;
 
@@ -503,6 +519,7 @@ public sealed partial class ShowMeTheRapDemo
                dissForegroundCrowdFramesTexture != null &&
                dissPlayerFramesTexture != null && dissOpponentFramesTexture != null &&
                dissDefeatCeremonyFramesTexture != null &&
+               dissPlayerDefeatCeremonyFramesTexture != null &&
                dissNoteArrowTexture != null && dissNoteImpactFramesTexture != null &&
                customMelodySamplerPlateTexture != null && careerCityMapTexture != null &&
                careerMapLauncherIconTexture != null;
@@ -515,7 +532,9 @@ public sealed partial class ShowMeTheRapDemo
         // non-null" early return so new Diss and Viral sheets replace cached
         // runtime textures immediately after a script reload.
         EnsureDissFighterVisualResources();
+        EnsureViralPlayerVisualResources();
         EnsureFeyaHalfBodyVisualResource();
+        EnsureBeatHardwarePlateVisualResource();
         EnsureViralInfluencerVisualResource();
         if (BundledVisualResourcesReady() ||
             Time.unscaledTime < nextBundledVisualResourceRetryAt)
@@ -523,6 +542,18 @@ public sealed partial class ShowMeTheRapDemo
 
         nextBundledVisualResourceRetryAt = Time.unscaledTime + 1f;
         LoadBundledVisualResources();
+    }
+
+    private void EnsureBeatHardwarePlateVisualResource()
+    {
+        const string languageNeutralPlateName = "BeatHardwarePlateBakedV5";
+        if (beatHardwarePlateTexture != null &&
+            beatHardwarePlateTexture.name == languageNeutralPlateName)
+            return;
+        var languageNeutralPlate = LoadBundledTexture(
+            "UI/" + languageNeutralPlateName);
+        if (languageNeutralPlate != null)
+            beatHardwarePlateTexture = languageNeutralPlate;
     }
 
     private void EnsureFeyaHalfBodyVisualResource()
@@ -550,12 +581,29 @@ public sealed partial class ShowMeTheRapDemo
             ConfigureDissAnimationTexture(dissDefeatCeremonyFramesTexture);
         }
 
+        if (dissPlayerDefeatCeremonyFramesTexture == null ||
+            dissPlayerDefeatCeremonyFramesTexture.name !=
+            DissPlayerDefeatRuntimeTextureName)
+        {
+            var source = LoadBundledTexture(DissPlayerDefeatFramesResource);
+            var replacement = BuildTransparentCheckerboardTexture(source,
+                DissPlayerDefeatRuntimeTextureName);
+            if (replacement != null)
+            {
+                dissPlayerDefeatCeremonyFramesTexture = replacement;
+                ConfigureDissAnimationTexture(
+                    dissPlayerDefeatCeremonyFramesTexture);
+            }
+        }
+
         var heroChanged = dissPlayerFramesTexture == null ||
                           dissPlayerFramesTexture.name !=
-                          "DissPlayerHeroFramesV2";
+                          DissHeroRuntimeTextureName;
         if (heroChanged)
         {
-            var hero = LoadBundledTexture(DissHeroFramesResource);
+            var hero = BuildTransparentCheckerboardTexture(
+                LoadBundledTexture(DissHeroFramesResource),
+                DissHeroRuntimeTextureName);
             if (hero != null)
             {
                 dissPlayerFramesTexture = hero;
@@ -586,5 +634,26 @@ public sealed partial class ShowMeTheRapDemo
         if (selectedTexture != null &&
             dissOpponentFramesTexture != selectedTexture)
             dissOpponentFramesTexture = selectedTexture;
+    }
+
+    private void EnsureViralPlayerVisualResources()
+    {
+        for (var action = 0;
+             action < viralPlayerActionFramesTextures.Length &&
+             action < ViralPlayerActionFramesResources.Length; action++)
+        {
+            var runtimeName = "Viral Player Action Frames Transparent V2 " +
+                              action;
+            var current = viralPlayerActionFramesTextures[action];
+            if (current != null && current.name == runtimeName) continue;
+
+            var source = LoadBundledTexture(
+                ViralPlayerActionFramesResources[action]);
+            var replacement = BuildTransparentCheckerboardTexture(source,
+                runtimeName);
+            if (replacement == null) continue;
+            viralPlayerActionFramesTextures[action] = replacement;
+            ConfigureDissAnimationTexture(replacement);
+        }
     }
 }

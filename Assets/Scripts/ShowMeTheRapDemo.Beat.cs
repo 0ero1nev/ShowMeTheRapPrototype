@@ -65,8 +65,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         DrawBeatLocalizedHardwareCaption(
             BeatPlateRect(438f, 816f, 92f, 38f),
-            Loc("beat.control.play"), beatIce,
-            new Color(.045f, .052f, .064f, .94f), 13);
+            Loc("beat.control.play"), beatIce, 13);
         if (tutorialRunActive)
         {
             GUI.Label(BeatPlateRect(670f, 805f, 540f, 90f),
@@ -84,8 +83,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         DrawBeatLocalizedHardwareCaption(
             BeatPlateRect(606f, 816f, 95f, 38f),
-            Loc("beat.control.pause"), beatLavender,
-            new Color(.045f, .052f, .064f, .94f), 13);
+            Loc("beat.control.pause"), beatLavender, 13);
 
         GUI.enabled = controlsWereEnabled && !arrangementLocked;
         DrawMelodyPadRecordControl();
@@ -106,8 +104,7 @@ public sealed partial class ShowMeTheRapDemo
             CycleDrumKit();
         DrawBeatLocalizedHardwareCaption(
             BeatPlateRect(1039f, 774f, 78f, 27f),
-            Loc("beat.control.kit"), Color.white,
-            new Color(.018f, .020f, .028f, .98f), 12);
+            Loc("beat.control.kit"), Color.white, 12);
         var melodyTooltip = SettingsText(
             $"MELODY // 旋律音色\n当前：{melodyInstrumentNames[melodyInstrument]}\n" +
             "点击只更换演奏旋律的乐器，不会改变你已经放好的音符。",
@@ -122,8 +119,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         DrawBeatLocalizedHardwareCaption(
             BeatPlateRect(1210f, 774f, 118f, 27f),
-            Loc("beat.control.melody"), Color.white,
-            new Color(.018f, .020f, .028f, .98f), 12);
+            Loc("beat.control.melody"), Color.white, 12);
         GUI.enabled = controlsWereEnabled;
 
         if (arrangementLocked)
@@ -228,8 +224,7 @@ public sealed partial class ShowMeTheRapDemo
             Loc(melodyPadMode
                 ? "beat.control.stop_melody"
                 : "beat.control.record_melody"),
-            beatRose,
-            new Color(.25f, .025f, .045f, .98f), 12);
+            beatRose, 12);
 
         if (melodyPadMode)
         {
@@ -1450,8 +1445,7 @@ public sealed partial class ShowMeTheRapDemo
         DrawBeatLocalizedHardwareCaption(
             BeatPlateScreenRect(73f, 816f, 90f, 38f),
             Loc("beat.control.back"),
-            new Color(.88f, .84f, .78f),
-            new Color(.045f, .052f, .064f, .94f), 12);
+            new Color(.88f, .84f, .78f), 12);
 
         // Match the actual generated metal frame instead of the wider placeholder
         // bounds. The face is centered around source X=1337, so both caption lines
@@ -1483,8 +1477,8 @@ public sealed partial class ShowMeTheRapDemo
                 SubmitTrack05BeatDemo();
             else
             {
-                stage = Stage.Lyrics;
-                status = Loc("beat.status.to_lyrics");
+                CaptureCurrentBeatMusicFile();
+                FinishBeatDocumentSave();
             }
         }
         GUI.enabled = wasEnabled;
@@ -1511,9 +1505,8 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(new Rect(face.x + 2f, face.y + 2f, face.width - 4f, 1f), whiteTexture);
         }
 
-        // Button glyphs and captions are baked into BeatHardwarePlateBaked.png.
-        // Only interaction feedback is drawn at runtime so the typography stays
-        // pixel-identical to the lyric editor at every resolution.
+        // Transport glyphs remain in the hardware art; captions are localized
+        // at runtime over the language-neutral plate.
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
         return GUI.Button(rect,
@@ -1534,24 +1527,6 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(new Rect(rect.x + rect.width * .10f, rect.y + rect.height * .08f,
                 rect.width * .80f, rect.height * .82f), studioLampGlowTexture);
         }
-        // The source artwork contains an English caption, so this patch is
-        // always drawn. That keeps every UI language on the same physical key.
-        var captionPatch = new Rect(rect.x + rect.width * .16f,
-            rect.y + rect.height * .25f, rect.width * .68f,
-            rect.height * .48f);
-        if (beatHardwarePlateTexture != null)
-        {
-            // Stretch a clean vertical slice of this same red key across the
-            // baked English caption. This retains the face's original red
-            // gradient instead of placing a purple rectangle over it.
-            DrawBeatPlateCrop(captionPatch,
-                new Rect(1415f, 808f, 12f, 58f));
-        }
-        else
-        {
-            GUI.color = new Color(.25f, .032f, .052f, .98f);
-            GUI.DrawTexture(captionPatch, whiteTexture);
-        }
         GUI.color = interactive
             ? new Color(accent.r, accent.g, accent.b, .96f)
             : new Color(.36f, .34f, .40f);
@@ -1565,10 +1540,8 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private void DrawBeatLocalizedHardwareCaption(Rect rect, string label,
-        Color textColor, Color backgroundColor, int fontSize)
+        Color textColor, int fontSize)
     {
-        GUI.color = backgroundColor;
-        GUI.DrawTexture(rect, whiteTexture);
         var captionStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             alignment = TextAnchor.MiddleCenter,

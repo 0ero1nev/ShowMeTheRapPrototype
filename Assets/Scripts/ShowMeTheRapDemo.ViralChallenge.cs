@@ -51,7 +51,22 @@ public sealed partial class ShowMeTheRapDemo
     {
         Watching, ChoosingResponse, TimingResponse, Resolving
     }
-    private const float ViralMomentCardLeadSeconds = 5f;
+    private enum ViralAudienceTrendTarget
+    {
+        Funny,
+        Skill,
+        Cute,
+        Hype,
+        Interaction
+    }
+    // Give players enough time to read three illustrated response cards before
+    // the moment reaches the timing line. Five seconds felt like the rhythm
+    // prompt arrived before the card choice had registered visually.
+    private const float ViralMomentCardLeadSeconds = 8f;
+    // Let the room establish an opinion before the response cards are dealt.
+    // This keeps the decision loop as chat trend -> choice, rather than making
+    // the trend arrive at the same time as the answer options.
+    private const float ViralMomentChatLeadSeconds = 12f;
     private enum ViralResponseCardType { Cool, Funny, Cute, Risk }
 
     [Flags]
@@ -99,9 +114,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private sealed class ViralTimingSettings
     {
-        public float perfectWindow = .15f;
-        public float goodWindow = .35f;
-        public float badWindow = .60f;
+        public float perfectWindow = .16f;
+        public float goodWindow = .34f;
+        public float badWindow = .58f;
         public float finishDelay = 1f;
     }
 
@@ -109,7 +124,7 @@ public sealed partial class ShowMeTheRapDemo
     private sealed class ViralChallengeRecord
     {
         public int songId = -1;
-        public string influencerId = "@WAVY_J";
+        public string influencerId = "KID VIRAL";
         public int[] selectedActions = { -1, -1, -1 };
         public string challengeType = "";
         public int startingViewers;
@@ -284,6 +299,9 @@ public sealed partial class ShowMeTheRapDemo
         public string author;
         public string text;
         public ViralCommentTag tag;
+        public ViralChatMessageType chatType;
+        public string targetResponse;
+        public float influence;
         public float bornAt;
         public Color color;
         public float displayY = -1f;
@@ -323,6 +341,8 @@ public sealed partial class ShowMeTheRapDemo
         public float hypeMultiplier;
         public float audienceMatch;
         public float eventQuality;
+        public float eventImpact;
+        public float hypeChange;
     }
 
     private static readonly ViralActionDefinition[] ViralActions =
@@ -381,21 +401,100 @@ public sealed partial class ShowMeTheRapDemo
         new ViralResponseCardDefinition("HEART_THE_CHAT", "给观众比心",
             "HEART THE CHAT", ViralResponseCardType.Cute, 3,
             ViralActionTag.Cute | ViralActionTag.Style),
-        new ViralResponseCardDefinition("PLAY_CONFUSED", "装没听懂",
-            "PLAY CONFUSED", ViralResponseCardType.Funny, 4,
-            ViralActionTag.Funny | ViralActionTag.Casual),
+        new ViralResponseCardDefinition("FUNNY_FALL", "摔倒",
+            "FALL DOWN", ViralResponseCardType.Funny, 6,
+            ViralActionTag.Funny | ViralActionTag.Extreme |
+            ViralActionTag.Meme),
         new ViralResponseCardDefinition("ANSWER_THE_CHAT", "接住弹幕",
             "ANSWER THE CHAT", ViralResponseCardType.Cute, 5,
             ViralActionTag.Casual | ViralActionTag.Cute)
     };
 
+    // These clues point to the exact strong card dealt for this Moment, not
+    // merely its broad audience trend. They remain natural livestream lines
+    // while giving the player enough evidence to distinguish similar cards.
+    private static readonly string[][] ViralResponseCardCluesZh =
+    {
+        new[]
+        {
+            "这个 beat 节奏不错", "节奏这么快 能卡上拍吗",
+            "能跟得上KID VIRAL吗", "这拍子一快就看出水平了",
+            "别抢拍 看看能不能稳住", "KID VIRAL都踩住了 你呢"
+        },
+        new[]
+        {
+            "镜头都怼脸了 来个狠的", "对着镜头来一下",
+            "这个角度不来个枪指可惜了", "别躲镜头 正面给个动作",
+            "下一拍直接指镜头", "来个有攻击性的镜头动作"
+        },
+        new[]
+        {
+            "你俩来段齐的", "看看你们同步率什么水平",
+            "副歌了 两个人一起动啊", "旁边那位都准备好了 快齐舞",
+            "这里必须双人同步", "别各跳各的 来个一样的"
+        },
+        new[]
+        {
+            "镜头都给到脸了 比个心啊", "这段给观众一个心",
+            "别装酷了 来个双指比心", "老粉等一个比心",
+            "旁边那位也在等你比心", "这个氛围比心正合适"
+        },
+        new[]
+        {
+            "有点无聊啊 整个活", "别这么正常 来点节目效果",
+            "气氛都到这了 搞个大的", "今天不会就这么平稳播完吧",
+            "来点预料之外的", "旁边那位都快睡着了"
+        },
+        new[]
+        {
+            "刚才那条弹幕你接一下", "别只看 回一句啊",
+            "随便挑个人回应一下", "观众都递话了 快接住",
+            "点个名让我们看看", "挥个手表示你看到了"
+        }
+    };
+
+    private static readonly string[][] ViralResponseCardCluesEn =
+    {
+        new[] { "this beat has a nice rhythm", "can he stay on beat at this speed", "can he keep up with KID VIRAL", "fast beats show who can really keep time" },
+        new[] { "point straight at the camera", "give the lens something aggressive", "this angle needs the finger gun", "face the camera and make it hit" },
+        new[] { "both of you move together", "show us that sync rate", "the hook needs duo choreo", "stop doing separate moves" },
+        new[] { "give chat a heart", "drop the cool act and do the heart", "the camera is waiting for a heart", "day ones need the finger heart" },
+        new[] { "this is getting a little boring do something", "stop acting normal and give us a moment", "the room needs something big", "give us something nobody expects" },
+        new[] { "answer that last comment", "pick someone and respond", "chat gave you a line so take it", "wave if you can see us" }
+    };
+
     private static readonly string[][] ViralAudienceTrendCommentsZh =
     {
-        new[] { "哈哈哈哈整点活", "主播别太正常", "来点抽象的", "我要看事故" },
-        new[] { "不是 他真会啊", "跳起来", "来点真本事", "这段能不能秀一下" },
-        new[] { "比个心看看", "这也太可爱了", "主播看看我", "互动一下啊" },
-        new[] { "感觉要来了", "下一段是不是 Drop", "快到高潮了", "直播间燥起来" },
-        new[] { "主播看看弹幕", "回一下我们", "别光顾着跳", "读我名字" }
+        new[]
+        {
+            "哈哈哈哈整点活", "主播别太正常", "来点抽象的", "我要看事故",
+            "今天这么安静不对劲", "能不能别这么端着", "来点能上热门的",
+            "旁边那位已经开始害怕了", "我就等他失控", "正常直播我可不看"
+        },
+        new[]
+        {
+            "不是 他真会啊", "跳起来", "来点真本事", "这段能不能秀一下",
+            "这个拍子不秀一下可惜了", "副歌给我站起来", "别藏了来真的",
+            "看看你俩配合", "能不能接住下一拍", "我不信他只会点头"
+        },
+        new[]
+        {
+            "比个心看看", "这也太可爱了", "主播看看我", "互动一下啊",
+            "给镜头一个心", "笑一下啊", "今天能不能宠粉",
+            "旁边那位也比一个", "挥个手就原谅你", "别一直耍帅"
+        },
+        new[]
+        {
+            "感觉要来了", "下一段是不是 Drop", "快到高潮了", "直播间燥起来",
+            "前面铺这么久要炸了吧", "下一段感觉不简单", "弹幕先准备好",
+            "这个停顿有东西", "我已经坐直了", "别眨眼"
+        },
+        new[]
+        {
+            "主播看看弹幕", "回一下我们", "别光顾着跳", "读我名字",
+            "随便回一个也行", "他到底看不看得到", "旁边那位帮他看弹幕",
+            "回应一下刚才那哥们", "你俩谁负责看弹幕", "点一下头也算看见了"
+        }
     };
 
     private static readonly string[][] ViralAudienceTrendCommentsEn =
@@ -405,6 +504,169 @@ public sealed partial class ShowMeTheRapDemo
         new[] { "do the heart", "okay that's cute", "notice chat", "wave at us" },
         new[] { "something is coming", "is the drop next", "turn this room up", "chat get ready" },
         new[] { "read the chat", "answer us", "say my name", "stop ignoring chat" }
+    };
+
+    // Moment-leading chat is authored as audience language, not objective UI.
+    // Array order follows ViralAudienceTrendTarget: Funny, Skill, Cute, Hype,
+    // Interaction. The player infers the room's direction from several voices.
+    private static readonly string[][] ViralMomentRequestsZh =
+    {
+        new[]
+        {
+            "整点节目效果", "别告诉我你要认真唱", "搞个大的",
+            "我要看事故", "今天必须出一个名场面", "主播别太正常",
+            "来点预料之外的", "别稳了 直接放飞"
+        },
+        new[]
+        {
+            "来个狠的", "这个beat不跳真的可惜", "副歌了兄弟动起来",
+            "让我看看水平", "别光站着", "这段能不能秀一下",
+            "下一拍给我踩住", "这段来点真功夫"
+        },
+        new[]
+        {
+            "比个心看看", "别装高冷", "来点可爱的",
+            "给旁边哥们一个心", "这段宠一下粉不过分吧",
+            "对镜头笑一下", "来个能让老粉尖叫的"
+        },
+        new[]
+        {
+            "别怂", "气氛都到这了", "这段必须顶起来",
+            "Drop给我接住", "来个能剪进切片的",
+            "这一段必须有画面", "别让前面的铺垫白费"
+        },
+        new[]
+        {
+            "主播看我", "点个名啊", "回复一下弹幕",
+            "跟观众互动一下", "读我名字", "别光顾着跳",
+            "接一下刚才那句话", "随便挑个人回一下"
+        }
+    };
+
+    private static readonly string[][] ViralMomentExpectationsZh =
+    {
+        new[]
+        {
+            "他今天肯定要整活", "这人一认真我就想笑",
+            "感觉要出事故", "这种地方不搞点抽象说不过去",
+            "他这个表情一看就没好事", "旁边那位已经做好心理准备了"
+        },
+        new[]
+        {
+            "这首歌最爽就是副歌", "这个beat很适合跳",
+            "前面铺垫这么久该有大招了", "这里不上动作真的浪费",
+            "这一段很考验真本事", "他要是接住我就服"
+        },
+        new[]
+        {
+            "感觉比心会很搭", "这段适合宠一下粉",
+            "他只要别装酷就有了", "这里来点可爱的应该很对",
+            "镜头都给到脸了该互动了", "这段突然温柔一下会很杀"
+        },
+        new[]
+        {
+            "我只等drop", "高潮应该就在这",
+            "这段要是接住就有了", "前面铺垫这么久别让我白等",
+            "直播间就差这一把火", "这个点过去可就没机会了"
+        },
+        new[]
+        {
+            "弹幕喊半天了他看见没", "这时候回弹幕效果应该不错",
+            "他要是接一句弹幕就有意思了", "观众都递话了看他接不接",
+            "他刚才是不是瞄到弹幕了", "这时候回应一下气氛正好"
+        }
+    };
+
+    private static readonly string[] ViralMomentPredictionsZh =
+    {
+        "感觉要来了", "他是不是准备那个动作", "这个地方肯定有东西",
+        "兄弟别让我失望", "副歌来了", "我感觉他要整活",
+        "不要翻车啊哈哈", "我赌他会摔", "下一拍要来了",
+        "等等 他是不是在等这个点", "旁边哥们已经准备好了",
+        "这里绝对要发生点什么", "他刚才往镜头看了一眼",
+        "这个停顿不像是没事", "旁边那位突然认真了",
+        "我有预感下一秒要出事", "这段肯定提前设计过",
+        "弹幕先别刷 我想看清楚"
+    };
+
+    private static readonly string[][] ViralMomentTrollsZh =
+    {
+        new[] { "别整了我害怕", "他一整活旁边人就遭殃", "求你正常一次", "别听他们的要出事", "我先替旁边那位报警" },
+        new[] { "不要跳哈哈", "他跳舞一定灾难", "求你站着就好", "坐着唱也挺好的", "别为难自己的四肢" },
+        new[] { "不要比心求你了", "装高冷挺适合你的", "别突然可爱我不习惯", "镜头会尴尬的", "还是继续板着脸吧" },
+        new[] { "别期待了等下又没接住", "散了吧不会有东西的", "这段大概率白等", "他看起来已经忘了下一拍", "建议大家降低预期" },
+        new[] { "别看弹幕都是害你的", "主播看不见也挺好", "别点名我先跑了", "回谁都别回刚才那个", "弹幕没有一个真心帮你的" }
+    };
+
+    private static readonly string[][] ViralMomentRequestsEn =
+    {
+        new[] { "do something unhinged", "give us a disaster", "make this a clip", "do something stupid here" },
+        new[] { "this beat needs a move", "show us what you got", "move when the hook hits", "don't waste this drop" },
+        new[] { "do the heart", "drop the cool act", "give chat something cute", "heart the camera" },
+        new[] { "don't fold here", "catch this drop", "make the next part count", "give us a clip" },
+        new[] { "read chat", "say my name", "answer somebody", "stop ignoring us" }
+    };
+
+    private static readonly string[][] ViralMomentExpectationsEn =
+    {
+        new[] { "he is definitely about to do something dumb", "this feels like an accident waiting to happen", "no way he stays normal here" },
+        new[] { "the hook is the best part", "this beat was made for a move", "all this build better lead somewhere" },
+        new[] { "a heart would actually work here", "this part needs fan service", "he might finally drop the tough act" },
+        new[] { "I only came for the drop", "if he catches this part we have a clip", "the build has to pay off here" },
+        new[] { "chat has been feeding him lines", "this is where you answer chat", "let's see if he notices us" }
+    };
+
+    private static readonly string[] ViralMomentPredictionsEn =
+    {
+        "something is coming", "he is waiting for that beat", "this part definitely has a move",
+        "don't let us down", "the hook is here", "I think he is about to troll",
+        "please don't sell this", "I bet he falls", "next beat is the one",
+        "wait his friend looks ready", "this is about to become a clip"
+    };
+
+    private static readonly string[][] ViralMomentTrollsEn =
+    {
+        new[] { "please act normal for once", "every stunt hurts his friend", "do not give him ideas" },
+        new[] { "do NOT dance lmao", "him dancing would be a disaster", "standing still is safer" },
+        new[] { "please don't do the heart", "the tough act works better", "cute is not in the budget" },
+        new[] { "lower your expectations chat", "he is about to miss again", "this build is going nowhere" },
+        new[] { "chat is setting you up", "ignoring us might be smarter", "do not read my name" }
+    };
+
+    private static readonly string[][] ViralHypeStateCommentsZh =
+    {
+        new[]
+        {
+            "有点冷了", "人呢", "主播状态不太对", "刚才那下把气氛打没了",
+            "怎么突然安静了", "弹幕都去吃饭了？", "哥们救一下场",
+            "旁边那位都不知道说什么了"
+        },
+        new[]
+        {
+            "慢慢热起来了", "这直播开始有点意思", "再来一个就有了",
+            "好像找到感觉了", "人数开始往上走了", "这段比刚才顺",
+            "别停 继续这个状态", "直播间终于醒了"
+        },
+        new[]
+        {
+            "弹幕开始看不清了", "直播间突然来人了", "这次还能整什么",
+            "怎么突然这么多人", "刚进来就赶上大的？", "弹幕刷慢点",
+            "这场开始不对劲了", "外面是不是有人搬过来了"
+        },
+        new[]
+        {
+            "谁录屏了", "这段马上要被搬运", "外面是不是都在看", "切片组上班",
+            "刚才那段已经传出去了", "直播间人数疯了", "评论区马上见",
+            "我朋友刚把链接甩给我"
+        }
+    };
+
+    private static readonly string[][] ViralHypeStateCommentsEn =
+    {
+        new[] { "the room went quiet", "where did everybody go", "that killed the mood" },
+        new[] { "okay the room is warming up", "this is getting interesting", "one more good moment" },
+        new[] { "chat is moving too fast", "where did all these viewers come from", "what does he do next" },
+        new[] { "somebody clip that", "this is leaving the stream", "the whole internet is here", "clip team clock in" }
     };
 
     private static readonly ViralComboDefinition[] ViralCombos =
@@ -469,7 +731,7 @@ public sealed partial class ShowMeTheRapDemo
         "导演组连夜偷素材", "节目单有你俩一份", "这不得上春晚",
         "这同步率什么水平", "同步率99%", "动作老师出来解释一下",
         "你俩排练多久", "说没练过我是不信的", "这默契离谱",
-        "一个动作都不差", "像复制粘贴", "AI看了都沉默",
+        "一个动作都不差", "像复制粘贴", "逐帧看都找不出差",
         "两个人像一个人", "这波属于双人成行", "建议直接出道",
         "组合名想好了", "这俩是不是背着我偷偷练了",
         "刚才谁说他们不会跳的", "我宣布成立新男团",
@@ -536,6 +798,17 @@ public sealed partial class ShowMeTheRapDemo
         "你别说", "你还真别说", "有点东西", "虽然没看懂但是想笑",
         "艺术我不懂", "这波很难评价", "主播多少有点自己的理解",
         "这是什么新赛道"
+    };
+
+    // Short laughter messages are emitted as an immediate crowd burst after
+    // a funny move. Keep them separate from the descriptive funny pool so the
+    // room briefly looks like a real chat laughing together.
+    private static readonly string[] ViralFunnyLaughBurstZh =
+    {
+        "哈哈哈", "哈哈哈哈", "哈哈哈哈哈哈", "哈哈哈哈哈哈哈哈",
+        "hhhh", "hhhhhh", "hhhhhhhh", "笑死", "救命哈哈哈哈",
+        "不是哈哈哈哈", "？？？哈哈哈哈", "哥你在干嘛哈哈哈",
+        "我真绷不住了", "哈哈哈哈别这样", "旁边那个也笑了"
     };
 
     private static readonly string[] ViralFallReactionsZh =
@@ -666,7 +939,7 @@ public sealed partial class ShowMeTheRapDemo
         "this is a whole award show", "book them for the halftime show",
         "the talent agency is calling", "new duo just dropped",
         "okay what is the group name", "they practiced this I don't care",
-        "AI motion tracking is confused", "not one frame out of place",
+        "motion tracking gave up", "not one frame out of place",
         "bro I thought this was a livestream", "this looks pre-recorded",
         "the director just found the finale", "somebody sign them",
         "the chemistry is unfair", "same brain same beat",
@@ -732,6 +1005,13 @@ public sealed partial class ShowMeTheRapDemo
         "I don't understand but I respect it", "wait why did that kinda work",
         "lowkey worked", "bro might be onto something", "this is so unserious",
         "internet was a mistake"
+    };
+
+    private static readonly string[] ViralFunnyLaughBurstEn =
+    {
+        "HAHAHA", "HAHAHAHA", "LMAO", "LMAOOOO", "I'M CRYING",
+        "BROOOO 😭", "NAHHH 😭", "PLEASE 😭", "I CAN'T",
+        "chat is losing it"
     };
 
     private static readonly string[] ViralFallReactionsEn =
@@ -869,6 +1149,9 @@ public sealed partial class ShowMeTheRapDemo
     private ViralChallengePhase viralChallengePhase;
     private const int ViralProducerFeatSongId = 100;
     private const float ViralRhythmResolveHoldSeconds = .72f;
+    private const float ViralFansProgressionScale = .34f;
+    private const float ViralStreetProgressionScale = .24f;
+    private const float ViralMoneyProgressionScale = .32f;
     // Align the rhythm judgement with the right edge of the left-side chat
     // feed, so players can read reactions without losing the incoming nodes.
     private const float ViralTimelineJudgeNormalizedX = .28f;
@@ -883,12 +1166,18 @@ public sealed partial class ShowMeTheRapDemo
         ViralGameplayState.Preparing;
     private float viralSongDuration;
     private float viralSongTime;
+    private float viralLastRenderedSongTime;
+    private bool viralRenderedSongTimeValid;
+    private float viralTimingPressFeedbackAt = -99f;
     private float viralFinishAt;
     private int viralActiveAction = -1;
     private ViralMomentInteractionState viralMomentInteractionState =
         ViralMomentInteractionState.Watching;
     private readonly int[] viralMomentCardChoices = { 0, 1, 2 };
+    private readonly int[] viralPreviousMomentCardChoices = { -1, -1, -1 };
     private int viralMomentSelectedCard = -1;
+    private int viralMomentPreferredCard = -1;
+    private int viralMomentNegativeHypeCard = -1;
     private ViralChallengeNode viralActiveMomentNode;
     private float viralMomentResolveUntil;
     private float viralNextAutoPerformanceAt;
@@ -913,14 +1202,24 @@ public sealed partial class ShowMeTheRapDemo
     private float viralLiveNextActionAt;
     private float viralActionStartedAt;
     private float viralLiveStartedAt;
+    private double viralAudioDspStartedAt = -1d;
     private int viralViewers;
     private int viralStartingViewers;
     private int viralTargetViewers;
     private int viralPeakViewers;
     private float viralHype;
     private float viralTargetHype;
+    private float viralLastHypeChange;
+    private float viralLastHypeChangeAt = -99f;
+    private ViralHypeBand viralLastHypeBand = ViralHypeBand.Building;
+    private float viralHypeStateBannerUntil;
+    private string viralHypeStateBanner = "";
     private ViralAudienceMood viralAudienceMood;
     private float viralNextAudienceMoodDriftAt;
+    private ViralAudienceTrendTarget viralMomentTrendPrimary =
+        ViralAudienceTrendTarget.Hype;
+    private ViralAudienceTrendTarget viralMomentTrendSecondary =
+        ViralAudienceTrendTarget.Skill;
     private float viralLastAudienceMatch;
     private float viralLastEventQuality;
     private ViralActionResult viralCurrentActionResult;
@@ -1156,6 +1455,7 @@ public sealed partial class ShowMeTheRapDemo
         viralGameplayState = ViralGameplayState.Playing;
         viralLiveActionIndex = -1;
         viralLiveStartedAt = Time.unscaledTime;
+        viralAudioDspStartedAt = -1d;
         viralLiveNextActionAt = 0f;
         viralActionStartedAt = Time.unscaledTime;
         viralRhythmJudgementUntil = 0f;
@@ -1169,6 +1469,11 @@ public sealed partial class ShowMeTheRapDemo
         viralPeakViewers = viralViewers;
         viralHype = 36f;
         viralTargetHype = 36f;
+        viralLastHypeChange = 0f;
+        viralLastHypeChangeAt = -99f;
+        viralLastHypeBand = ViralHypePolicy.Band(viralHype);
+        viralHypeStateBannerUntil = 0f;
+        viralHypeStateBanner = "";
         InitializeViralAudienceMood();
         viralCurrentCombo = "";
         viralMomentUntil = 0f;
@@ -1178,10 +1483,18 @@ public sealed partial class ShowMeTheRapDemo
         viralSongDuration = ViralChallengeSongDuration();
         GenerateViralChallengeNodes();
         viralSongTime = 0f;
+        viralLastRenderedSongTime = 0f;
+        viralRenderedSongTimeValid = false;
+        viralTimingPressFeedbackAt = -99f;
         viralFinishAt = 0f;
         viralActiveAction = -1;
         viralMomentInteractionState = ViralMomentInteractionState.Watching;
         viralMomentSelectedCard = -1;
+        viralMomentPreferredCard = -1;
+        viralMomentNegativeHypeCard = -1;
+        for (var slot = 0; slot < viralPreviousMomentCardChoices.Length;
+             slot++)
+            viralPreviousMomentCardChoices[slot] = -1;
         RollViralMomentCards();
         viralActiveMomentNode = null;
         viralMomentResolveUntil = 0f;
@@ -1248,6 +1561,20 @@ public sealed partial class ShowMeTheRapDemo
         viralAudienceMood.interaction = Mathf.MoveTowards(
             viralAudienceMood.interaction, 48f,
             UnityEngine.Random.Range(1f, 3f));
+        switch (ViralHypePolicy.Band(viralTargetHype))
+        {
+            case ViralHypeBand.Cold:
+                viralTargetViewers = Mathf.Max(120, viralTargetViewers -
+                    UnityEngine.Random.Range(70, 151));
+                break;
+            case ViralHypeBand.Hot:
+                viralTargetViewers += UnityEngine.Random.Range(80, 221);
+                break;
+            case ViralHypeBand.Viral:
+                viralTargetViewers += UnityEngine.Random.Range(420, 901);
+                viralAudienceMood.hype += 3f;
+                break;
+        }
         ClampViralAudienceMood();
     }
 
@@ -1259,6 +1586,67 @@ public sealed partial class ShowMeTheRapDemo
         viralAudienceMood.hype = Mathf.Clamp(viralAudienceMood.hype, 0f, 100f);
         viralAudienceMood.interaction = Mathf.Clamp(
             viralAudienceMood.interaction, 0f, 100f);
+    }
+
+    private void ApplyViralHypeChange(float change, int momentScore)
+    {
+        // Base every result on the value the player can currently see. Using
+        // the previous target let an old increase hide a new penalty: the
+        // target went down internally while the rendered bar kept climbing.
+        var visibleBefore = viralHype;
+        var previousBand = ViralHypePolicy.Band(visibleBefore);
+        viralLastHypeChange = change;
+        viralLastHypeChangeAt = Time.unscaledTime;
+        viralTargetHype = Mathf.Clamp(visibleBefore + change, 0f, 100f);
+        viralHype = Mathf.MoveTowards(visibleBefore, viralTargetHype,
+            Mathf.Max(2f, Mathf.Abs(change) * .35f));
+        viralTargetViewers = Mathf.Max(120, viralTargetViewers +
+            ViralHypePolicy.ViewerChange(change, momentScore));
+        var nextBand = ViralHypePolicy.Band(viralTargetHype);
+        if (nextBand != previousBand)
+            EnterViralHypeBand(nextBand);
+        viralLastHypeBand = nextBand;
+    }
+
+    private void EnterViralHypeBand(ViralHypeBand band)
+    {
+        string banner;
+        ViralCommentTag tag;
+        switch (band)
+        {
+            case ViralHypeBand.Cold:
+                banner = SettingsText("直播间正在降温", "THE ROOM IS COOLING");
+                tag = ViralCommentTag.Fail;
+                break;
+            case ViralHypeBand.Hot:
+                banner = SettingsText("弹幕正在加速", "CHAT MOVING FAST");
+                tag = ViralCommentTag.Hype;
+                viralTargetViewers += 360;
+                break;
+            case ViralHypeBand.Viral:
+                banner = SettingsText("整个互联网都在看", "THE INTERNET IS WATCHING");
+                tag = ViralCommentTag.Viral;
+                viralTargetViewers += 1800;
+                viralMomentUntil = Mathf.Max(viralMomentUntil,
+                    Time.unscaledTime + 2.4f);
+                break;
+            default:
+                banner = SettingsText("直播间重新热起来了",
+                    "THE ROOM IS WARMING UP");
+                tag = ViralCommentTag.Good;
+                break;
+        }
+        viralHypeStateBanner = banner;
+        viralHypeStateBannerUntil = Time.unscaledTime + 2.2f;
+
+        var pools = UsesEnglishContent()
+            ? ViralHypeStateCommentsEn : ViralHypeStateCommentsZh;
+        var pool = pools[(int)band];
+        SpawnViralTaggedComment(tag, .16f,
+            PickViralFreshComment(pool), banner, 1.18f);
+        if (band == ViralHypeBand.Viral)
+            SpawnViralTaggedComment(ViralCommentTag.Viral, .34f,
+                PickViralFreshComment(pool), banner, 1.35f);
     }
 
     private void StartViralChallengeAudio()
@@ -1286,6 +1674,7 @@ public sealed partial class ShowMeTheRapDemo
         beatSource.volume = .84f;
         vocalSource.volume = .92f;
         var dspStart = AudioSettings.dspTime + .06d;
+        viralAudioDspStartedAt = dspStart;
         viralLiveStartedAt = Time.unscaledTime + .06f;
         if (beatSource.clip != null)
         {
@@ -1311,6 +1700,7 @@ public sealed partial class ShowMeTheRapDemo
         vocalSource.loop = viralPreviousVocalLoop;
         beatSource.volume = viralPreviousBeatVolume;
         vocalSource.volume = viralPreviousVocalVolume;
+        viralAudioDspStartedAt = -1d;
     }
 
     private void EnsureViralTimingFeedbackAudio()
@@ -1318,23 +1708,36 @@ public sealed partial class ShowMeTheRapDemo
         if (viralTimingSfxSource == null)
         {
             viralTimingSfxSource = gameObject.AddComponent<AudioSource>();
-            viralTimingSfxSource.playOnAwake = false;
-            viralTimingSfxSource.loop = false;
-            viralTimingSfxSource.spatialBlend = 0f;
-            viralTimingSfxSource.priority = 4;
-            viralTimingSfxSource.ignoreListenerPause = true;
         }
-        if (viralPerfectSfxClip == null)
-            viralPerfectSfxClip = BuildViralTimingSfxClip(
+        viralTimingSfxSource.enabled = true;
+        viralTimingSfxSource.playOnAwake = false;
+        viralTimingSfxSource.loop = false;
+        viralTimingSfxSource.mute = false;
+        viralTimingSfxSource.volume = 1f;
+        viralTimingSfxSource.spatialBlend = 0f;
+        viralTimingSfxSource.priority = 0;
+        viralTimingSfxSource.ignoreListenerPause = true;
+        viralTimingSfxSource.bypassEffects = true;
+        viralTimingSfxSource.bypassListenerEffects = true;
+        viralTimingSfxSource.bypassReverbZones = true;
+
+        // Use authored, already-audible WAV feedback instead of relying on the
+        // quiet procedural fallback under a near-full-volume beat and vocal.
+        viralPerfectSfxClip = Resources.Load<AudioClip>(
+            "Audio/Freestyle/Reactions/success_crowd_hit") ??
+            viralPerfectSfxClip ?? BuildViralTimingSfxClip(
                 ViralTimingGrade.Perfect);
-        if (viralGoodSfxClip == null)
-            viralGoodSfxClip = BuildViralTimingSfxClip(
+        viralGoodSfxClip = Resources.Load<AudioClip>(
+            "Audio/Freestyle/Reactions/success_radio_spark") ??
+            viralGoodSfxClip ?? BuildViralTimingSfxClip(
                 ViralTimingGrade.Good);
-        if (viralBadSfxClip == null)
-            viralBadSfxClip = BuildViralTimingSfxClip(
+        viralBadSfxClip = Resources.Load<AudioClip>(
+            "Audio/Freestyle/Reactions/fail_missed_word") ??
+            viralBadSfxClip ?? BuildViralTimingSfxClip(
                 ViralTimingGrade.Bad);
-        if (viralMissSfxClip == null)
-            viralMissSfxClip = BuildViralTimingSfxClip(
+        viralMissSfxClip = Resources.Load<AudioClip>(
+            "Audio/Freestyle/Reactions/fail_vinyl_drop") ??
+            viralMissSfxClip ?? BuildViralTimingSfxClip(
                 ViralTimingGrade.Miss);
     }
 
@@ -1427,26 +1830,28 @@ public sealed partial class ShowMeTheRapDemo
         {
             case ViralTimingGrade.Perfect:
                 clip = viralPerfectSfxClip;
-                volume = .86f;
-                viralTimingSfxSource.pitch = 1.04f;
+                volume = 1f;
+                viralTimingSfxSource.pitch = 1f;
                 break;
             case ViralTimingGrade.Good:
                 clip = viralGoodSfxClip;
-                volume = .68f;
-                viralTimingSfxSource.pitch = .98f;
+                volume = .96f;
+                viralTimingSfxSource.pitch = 1f;
                 break;
             case ViralTimingGrade.Bad:
                 clip = viralBadSfxClip;
-                volume = .62f;
-                viralTimingSfxSource.pitch = .88f;
+                volume = .92f;
+                viralTimingSfxSource.pitch = 1f;
                 break;
             default:
                 clip = viralMissSfxClip;
-                volume = .74f;
-                viralTimingSfxSource.pitch = .76f;
+                volume = 1f;
+                viralTimingSfxSource.pitch = 1f;
                 break;
         }
-        if (clip != null) viralTimingSfxSource.PlayOneShot(clip, volume);
+        if (clip == null) return;
+        viralTimingSfxSource.Stop();
+        viralTimingSfxSource.PlayOneShot(clip, volume);
     }
 
     private Color ViralTimingFeedbackColor(ViralTimingGrade grade)
@@ -1500,7 +1905,7 @@ public sealed partial class ShowMeTheRapDemo
             viralHitParticlePool[i] = new ViralHitParticleState
             {
                 active = true,
-                bornAt = viralHitFeedbackStartedAt + .045f,
+                bornAt = viralHitFeedbackStartedAt,
                 duration = grade == ViralTimingGrade.Perfect ? .32f : .24f,
                 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)),
                 distance = Mathf.Lerp(21f, 43f,
@@ -1516,20 +1921,20 @@ public sealed partial class ShowMeTheRapDemo
             viralFloatingFeedbackPool[0] = new ViralFloatingFeedbackState
             {
                 active = true,
-                bornAt = viralHitFeedbackStartedAt + .12f,
+                bornAt = viralHitFeedbackStartedAt + .025f,
                 duration = .62f,
                 lane = 0,
                 text = viralDelta >= 500
                     ? SettingsText("🔥 这个瞬间出圈了",
                         "🔥 THIS MOMENT WENT VIRAL")
-                    : SettingsText("直播热度正在上升", "THE CLIP IS SPREADING"),
+                    : SettingsText("切片开始扩散", "THE CLIP IS SPREADING"),
                 color = beatRose
             };
         if (fanDelta != 0)
             viralFloatingFeedbackPool[1] = new ViralFloatingFeedbackState
             {
                 active = true,
-                bornAt = viralHitFeedbackStartedAt + .18f,
+                bornAt = viralHitFeedbackStartedAt + .065f,
                 duration = .58f,
                 lane = 1,
                 text = SettingsText("❤️ 观众开始关注了",
@@ -1540,7 +1945,7 @@ public sealed partial class ShowMeTheRapDemo
             viralFloatingFeedbackPool[2] = new ViralFloatingFeedbackState
             {
                 active = true,
-                bornAt = viralHitFeedbackStartedAt + .23f,
+                bornAt = viralHitFeedbackStartedAt + .105f,
                 duration = .58f,
                 lane = 2,
                 text = SettingsText("💰 切片开始产生收益",
@@ -1551,7 +1956,7 @@ public sealed partial class ShowMeTheRapDemo
             viralFloatingFeedbackPool[3] = new ViralFloatingFeedbackState
             {
                 active = true,
-                bornAt = viralHitFeedbackStartedAt + .28f,
+                bornAt = viralHitFeedbackStartedAt + .145f,
                 duration = .58f,
                 lane = 3,
                 text = streetDelta >= 0
@@ -1583,9 +1988,9 @@ public sealed partial class ShowMeTheRapDemo
     private Vector2 ViralTimelineImpactOffset()
     {
         var age = ViralHitFeedbackAge();
-        if (viralHitFeedbackGrade != ViralTimingGrade.Perfect || age < .04f ||
-            age > .13f) return Vector2.zero;
-        var fade = 1f - (age - .04f) / .09f;
+        if (viralHitFeedbackGrade != ViralTimingGrade.Perfect || age < 0f ||
+            age > .10f) return Vector2.zero;
+        var fade = 1f - age / .10f;
         var strength = ViralHitNodeIntensity() * 1.65f * fade;
         return new Vector2(Mathf.Sin(age * 173f) * strength,
             Mathf.Sin(age * 231f + .8f) * strength * .45f);
@@ -1659,8 +2064,11 @@ public sealed partial class ShowMeTheRapDemo
             var pace = Mathf.SmoothStep(0f, 1f, liveProgress);
             var interval = Mathf.Lerp(1.95f, .34f, pace) *
                            Mathf.Lerp(1f, .72f, heat);
+            interval *= ViralHypePolicy.ChatIntervalMultiplier(viralHype);
             interval /= Mathf.Lerp(1f, 1.65f,
                 Mathf.InverseLerp(1f, 10f, viralSuccessStreak));
+            if (ViralPreMomentChatActive())
+                interval = Mathf.Min(interval, .72f);
             if (Time.unscaledTime < viralMomentUntil)
                 interval = Mathf.Min(interval, .18f);
             interval = Mathf.Clamp(interval, .16f, 2f);
@@ -1678,8 +2086,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         if (viralGameplayState != ViralGameplayState.Playing) return;
 
-        viralSongTime = Mathf.Clamp(Time.unscaledTime - viralLiveStartedAt,
-            0f, viralSongDuration);
+        viralSongTime = CurrentViralSongTime();
         viralCurrentSection = ViralSectionAt(viralSongTime);
         UpdateViralMomentInteraction();
 
@@ -1699,17 +2106,34 @@ public sealed partial class ShowMeTheRapDemo
         {
             var nextMoment = NextUnresolvedViralMoment();
             if (nextMoment != null && viralSongTime >=
+                nextMoment.time - ViralMomentChatLeadSeconds &&
+                viralActiveMomentNode != nextMoment)
+            {
+                viralActiveMomentNode = nextMoment;
+                PrepareViralMomentChatTrend(nextMoment);
+                // Deal the cards now, while they are still hidden, so every
+                // leading chat clue can describe the exact strong response
+                // that will be shown four seconds later.
+                RollViralMomentCards();
+                SpawnViralPreferredCardClue(
+                    ViralChatMessageType.Request, .05f);
+                SpawnViralNonClueComment(.72f);
+                viralNextOrganicCommentAt = Mathf.Min(
+                    viralNextOrganicCommentAt, Time.unscaledTime + .38f);
+            }
+            if (nextMoment != null && viralSongTime >=
                 nextMoment.time - ViralMomentCardLeadSeconds)
             {
                 viralActiveMomentNode = nextMoment;
                 viralMomentSelectedCard = -1;
-                RollViralMomentCards();
+                if (viralMomentPreferredCard < 0)
+                    RollViralMomentCards();
                 viralMomentInteractionState =
                     ViralMomentInteractionState.ChoosingResponse;
-                viralTargetHype = Mathf.Clamp(viralTargetHype + 3f, 0f, 100f);
-                SpawnViralTaggedComment(ViralCommentTag.Hype, .05f,
-                    SettingsText("感觉要来了", "something is about to happen"),
-                    ViralMomentContextName(nextMoment), 1.15f);
+                SpawnViralPreferredCardClue(
+                    ViralChatMessageType.Request, .05f);
+                viralNextOrganicCommentAt = Mathf.Min(
+                    viralNextOrganicCommentAt, Time.unscaledTime + .12f);
                 return;
             }
             if (Time.unscaledTime >= viralNextAutoPerformanceAt)
@@ -1765,9 +2189,19 @@ public sealed partial class ShowMeTheRapDemo
         {
             viralMomentInteractionState = ViralMomentInteractionState.Watching;
             viralMomentSelectedCard = -1;
+            viralMomentPreferredCard = -1;
+            viralMomentNegativeHypeCard = -1;
             viralActiveMomentNode = null;
             viralNextAutoPerformanceAt = Time.unscaledTime + 1.1f;
         }
+    }
+
+    private float CurrentViralSongTime()
+    {
+        var elapsed = viralAudioDspStartedAt >= 0d
+            ? (float)(AudioSettings.dspTime - viralAudioDspStartedAt)
+            : Time.unscaledTime - viralLiveStartedAt;
+        return Mathf.Clamp(elapsed, 0f, viralSongDuration);
     }
 
     private ViralChallengeNode NextUnresolvedViralMoment()
@@ -1780,17 +2214,59 @@ public sealed partial class ShowMeTheRapDemo
 
     private void RollViralMomentCards()
     {
-        var pool = new int[ViralResponseCards.Length];
-        for (var card = 0; card < pool.Length; card++) pool[card] = card;
-        for (var index = pool.Length - 1; index > 0; index--)
+        var trend = ViralTrendTargetId(viralMomentTrendPrimary);
+        viralMomentPreferredCard = PickViralResponseCard(trend,
+            ViralResponseRelation.Strong, -1, -1);
+        viralMomentNegativeHypeCard = PickViralResponseCard(trend,
+            ViralResponseRelation.Opposed, viralMomentPreferredCard, -1);
+        var neutralCard = PickViralResponseCard(trend,
+            ViralResponseRelation.Neutral, viralMomentPreferredCard,
+            viralMomentNegativeHypeCard);
+        viralMomentCardChoices[0] = viralMomentPreferredCard;
+        viralMomentCardChoices[1] = neutralCard;
+        viralMomentCardChoices[2] = viralMomentNegativeHypeCard;
+        for (var slot = viralMomentCardChoices.Length - 1; slot > 0; slot--)
         {
-            var swapIndex = UnityEngine.Random.Range(0, index + 1);
-            var held = pool[index];
-            pool[index] = pool[swapIndex];
-            pool[swapIndex] = held;
+            var swap = UnityEngine.Random.Range(0, slot + 1);
+            var held = viralMomentCardChoices[slot];
+            viralMomentCardChoices[slot] = viralMomentCardChoices[swap];
+            viralMomentCardChoices[swap] = held;
         }
         for (var slot = 0; slot < viralMomentCardChoices.Length; slot++)
-            viralMomentCardChoices[slot] = pool[slot];
+            viralPreviousMomentCardChoices[slot] =
+                viralMomentCardChoices[slot];
+    }
+
+    private int PickViralResponseCard(string trend,
+        ViralResponseRelation relation, int excludedA, int excludedB)
+    {
+        var unseen = new int[ViralResponseCards.Length];
+        var unseenCount = 0;
+        var all = new int[ViralResponseCards.Length];
+        var allCount = 0;
+        for (var card = 0; card < ViralResponseCards.Length; card++)
+        {
+            if (card == excludedA || card == excludedB ||
+                ViralResponseDealPolicy.RelationFor(trend,
+                    ViralResponseCards[card].id) != relation) continue;
+            all[allCount++] = card;
+            var seen = false;
+            for (var previous = 0;
+                 previous < viralPreviousMomentCardChoices.Length; previous++)
+                if (viralPreviousMomentCardChoices[previous] == card)
+                {
+                    seen = true;
+                    break;
+                }
+            if (!seen) unseen[unseenCount++] = card;
+        }
+        if (unseenCount > 0)
+            return unseen[UnityEngine.Random.Range(0, unseenCount)];
+        if (allCount > 0)
+            return all[UnityEngine.Random.Range(0, allCount)];
+        for (var card = 0; card < ViralResponseCards.Length; card++)
+            if (card != excludedA && card != excludedB) return card;
+        return 0;
     }
 
     private void SelectViralResponseCard(int card)
@@ -1804,7 +2280,26 @@ public sealed partial class ShowMeTheRapDemo
         viralMomentSelectedCard = card;
         viralMomentInteractionState =
             ViralMomentInteractionState.TimingResponse;
-        viralRhythmJudgement = SettingsText("等待卡点", "WAIT FOR THE BEAT");
+        var visibleSongTime = viralRenderedSongTimeValid
+            ? viralLastRenderedSongTime : viralSongTime;
+        var timingDelta = visibleSongTime - viralActiveMomentNode.time;
+
+        // A card click inside the visible judgement window is the timing
+        // input itself. This matches how players naturally use the screen:
+        // wait for the pink Moment to reach the line, then click the response
+        // they want. Previously that click only selected the card and opened a
+        // second timing step, so the game appeared to ignore the correct hit
+        // and auto-missed a moment later.
+        if (ViralMomentTimingPolicy.CardClickAttemptsTiming(timingDelta,
+                viralTimingSettings.badWindow))
+        {
+            TryResolveViralMomentTiming();
+            return;
+        }
+
+        viralRhythmJudgement = SettingsText(
+            "动作牌已锁定 · 到线时再点牌或节奏杆",
+            "RESPONSE ARMED · CLICK CARD OR RAIL ON THE LINE");
         viralRhythmJudgementUntil = Time.unscaledTime + 2f;
     }
 
@@ -1813,12 +2308,51 @@ public sealed partial class ShowMeTheRapDemo
         if (viralMomentInteractionState !=
                 ViralMomentInteractionState.TimingResponse ||
             viralActiveMomentNode == null) return;
-        var delta = viralSongTime - viralActiveMomentNode.time;
-        var distance = Mathf.Abs(delta);
-        var grade = distance <= viralTimingSettings.perfectWindow
+
+        // Acknowledge every accepted press immediately, including an early
+        // press that deliberately leaves the selected response armed.
+        viralTimingPressFeedbackAt = Time.unscaledTime;
+
+        // Mouse timing is resolved from OnGUI, which can run after Update.
+        // Sample the clock again at the actual press instead of judging with
+        // the song time cached on the previous frame.
+        // Judge the frame the player actually saw. The realtime DSP clock can
+        // already be one or more presentation frames ahead of the image on
+        // screen, which makes a visually centered click feel inexplicably late.
+        var inputSongTime = viralRenderedSongTimeValid
+            ? viralLastRenderedSongTime
+            : CurrentViralSongTime();
+        var delta = inputSongTime - viralActiveMomentNode.time;
+        var decision = ViralMomentTimingPolicy.Evaluate(delta,
+            viralTimingSettings.perfectWindow,
+            viralTimingSettings.goodWindow,
+            viralTimingSettings.badWindow);
+        if (decision == ViralMomentTimingDecision.TooEarly)
+        {
+            // The rail contains ordinary beat peaks before the authored
+            // Moment. Hitting one of them is a valid musical click, so keep the
+            // selected response armed instead of consuming it as a miss.
+            viralRhythmJudgement = SettingsText(
+                "还没到 MOMENT · 继续等节点",
+                "MOMENT NOT HERE YET · KEEP IT ARMED");
+            viralRhythmJudgementUntil = Time.unscaledTime + .55f;
+            // A restrained fail cue acknowledges the press immediately while
+            // leaving the response armed for the real Moment.
+            EnsureViralTimingFeedbackAudio();
+            if (viralTimingSfxSource != null && viralBadSfxClip != null)
+            {
+                viralTimingSfxSource.Stop();
+                viralTimingSfxSource.pitch = 1f;
+                viralTimingSfxSource.PlayOneShot(viralBadSfxClip, .42f);
+            }
+            return;
+        }
+        var grade = decision == ViralMomentTimingDecision.Perfect
             ? ViralTimingGrade.Perfect
-            : distance <= viralTimingSettings.goodWindow
-                ? ViralTimingGrade.Good : ViralTimingGrade.Miss;
+            : decision == ViralMomentTimingDecision.Good
+                ? ViralTimingGrade.Good
+                : decision == ViralMomentTimingDecision.Bad
+                    ? ViralTimingGrade.Bad : ViralTimingGrade.Miss;
         if (viralMomentSelectedCard < 0 ||
             viralMomentSelectedCard >= ViralResponseCards.Length) return;
         var action = ViralResponseCards[viralMomentSelectedCard].animationAction;
@@ -2022,8 +2556,7 @@ public sealed partial class ShowMeTheRapDemo
             viralCurrentActionResult = ViralActionResult.Flop;
             viralMissCount++;
             viralLiveStreetGain -= 18;
-            viralTargetHype = Mathf.Max(0f, viralTargetHype - 8f);
-            viralTargetViewers = Mathf.Max(120, viralTargetViewers - 180);
+            ApplyViralHypeChange(-18f, 0);
             viralLastMomentScore = 0;
             viralLastMomentAt = Time.unscaledTime;
             TriggerViralHitFeedback(node, action, grade, delta,
@@ -2064,14 +2597,7 @@ public sealed partial class ShowMeTheRapDemo
         viralLiveStreetGain += streetDelta;
         viralCurrentPopularity = ViralPopularityValue(viralLiveViralGain,
             viralLiveFansGain, viralLiveStreetGain);
-        viralTargetViewers += Mathf.Max(20,
-            Mathf.RoundToInt(outcome.score * .10f));
-        viralTargetHype = Mathf.Clamp(viralTargetHype +
-            (grade == ViralTimingGrade.Perfect ? 13f :
-                grade == ViralTimingGrade.Good ? 7f :
-                grade == ViralTimingGrade.Miss ? -6f : 1f) +
-            (actionFits ? 2f : node.type == ViralNodeType.Normal ? 0f : -5f),
-            0f, 100f);
+        ApplyViralHypeChange(outcome.hypeChange, outcome.score);
         viralRhythmJudgement = grade == ViralTimingGrade.Perfect
             ? SettingsText("完美瞬间", "PERFECT MOMENT")
             : grade == ViralTimingGrade.Good
@@ -2088,6 +2614,8 @@ public sealed partial class ShowMeTheRapDemo
         viralLastMomentScore = outcome.score;
         viralLastMomentAt = Time.unscaledTime;
         SpawnViralHitCommentBurst(node, grade, viralCurrentActionResult);
+        if ((move.tags & ViralActionTag.Funny) != 0)
+            SpawnViralFunnyLaughBurst(node, grade);
         var selectedCard = ViralSelectedResponseCard(action);
         SpawnViralTaggedComment(ViralResponseEventCommentTag(selectedCard,
                 grade, outcome.audienceMatch, outcome.eventQuality), .18f,
@@ -2156,6 +2684,22 @@ public sealed partial class ShowMeTheRapDemo
         var randomScore = UnityEngine.Random.Range(28f, 82f);
         var eventQuality = audienceMatch * .48f + timingScore * .42f +
                            randomScore * .10f;
+        var eventImpact = Mathf.Clamp(move.viralValue * .28f +
+            move.funny * 7f + move.weird * 6f + node.strength * 12f +
+            (card != null && card.type == ViralResponseCardType.Risk ? 12f :
+                card != null && card.type == ViralResponseCardType.Funny
+                    ? 9f : 0f), 0f, 100f);
+        var hypeTiming = grade == ViralTimingGrade.Perfect
+            ? ViralHypeTiming.Perfect : grade == ViralTimingGrade.Good
+                ? ViralHypeTiming.Good : grade == ViralTimingGrade.Bad
+                    ? ViralHypeTiming.Bad : ViralHypeTiming.Miss;
+        var hypeChange = ViralHypePolicy.CalculateChange(audienceMatch,
+            hypeTiming, eventImpact);
+        var responseRelation = ViralResponseDealPolicy.RelationFor(
+            ViralTrendTargetId(viralMomentTrendPrimary),
+            card == null ? "" : card.id);
+        hypeChange = ViralResponseDealPolicy.ResolveHypeChange(
+            responseRelation, hypeTiming, hypeChange);
         var eventMultiplier = Mathf.Lerp(.55f, 1.45f,
             Mathf.Clamp01(eventQuality / 100f));
         var timing = grade == ViralTimingGrade.Perfect ? 1.5f :
@@ -2205,8 +2749,13 @@ public sealed partial class ShowMeTheRapDemo
         var score = Mathf.Max(0, Mathf.RoundToInt(viral + fans * .72f +
             Mathf.Max(0, street) * 1.6f));
         var audience = Mathf.Max(viralViewers, viralTargetViewers);
-        var money = Mathf.Max(0, Mathf.RoundToInt(score * .018f +
-            audience * .00055f));
+        // Moment score and audience spectacle stay large and readable, while
+        // permanent career rewards use a much tighter economy scale.
+        fans = Mathf.RoundToInt(fans * ViralFansProgressionScale);
+        if (street > 0)
+            street = Mathf.RoundToInt(street * ViralStreetProgressionScale);
+        var money = Mathf.Max(0, Mathf.RoundToInt((score * .018f +
+            audience * .00055f) * ViralMoneyProgressionScale));
         return new ViralMomentOutcome
         {
             score = score,
@@ -2219,7 +2768,9 @@ public sealed partial class ShowMeTheRapDemo
             varietyMultiplier = variety,
             hypeMultiplier = hype,
             audienceMatch = audienceMatch,
-            eventQuality = eventQuality
+            eventQuality = eventQuality,
+            eventImpact = eventImpact,
+            hypeChange = hypeChange
         };
     }
 
@@ -2237,21 +2788,29 @@ public sealed partial class ShowMeTheRapDemo
     private float ViralAudienceCardMatch(ViralResponseCardDefinition card)
     {
         if (card == null) return 50f;
+        float moodMatch;
         switch (card.type)
         {
             case ViralResponseCardType.Funny:
-                return viralAudienceMood.funny * .75f +
-                       viralAudienceMood.hype * .25f;
+                moodMatch = viralAudienceMood.funny * .75f +
+                            viralAudienceMood.hype * .25f;
+                break;
             case ViralResponseCardType.Cute:
-                return viralAudienceMood.cute * .58f +
-                       viralAudienceMood.interaction * .42f;
+                moodMatch = viralAudienceMood.cute * .58f +
+                            viralAudienceMood.interaction * .42f;
+                break;
             case ViralResponseCardType.Risk:
-                return viralAudienceMood.hype * .65f +
-                       viralAudienceMood.funny * .35f;
+                moodMatch = viralAudienceMood.hype * .65f +
+                            viralAudienceMood.funny * .35f;
+                break;
             default:
-                return viralAudienceMood.skill * .72f +
-                       viralAudienceMood.hype * .28f;
+                moodMatch = viralAudienceMood.skill * .72f +
+                            viralAudienceMood.hype * .28f;
+                break;
         }
+        var trend = ViralTrendTargetId(viralMomentTrendPrimary);
+        var relation = ViralResponseDealPolicy.RelationFor(trend, card.id);
+        return ViralResponseDealPolicy.AudienceMatch(moodMatch, relation);
     }
 
     private static float ViralHypeChainMultiplier(int chain)
@@ -2590,11 +3149,48 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
+    private void SpawnViralFunnyLaughBurst(ViralChallengeNode node,
+        ViralTimingGrade grade)
+    {
+        var pool = UsesEnglishContent()
+            ? ViralFunnyLaughBurstEn : ViralFunnyLaughBurstZh;
+        var context = (node == null ? viralCurrentSection :
+            ViralMomentContextName(node)) +
+            SettingsText(" + 搞笑动作", " + FUNNY MOVE");
+        SpawnViralTaggedComment(ViralCommentTag.Absurd, .06f,
+            PickViralFreshComment(pool), context, .62f);
+        SpawnViralTaggedComment(ViralCommentTag.Absurd, .17f,
+            PickViralFreshComment(pool), context, .62f);
+        if (grade == ViralTimingGrade.Perfect)
+            SpawnViralTaggedComment(ViralCommentTag.Absurd, .29f,
+                PickViralFreshComment(pool), context, .72f);
+    }
+
     private void SpawnViralOrganicComment()
     {
+        if (ViralPreMomentChatActive())
+        {
+            SpawnViralPreMomentChat();
+            viralCommentSequence++;
+            return;
+        }
+        if (viralMomentInteractionState == ViralMomentInteractionState.Watching &&
+            Time.unscaledTime >= viralMomentUntil)
+        {
+            var band = ViralHypePolicy.Band(viralHype);
+            var stateChance = band == ViralHypeBand.Cold ? .42f :
+                band == ViralHypeBand.Viral ? .36f :
+                band == ViralHypeBand.Hot ? .22f : 0f;
+            if (UnityEngine.Random.value < stateChance)
+            {
+                SpawnViralHypeAmbientComment(band);
+                viralCommentSequence++;
+                return;
+            }
+        }
         if (viralMomentInteractionState == ViralMomentInteractionState.Watching &&
             Time.unscaledTime >= viralMomentUntil &&
-            UnityEngine.Random.value < .62f)
+            UnityEngine.Random.value < .48f)
         {
             SpawnViralAudienceTrendComment();
             viralCommentSequence++;
@@ -2603,6 +3199,223 @@ public sealed partial class ShowMeTheRapDemo
         var tag = ViralWeightedOrganicCommentTag();
         viralCommentSequence++;
         SpawnViralTaggedComment(tag, 0f);
+    }
+
+    private void SpawnViralHypeAmbientComment(ViralHypeBand band)
+    {
+        var pools = UsesEnglishContent()
+            ? ViralHypeStateCommentsEn : ViralHypeStateCommentsZh;
+        var pool = pools[(int)band];
+        var tag = band == ViralHypeBand.Cold ? ViralCommentTag.Fail :
+            band == ViralHypeBand.Viral ? ViralCommentTag.Viral :
+            band == ViralHypeBand.Hot ? ViralCommentTag.Hype :
+            ViralCommentTag.Normal;
+        SpawnViralTaggedComment(tag, 0f,
+            PickViralFreshComment(pool),
+            SettingsText("直播间气氛", "ROOM ENERGY"), .48f,
+            ViralChatMessageType.Ambient);
+    }
+
+    private bool ViralPreMomentChatActive()
+    {
+        return viralActiveMomentNode != null &&
+               !viralActiveMomentNode.triggered &&
+               ((viralMomentInteractionState ==
+                    ViralMomentInteractionState.Watching &&
+                 viralSongTime >= viralActiveMomentNode.time -
+                    ViralMomentChatLeadSeconds) ||
+                viralMomentInteractionState ==
+                    ViralMomentInteractionState.ChoosingResponse ||
+                viralMomentInteractionState ==
+                    ViralMomentInteractionState.TimingResponse);
+    }
+
+    private void PrepareViralMomentChatTrend(ViralChallengeNode node)
+    {
+        var scores = new[]
+        {
+            viralAudienceMood.funny,
+            viralAudienceMood.skill,
+            viralAudienceMood.cute,
+            viralAudienceMood.hype,
+            viralAudienceMood.interaction
+        };
+        if (node != null)
+        {
+            switch (node.type)
+            {
+                case ViralNodeType.Strong:
+                    scores[(int)ViralAudienceTrendTarget.Skill] += 18f;
+                    scores[(int)ViralAudienceTrendTarget.Hype] += 16f;
+                    scores[(int)ViralAudienceTrendTarget.Funny] += 10f;
+                    break;
+                case ViralNodeType.Style:
+                    scores[(int)ViralAudienceTrendTarget.Skill] += 17f;
+                    scores[(int)ViralAudienceTrendTarget.Cute] += 12f;
+                    scores[(int)ViralAudienceTrendTarget.Interaction] += 8f;
+                    break;
+                case ViralNodeType.Viral:
+                    scores[(int)ViralAudienceTrendTarget.Hype] += 20f;
+                    scores[(int)ViralAudienceTrendTarget.Funny] += 16f;
+                    scores[(int)ViralAudienceTrendTarget.Skill] += 8f;
+                    break;
+                default:
+                    scores[(int)ViralAudienceTrendTarget.Interaction] += 9f;
+                    scores[(int)ViralAudienceTrendTarget.Skill] += 7f;
+                    break;
+            }
+        }
+
+        switch (ViralHypePolicy.Band(viralTargetHype))
+        {
+            case ViralHypeBand.Cold:
+                scores[(int)ViralAudienceTrendTarget.Interaction] += 8f;
+                scores[(int)ViralAudienceTrendTarget.Funny] += 5f;
+                break;
+            case ViralHypeBand.Hot:
+                scores[(int)ViralAudienceTrendTarget.Hype] += 11f;
+                scores[(int)ViralAudienceTrendTarget.Skill] += 7f;
+                break;
+            case ViralHypeBand.Viral:
+                scores[(int)ViralAudienceTrendTarget.Hype] += 18f;
+                scores[(int)ViralAudienceTrendTarget.Funny] += 11f;
+                scores[(int)ViralAudienceTrendTarget.Skill] += 10f;
+                break;
+        }
+
+        var primary = 0;
+        for (var i = 1; i < scores.Length; i++)
+            if (scores[i] > scores[primary]) primary = i;
+        scores[primary] = float.MinValue;
+        var secondary = 0;
+        for (var i = 1; i < scores.Length; i++)
+            if (scores[i] > scores[secondary]) secondary = i;
+        viralMomentTrendPrimary = (ViralAudienceTrendTarget)primary;
+        viralMomentTrendSecondary = (ViralAudienceTrendTarget)secondary;
+    }
+
+    private void SpawnViralPreMomentChat()
+    {
+        // Roughly half the visible room hints at the strong response; the
+        // other half remains ordinary livestream noise. This gives players a
+        // readable trend without making ten viewers collectively announce the
+        // answer.
+        if (viralMomentPreferredCard >= 0 &&
+            ViralChatTrendPolicy.ShouldUseExactCardClue(
+                UnityEngine.Random.value))
+        {
+            SpawnViralPreferredCardClue(
+                UnityEngine.Random.value < .60f
+                    ? ViralChatMessageType.Request
+                    : ViralChatMessageType.Expectation, 0f);
+            return;
+        }
+        SpawnViralNonClueComment(0f);
+    }
+
+    private void SpawnViralNonClueComment(float delay)
+    {
+        var roll = UnityEngine.Random.value;
+        var tag = roll < .48f ? ViralCommentTag.Normal :
+            roll < .68f ? ViralCommentTag.Question :
+            roll < .83f ? ViralCommentTag.Brainrot :
+            roll < .94f ? ViralCommentTag.Chat : ViralCommentTag.Troll;
+        SpawnViralTaggedComment(tag, delay, null,
+            SettingsText("直播闲聊", "LIVE CHAT"), .30f,
+            ViralChatMessageType.Ambient);
+    }
+
+    private void SpawnViralPreferredCardClue(
+        ViralChatMessageType chatType, float delay)
+    {
+        if (viralMomentPreferredCard < 0 ||
+            viralMomentPreferredCard >= ViralResponseCards.Length) return;
+        var pool = UsesEnglishContent()
+            ? ViralResponseCardCluesEn[viralMomentPreferredCard]
+            : ViralResponseCardCluesZh[viralMomentPreferredCard];
+        var card = ViralResponseCards[viralMomentPreferredCard];
+        var tag = card.type == ViralResponseCardType.Funny
+            ? ViralCommentTag.Absurd
+            : card.type == ViralResponseCardType.Cute
+                ? ViralCommentTag.Fan
+                : card.type == ViralResponseCardType.Risk
+                    ? ViralCommentTag.Hype : ViralCommentTag.Good;
+        SpawnViralTaggedComment(tag, delay, PickViralFreshComment(pool),
+            SettingsText("本轮观众期待", "THIS MOMENT'S EXPECTATION"),
+            .78f, chatType,
+            ViralTrendTargetId(viralMomentTrendPrimary),
+            ViralChatTrendPolicy.InfluenceFor(chatType));
+    }
+
+    private void SpawnViralMomentTrendComment(ViralChatMessageType chatType,
+        ViralAudienceTrendTarget target, float delay)
+    {
+        var text = ViralMomentTrendText(chatType, target);
+        var tag = ViralTrendCommentTag(target);
+        if (chatType == ViralChatMessageType.Prediction)
+            tag = ViralCommentTag.Hype;
+        else if (chatType == ViralChatMessageType.Troll)
+            tag = ViralCommentTag.Troll;
+        var influence = ViralChatTrendPolicy.InfluenceFor(chatType);
+        SpawnViralTaggedComment(tag, delay, text,
+            SettingsText("观众期待 · ", "CHAT EXPECTATION · ") +
+            (viralActiveMomentNode == null ? viralCurrentSection :
+                ViralMomentContextName(viralActiveMomentNode)), .42f,
+            chatType, ViralTrendTargetId(target), influence);
+    }
+
+    private string ViralMomentTrendText(ViralChatMessageType chatType,
+        ViralAudienceTrendTarget target)
+    {
+        string[] pool;
+        if (chatType == ViralChatMessageType.Prediction)
+            pool = UsesEnglishContent()
+                ? ViralMomentPredictionsEn : ViralMomentPredictionsZh;
+        else
+        {
+            var index = (int)target;
+            if (chatType == ViralChatMessageType.Request)
+                pool = UsesEnglishContent()
+                    ? ViralMomentRequestsEn[index] : ViralMomentRequestsZh[index];
+            else if (chatType == ViralChatMessageType.Troll)
+                pool = UsesEnglishContent()
+                    ? ViralMomentTrollsEn[index] : ViralMomentTrollsZh[index];
+            else
+                pool = UsesEnglishContent()
+                    ? ViralMomentExpectationsEn[index] :
+                    ViralMomentExpectationsZh[index];
+        }
+        return PickViralFreshComment(pool);
+    }
+
+    private static ViralCommentTag ViralTrendCommentTag(
+        ViralAudienceTrendTarget target)
+    {
+        switch (target)
+        {
+            case ViralAudienceTrendTarget.Funny:
+                return ViralCommentTag.Absurd;
+            case ViralAudienceTrendTarget.Skill:
+                return ViralCommentTag.Good;
+            case ViralAudienceTrendTarget.Cute:
+                return ViralCommentTag.Fan;
+            case ViralAudienceTrendTarget.Interaction:
+                return ViralCommentTag.Chat;
+            default:
+                return ViralCommentTag.Hype;
+        }
+    }
+
+    private static string ViralTrendTargetId(ViralAudienceTrendTarget target)
+    {
+        switch (target)
+        {
+            case ViralAudienceTrendTarget.Funny: return "funny";
+            case ViralAudienceTrendTarget.Skill: return "skill";
+            case ViralAudienceTrendTarget.Cute: return "cute";
+            case ViralAudienceTrendTarget.Interaction: return "interaction";
+            default: return "hype";
+        }
     }
 
     private void SpawnViralAudienceTrendComment()
@@ -2615,7 +3428,7 @@ public sealed partial class ShowMeTheRapDemo
         var pools = UsesEnglishContent()
             ? ViralAudienceTrendCommentsEn : ViralAudienceTrendCommentsZh;
         var pool = pools[trend];
-        var text = pool[UnityEngine.Random.Range(0, pool.Length)];
+        var text = PickViralFreshComment(pool);
         var tag = trend == 0 ? ViralCommentTag.Absurd :
             trend == 1 ? ViralCommentTag.Good :
             trend == 2 ? ViralCommentTag.Fan :
@@ -2687,7 +3500,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private void SpawnViralTaggedComment(ViralCommentTag tag, float delay,
         string forcedText = null, string context = null,
-        float heatMultiplier = 1f)
+        float heatMultiplier = 1f,
+        ViralChatMessageType chatType = ViralChatMessageType.Reaction,
+        string targetResponse = "", float influence = 0f)
     {
         var pool = ViralReactionPool(tag);
         var text = forcedText;
@@ -2698,6 +3513,7 @@ public sealed partial class ShowMeTheRapDemo
             if (!ViralCommentTextRecentlyUsed(candidate) || attempt == 11)
                 text = candidate;
         }
+        text = SanitizeViralCommentText(text);
         viralLastCommentText = text;
         viralLiveComments.Add(new ViralLiveComment
         {
@@ -2706,16 +3522,49 @@ public sealed partial class ShowMeTheRapDemo
             text = text,
             tag = tag,
             bornAt = Time.unscaledTime + delay,
-            color = ViralCommentColor(tag)
+            color = ViralCommentColor(tag),
+            chatType = chatType,
+            targetResponse = targetResponse,
+            influence = influence
         });
-        ApplyViralChatTrend(tag);
+        ApplyViralChatTrend(tag, targetResponse, influence);
         CaptureViralChatCandidate(text, tag, context, heatMultiplier);
         while (viralLiveComments.Count > 12)
             viralLiveComments.RemoveAt(0);
     }
 
-    private void ApplyViralChatTrend(ViralCommentTag tag)
+    private static string SanitizeViralCommentText(string text)
     {
+        return ViralChatTextPolicy.Sanitize(text);
+    }
+
+    private void ApplyViralChatTrend(ViralCommentTag tag,
+        string targetResponse = "", float influence = 0f)
+    {
+        if (influence > 0f && !string.IsNullOrEmpty(targetResponse))
+        {
+            switch (targetResponse)
+            {
+                case "funny":
+                    viralAudienceMood.funny += influence;
+                    break;
+                case "skill":
+                    viralAudienceMood.skill += influence;
+                    break;
+                case "cute":
+                    viralAudienceMood.cute += influence;
+                    break;
+                case "interaction":
+                    viralAudienceMood.interaction += influence;
+                    break;
+                case "hype":
+                    viralAudienceMood.hype += influence;
+                    break;
+            }
+            ClampViralAudienceMood();
+            return;
+        }
+
         switch (tag)
         {
             case ViralCommentTag.Absurd:
@@ -2815,10 +3664,22 @@ public sealed partial class ShowMeTheRapDemo
     private bool ViralCommentTextRecentlyUsed(string candidate)
     {
         if (candidate == viralLastCommentText) return true;
-        var first = Mathf.Max(0, viralLiveComments.Count - 7);
+        var first = Mathf.Max(0, viralLiveComments.Count - 12);
         for (var i = first; i < viralLiveComments.Count; i++)
             if (viralLiveComments[i].text == candidate) return true;
         return false;
+    }
+
+    private string PickViralFreshComment(string[] pool)
+    {
+        if (pool == null || pool.Length == 0) return "";
+        for (var attempt = 0; attempt < 18; attempt++)
+        {
+            var candidate = pool[UnityEngine.Random.Range(0, pool.Length)];
+            if (!ViralCommentTextRecentlyUsed(candidate) || attempt == 17)
+                return candidate;
+        }
+        return pool[0];
     }
 
     private string[] ViralReactionPool(ViralCommentTag tag)
@@ -2925,7 +3786,7 @@ public sealed partial class ShowMeTheRapDemo
         viralChallengeRecord = new ViralChallengeRecord
         {
             songId = viralSelectedSong,
-            influencerId = "@WAVY_J",
+            influencerId = "KID VIRAL",
             selectedActions = (int[])viralSelectedActions.Clone(),
             challengeType = type,
             startingViewers = viralStartingViewers,
@@ -3112,7 +3973,8 @@ public sealed partial class ShowMeTheRapDemo
     private string ViralSongTitle(int song)
     {
         return song == ViralProducerFeatSongId
-            ? "FEAT // BASEMENT CHROME" : BriefTitleAt(song);
+            ? "FEAT // BASEMENT CHROME"
+            : song == 0 ? "Still Alive" : BriefTitleAt(song);
     }
 
     private AudioClip ViralSongBeatClip(int song)
@@ -3233,7 +4095,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.color = beatLavender;
         GUI.Label(new Rect(84f, 40f, 300f, 17f),
-            "VIRAL CHALLENGE // @WAVY_J", tiny);
+            "VIRAL CHALLENGE // KID VIRAL", tiny);
         GUI.color = Color.white;
 
         var live = viralChallengePhase == ViralChallengePhase.Live;
@@ -3268,6 +4130,21 @@ public sealed partial class ShowMeTheRapDemo
             DrawViralHeaderStat(new Rect(1022f, 10f, 142f, 50f),
                 SettingsText("互联网流量", "VIRAL"),
                 ViralCompactNumber(shownViral), beatRose);
+        }
+    }
+
+    private string ViralHypeBandLabel(ViralHypeBand band)
+    {
+        switch (band)
+        {
+            case ViralHypeBand.Cold:
+                return SettingsText("冷场", "COOLING");
+            case ViralHypeBand.Hot:
+                return SettingsText("升温", "MOVING FAST");
+            case ViralHypeBand.Viral:
+                return SettingsText("爆炸", "INTERNET WATCHING");
+            default:
+                return SettingsText("蓄势", "BUILDING");
         }
     }
 
@@ -3716,13 +4593,13 @@ public sealed partial class ShowMeTheRapDemo
         };
         bubbleStyle.normal.textColor = new Color(.12f, .08f, .16f);
         var bubbleCopy = viralChallengePhase == ViralChallengePhase.Live
-            ? SettingsText("WAVY J：直播开了！动作跟上！",
-                "WAVY J: WE'RE LIVE! HIT THE MOVES!")
+            ? SettingsText("KID VIRAL：直播开了！动作跟上！",
+                "KID VIRAL: WE'RE LIVE! HIT THE MOVES!")
             : viralChallengePhase == ViralChallengePhase.Results
-                ? SettingsText("WAVY J：互联网已经替我们做出判断了。",
-                    "WAVY J: THE INTERNET HAS MADE ITS DECISION.")
-                : SettingsText("WAVY J：Yo！选首歌，我们把它拍成 Challenge。",
-                    "WAVY J: YO! PICK A TRACK AND LET'S TURN IT INTO A CHALLENGE.");
+                ? SettingsText("KID VIRAL：互联网已经替我们做出判断了。",
+                    "KID VIRAL: THE INTERNET HAS MADE ITS DECISION.")
+                : SettingsText("KID VIRAL：Yo！选首歌，我们把它拍成 Challenge。",
+                    "KID VIRAL: YO! PICK A TRACK AND LET'S TURN IT INTO A CHALLENGE.");
         GUI.Label(new Rect(bubble.x + 14f, bubble.y + 5f,
             bubble.width - 26f, bubble.height - 10f), bubbleCopy, bubbleStyle);
 
@@ -3855,7 +4732,8 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(rect.x + 2f, rect.y, 24f, rect.height),
             rank.ToString(), rankStyle);
         GUI.Label(new Rect(rect.x + 28f, rect.y, rect.width - 88f,
-            rect.height), "“" + moment.text + "”", textStyle);
+            rect.height), "“" + SanitizeViralCommentText(moment.text) + "”",
+            textStyle);
         GUI.Label(new Rect(rect.xMax - 61f, rect.y, 57f, rect.height),
             "♥ " + ViralCompactNumber(moment.likes), likesStyle);
     }
@@ -3871,19 +4749,36 @@ public sealed partial class ShowMeTheRapDemo
             normal = { textColor = Color.white }
         };
         GUI.Label(new Rect(rect.x + 14f, rect.y + 6f,
-                rect.width - 170f, 24f),
+                236f, 24f),
             viralCurrentSection + "  //  " +
             SettingsText("剩余 ", "TIME LEFT ") +
             ViralLiveCountdownText(),
             titleStyle);
 
-        var rail = new Rect(rect.x + 20f, rect.y + 39f,
-            rect.width - 40f, Mathf.Max(48f, rect.height * .34f));
+        var instruction = new Rect(rect.x + 272f, rect.y + 4f,
+            rect.width - 286f, 29f);
+        DrawViralRoundedPanel(instruction,
+            new Color(.10f, .025f, .105f, .96f),
+            new Color(beatRose.r, beatRose.g, beatRose.b, .82f));
+        var instructionStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            fontSize = 12,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = Color.white }
+        };
+        ClearViralCardStyleBackgrounds(instructionStyle);
+        GUI.Label(instruction, SettingsText(
+            "选择会让观众们兴奋的反应  卡上节拍  引爆全场",
+            "① READ CHAT  →  ② PICK A RESPONSE  →  ③ HIT THE BEAT"),
+            instructionStyle);
+
+        var rail = ViralTimingRailRect(rect);
         rail.position += ViralTimelineImpactOffset();
-        DrawViralBeatWaveform(rail);
-        DrawViralTimelineHitFeedback(rail);
         var timingReady = viralMomentInteractionState ==
                           ViralMomentInteractionState.TimingResponse;
+        DrawViralBeatWaveform(rail);
+        DrawViralActiveMomentTarget(rail);
+        DrawViralTimelineHitFeedback(rail);
         var judgeX = ViralTimelineJudgeX(rail);
         var judgePulse = .72f + Mathf.Sin(Time.unscaledTime * 9f) * .24f;
         var judgeColor = timingReady ? acid : beatLavender;
@@ -3899,17 +4794,59 @@ public sealed partial class ShowMeTheRapDemo
         GUI.DrawTexture(new Rect(judgeX - .75f, rail.y - 8f,
             1.5f, rail.height + 16f), whiteTexture);
         GUI.color = Color.white;
-        if (timingReady && rail.Contains(Event.current.mousePosition))
-            UseHandCursor(rail);
-        if (timingReady && GUI.Button(rail, GUIContent.none, GUIStyle.none))
-            TryResolveViralMomentTiming();
-        GUI.color = Color.white;
+
+        DrawViralTimingPressAcknowledgement(rail, judgeX, timingReady);
+        HandleViralTimingRailButton(rail, timingReady);
+
         var actionY = rail.yMax + 13f;
         DrawViralMomentInteractionPanel(new Rect(rect.x + 12f, actionY,
             rect.width - 24f, Mathf.Max(56f, rect.yMax - actionY - 32f)),
             true);
         DrawViralRhythmLegend(new Rect(rect.x + 20f, rect.yMax - 25f,
             rect.width - 40f, 18f));
+    }
+
+    private static Rect ViralTimingRailRect(Rect panel)
+    {
+        return new Rect(panel.x + 20f, panel.y + 39f,
+            panel.width - 40f, Mathf.Max(48f, panel.height * .28f));
+    }
+
+    private void HandleViralTimingRailButton(Rect rail, bool timingReady)
+    {
+        if (!timingReady) return;
+        // Use the exact same native control path as the response cards, which
+        // are already confirmed to receive clicks in the live Game view.
+        // GUI.Button performs Unity's own scaled hit testing and resolves once
+        // on release, avoiding both the old manual coordinate path and the
+        // RepeatButton/MouseDown combination that could swallow the press.
+        if (GUI.Button(rail, GUIContent.none, GUIStyle.none))
+            TryResolveViralMomentTiming();
+    }
+
+    private void DrawViralTimingPressAcknowledgement(Rect rail, float judgeX,
+        bool timingReady)
+    {
+        if (timingReady)
+        {
+            var hintStyle = new GUIStyle(phoneNavStyle)
+            {
+                fontSize = 9,
+                alignment = TextAnchor.UpperRight,
+                normal = { textColor = acid }
+            };
+            GUI.Label(new Rect(rail.xMax - 190f, rail.y + 5f, 180f, 18f),
+                SettingsText("点击节奏杆  /  空格", "CLICK RAIL  /  SPACE"),
+                hintStyle);
+        }
+
+        var age = Time.unscaledTime - viralTimingPressFeedbackAt;
+        if (age < 0f || age > .14f) return;
+        var fade = 1f - age / .14f;
+        GUI.color = new Color(1f, 1f, 1f, fade * .72f);
+        GUI.DrawTexture(new Rect(judgeX - 15f, rail.y - 7f,
+            30f, rail.height + 14f), whiteTexture);
+        GUI.color = Color.white;
     }
 
     private void DrawViralMomentInteractionPanel(Rect rect, bool interactive)
@@ -3923,19 +4860,23 @@ public sealed partial class ShowMeTheRapDemo
                 Mathf.Max(0f, viralActiveMomentNode.time - viralSongTime);
             var timingReady = interactive && viralMomentInteractionState ==
                               ViralMomentInteractionState.TimingResponse;
+            var timingPrompt = timingReady &&
+                               Time.unscaledTime < viralRhythmJudgementUntil
+                ? viralRhythmJudgement
+                : ViralMomentTimingPrompt();
             var header = !interactive
                 ? SettingsText("关键 MOMENT 会随机出现 3 张动作牌",
                     "EACH KEY MOMENT DEALS 3 RANDOM MOVE CARDS")
                 : "🔥 MOMENT  //  " +
                   ViralMomentTypeLabel(viralActiveMomentNode) + "  //  " +
                   (timingReady
-                      ? SettingsText("点击上方节奏杆卡点", "CLICK THE RAIL TO HIT")
+                      ? timingPrompt
                       : SettingsText("选一张动作牌", "PICK A MOVE")) + "  //  " +
                   cardCountdown.ToString("0.0") + "s";
             GUI.Label(new Rect(rect.x + 4f, rect.y, rect.width - 8f, 22f),
                 header, new GUIStyle(phoneContactNameStyle)
                 {
-                    fontSize = 11,
+                    fontSize = 13,
                     alignment = TextAnchor.MiddleCenter,
                     normal = { textColor = interactive ? beatRose : Color.white }
                 });
@@ -3954,7 +4895,10 @@ public sealed partial class ShowMeTheRapDemo
         if (viralMomentInteractionState ==
             ViralMomentInteractionState.Resolving)
         {
-            var headline = viralLastTimingGrade == ViralTimingGrade.Perfect &&
+            var headline = viralLastHypeChange < 0f
+                ? SettingsText("观众没接住这个选择",
+                    "THE CHAT DIDN'T WANT THAT")
+                : viralLastTimingGrade == ViralTimingGrade.Perfect &&
                            viralLastMomentScore >= 900
                 ? SettingsText("🔥 这个瞬间正在出圈",
                     "🔥 THIS MOMENT IS GOING VIRAL")
@@ -3969,8 +4913,9 @@ public sealed partial class ShowMeTheRapDemo
             {
                 fontSize = 18,
                 alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = viralLastTimingGrade ==
-                    ViralTimingGrade.Perfect ? beatRose : Color.white }
+                normal = { textColor = viralLastHypeChange < 0f ? warning :
+                    viralLastTimingGrade == ViralTimingGrade.Perfect
+                        ? beatRose : Color.white }
             });
             GUI.color = beatIce;
             GUI.Label(new Rect(rect.x, rect.y + rect.height * .58f,
@@ -4018,45 +4963,69 @@ public sealed partial class ShowMeTheRapDemo
             selected ? acid : hovered ? beatRose :
                 new Color(.16f, .12f, .22f));
         GUI.color = acid;
+        var keyStyle = new GUIStyle(subtitleStyle)
+        {
+            fontSize = 15,
+            alignment = TextAnchor.MiddleLeft
+        };
+        ClearViralCardStyleBackgrounds(keyStyle);
         GUI.Label(new Rect(rect.x + 9f, rect.y + 5f, 24f, 20f), key,
-            new GUIStyle(subtitleStyle)
-            {
-                fontSize = 13,
-                alignment = TextAnchor.MiddleLeft
-            });
+            keyStyle);
         GUI.color = Color.white;
         if (selected)
+        {
+            var readyStyle = new GUIStyle(phoneNavStyle)
+            {
+                fontSize = 9,
+                alignment = TextAnchor.MiddleRight,
+                normal = { textColor = acid }
+            };
+            ClearViralCardStyleBackgrounds(readyStyle);
             GUI.Label(new Rect(rect.xMax - 51f, rect.y + 5f, 42f, 18f),
-                SettingsText("已选", "READY"),
-                new GUIStyle(phoneNavStyle)
-                {
-                    fontSize = 8,
-                    alignment = TextAnchor.MiddleRight,
-                    normal = { textColor = acid }
-                });
-        DrawViralActionThumbnail(new Rect(rect.x + 12f, rect.y + 20f,
-            rect.width - 24f, Mathf.Max(38f, rect.height * .50f)), action);
-        GUI.Label(new Rect(rect.x + 8f, rect.y + rect.height * .59f,
-                rect.width - 16f, 22f), ViralResponseCardName(cardIndex),
-            new GUIStyle(subtitleStyle)
-            {
-                fontSize = 12,
-                alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = Color.white }
-            });
+                SettingsText("已选", "READY"), readyStyle);
+        }
+        const float cardFooterHeight = 45f;
+        var thumbnailHeight = Mathf.Clamp(
+            rect.height - cardFooterHeight - 22f, 42f, 104f);
+        DrawViralActionThumbnail(new Rect(rect.x + 12f, rect.y + 22f,
+            rect.width - 24f, thumbnailHeight), action);
+        var nameStyle = new GUIStyle(subtitleStyle)
+        {
+            fontSize = 15,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = Color.white }
+        };
+        ClearViralCardStyleBackgrounds(nameStyle);
+        GUI.Label(new Rect(rect.x + 8f, rect.yMax - cardFooterHeight,
+                rect.width - 16f, 24f), ViralResponseCardName(cardIndex),
+            nameStyle);
         GUI.color = beatLavender;
-        GUI.Label(new Rect(rect.x + 8f, rect.y + rect.height * .78f,
+        var descriptionStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.MiddleCenter
+        };
+        ClearViralCardStyleBackgrounds(descriptionStyle);
+        GUI.Label(new Rect(rect.x + 8f, rect.yMax - 22f,
                 rect.width - 16f, 18f), ViralResponseCardDescription(cardIndex),
-            new GUIStyle(phoneNavStyle)
-            {
-                fontSize = 8,
-                alignment = TextAnchor.MiddleCenter
-            });
+            descriptionStyle);
         GUI.color = Color.white;
         if (!interactive) return;
         if (hovered) UseHandCursor(rect);
         if (GUI.Button(rect, GUIContent.none, GUIStyle.none))
             SelectViralResponseCard(cardIndex);
+    }
+
+    private static void ClearViralCardStyleBackgrounds(GUIStyle style)
+    {
+        style.normal.background = null;
+        style.hover.background = null;
+        style.active.background = null;
+        style.focused.background = null;
+        style.onNormal.background = null;
+        style.onHover.background = null;
+        style.onActive.background = null;
+        style.onFocused.background = null;
     }
 
     private string ViralResponseCardName(int cardIndex)
@@ -4105,17 +5074,35 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.color = beatLavender;
         GUI.Label(rect, SettingsText(
-            "判定杆持续运行  ·  选牌后点击上方节奏杆或按空格卡点",
-            "TIMING RAIL ALWAYS RUNS  ·  CLICK THE RAIL OR PRESS SPACE TO HIT"),
+            "粉色 MOMENT 标记碰到绿色判定线时点击  ·  也可按空格",
+            "CLICK WHEN THE PINK MOMENT HITS THE GREEN LINE  ·  OR PRESS SPACE"),
             style);
         GUI.color = Color.white;
+    }
+
+    private string ViralMomentTimingPrompt()
+    {
+        if (viralActiveMomentNode == null)
+            return SettingsText("等待 MOMENT", "WAIT FOR THE MOMENT");
+        var secondsUntil = viralActiveMomentNode.time - viralSongTime;
+        var visibleAhead = ViralTimelineSecondsAcross() *
+                           (1f - ViralTimelineJudgeNormalizedX);
+        if (secondsUntil > visibleAhead)
+            return SettingsText("等待粉色 MOMENT 进入轨道",
+                "WAIT FOR THE PINK MOMENT TO ENTER");
+        if (Mathf.Abs(secondsUntil) <= viralTimingSettings.goodWindow)
+            return SettingsText("现在点击！", "HIT NOW!");
+        if (secondsUntil > viralTimingSettings.goodWindow)
+            return SettingsText("等粉色 MOMENT 到绿色判定线",
+                "WAIT FOR PINK TO REACH GREEN");
+        return SettingsText("立即点击！", "HIT IT!");
     }
 
     private void DrawViralAnimatedJudgement(Rect rect)
     {
         var age = ViralHitFeedbackAge();
-        if (!viralHitFeedbackActive || age < .035f || age > .62f) return;
-        var local = Mathf.Clamp01((age - .035f) / .27f);
+        if (!viralHitFeedbackActive || age < 0f || age > .62f) return;
+        var local = Mathf.Clamp01(age / .27f);
         var startingScale = viralHitFeedbackGrade == ViralTimingGrade.Perfect
             ? .40f : viralHitFeedbackGrade == ViralTimingGrade.Good ? .20f :
                 .10f;
@@ -4163,13 +5150,13 @@ public sealed partial class ShowMeTheRapDemo
         if (viralHitFeedbackGrade == ViralTimingGrade.Perfect ||
             viralHitFeedbackGrade == ViralTimingGrade.Good)
         {
-            DrawViralExpandingHitRing(center, age - .04f,
+            DrawViralExpandingHitRing(center, age,
                 viralHitFeedbackGrade == ViralTimingGrade.Perfect
                     ? .24f : .19f,
                 viralHitFeedbackGrade == ViralTimingGrade.Perfect
                     ? 68f * intensity : 40f * intensity, color, 1f);
             if (viralHitFeedbackGrade == ViralTimingGrade.Perfect)
-                DrawViralExpandingHitRing(center, age - .09f, .24f,
+                DrawViralExpandingHitRing(center, age - .045f, .24f,
                     52f * intensity, Color.white, .62f);
         }
         else if (viralHitFeedbackGrade == ViralTimingGrade.Bad)
@@ -4240,6 +5227,14 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawViralBeatWaveform(Rect rail)
     {
+        if (Event.current != null && Event.current.type == EventType.Repaint)
+        {
+            // This exact song time is what the following waveform and node
+            // markers represent. Keep it until the next presented frame so a
+            // pointer press is judged against what the player could see.
+            viralLastRenderedSongTime = viralSongTime;
+            viralRenderedSongTimeValid = true;
+        }
         GUI.color = new Color(.025f, .018f, .040f, .99f);
         GUI.DrawTexture(rail, whiteTexture);
         GUI.color = new Color(beatLavender.r, beatLavender.g,
@@ -4310,25 +5305,99 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
+    private void DrawViralActiveMomentTarget(Rect rail)
+    {
+        var node = viralActiveMomentNode;
+        if (node == null || node.triggered) return;
+        var judgeX = ViralTimelineJudgeX(rail);
+        var secondsAcross = ViralTimelineSecondsAcross();
+        var goodPixels = viralTimingSettings.goodWindow /
+                         Mathf.Max(.01f, secondsAcross) * rail.width;
+        var perfectPixels = viralTimingSettings.perfectWindow /
+                            Mathf.Max(.01f, secondsAcross) * rail.width;
+
+        // The shaded band makes the actual accepted area visible instead of
+        // asking players to infer a hidden timing window.
+        GUI.color = new Color(acid.r, acid.g, acid.b, .075f);
+        GUI.DrawTexture(new Rect(judgeX - goodPixels, rail.y,
+            goodPixels * 2f, rail.height), whiteTexture);
+        GUI.color = new Color(1f, 1f, 1f, .10f);
+        GUI.DrawTexture(new Rect(judgeX - perfectPixels, rail.y,
+            perfectPixels * 2f, rail.height), whiteTexture);
+
+        var targetX = ViralTimelineXForTime(rail, node.time);
+        var targetVisible = targetX >= rail.x && targetX <= rail.xMax;
+        var targetColor = new Color(1f, .10f, .48f);
+        var markerStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            fontSize = 9,
+            alignment = TextAnchor.MiddleCenter,
+            fontStyle = FontStyle.Bold,
+            normal = { textColor = targetColor }
+        };
+        if (!targetVisible)
+        {
+            if (targetX > rail.xMax)
+            {
+                var secondsUntil = Mathf.Max(0f, node.time - viralSongTime);
+                GUI.color = new Color(targetColor.r, targetColor.g,
+                    targetColor.b, .88f);
+                GUI.DrawTexture(new Rect(rail.xMax - 4f, rail.y + 3f,
+                    4f, rail.height - 6f), whiteTexture);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(rail.xMax - 116f, rail.y + 3f,
+                    108f, 18f), "MOMENT  " + secondsUntil.ToString("0.0") + "s  →",
+                    markerStyle);
+            }
+            GUI.color = Color.white;
+            return;
+        }
+
+        var distanceToJudge = Mathf.Abs(targetX - judgeX);
+        var inGoodWindow = distanceToJudge <= goodPixels;
+        var pulse = .78f + Mathf.Sin(Time.unscaledTime * 13f) * .22f;
+        GUI.color = new Color(targetColor.r, targetColor.g, targetColor.b,
+            inGoodWindow ? pulse * .24f : .13f);
+        GUI.DrawTexture(new Rect(targetX - 12f, rail.y,
+            24f, rail.height), whiteTexture);
+        GUI.color = targetColor;
+        GUI.DrawTexture(new Rect(targetX - 2.5f, rail.y,
+            5f, rail.height), whiteTexture);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(targetX - 42f, rail.y + 1f, 84f, 18f),
+            inGoodWindow ? SettingsText("现在点击", "HIT NOW") : "▼ MOMENT",
+            markerStyle);
+
+        var lineStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 8,
+            alignment = TextAnchor.LowerCenter,
+            normal = { textColor = acid }
+        };
+        GUI.Label(new Rect(judgeX - 42f, rail.yMax - 18f, 84f, 16f),
+            SettingsText("判定线", "HIT LINE"), lineStyle);
+        GUI.color = Color.white;
+    }
+
     private float ViralTimelineSecondsAcross()
     {
         var progress = viralSongDuration <= 0f ? 0f : Mathf.Clamp01(
             viralSongTime / viralSongDuration);
         float baseSecondsAcross;
         if (progress < .12f)
-            baseSecondsAcross = Mathf.Lerp(5.70f, 5.15f,
+            baseSecondsAcross = Mathf.Lerp(4.55f, 4.10f,
                 Mathf.SmoothStep(0f, 1f, progress / .12f));
         else if (progress < .38f)
-            baseSecondsAcross = Mathf.Lerp(5.15f, 4.35f,
+            baseSecondsAcross = Mathf.Lerp(4.10f, 3.48f,
                 Mathf.SmoothStep(0f, 1f, (progress - .12f) / .26f));
         else if (progress < .58f)
-            baseSecondsAcross = Mathf.Lerp(4.35f, 3.65f,
+            baseSecondsAcross = Mathf.Lerp(3.48f, 2.92f,
                 Mathf.SmoothStep(0f, 1f, (progress - .38f) / .20f));
         else if (progress < .82f)
-            baseSecondsAcross = Mathf.Lerp(3.65f, 2.70f,
+            baseSecondsAcross = Mathf.Lerp(2.92f, 2.18f,
                 Mathf.SmoothStep(0f, 1f, (progress - .58f) / .24f));
         else
-            baseSecondsAcross = Mathf.Lerp(2.70f, 2.45f,
+            baseSecondsAcross = Mathf.Lerp(2.18f, 1.98f,
                 Mathf.SmoothStep(0f, 1f, (progress - .82f) / .18f));
 
         // Keep the rail visibly musical instead of scrolling at one mechanical
@@ -4499,6 +5568,7 @@ public sealed partial class ShowMeTheRapDemo
             clipping = TextClipping.Clip,
             normal = { textColor = Color.white }
         };
+        ClearViralCardStyleBackgrounds(style);
         GUI.Label(new Rect(rect.x + 3f, rect.yMax - 21f,
             rect.width - 6f, 18f), ViralActionName(action), style);
         if (hovered && interactive) UseHandCursor(rect);
@@ -4508,9 +5578,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawViralActionThumbnail(Rect rect, int action)
     {
-        GUI.color = new Color(.020f, .018f, .030f, .96f);
-        GUI.DrawTexture(rect, whiteTexture);
-        if (viralActionIconsTexture != null && action >= 0 && action < 6)
+        // The card already supplies its own background. The old opaque
+        // thumbnail backing became a conspicuous black rectangle on hover.
+        if (action == 6)
+        {
+            DrawViralFallActionIcon(rect);
+        }
+        else if (viralActionIconsTexture != null && action >= 0 && action < 6)
         {
             var column = action % 3;
             var topRow = action < 3;
@@ -4533,6 +5607,40 @@ public sealed partial class ShowMeTheRapDemo
                     new Rect(.5f, 0f, .25f, 1f), true);
             }
         }
+        GUI.color = Color.white;
+    }
+
+    private void DrawViralFallActionIcon(Rect rect)
+    {
+        EnsureViralSongCardTextures();
+        var size = Mathf.Min(rect.width, rect.height) * .76f;
+        var figure = new Rect(rect.center.x - size * .5f,
+            rect.center.y - size * .5f, size, size);
+        var previousMatrix = GUI.matrix;
+        GUIUtility.RotateAroundPivot(58f, figure.center);
+        GUI.color = beatIce;
+        GUI.DrawTexture(new Rect(figure.center.x - size * .11f,
+                figure.y + size * .08f, size * .22f, size * .22f),
+            viralCircleMaskTexture, ScaleMode.StretchToFill, true);
+        GUI.DrawTexture(new Rect(figure.center.x - size * .07f,
+            figure.y + size * .30f, size * .14f, size * .37f), whiteTexture);
+        GUI.DrawTexture(new Rect(figure.center.x - size * .30f,
+            figure.y + size * .38f, size * .60f, size * .09f), whiteTexture);
+        GUI.DrawTexture(new Rect(figure.center.x - size * .26f,
+            figure.y + size * .64f, size * .22f, size * .09f), whiteTexture);
+        GUI.DrawTexture(new Rect(figure.center.x + size * .04f,
+            figure.y + size * .64f, size * .28f, size * .09f), whiteTexture);
+        GUI.matrix = previousMatrix;
+
+        GUI.color = beatRose;
+        var impactX = figure.xMax - size * .10f;
+        var impactY = figure.yMax - size * .13f;
+        GUI.DrawTexture(new Rect(impactX, impactY, size * .25f, 3f),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(impactX + size * .04f,
+            impactY - size * .12f, 3f, size * .11f), whiteTexture);
+        GUI.DrawTexture(new Rect(impactX + size * .15f,
+            impactY - size * .09f, 3f, size * .09f), whiteTexture);
         GUI.color = Color.white;
     }
 
@@ -4581,7 +5689,8 @@ public sealed partial class ShowMeTheRapDemo
         if (viralInfluencerFramesTexture == null)
         {
             DrawReleaseCommentAvatar(new Rect(rect.x + 3f, rect.y + 3f,
-                rect.width - 6f, rect.height - 6f), "@WAVY_J", beatLavender);
+                rect.width - 6f, rect.height - 6f),
+                "KID VIRAL", beatLavender);
             return;
         }
         GUI.color = Color.white;
@@ -4646,9 +5755,7 @@ public sealed partial class ShowMeTheRapDemo
         var metadata = viralSelectedSong >= 0
             ? $"BPM  {ViralSongBpm(viralSelectedSong)}\n" +
               SettingsText("时长", "DURATION") + "  " +
-              Mathf.RoundToInt(ViralChallengeSongDuration()) + "s\n" +
-              SettingsText("节点来源  已保存的 5×16 Beat Pattern",
-                  "NODES  SAVED 5×16 BEAT PATTERN")
+              Mathf.RoundToInt(ViralChallengeSongDuration()) + "s"
             : SettingsText("从左侧选择一首已发布歌曲。",
                 "CHOOSE A RELEASED TRACK ON THE LEFT.");
         GUI.color = beatLavender;
@@ -4663,21 +5770,36 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
 
         var rulesY = panel.y + 286f;
+        var rulesTitleStyle = new GUIStyle(panelTitle)
+        {
+            fontSize = 18,
+            fontStyle = FontStyle.Bold,
+            normal = { textColor = Color.white }
+        };
         GUI.Label(new Rect(panel.x + 16f, rulesY,
-            panel.width - 32f, 24f),
-            SettingsText("玩法", "HOW TO PLAY"), panelTitle);
-        GUI.color = new Color(.77f, .73f, .82f);
-        GUI.Label(new Rect(panel.x + 16f, rulesY + 35f,
-            panel.width - 32f, 170f),
+            panel.width - 32f, 28f),
+            SettingsText("玩法", "HOW TO PLAY"), rulesTitleStyle);
+        var rulesCard = new Rect(panel.x + 12f, rulesY + 34f,
+            panel.width - 24f, 190f);
+        DrawViralRoundedPanel(rulesCard,
+            new Color(.035f, .026f, .052f, .96f),
+            new Color(.30f, .20f, .39f, .92f));
+        var rulesStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            wordWrap = true,
+            fontSize = 15,
+            fontStyle = FontStyle.Normal,
+            normal = { textColor = new Color(.95f, .93f, .97f) }
+        };
+        ClearViralCardStyleBackgrounds(rulesStyle);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rulesCard.x + 14f, rulesCard.y + 11f,
+            rulesCard.width - 28f, rulesCard.height - 20f),
             SettingsText(
                 "• 普通段落自动表演，观察弹幕正在期待什么\n\n• MOMENT 出现时从随机 3 张回应牌中选一张\n\n• 判定杆全程运行，选牌后点击节奏杆或按空格卡点\n\n• 观众反应会告诉你这次内容是否成立",
                 "• WATCH CHAT TRENDS DURING AUTOMATIC SECTIONS\n\n• PICK 1 OF 3 RANDOM RESPONSE CARDS AT A MOMENT\n\n• LAND ONE SHORT TIMING WINDOW\n\n• LET THE CHAT TELL YOU IF THE CONTENT WORKED"),
-            new GUIStyle(phoneNavStyle)
-            {
-                alignment = TextAnchor.UpperLeft,
-                wordWrap = true,
-                fontSize = 11
-            });
+            rulesStyle);
         GUI.color = Color.white;
 
         var publish = new Rect(panel.x + 16f, panel.yMax - 72f,
@@ -4755,7 +5877,8 @@ public sealed partial class ShowMeTheRapDemo
             ViralCompactNumber(viralViewers), numberStyle);
 
         GUI.Label(new Rect(panel.x + 16f, panel.y + 166f,
-            panel.width - 32f, 24f), "HYPE", phoneContactNameStyle);
+            panel.width - 32f, 24f),
+            SettingsText("直播热度", "LIVE HYPE"), phoneContactNameStyle);
         var hypeBar = new Rect(panel.x + 16f, panel.y + 198f,
             panel.width - 70f, 18f);
         GUI.color = new Color(.08f, .07f, .11f);
@@ -5067,8 +6190,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawViralChallengeLive()
     {
+        var rhythmPanel = new Rect(8f, 446f, 1164f, 306f);
         DrawViralChallengeHeader(false);
-        var stagePanel = new Rect(8f, 78f, 1164f, 397f);
+        var stagePanel = new Rect(8f, 78f, 1164f, 360f);
         DrawViralPanel(stagePanel, new Color(.010f, .008f, .018f, .98f),
             new Color(.22f, .12f, .30f));
         var room = new Rect(stagePanel.x + 5f, stagePanel.y + 5f,
@@ -5077,6 +6201,8 @@ public sealed partial class ShowMeTheRapDemo
         DrawViralRoomHitFlash(room);
         DrawViralCompactPerformers(room);
         DrawViralLiveComments(room);
+        DrawViralHypeStateBanner(room);
+        DrawViralLiveInstructionOverlay(room);
 
         var livePulse = .70f + Mathf.Sin(Time.unscaledTime * 7f) * .28f;
         GUI.color = new Color(1f, .08f, .20f, livePulse);
@@ -5092,24 +6218,190 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(room.xMax - 70f, room.y + 7f, 56f, 22f),
             "LIVE", liveStyle);
 
-        var flow = new Rect(room.x + room.width * .38f,
-            room.yMax - 52f, 126f, 30f);
+        var flow = new Rect(room.center.x - 110f,
+            room.yMax - 52f, 220f, 30f);
+        var hypeBand = ViralHypePolicy.Band(viralHype);
+        var flowColor = hypeBand == ViralHypeBand.Viral ? warning :
+            hypeBand == ViralHypeBand.Hot ? beatRose : beatLavender;
         DrawViralRoundedPanel(flow, new Color(.018f, .015f, .026f, .92f),
-            viralSuccessStreak >= 8 ? acid : beatLavender);
+            flowColor);
         var flowStyle = new GUIStyle(phoneContactNameStyle)
         {
             fontSize = 14,
             alignment = TextAnchor.MiddleCenter,
-            normal = { textColor = viralSuccessStreak >= 8 ? acid :
-                Color.white }
+            normal = { textColor = flowColor }
         };
-        GUI.Label(flow, "HYPE ×" + Mathf.Max(0, viralSuccessStreak),
-            flowStyle);
+        GUI.Label(flow, ViralHypeBandLabel(hypeBand), flowStyle);
         DrawViralAnimatedJudgement(new Rect(room.center.x - 122f,
             room.yMax - 90f, 244f, 36f));
         DrawViralFloatingFeedback(room, room.y + 120f);
+        DrawViralRightHypeMeter(room);
 
-        DrawViralRhythmChallenge(new Rect(8f, 483f, 1164f, 269f));
+        DrawViralRhythmChallenge(rhythmPanel);
+    }
+
+    private void DrawViralLiveInstructionOverlay(Rect room)
+    {
+        var age = Time.unscaledTime - viralLiveStartedAt;
+        if (age < 0f || age > 8.5f) return;
+        var fade = age > 7.5f ? 1f - (age - 7.5f) : 1f;
+        var panel = new Rect(room.center.x - 350f, room.y + 18f,
+            700f, 72f);
+        DrawViralRoundedPanel(panel,
+            new Color(.025f, .010f, .038f, .96f * fade),
+            new Color(beatRose.r, beatRose.g, beatRose.b, fade));
+
+        var title = new GUIStyle(phoneContactNameStyle)
+        {
+            fontSize = 11,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = new Color(beatRose.r, beatRose.g,
+                beatRose.b, fade) }
+        };
+        ClearViralCardStyleBackgrounds(title);
+        GUI.Label(new Rect(panel.x + 10f, panel.y + 5f,
+            panel.width - 20f, 18f),
+            SettingsText("🔥 直播玩法", "🔥 HOW TO MAKE A MOMENT"), title);
+
+        var guide = new GUIStyle(subtitleStyle)
+        {
+            fontSize = 16,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = new Color(1f, 1f, 1f, fade) }
+        };
+        ClearViralCardStyleBackgrounds(guide);
+        GUI.Label(new Rect(panel.x + 14f, panel.y + 23f,
+                panel.width - 28f, 27f),
+            SettingsText(
+                "看懂弹幕期待  →  选择让观众兴奋的反应  →  卡上节拍",
+                "READ THE ROOM  →  EXCITE THE CROWD  →  HIT THE BEAT"),
+            guide);
+
+        var footer = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = new Color(acid.r, acid.g, acid.b, fade) }
+        };
+        ClearViralCardStyleBackgrounds(footer);
+        GUI.Label(new Rect(panel.x + 14f, panel.y + 50f,
+                panel.width - 28f, 17f),
+            SettingsText("选对观众想看的内容，热度才会上升",
+                "MATCH WHAT CHAT WANTS TO RAISE LIVE HYPE"), footer);
+        GUI.color = Color.white;
+    }
+
+    private void DrawViralRightHypeMeter(Rect room)
+    {
+        var panel = new Rect(room.xMax - 184f, room.y + 48f, 164f, 246f);
+        var band = ViralHypePolicy.Band(viralHype);
+        var color = band == ViralHypeBand.Viral ? warning :
+            band == ViralHypeBand.Hot ? beatRose :
+            band == ViralHypeBand.Cold ? new Color(.60f, .53f, .68f) :
+            beatLavender;
+        var pulse = band == ViralHypeBand.Viral
+            ? .74f + Mathf.Sin(Time.unscaledTime * 10f) * .24f : 1f;
+        var changeAge = Time.unscaledTime - viralLastHypeChangeAt;
+        var changeFlash = changeAge >= 0f && changeAge < .30f
+            ? 1f - changeAge / .30f : 0f;
+        var fill = new Color(.016f + changeFlash * .08f,
+            .012f, .026f + changeFlash * .05f, .94f);
+        DrawViralRoundedPanel(panel, fill,
+            new Color(color.r, color.g, color.b, pulse));
+
+        var title = new GUIStyle(phoneContactNameStyle)
+        {
+            fontSize = 13,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = Color.white }
+        };
+        GUI.Label(new Rect(panel.x + 8f, panel.y + 8f,
+            panel.width - 16f, 24f),
+            SettingsText("直播热度", "LIVE HYPE"), title);
+        GUI.Label(new Rect(panel.x + 8f, panel.y + 30f,
+            panel.width - 16f, 42f), Mathf.RoundToInt(viralHype) + "%",
+            new GUIStyle(titleStyle)
+            {
+                fontSize = 31,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = color }
+            });
+
+        var bar = new Rect(panel.x + 20f, panel.y + 80f, 38f, 138f);
+        GUI.color = new Color(.055f, .048f, .075f, 1f);
+        GUI.DrawTexture(bar, whiteTexture);
+        var filledHeight = bar.height * Mathf.Clamp01(viralHype / 100f);
+        GUI.color = new Color(color.r, color.g, color.b, pulse);
+        GUI.DrawTexture(new Rect(bar.x, bar.yMax - filledHeight,
+            bar.width, filledHeight), whiteTexture);
+        for (var segment = 1; segment < 10; segment++)
+        {
+            GUI.color = new Color(.02f, .016f, .03f, .68f);
+            var y = bar.y + bar.height * segment / 10f;
+            GUI.DrawTexture(new Rect(bar.x, y, bar.width, 2f), whiteTexture);
+        }
+
+        GUI.color = color;
+        GUI.Label(new Rect(panel.x + 68f, panel.y + 87f,
+            panel.width - 76f, 40f), ViralHypeBandLabel(band),
+            new GUIStyle(phoneNavStyle)
+            {
+                fontSize = 11,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                normal = { textColor = color }
+            });
+        if (changeAge >= 0f && changeAge < 2.4f &&
+            Mathf.Abs(viralLastHypeChange) >= .5f)
+        {
+            var positive = viralLastHypeChange > 0f;
+            GUI.color = positive ? acid : warning;
+            GUI.Label(new Rect(panel.x + 68f, panel.y + 137f,
+                panel.width - 76f, 44f),
+                (positive ? "▲ +" : "▼ ") +
+                Mathf.RoundToInt(viralLastHypeChange),
+                new GUIStyle(subtitleStyle)
+                {
+                    fontSize = 21,
+                    alignment = TextAnchor.MiddleCenter,
+                    normal = { textColor = positive ? acid : warning }
+                });
+        }
+        GUI.color = new Color(.78f, .74f, .82f);
+        GUI.Label(new Rect(panel.x + 66f, panel.y + 189f,
+            panel.width - 72f, 34f),
+            SettingsText("观众气氛", "CROWD\nENERGY"),
+            new GUIStyle(phoneNavStyle)
+            {
+                fontSize = 9,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true
+            });
+        GUI.color = Color.white;
+    }
+
+    private void DrawViralHypeStateBanner(Rect room)
+    {
+        if (Time.unscaledTime >= viralHypeStateBannerUntil ||
+            string.IsNullOrEmpty(viralHypeStateBanner)) return;
+        var remaining = viralHypeStateBannerUntil - Time.unscaledTime;
+        var alpha = Mathf.Clamp01(remaining / .42f);
+        var band = ViralHypePolicy.Band(viralTargetHype);
+        var color = band == ViralHypeBand.Viral ? warning :
+            band == ViralHypeBand.Hot ? beatRose :
+            band == ViralHypeBand.Cold ? new Color(.66f, .58f, .72f) : acid;
+        var scalePulse = band == ViralHypeBand.Viral
+            ? Mathf.Sin(Time.unscaledTime * 11f) * 2f : 0f;
+        var style = new GUIStyle(titleStyle)
+        {
+            fontSize = Mathf.RoundToInt((band == ViralHypeBand.Viral
+                ? 24f : 18f) + scalePulse),
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = new Color(color.r, color.g, color.b,
+                alpha) }
+        };
+        GUI.Label(new Rect(room.x + room.width * .25f, room.y + 22f,
+            room.width * .50f, 42f), viralHypeStateBanner, style);
     }
 
     private void DrawViralCompactPerformers(Rect room)
@@ -5333,8 +6625,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (viralHitFeedbackGrade != ViralTimingGrade.Perfect) return;
         var age = ViralHitFeedbackAge();
-        if (age < .04f || age > .18f) return;
-        var progress = Mathf.Clamp01((age - .04f) / .14f);
+        if (age < 0f || age > .14f) return;
+        var progress = Mathf.Clamp01(age / .14f);
         var nodeIntensity = ViralHitNodeIntensity();
         var flash = (1f - progress) * .10f * nodeIntensity;
         var color = viralHitFeedbackNodeType == ViralNodeType.Viral
@@ -5455,7 +6747,7 @@ public sealed partial class ShowMeTheRapDemo
             if (!player)
             {
                 // The influencer sheet contains more horizontal breathing
-                // room than the player sheet. Correct it here so WAVY J keeps
+                // room than the player sheet. Correct it here so KID VIRAL keeps
                 // a natural body proportion wherever the shared renderer is
                 // used.
                 var correctedWidth = rect.width * 1.25f;
