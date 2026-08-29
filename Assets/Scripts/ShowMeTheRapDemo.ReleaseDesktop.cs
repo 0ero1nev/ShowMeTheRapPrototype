@@ -457,8 +457,9 @@ public sealed partial class ShowMeTheRapDemo
     {
         var values = file == null
             ? new[] { "--", "--", "--", "--", "--", "--" }
-            : new[] { file.displayName, file.clip == null ? "--:--" : TimeSpan.FromSeconds(file.clip.length).ToString(@"mm\:ss"),
-                file.bpm > 0 ? file.bpm.ToString("0") : "--", "Dm", "Boom Bap",
+            : new[] { ReactionDisplayTitle(file), file.clip == null ? "--:--" : TimeSpan.FromSeconds(file.clip.length).ToString(@"mm\:ss"),
+                file.bpm > 0 ? file.bpm.ToString("0") : "--", "Dm",
+                string.IsNullOrWhiteSpace(ReactionFakeGenre(file)) ? "Boom Bap" : ReactionFakeGenre(file),
                 file.clip == null ? "--" : (file.clip.samples * file.clip.channels * 2f / 1048576f).ToString("0.0") + " MB" };
         var labels = SettingsText("文件名:|时长:|BPM:|KEY:|风格:|大小:",
             "FILE:|LENGTH:|BPM:|KEY:|STYLE:|SIZE:").Split('|');
@@ -485,7 +486,7 @@ public sealed partial class ShowMeTheRapDemo
         DrawReleaseDesktopCover(ReleaseDesktopRect(56, 177, 335, 270));
         var master = SelectedReleaseMusicFile();
         ReleaseDesktopLabel(ReleaseDesktopRect(57, 465, 620, 40),
-            master?.displayName ?? "FINAL_MASTER.WAV", releaseDesktopHeading);
+            ReactionDisplayTitle(master) ?? "FINAL_MASTER.WAV", releaseDesktopHeading);
         DrawReleaseDesktopInfoRows(master, 52, 511, 535);
         ReleaseDesktopPanel(ReleaseDesktopRect(420, 177, 330, 270),
             ReleaseDesktopPaper, new Color(.58f, .53f, .64f));
@@ -752,9 +753,11 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText("综合", "OVERALL"), ReleaseOverallScore, beatRose);
         DrawReleaseDesktopRewards(ReleaseDesktopRect(60, 604, 310, 67));
         var master = SelectedReleaseMusicFile();
+        var publicGenre = string.IsNullOrWhiteSpace(ReactionFakeGenre(master))
+            ? "Boom Bap" : ReactionFakeGenre(master);
         ReleaseDesktopLabel(ReleaseDesktopRect(51, 700, 335, 105),
-            SettingsText($"歌曲名：　{master?.displayName}\n发布者：　Rapordie\n发布类型：{(freeSessionMode ? "自由发布" : "任务发布")}\n发布到：　UNDERGO BBS",
-                $"SONG:  {master?.displayName}\nARTIST: RAPORDIE\nTYPE: {(freeSessionMode ? "FREE" : "TASK")}\nNODE: UNDERGO BBS"),
+            SettingsText($"歌曲名：　{ReactionDisplayTitle(master)}\n发布者：　Rapordie\n假流派：　{publicGenre}\n发布到：　UNDERGO BBS",
+                $"SONG:  {ReactionDisplayTitle(master)}\nARTIST: RAPORDIE\nGENRE: {publicGenre}\nNODE: UNDERGO BBS"),
             releaseDesktopSmall);
 
         var online = Mathf.Clamp(18 + releaseCommentTarget * 4 + (undergroundChartRank > 0 ? 12 : 0), 18, 199);

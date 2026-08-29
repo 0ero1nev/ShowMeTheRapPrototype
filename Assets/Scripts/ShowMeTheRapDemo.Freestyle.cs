@@ -20,15 +20,6 @@ public sealed partial class ShowMeTheRapDemo
         Result
     }
 
-    private enum FreestyleHostReaction
-    {
-        GoodHit,
-        FireBar,
-        WeakBar,
-        MissedWord,
-        TimeUp
-    }
-
     private readonly FreestyleScoreConfig freestyleScoreConfig =
         new FreestyleScoreConfig();
     private List<FreestyleWord> freestyleWords = new List<FreestyleWord>();
@@ -104,7 +95,7 @@ public sealed partial class ShowMeTheRapDemo
     private GUIStyle freestyleActionMetaStyle;
     private GUIStyle freestyleActionLabelStyle;
 
-    private void StartFreestyleInvite()
+    private void StartFreestyleInvite(bool saveImmediately = true)
     {
         if (!FreestyleStoryPrerequisitesComplete())
         {
@@ -115,6 +106,7 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
         CancelRecordingForNavigation();
+        resumeFreestyleAfterCareerLoad = false;
         careerEventPending = false;
         careerEventResolved = false;
         phoneOpen = false;
@@ -150,6 +142,16 @@ public sealed partial class ShowMeTheRapDemo
         EnsureFreestyleTypingAudio();
         PlayFreestyleRadioBgm(true);
         status = Loc("freestyle.status.invite");
+        if (saveImmediately)
+            SaveCareerProgress();
+    }
+
+    private void ResumeFreestyleAfterCareerLoadIfReady()
+    {
+        // Initial loading happens behind the title screen. Wait until CONTINUE
+        // is chosen so the radio music and intro do not run under the menu.
+        if (!resumeFreestyleAfterCareerLoad || titleScreenOpen) return;
+        StartFreestyleInvite(false);
     }
 
     private void StartFreestyleWriting()
@@ -274,9 +276,10 @@ public sealed partial class ShowMeTheRapDemo
     private void ConfigureFreestyleFeedback(FreestyleBarAnalysis analysis,
         bool timedOut)
     {
+        freestyleHostReaction = FreestyleFeedbackPolicy.SelectHostReaction(
+            analysis, timedOut);
         if (timedOut && string.IsNullOrWhiteSpace(analysis.playerLine))
         {
-            freestyleHostReaction = FreestyleHostReaction.TimeUp;
             PlayFreestyleReactionSfx(freestyleHostReaction);
             freestyleFeedbackHeadline = Loc("freestyle.feedback.time_up");
             freestyleFeedbackDetail = Loc(
@@ -286,7 +289,6 @@ public sealed partial class ShowMeTheRapDemo
 
         if (!analysis.wordPresent)
         {
-            freestyleHostReaction = FreestyleHostReaction.MissedWord;
             PlayFreestyleReactionSfx(freestyleHostReaction);
             freestyleFeedbackHeadline = Loc("freestyle.feedback.word_missed");
             freestyleFeedbackDetail = FreestyleFeedbackWithRhyme(
@@ -296,7 +298,6 @@ public sealed partial class ShowMeTheRapDemo
 
         if (!analysis.meaningfulUse)
         {
-            freestyleHostReaction = FreestyleHostReaction.MissedWord;
             PlayFreestyleReactionSfx(freestyleHostReaction);
             freestyleFeedbackHeadline = Loc("freestyle.feedback.no_bar");
             freestyleFeedbackDetail = FreestyleFeedbackWithRhyme(
@@ -308,7 +309,6 @@ public sealed partial class ShowMeTheRapDemo
 
         if (analysis.creativeUse)
         {
-            freestyleHostReaction = FreestyleHostReaction.FireBar;
             PlayFreestyleReactionSfx(freestyleHostReaction);
             freestyleFeedbackHeadline = LocFormat("freestyle.feedback.fire",
                 Mathf.RoundToInt(analysis.wordplayScore));
@@ -319,9 +319,6 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
 
-        freestyleHostReaction = analysis.barQualityScore >= 11f
-            ? FreestyleHostReaction.GoodHit
-            : FreestyleHostReaction.WeakBar;
         PlayFreestyleReactionSfx(freestyleHostReaction);
         freestyleFeedbackHeadline = Loc("freestyle.feedback.word_hit");
         freestyleFeedbackDetail = analysis.rhymeBonus > 0f
@@ -364,7 +361,7 @@ public sealed partial class ShowMeTheRapDemo
         freestyleHostReaction = FreestyleHostReaction.MissedWord;
         freestyleInputFocusPending = true;
         status = LocFormat("freestyle.status.skip_used",
-            UsesEnglishContent() ? replacement.wordEN : replacement.wordCN);
+            replacement.DisplayText(UsesEnglishContent()));
     }
 
     private void PrepareFreestyleOneTake()
@@ -805,6 +802,10 @@ public sealed partial class ShowMeTheRapDemo
 
     private void FinishFreestyleChallenge()
     {
+        // Result actions and Escape can be received in adjacent IMGUI events.
+        // Completion must be idempotent or the reward can be granted twice.
+        if (freestyleStoryComplete) return;
+
         StopFreestyleRadioBgm();
         var fanReward = 7 + Mathf.Max(0, (freestyleFinalScore - 50) / 5);
         cash += 80;
@@ -825,13 +826,28 @@ public sealed partial class ShowMeTheRapDemo
         taskUnread = true;
         contactsUnread = true;
         StopMicrophoneInput();
+
+        // Activate UNKNOWN now, while this result is being committed. The old
+        // flow only left a pending bit for a later studio OnGUI pass; returning
+        // through Escape or a hot reload could therefore strand the story
+        // between Freestyle and TRACK 05 without ever showing the message.
+        ActivateTrack05Invite(false);
         status = LocFormat("freestyle.status.complete", fanReward);
+        SaveCareerProgress();
     }
 
     private void ExitFreestyleToStudio()
     {
-        if (freestylePhase != FreestylePhase.Intro &&
-            freestylePhase != FreestylePhase.Result)
+        if (freestylePhase == FreestylePhase.Result)
+        {
+            // Once the one-take has produced a result, Back/Escape is another
+            // way of leaving the result screen, not a cancellation. Commit the
+            // same reward and next-story message as CLAIM & RETURN.
+            FinishFreestyleChallenge();
+            return;
+        }
+
+        if (freestylePhase != FreestylePhase.Intro)
         {
             status = Loc("freestyle.status.in_progress");
             return;
@@ -842,6 +858,7 @@ public sealed partial class ShowMeTheRapDemo
         stage = Stage.Brief;
         phoneOpen = false;
         status = Loc("freestyle.status.back");
+        SaveCareerProgress();
     }
 
     private void PlayFreestyleRadioBgm(bool restart)
@@ -1446,11 +1463,9 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(wordPanel.xMax - 92f, wordPanel.y + 16f,
             64f, 42f), remaining.ToString("00"), freestyleHeaderStyle);
         GUI.color = Color.white;
-        GUI.Label(new Rect(wordPanel.x + 24f, wordPanel.y + 76f,
-            wordPanel.width - 48f, 54f), word.wordEN, freestyleWordStyle);
-        GUI.color = beatRose;
-        GUI.Label(new Rect(wordPanel.x + 24f, wordPanel.y + 136f,
-            wordPanel.width - 48f, 40f), word.wordCN, freestyleWordStyle);
+        GUI.Label(new Rect(wordPanel.x + 24f, wordPanel.y + 82f,
+                wordPanel.width - 48f, 84f),
+            word.DisplayText(UsesEnglishContent()), freestyleWordStyle);
         GUI.color = beatLavender;
         GUI.Label(new Rect(wordPanel.x + 24f, wordPanel.y + 194f,
                 wordPanel.width - 48f, 58f),
@@ -1814,6 +1829,14 @@ public sealed partial class ShowMeTheRapDemo
             richText = true,
             padding = new RectOffset(0, 0, 0, 0)
         };
+        var resultStyle = new GUIStyle(freestyleActionMetaStyle)
+        {
+            fontSize = 8,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleRight,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
         var liveMatchedIndex = -1;
         var liveRhyme = freestylePhase == FreestylePhase.Writing &&
                         TryFindFreestyleRhymeMatch(freestyleInput,
@@ -1822,27 +1845,54 @@ public sealed partial class ShowMeTheRapDemo
         {
             var slot = new Rect(rect.x + 12f + index * (width + gap),
                 rect.y + 11f, width, rect.height - 22f);
-            var active = index == freestyleRound;
-            var submitted = index < freestyleRound &&
-                            index < freestyleAnalyses.Count;
-            var submittedLine = submitted && freestyleAnalyses[index] != null
-                ? freestyleAnalyses[index].playerLine : "";
+            var analysis = index < freestyleAnalyses.Count
+                ? freestyleAnalyses[index] : null;
+            var submitted = analysis != null;
+            var active = index == freestyleRound && !submitted;
+            var successful = submitted &&
+                             FreestyleFeedbackPolicy.IsSuccessfulHit(analysis);
+            var submittedLine = submitted ? analysis.playerLine : "";
             var matched = submitted &&
                           (FreestyleBarParticipatesInRhyme(index) ||
                            liveRhyme && liveMatchedIndex == index);
             var activeRhyme = active && liveRhyme;
-            var accent = active ? beatIce : beatLavender;
+            var accent = successful ? acid : submitted ? warning :
+                active ? beatIce : beatLavender;
             DrawFreestyleInset(slot, accent);
+            if (submitted)
+            {
+                GUI.color = new Color(accent.r, accent.g, accent.b, .09f);
+                GUI.DrawTexture(new Rect(slot.x + 2f, slot.y + 2f,
+                    slot.width - 4f, slot.height - 4f), whiteTexture);
+                GUI.color = new Color(accent.r, accent.g, accent.b, .90f);
+                GUI.DrawTexture(new Rect(slot.x, slot.yMax - 2f,
+                    slot.width, 2f), whiteTexture);
+                GUI.DrawTexture(new Rect(slot.xMax - 2f, slot.y, 2f,
+                    slot.height), whiteTexture);
+            }
 
             var target = index < freestyleWords.Count && index <= freestyleRound
-                ? UsesEnglishContent() ? freestyleWords[index].wordEN
-                    : freestyleWords[index].wordCN
+                ? freestyleWords[index].DisplayText(UsesEnglishContent())
                 : "???";
-            GUI.color = active ? beatIce : submitted
-                ? new Color(.72f, .67f, .76f) : new Color(.34f, .31f, .38f);
+            GUI.color = successful ? acid : submitted ? warning :
+                active ? beatIce : new Color(.34f, .31f, .38f);
+            var headerWidth = submitted ? slot.width - 128f : slot.width - 20f;
             GUI.Label(new Rect(slot.x + 10f, slot.y + 2f,
-                slot.width - 20f, 17f), $"{index + 1:00}  {target}",
+                headerWidth, 17f), $"{index + 1:00}  {target}",
                 headerStyle);
+            if (submitted)
+            {
+                var resultLabel = successful
+                    ? Loc("freestyle.feedback.word_hit")
+                    : analysis.timedOut &&
+                      string.IsNullOrWhiteSpace(analysis.playerLine)
+                        ? Loc("freestyle.feedback.time_up")
+                        : !analysis.wordPresent
+                            ? Loc("freestyle.feedback.word_missed")
+                            : Loc("freestyle.feedback.no_bar");
+                GUI.Label(new Rect(slot.xMax - 116f, slot.y + 2f,
+                    106f, 17f), resultLabel, resultStyle);
+            }
 
             var sentence = submitted
                 ? string.IsNullOrWhiteSpace(submittedLine)
@@ -1855,8 +1905,9 @@ public sealed partial class ShowMeTheRapDemo
                 sentence = HighlightFreestyleRhymeToken(sentence, true);
             else
                 sentence = EscapeRichText(sentence);
-            GUI.color = active ? Color.white : submitted
-                ? new Color(.78f, .75f, .82f) : new Color(.30f, .28f, .34f);
+            GUI.color = successful ? Color.white : submitted
+                ? new Color(1f, .72f, .76f) : active ? Color.white :
+                new Color(.30f, .28f, .34f);
             GUI.Label(new Rect(slot.x + 10f, slot.y + 20f,
                 slot.width - 20f, slot.height - 23f), sentence,
                 sentenceStyle);
@@ -2592,7 +2643,7 @@ public sealed partial class ShowMeTheRapDemo
             var prompt = freestyleWords[index];
             if (prompt != null)
             {
-                word = UsesEnglishContent() ? prompt.wordEN : prompt.wordCN;
+                word = prompt.DisplayText(UsesEnglishContent());
                 multiplier = prompt.scoreMultiplier;
             }
         }

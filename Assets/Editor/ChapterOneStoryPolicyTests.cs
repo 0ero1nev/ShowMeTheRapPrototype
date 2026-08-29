@@ -97,6 +97,25 @@ public sealed class ChapterOneStoryPolicyTests
     }
 
     [Test]
+    public void FirstDemoStopsAtFeyaAndNeverUnlocksChapterTwo()
+    {
+        Assert.That(ChapterOneStoryPolicy.FirstDemoEndsAfterChapterOne,
+            Is.True);
+        Assert.That(ChapterOneStoryPolicy
+            .ShouldShowChapterOneCompletionSurvey(true), Is.True);
+        Assert.That(ChapterOneStoryPolicy
+            .ShouldShowChapterOneCompletionSurvey(false), Is.False);
+        Assert.That(ChapterOneStoryPolicy
+            .ShouldStartInternetEpilogue(true, false), Is.False);
+        Assert.That(ChapterOneStoryPolicy
+            .CanAccessInternetChapter(true, false), Is.False,
+            "An old unlocked save must not expose chapter two.");
+        Assert.That(ChapterOneStoryPolicy
+            .CanAccessInternetChapter(false, true), Is.False,
+            "Editor debug access must respect the first-demo boundary.");
+    }
+
+    [Test]
     public void DreamHoldsTheNextBriefUntilDissActuallyFinishes()
     {
         Assert.That(ChapterOneStoryPolicy.ShouldHoldDreamUntilDiss(true, false),
@@ -190,6 +209,32 @@ public sealed class ChapterOneStoryPolicyTests
             ChapterOneStoryPolicy.ShouldCommitCareerCheckpointAfterRelease(
                 false, false, false),
             Is.False);
+    }
+
+    [Test]
+    public void ActiveFreestyleSessionResumesInsteadOfReturningToHeartbreak()
+    {
+        Assert.That(ChapterOneStoryPolicy.ShouldResumeFreestyleAfterLoad(
+            16, true, false, true, 0, false, false, true), Is.True);
+        Assert.That(ChapterOneStoryPolicy.ShouldResumeFreestyleAfterLoad(
+            16, false, false, true, 0, false, false, true), Is.False,
+            "A current save must respect an intentional return to the studio.");
+        Assert.That(ChapterOneStoryPolicy.ShouldResumeFreestyleAfterLoad(
+            16, true, true, true, 0, false, false, true), Is.False,
+            "A completed appearance must advance to TRACK 05.");
+    }
+
+    [Test]
+    public void V15AcceptedFreestyleInviteRepairsWithoutReplayingHeartbreak()
+    {
+        Assert.That(ChapterOneStoryPolicy.ShouldResumeFreestyleAfterLoad(
+            15, false, false, true, 0, false, false, true), Is.True);
+        Assert.That(ChapterOneStoryPolicy.ShouldResumeFreestyleAfterLoad(
+            15, false, false, true, 0, true, false, true), Is.False,
+            "An invitation still waiting for acceptance is not an active session.");
+        Assert.That(ChapterOneStoryPolicy.ShouldResumeFreestyleAfterLoad(
+            15, false, false, true, 0, false, false, false), Is.False,
+            "A contradictory save must never bypass story prerequisites.");
     }
 
     private static void AssertStep(ChapterOneStoryProgress progress,

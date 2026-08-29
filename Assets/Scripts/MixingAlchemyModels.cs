@@ -107,6 +107,34 @@ public sealed class MusicFileData
     // its PNG lives under the same local music-library directory.
     public AlbumCoverData albumCover;
 
+    // Generated once at the publication boundary. Store the recursive comment
+    // tree as JSON so Unity's native MonoBehaviour serializer does not expand
+    // CommentEntry.replies to its depth limit during domain reload.
+    public string reactionProfileJson;
+    [NonSerialized] public ReleaseReactionProfile reactionProfile;
+
+    public void CaptureReactionProfile()
+    {
+        if (reactionProfile != null)
+            reactionProfileJson = JsonUtility.ToJson(reactionProfile);
+    }
+
+    public void RestoreReactionProfile()
+    {
+        reactionProfile = null;
+        if (string.IsNullOrWhiteSpace(reactionProfileJson)) return;
+        try
+        {
+            reactionProfile = JsonUtility.FromJson<ReleaseReactionProfile>(
+                reactionProfileJson);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Release reaction profile could not be restored: " +
+                             exception.Message);
+        }
+    }
+
     [NonSerialized] public AudioClip clip;
 }
 

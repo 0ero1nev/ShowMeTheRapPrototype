@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "minimumComments": 2,
+  "maximumComments": 30,
+  "recentMemoryLimit": 16,
+  "callbackChanceMin": 0.10,
+  "callbackChanceMax": 0.30,
+  "featureCommentChanceMin": 0.25,
+  "featureCommentChanceMax": 0.45,
+  "maximumMemeChance": 0.20,
+  "maximumCultChance": 0.08,
+  "levels": [
+    { "level": "Clean", "maxChaos": 15, "noneThemeChance": 0.90, "fakeGenreChance": 0.00, "titleCorruptionChance": 0.00, "threadChance": 0.00, "themeReferenceMin": 0.20, "themeReferenceMax": 0.30 },
+    { "level": "Off", "maxChaos": 30, "noneThemeChance": 0.65, "fakeGenreChance": 0.01, "titleCorruptionChance": 0.00, "threadChance": 0.00, "themeReferenceMin": 0.25, "themeReferenceMax": 0.35 },
+    { "level": "Weird", "maxChaos": 50, "noneThemeChance": 0.40, "fakeGenreChance": 0.05, "titleCorruptionChance": 0.00, "threadChance": 0.00, "themeReferenceMin": 0.30, "themeReferenceMax": 0.42 },
+    { "level": "Cursed", "maxChaos": 70, "noneThemeChance": 0.15, "fakeGenreChance": 0.18, "titleCorruptionChance": 0.10, "threadChance": 0.20, "themeReferenceMin": 0.32, "themeReferenceMax": 0.48 },
+    { "level": "InternetPoison", "maxChaos": 90, "noneThemeChance": 0.05, "fakeGenreChance": 0.35, "titleCorruptionChance": 0.22, "threadChance": 0.35, "themeReferenceMin": 0.36, "themeReferenceMax": 0.55 },
+    { "level": "CultEvent", "maxChaos": 100, "noneThemeChance": 0.00, "fakeGenreChance": 0.50, "titleCorruptionChance": 0.35, "threadChance": 0.45, "themeReferenceMin": 0.40, "themeReferenceMax": 0.60 }
+  ],
+  "outcomes": [
+    { "level": "Clean", "weights": [{"id":"Normal","weight":80},{"id":"Ignored","weight":15},{"id":"Hated","weight":1},{"id":"Confusing","weight":1},{"id":"IronicHit","weight":2},{"id":"Meme","weight":1},{"id":"Cult","weight":0}] },
+    { "level": "Off", "weights": [{"id":"Normal","weight":60},{"id":"Ignored","weight":15},{"id":"Hated","weight":10},{"id":"Confusing","weight":10},{"id":"IronicHit","weight":5},{"id":"Meme","weight":0},{"id":"Cult","weight":0}] },
+    { "level": "Weird", "weights": [{"id":"Normal","weight":25},{"id":"Ignored","weight":20},{"id":"Hated","weight":20},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":10},{"id":"Meme","weight":5},{"id":"Cult","weight":0}] },
+    { "level": "Cursed", "weights": [{"id":"Normal","weight":0},{"id":"Ignored","weight":20},{"id":"Hated","weight":25},{"id":"Confusing","weight":25},{"id":"IronicHit","weight":18},{"id":"Meme","weight":10},{"id":"Cult","weight":2}] },
+    { "level": "InternetPoison", "weights": [{"id":"Normal","weight":0},{"id":"Ignored","weight":15},{"id":"Hated","weight":25},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":20},{"id":"Meme","weight":17},{"id":"Cult","weight":3}] },
+    { "level": "CultEvent", "weights": [{"id":"Normal","weight":0},{"id":"Ignored","weight":10},{"id":"Hated","weight":20},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":22},{"id":"Meme","weight":23},{"id":"Cult","weight":5}] }
+  ],
+  "archetypes": [
+    { "level": "Clean", "weights": [{"id":"MusicReview","weight":55},{"id":"NormalUser","weight":20},{"id":"Confused","weight":5},{"id":"Hater","weight":10},{"id":"IronicFan","weight":5},{"id":"MemeUser","weight":2},{"id":"Pretentious","weight":2},{"id":"ArgumentStarter","weight":1}] },
+    { "level": "Off", "weights": [{"id":"MusicReview","weight":40},{"id":"NormalUser","weight":20},{"id":"Confused","weight":10},{"id":"Hater","weight":12},{"id":"IronicFan","weight":10},{"id":"MemeUser","weight":4},{"id":"Pretentious","weight":2},{"id":"ArgumentStarter","weight":2}] },
+    { "level": "Weird", "weights": [{"id":"MusicReview","weight":25},{"id":"Confused","weight":20},{"id":"Hater","weight":15},{"id":"IronicFan","weight":15},{"id":"NormalUser","weight":10},{"id":"MemeUser","weight":10},{"id":"Pretentious","weight":5}] },
+    { "level": "Cursed", "weights": [{"id":"MusicReview","weight":10},{"id":"Confused","weight":22},{"id":"Hater","weight":18},{"id":"IronicFan","weight":17},{"id":"MemeUser","weight":15},{"id":"Pretentious","weight":8},{"id":"ArgumentStarter","weight":7},{"id":"NormalUser","weight":3}] },
+    { "level": "InternetPoison", "weights": [{"id":"MusicReview","weight":3},{"id":"Confused","weight":20},{"id":"Hater","weight":18},{"id":"IronicFan","weight":20},{"id":"MemeUser","weight":18},{"id":"Pretentious","weight":8},{"id":"ArgumentStarter","weight":8},{"id":"CultFan","weight":3},{"id":"NormalUser","weight":2}] },
+    { "level": "CultEvent", "weights": [{"id":"MusicReview","weight":0},{"id":"Confused","weight":15},{"id":"Hater","weight":15},{"id":"IronicFan","weight":20},{"id":"MemeUser","weight":18},{"id":"Pretentious","weight":10},{"id":"ArgumentStarter","weight":8},{"id":"CultFan","weight":10},{"id":"NormalUser","weight":4}] }
+  ],
+  "coverModes": [
+    { "level": "Clean", "weights": [{"id":"Normal","weight":92},{"id":"Misunderstood","weight":5},{"id":"LowEffort","weight":3}] },
+    { "level": "Off", "weights": [{"id":"Normal","weight":70},{"id":"Misunderstood","weight":15},{"id":"LowEffort","weight":8},{"id":"Overdesigned","weight":7}] },
+    { "level": "Weird", "weights": [{"id":"Normal","weight":40},{"id":"Misunderstood","weight":20},{"id":"LowEffort","weight":10},{"id":"Overdesigned","weight":10},{"id":"WrongGenre","weight":10},{"id":"Meme","weight":5},{"id":"Corrupted","weight":5}] },
+    { "level": "Cursed", "weights": [{"id":"Normal","weight":12},{"id":"Misunderstood","weight":18},{"id":"LowEffort","weight":14},{"id":"Overdesigned","weight":12},{"id":"WrongGenre","weight":15},{"id":"Meme","weight":15},{"id":"Corrupted","weight":12},{"id":"AccidentalMasterpiece","weight":2}] },
+    { "level": "InternetPoison", "weights": [{"id":"Normal","weight":3},{"id":"Misunderstood","weight":12},{"id":"LowEffort","weight":14},{"id":"Overdesigned","weight":10},{"id":"WrongGenre","weight":18},{"id":"Meme","weight":20},{"id":"Corrupted","weight":18},{"id":"AccidentalMasterpiece","weight":5}] },
+    { "level": "CultEvent", "weights": [{"id":"Normal","weight":0},{"id":"Misunderstood","weight":7},{"id":"LowEffort","weight":10},{"id":"Overdesigned","weight":10},{"id":"WrongGenre","weight":18},{"id":"Meme","weight":22},{"id":"Corrupted","weight":23},{"id":"AccidentalMasterpiece","weight":10}] }
+  ],
+  "outcomeModifiers": [
+    { "outcome": "Normal", "commentMultiplier": 1.0, "archetypeMultipliers": [] },
+    { "outcome": "Ignored", "commentMultiplier": 0.3, "archetypeMultipliers": [{"id":"NormalUser","weight":1.4}] },
+    { "outcome": "Hated", "commentMultiplier": 1.2, "archetypeMultipliers": [{"id":"Hater","weight":2.0}] },
+    { "outcome": "Confusing", "commentMultiplier": 1.1, "archetypeMultipliers": [{"id":"Confused","weight":2.0},{"id":"ArgumentStarter","weight":1.3}] },
+    { "outcome": "IronicHit", "commentMultiplier": 1.5, "archetypeMultipliers": [{"id":"IronicFan","weight":1.8},{"id":"MemeUser","weight":1.4}] },
+    { "outcome": "Meme", "commentMultiplier": 2.5, "archetypeMultipliers": [{"id":"MemeUser","weight":2.0},{"id":"IronicFan","weight":1.5},{"id":"ArgumentStarter","weight":1.3}] },
+    { "outcome": "Cult", "commentMultiplier": 1.1, "archetypeMultipliers": [{"id":"CultFan","weight":5.0},{"id":"Pretentious","weight":2.0}] }
+  ],
+  "themeFeatureWeights": [
+    {"feature":"sfx:cat","theme":"Cat","multiplier":5},
+    {"feature":"sfx:dog","theme":"Dog","multiplier":5},
+    {"feature":"sfx:printer","theme":"Printer","multiplier":6},
+    {"feature":"sfx:microwave","theme":"Microwave","multiplier":6},
+    {"feature":"sfx:horse","theme":"Horse","multiplier":5},
+    {"feature":"sfx:fish","theme":"Fish","multiplier":5},
+    {"feature":"sfx:anime","theme":"Anime","multiplier":5},
+    {"feature":"glitch","theme":"Corruption","multiplier":4},
+    {"feature":"office","theme":"Office","multiplier":4},
+    {"feature":"jpeg","theme":"JPEG","multiplier":5}
+  ]
+}

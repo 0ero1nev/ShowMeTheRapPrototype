@@ -1,0 +1,12 @@
+{
+  "modes": [
+    {"mode":"Normal","foreground":["single subject","artist portrait"],"background":["coherent studio backdrop","night city"],"typography":["clean condensed sans","single display font"],"layouts":["balanced grid","centered editorial"],"randomText":[]},
+    {"mode":"Misunderstood","foreground":["literal lyric object","unrelated emotional symbol"],"background":["overly literal scene","wrong mood landscape"],"typography":["earnest serif","documentary sans"],"layouts":["literal poster","stock editorial"],"randomText":[]},
+    {"mode":"LowEffort","foreground":["tiny centered image","unfinished cutout"],"background":["plain white background","default gray canvas"],"typography":["Arial","default system font"],"layouts":["unfinished draft","small image in empty canvas"],"randomText":["final.jpg","cover here"]},
+    {"mode":"Overdesigned","foreground":["duplicated portrait","oversized sticker stack"],"background":["layered borders","busy gradient collage"],"typography":["five competing fonts","repeated artist name"],"layouts":["maximal sticker wall","triple frame collage"],"randomText":["PARENTAL ADVISORY","DELUXE","WORLD TOUR"]},
+    {"mode":"Corrupted","foreground":["duplicated image region","misaligned layer"],"background":["broken JPEG blocks","transparent checkerboard"],"typography":["missing glyph font","offset bitmap text"],"layouts":["damaged file","UI fragments over artwork"],"randomText":["RECOVERED","NULL","final(2).jpg"]},
+    {"mode":"WrongGenre","foreground":["cheerful dolphin","corporate team photo"],"background":["baby blue ocean","bright office stock photo"],"typography":["smooth jazz script","corporate brochure sans"],"layouts":["complete but wrong genre","sunny catalog cover"],"randomText":[]},
+    {"mode":"Meme","foreground":["cheap reaction cutout","oversized internet object"],"background":["compressed repost","screenshot collage"],"typography":["impact caption","mobile editor font"],"layouts":["repost meme","fan edit"],"randomText":["REAL","WHO DID THIS","DO NOT DELETE"]},
+    {"mode":"AccidentalMasterpiece","foreground":["uncanny isolated object","poetic visual accident"],"background":["restrained surreal space","beautiful damaged gradient"],"typography":["minimal art-book type","quiet monospaced title"],"layouts":["strange museum piece","asymmetric fine-art cover"],"randomText":[]}
+  ]
+}

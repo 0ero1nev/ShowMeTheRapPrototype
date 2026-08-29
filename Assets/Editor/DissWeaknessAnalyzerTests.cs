@@ -99,6 +99,27 @@ public sealed class DissWeaknessAnalyzerTests
         Assert.IsFalse(analysis.hit);
     }
 
+    [TestCase("金链 假货 批发")]
+    [TestCase("金链，假货，批发")]
+    [TestCase("Flow 抄袭 原创")]
+    [TestCase("chain fake plastic")]
+    public void KeywordPileIsNotACompleteAttackSentence(string line)
+    {
+        var analysis = DissWeaknessAnalyzer.Analyze(line, 0);
+        Assert.IsFalse(analysis.HasCompleteSentence, line);
+        Assert.AreEqual(0, analysis.HitCount, line);
+    }
+
+    [TestCase("金链就是批发市场的假货")]
+    [TestCase("外卖都能送到你家")]
+    [TestCase("Your chain is fake")]
+    [TestCase("Take off the mask")]
+    public void ShortAttackBarStillCountsAsACompleteSentence(string line)
+    {
+        Assert.IsTrue(DissWeaknessAnalyzer.IsCompleteAttackSentence(line),
+            line);
+    }
+
     [Test]
     public void CreativeDeliveryDriverPunchlineHitsWithoutCoreKeyword()
     {

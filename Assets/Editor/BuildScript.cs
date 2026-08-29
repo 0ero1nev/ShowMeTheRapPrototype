@@ -12,6 +12,11 @@ public static class BuildScript
         BuildPlayer("macOS", false);
     }
 
+    public static void BuildFirstDemo()
+    {
+        BuildPlayer("FirstDemo-macOS", false);
+    }
+
     public static void BuildIntel()
     {
         BuildPlayer("macOS-Intel", true);

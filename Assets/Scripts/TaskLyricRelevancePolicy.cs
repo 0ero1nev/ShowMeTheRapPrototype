@@ -166,7 +166,7 @@ public static class TaskLyricRelevancePolicy
         string performedLyrics, bool english)
     {
         if (!TryAnalyze(taskIndex, performedLyrics, english,
-                out var required, out var requiredMatched,
+                out _, out var requiredMatched,
                 out var cues, out var excerpt, out var score))
             return "";
 
@@ -177,37 +177,37 @@ public static class TaskLyricRelevancePolicy
         {
             var evidence = JoinEvidence(cues, english, 2);
             return english
-                ? $"{quote} answers the brief, and {evidence} gives the theme concrete direction."
-                : $"{quote}回应了任务主题，{evidence}也让表达有了具体方向。";
+                ? $"{quote} gives the song a clear center, and {evidence} makes the idea concrete."
+                : $"{quote}给整首歌立住了中心，{evidence}也让表达变得具体。";
         }
         if (requiredMatched)
         {
             var evidence = JoinEvidence(cues, english, 1);
             return cues.Length > 0
                 ? english
-                    ? $"{quote} says the required phrase, but only {evidence} develops it; {hint}."
-                    : $"{quote}把任务词唱出来了，但目前只有{evidence}在继续展开；{hint}。"
+                    ? $"{quote} states the central idea, but only {evidence} develops it; {hint}."
+                    : $"{quote}说出了中心意思，但目前只有{evidence}在继续展开；{hint}。"
                 : english
-                    ? $"{quote} says the required phrase, but the rest does not develop it; {hint}."
-                    : $"{quote}把任务词唱出来了，但后面还没有继续展开；{hint}。";
+                    ? $"{quote} states the central idea, but the rest does not develop it; {hint}."
+                    : $"{quote}说出了中心意思，但后面还没有继续展开；{hint}。";
         }
         if (cues.Length > 0)
         {
             var evidence = JoinEvidence(cues, english, 1);
             return english
-                ? $"{quote} touches {evidence}, but the required phrase {Quote(required, true)} never reaches the recording; {hint}."
-                : $"{quote}碰到了{evidence}，但任务词{Quote(required, false)}还没有落进成品；{hint}。";
+                ? $"{quote} is the strongest detail. {evidence} points in the right direction; {hint}."
+                : $"{quote}是目前最强的细节，{evidence}也指对了方向；{hint}。";
         }
         return english
-            ? $"I heard {quote}, but not the required phrase {Quote(required, true)}; {hint}."
-            : $"我听到的是{quote}，但没有听到任务词{Quote(required, false)}；{hint}。";
+            ? $"I heard {quote}, but the song still lacks a clear center; {hint}."
+            : $"我听到的是{quote}，但整段还缺一个明确中心；{hint}。";
     }
 
     public static string BuildAudienceFeedback(int taskIndex,
         string performedLyrics, bool english)
     {
         if (!TryAnalyze(taskIndex, performedLyrics, english,
-                out var required, out var requiredMatched,
+                out _, out var requiredMatched,
                 out var cues, out var excerpt, out var score))
             return "";
 
@@ -216,20 +216,28 @@ public static class TaskLyricRelevancePolicy
         {
             var evidence = JoinEvidence(cues, english, 2);
             return english
-                ? $"{quote} catches the brief, and {evidence} keeps it from being just a slogan."
-                : $"{quote}接住了任务主题，{evidence}让它不只是一句口号。";
+                ? $"{quote} gives the song a center, and {evidence} keeps it from being just a slogan."
+                : $"{quote}给歌立住了中心，{evidence}让它不只是一句口号。";
         }
         if (requiredMatched)
             return english
-                ? $"{quote} has the required phrase, but it still needs one concrete action or image to become a verse."
-                : $"{quote}有任务词，但还差一个具体动作或画面，才能真正变成一段Verse。";
+                ? $"{quote} has an idea, but it still needs one concrete action or image to become a verse."
+                : $"{quote}有想法，但还差一个具体动作或画面，才能真正变成一段Verse。";
         if (cues.Length > 0)
             return english
-                ? $"{quote} points toward the brief, but I never hear {Quote(required, true)} land."
-                : $"{quote}已经靠近主题，但任务词{Quote(required, false)}始终没有落下来。";
+                ? $"{quote} is heading somewhere; I wanted the next line to push that image further."
+                : $"{quote}已经有方向了，可惜下一句没有继续推这个画面。";
         return english
-            ? $"{quote} is the line I heard; I still cannot connect it to {Quote(required, true)}."
-            : $"我听到的是{quote}，但它和任务词{Quote(required, false)}还没有建立联系。";
+            ? $"{quote} is the line I heard; I am still not sure what the song wants to say."
+            : $"我听到的是{quote}，但还没听明白整首想说什么。";
+    }
+
+    public static string BestEvidenceExcerpt(int taskIndex,
+        string performedLyrics, bool english)
+    {
+        return TryAnalyze(taskIndex, performedLyrics, english,
+            out _, out _, out _, out var excerpt, out _)
+            ? excerpt : "";
     }
 
     /// <summary>

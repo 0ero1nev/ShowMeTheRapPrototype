@@ -2,6 +2,32 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
+public enum ReleaseAudienceCommentPurpose
+{
+    HaterShort,
+    LyricReaction,
+    Meme,
+    LoyalFan,
+    BeatReaction,
+    VocalReaction,
+    EmotionalReaction,
+    PreviousSongComparison,
+    RandomNonSequitur
+}
+
+public enum ReleaseAudienceLengthBand
+{
+    Short,
+    Medium,
+    Long
+}
+
+public sealed class ReleaseAudienceSlotPlan
+{
+    public ReleaseAudienceCommentPurpose purpose;
+    public ReleaseAudienceLengthBand lengthBand;
+}
+
 /// <summary>
 /// Deterministic acceptance rules for locally generated release comments.
 /// The model is allowed to write the joke, but it is not allowed to invent
@@ -9,6 +35,179 @@ using System.Text;
 /// </summary>
 public static class ReleaseAudienceCommentPolicy
 {
+    private static readonly string[] ChineseSystemTerms =
+    {
+        "任务", "简报", "必须词", "关键词", "要求词", "主题匹配",
+        "命中率", "命中", "评分", "分数", "提示词", "系统判断",
+        "后台判断", "目标要求", "游戏", "玩家", "NPC", "系统要求",
+        "创作委托", "关卡", "作业"
+    };
+
+    private static readonly string[] EnglishSystemPhrases =
+    {
+        "required phrase", "theme match", "system judgment",
+        "system analysis", "prompt instruction"
+    };
+
+    private static readonly HashSet<string> EnglishSystemWords =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "task", "tasks", "brief", "briefs", "keyword", "keywords",
+            "score", "scores", "requirement", "requirements", "required",
+            "prompt", "prompts", "objective", "objectives", "game", "player",
+            "npc", "system", "assignment", "assignments", "mission", "missions",
+            "quest", "quests"
+        };
+
+    private static readonly string[] EnglishFanPurposeTerms =
+    {
+        "still here", "support", "defend", "day one", "we move",
+        "not that bad", "yall hating", "you all hating"
+    };
+
+    private static readonly string[] ChineseFanPurposeTerms =
+    {
+        "还在", "支持", "护", "老粉", "没那么差", "继续走", "你们在黑"
+    };
+
+    private static readonly string[] EnglishEmotionPurposeTerms =
+    {
+        "felt", "feel", "hurt", "sad", "cry", "heart", "chills", "pain"
+    };
+
+    private static readonly string[] ChineseEmotionPurposeTerms =
+    {
+        "疼", "难受", "想哭", "心里", "破防", "听哭", "有感觉", "扎心"
+    };
+
+    private static readonly string[] EnglishPreviousPurposeTerms =
+    {
+        "last song", "last one", "previous", "before", "this time"
+    };
+
+    private static readonly string[] ChinesePreviousPurposeTerms =
+    {
+        "上一首", "上次", "以前", "这次"
+    };
+
+    public static List<ReleaseAudienceSlotPlan> BuildPlan(int count,
+        bool lyricEvidenceAllowed, bool memeViral, int seed)
+    {
+        count = Math.Max(0, Math.Min(6, count));
+        var purposes = new List<ReleaseAudienceCommentPurpose>
+        {
+            ReleaseAudienceCommentPurpose.HaterShort,
+            lyricEvidenceAllowed
+                ? ReleaseAudienceCommentPurpose.LyricReaction
+                : ReleaseAudienceCommentPurpose.VocalReaction,
+            memeViral
+                ? ReleaseAudienceCommentPurpose.Meme
+                : ReleaseAudienceCommentPurpose.RandomNonSequitur,
+            ReleaseAudienceCommentPurpose.LoyalFan,
+            ReleaseAudienceCommentPurpose.BeatReaction,
+            ReleaseAudienceCommentPurpose.EmotionalReaction
+        };
+        var random = new Random(seed);
+        Shuffle(purposes, random);
+
+        var result = new List<ReleaseAudienceSlotPlan>();
+        for (var index = 0; index < count; index++)
+            result.Add(new ReleaseAudienceSlotPlan
+            {
+                purpose = purposes[index],
+                lengthBand = LengthBandForPurpose(purposes[index])
+            });
+        return result;
+    }
+
+    private static ReleaseAudienceLengthBand LengthBandForPurpose(
+        ReleaseAudienceCommentPurpose purpose)
+    {
+        switch (purpose)
+        {
+            case ReleaseAudienceCommentPurpose.HaterShort:
+            case ReleaseAudienceCommentPurpose.Meme:
+            case ReleaseAudienceCommentPurpose.RandomNonSequitur:
+            case ReleaseAudienceCommentPurpose.EmotionalReaction:
+                return ReleaseAudienceLengthBand.Short;
+            case ReleaseAudienceCommentPurpose.LyricReaction:
+            case ReleaseAudienceCommentPurpose.BeatReaction:
+            case ReleaseAudienceCommentPurpose.VocalReaction:
+                return ReleaseAudienceLengthBand.Medium;
+            default:
+                return ReleaseAudienceLengthBand.Long;
+        }
+    }
+
+    public static bool ContainsSystemLanguage(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        if (ContainsAny(comment, ChineseSystemTerms, true) ||
+            ContainsAny(comment, EnglishSystemPhrases, true))
+            return true;
+        var words = EnglishWords(comment);
+        foreach (var word in EnglishSystemWords)
+            if (words.Contains(word)) return true;
+        return false;
+    }
+
+    public static bool FitsLengthBand(string comment,
+        ReleaseAudienceLengthBand band, bool englishMode)
+    {
+        var length = AudienceUnitCount(comment, englishMode);
+        switch (band)
+        {
+            case ReleaseAudienceLengthBand.Short:
+                return length >= 2 && length <= 7;
+            case ReleaseAudienceLengthBand.Medium:
+                return length >= 8 && length <= 15;
+            default:
+                return length >= 16 && length <= 30;
+        }
+    }
+
+    public static bool IsPurposeCompatible(ReleaseAudienceCommentPurpose purpose,
+        string comment, bool englishMode, bool lyricEvidenceAllowed,
+        string lyricEvidence)
+    {
+        if (string.IsNullOrWhiteSpace(comment) || ContainsSystemLanguage(comment))
+            return false;
+        var referencesLyrics = lyricEvidenceAllowed &&
+                               ReferencesAnyLyricLine(comment,
+                                   lyricEvidence ?? "", englishMode);
+        switch (purpose)
+        {
+            case ReleaseAudienceCommentPurpose.LyricReaction:
+                return lyricEvidenceAllowed && referencesLyrics &&
+                       !ContainsAny(comment,
+                           englishMode ? EnglishBeatTerms : ChineseBeatTerms,
+                           true);
+            case ReleaseAudienceCommentPurpose.BeatReaction:
+                return !referencesLyrics && ContainsAny(comment,
+                    englishMode ? EnglishBeatTerms : ChineseBeatTerms, true);
+            case ReleaseAudienceCommentPurpose.VocalReaction:
+                return !referencesLyrics && ContainsAny(comment,
+                    englishMode ? EnglishFlowTerms : ChineseFlowTerms, true);
+            case ReleaseAudienceCommentPurpose.LoyalFan:
+                return !referencesLyrics && ContainsAny(comment,
+                    englishMode ? EnglishFanPurposeTerms :
+                        ChineseFanPurposeTerms, true);
+            case ReleaseAudienceCommentPurpose.EmotionalReaction:
+                return !referencesLyrics && ContainsAny(comment,
+                    englishMode ? EnglishEmotionPurposeTerms :
+                        ChineseEmotionPurposeTerms, true);
+            case ReleaseAudienceCommentPurpose.PreviousSongComparison:
+                return !referencesLyrics && ContainsAny(comment,
+                    englishMode ? EnglishPreviousPurposeTerms :
+                        ChinesePreviousPurposeTerms, true);
+            default:
+                // Only the dedicated lyric seat may quote or paraphrase the
+                // recording. This prevents six personas from restating the
+                // same analysis in different usernames.
+                return !referencesLyrics;
+        }
+    }
+
     public static bool ClaimsNoVocal(string comment)
     {
         if (string.IsNullOrWhiteSpace(comment)) return false;
@@ -134,7 +333,8 @@ public static class ReleaseAudienceCommentPolicy
         bool englishMode, bool lyricEvidenceAllowed, string lyricEvidence,
         bool producerBeatRelease)
     {
-        if (!HasNaturalShape(comment, englishMode))
+        if (!HasNaturalShape(comment, englishMode) ||
+            ContainsSystemLanguage(comment))
             return false;
 
         var safeEvidence = lyricEvidence ?? string.Empty;
@@ -275,6 +475,20 @@ public static class ReleaseAudienceCommentPolicy
         return false;
     }
 
+    private static bool ReferencesAnyLyricLine(string comment,
+        string evidence, bool englishMode)
+    {
+        var lines = evidence.Split(
+            new[] { '\r', '\n', '。', '！', '？', '.', '!', '?', '，', ',' },
+            StringSplitOptions.RemoveEmptyEntries);
+        foreach (var line in lines)
+            if (englishMode
+                    ? ReferencesEnglishLine(comment, line)
+                    : ReferencesChineseLine(comment, line))
+                return true;
+        return false;
+    }
+
     private static bool ReferencesChineseLine(string comment, string line)
     {
         var normalizedComment = NormalizeLettersAndDigits(comment);
@@ -363,6 +577,49 @@ public static class ReleaseAudienceCommentPolicy
             if (Array.IndexOf(targets, character) >= 0)
                 count++;
         return count;
+    }
+
+    private static int AudienceUnitCount(string value, bool englishMode)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return 0;
+        if (!englishMode)
+        {
+            var count = 0;
+            foreach (var character in value)
+                if (char.IsLetterOrDigit(character) ||
+                    character >= 0x3400 && character <= 0x9fff)
+                    count++;
+            return count;
+        }
+
+        var units = 0;
+        var insideWord = false;
+        foreach (var character in value.Trim())
+        {
+            if (char.IsLetterOrDigit(character))
+            {
+                if (!insideWord) units++;
+                insideWord = true;
+            }
+            else
+            {
+                if (!char.IsWhiteSpace(character) &&
+                    !char.IsPunctuation(character)) units++;
+                insideWord = false;
+            }
+        }
+        return units;
+    }
+
+    private static void Shuffle<T>(List<T> values, Random random)
+    {
+        for (var index = values.Count - 1; index > 0; index--)
+        {
+            var swap = random.Next(index + 1);
+            var value = values[index];
+            values[index] = values[swap];
+            values[swap] = value;
+        }
     }
 
     private static bool ContainsAny(string value, string[] terms,

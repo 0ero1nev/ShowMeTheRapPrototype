@@ -34,6 +34,30 @@ public struct ChapterOneStoryProgress
 public static class ChapterOneStoryPolicy
 {
     public const int AuthoredBriefCount = 5;
+    // The first public demo stops at FEYA's return.  Chapter-two assets remain
+    // in the project for development, but none of their story entry points or
+    // map unlocks may become reachable in this build line.
+    public const bool FirstDemoEndsAfterChapterOne = true;
+
+    public static bool ShouldStartInternetEpilogue(
+        bool feyaReturnComplete, bool internetDistrictUnlocked)
+    {
+        return !FirstDemoEndsAfterChapterOne && feyaReturnComplete &&
+               !internetDistrictUnlocked;
+    }
+
+    public static bool ShouldShowChapterOneCompletionSurvey(
+        bool feyaReturnComplete)
+    {
+        return FirstDemoEndsAfterChapterOne && feyaReturnComplete;
+    }
+
+    public static bool CanAccessInternetChapter(bool storyUnlocked,
+        bool editorDebugAccess)
+    {
+        return !FirstDemoEndsAfterChapterOne &&
+               (storyUnlocked || editorDebugAccess);
+    }
 
     public static bool IsAuthoredBrief(int briefIndex)
     {
@@ -61,6 +85,23 @@ public static class ChapterOneStoryPolicy
         // transient free-session flag can be lost across a domain reload and
         // must never be allowed to discard or misfile a completed FEAT.
         return requestedStudioReturn || producerFeatReleased;
+    }
+
+    public static bool ShouldResumeFreestyleAfterLoad(int sourceSaveVersion,
+        bool savedSessionActive, bool freestyleComplete,
+        bool radioInviteSeen, int careerEventIndex,
+        bool careerEventPending, bool radioContactUnread,
+        bool prerequisitesComplete)
+    {
+        if (freestyleComplete || !prerequisitesComplete) return false;
+
+        // v16 stores the accepted/active radio session explicitly. Earlier
+        // saves can still be repaired from the exact state left by
+        // StartFreestyleInvite: the invitation was seen and selected, but is
+        // no longer pending or unread and the radio appearance is unfinished.
+        if (sourceSaveVersion >= 16) return savedSessionActive;
+        return radioInviteSeen && careerEventIndex == 0 &&
+               !careerEventPending && !radioContactUnread;
     }
 
     public static ChapterOneStoryStep NextStep(ChapterOneStoryProgress progress)

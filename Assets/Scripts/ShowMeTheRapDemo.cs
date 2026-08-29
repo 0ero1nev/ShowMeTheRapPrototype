@@ -610,6 +610,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private DissVerseAnalysis dissPreviewAnalysis;
     private int dissSemanticAnalysisGeneration;
     private bool dissSemanticAnalysisPending;
+    private float dissSemanticJudgementStartedAt = -10f;
+    private float dissInvalidSubmitPopupStartedAt = -10f;
+    private float dissInvalidSubmitPopupUntil;
     private bool dissTranscriptReady;
     private readonly HashSet<string> dissSubmittedVerseKeys =
         new HashSet<string>(StringComparer.Ordinal);
@@ -1954,6 +1957,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (emoBoyRequest.unread) return EmoBoyContactIndex;
         if (InternetChallengeContactHasUnread())
             return InternetChallengeContactIndex;
+        // The commissioner reacts to Street Story before the next anonymous
+        // story beat arrives. Both messages remain unread if the player opens
+        // the phone manually in the opposite order.
+        if (djMikeContactNew && DjMikeBeatReviewExists())
+            return 1;
         // The post-Street Story message must be read before the boss starts
         // the DREAM conversation. It is a character beat, not a new job.
         if (anonymousContactUnread)

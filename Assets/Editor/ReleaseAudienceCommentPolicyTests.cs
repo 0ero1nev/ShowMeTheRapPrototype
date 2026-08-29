@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using System.Linq;
 
 public sealed class ReleaseAudienceCommentPolicyTests
 {
@@ -102,5 +103,109 @@ public sealed class ReleaseAudienceCommentPolicyTests
         Assert.That(ReleaseAudienceCommentPolicy.IsAcceptable(
             "@pocketwatcher", "The delivery rushed the pocket and never sat down.",
             true, true, "I still know your number", false), Is.True);
+    }
+
+    [TestCase("the required phrase never reaches the recording")]
+    [TestCase("this points toward the brief")]
+    [TestCase("keyword hit but the score is low")]
+    [TestCase("the player completed the assignment")]
+    [TestCase("this game mission failed")]
+    [TestCase("目标任务没有命中关键词")]
+    [TestCase("主题匹配不足，所以评分很低")]
+    [TestCase("玩家没完成关卡任务")]
+    public void RejectsInternalGameVocabulary(string comment)
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.ContainsSystemLanguage(comment),
+            Is.True);
+        Assert.That(ReleaseAudienceCommentPolicy.IsAcceptable(
+            "@busstop.wav", comment, !comment.Contains("中"), true,
+            ChineseLyrics, false), Is.False);
+    }
+
+    [Test]
+    public void SixSeatPlanHasDistinctPurposesAndRequestedLengthMix()
+    {
+        var plan = ReleaseAudienceCommentPolicy.BuildPlan(
+            6, true, false, 42);
+
+        Assert.That(plan, Has.Count.EqualTo(6));
+        Assert.That(plan.Select(slot => slot.purpose).Distinct().Count(),
+            Is.EqualTo(6));
+        Assert.That(plan.Count(slot =>
+                slot.lengthBand == ReleaseAudienceLengthBand.Short),
+            Is.EqualTo(3));
+        Assert.That(plan.Count(slot =>
+                slot.lengthBand == ReleaseAudienceLengthBand.Medium),
+            Is.EqualTo(2));
+        Assert.That(plan.Count(slot =>
+                slot.lengthBand == ReleaseAudienceLengthBand.Long),
+            Is.EqualTo(1));
+    }
+
+    [Test]
+    public void PlanUsesMemeSeatOnlyWhenTheSongActuallyWentViral()
+    {
+        var ordinary = ReleaseAudienceCommentPolicy.BuildPlan(
+            6, true, false, 7);
+        var viral = ReleaseAudienceCommentPolicy.BuildPlan(
+            6, true, true, 7);
+
+        Assert.That(ordinary.Any(slot =>
+            slot.purpose == ReleaseAudienceCommentPurpose.Meme), Is.False);
+        Assert.That(ordinary.Any(slot =>
+            slot.purpose == ReleaseAudienceCommentPurpose.RandomNonSequitur),
+            Is.True);
+        Assert.That(viral.Any(slot =>
+            slot.purpose == ReleaseAudienceCommentPurpose.Meme), Is.True);
+    }
+
+    [Test]
+    public void OnlyTheLyricSeatMayReuseTheProvidedLine()
+    {
+        const string lyrics = "Your key by the door still waits every night";
+        const string lyricReaction =
+            "That key by the door line actually hurt";
+
+        Assert.That(ReleaseAudienceCommentPolicy.IsPurposeCompatible(
+            ReleaseAudienceCommentPurpose.LyricReaction, lyricReaction,
+            true, true, lyrics), Is.True);
+        Assert.That(ReleaseAudienceCommentPolicy.IsPurposeCompatible(
+            ReleaseAudienceCommentPurpose.LoyalFan, lyricReaction,
+            true, true, lyrics), Is.False);
+        Assert.That(ReleaseAudienceCommentPolicy.IsPurposeCompatible(
+            ReleaseAudienceCommentPurpose.BeatReaction,
+            "snare came in like it pays rent here", true, true, lyrics),
+            Is.True);
+    }
+
+    [Test]
+    public void ListenerReactionSeatsMustActuallyServeTheirAssignedPurpose()
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.IsPurposeCompatible(
+            ReleaseAudienceCommentPurpose.LoyalFan,
+            "Still here. Still supporting. We move.",
+            true, false, ""), Is.True);
+        Assert.That(ReleaseAudienceCommentPolicy.IsPurposeCompatible(
+            ReleaseAudienceCommentPurpose.LoyalFan,
+            "the snare sounds wider now",
+            true, false, ""), Is.False);
+        Assert.That(ReleaseAudienceCommentPolicy.IsPurposeCompatible(
+            ReleaseAudienceCommentPurpose.EmotionalReaction,
+            "that actually hurt",
+            true, false, ""), Is.True);
+        Assert.That(ReleaseAudienceCommentPolicy.IsPurposeCompatible(
+            ReleaseAudienceCommentPurpose.PreviousSongComparison,
+            "better than the last song",
+            true, false, ""), Is.True);
+    }
+
+    [TestCase("BRO 😭", ReleaseAudienceLengthBand.Short, true)]
+    [TestCase("beat fighting for its life", ReleaseAudienceLengthBand.Short, true)]
+    [TestCase("still here and unfortunately still supporting this song", ReleaseAudienceLengthBand.Medium, true)]
+    public void EnforcesPlannedLengthBand(string comment,
+        ReleaseAudienceLengthBand band, bool english)
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.FitsLengthBand(
+            comment, band, english), Is.True);
     }
 }

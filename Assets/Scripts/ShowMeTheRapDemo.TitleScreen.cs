@@ -570,6 +570,7 @@ public sealed partial class ShowMeTheRapDemo
         settingsOpen = false;
         titleScreenOpen = false;
         phoneNotificationWasPending = false;
+        ResumeFreestyleAfterCareerLoadIfReady();
     }
 
     private void StartTitleScreenMusicImmediately()

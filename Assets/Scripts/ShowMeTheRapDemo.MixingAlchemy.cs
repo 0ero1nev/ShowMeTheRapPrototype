@@ -2074,6 +2074,7 @@ public sealed partial class ShowMeTheRapDemo
                 firstChapterMusicLibrary.AddRange(validFiles);
                 foreach (var file in firstChapterMusicLibrary)
                 {
+                    file.RestoreReactionProfile();
                     MixGeneticsSystem.EnsureSeedGenes(file);
                     EnsureMusicFileClip(file);
                 }
@@ -2126,6 +2127,8 @@ public sealed partial class ShowMeTheRapDemo
         try
         {
             Directory.CreateDirectory(MusicLibraryDirectory());
+            foreach (var file in firstChapterMusicLibrary)
+                file?.CaptureReactionProfile();
             var data = new MusicFileLibraryData
                 { files = new List<MusicFileData>(firstChapterMusicLibrary) };
             File.WriteAllText(MusicLibraryMetadataPath(),

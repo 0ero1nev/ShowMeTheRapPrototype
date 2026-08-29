@@ -15,6 +15,15 @@ public enum FreestyleWordDifficulty
     Weird
 }
 
+public enum FreestyleHostReaction
+{
+    GoodHit,
+    FireBar,
+    WeakBar,
+    MissedWord,
+    TimeUp
+}
+
 [Serializable]
 public sealed class FreestyleWord
 {
@@ -40,6 +49,11 @@ public sealed class FreestyleWord
         this.semanticConcept = semanticConcept;
         this.aliasesCN = aliasesCN ?? Array.Empty<string>();
         this.aliasesEN = aliasesEN ?? Array.Empty<string>();
+    }
+
+    public string DisplayText(bool english)
+    {
+        return english ? wordEN : wordCN;
     }
 }
 
@@ -191,6 +205,28 @@ public static class FreestyleWordCatalog
             values[index] = values[other];
             values[other] = value;
         }
+    }
+}
+
+public static class FreestyleFeedbackPolicy
+{
+    public static bool IsSuccessfulHit(FreestyleBarAnalysis analysis)
+    {
+        return analysis != null && analysis.wordPresent &&
+               analysis.meaningfulUse;
+    }
+
+    public static FreestyleHostReaction SelectHostReaction(
+        FreestyleBarAnalysis analysis, bool timedOut)
+    {
+        if (analysis == null) return FreestyleHostReaction.MissedWord;
+        if (timedOut && string.IsNullOrWhiteSpace(analysis.playerLine))
+            return FreestyleHostReaction.TimeUp;
+        if (!IsSuccessfulHit(analysis))
+            return FreestyleHostReaction.MissedWord;
+        return analysis.creativeUse
+            ? FreestyleHostReaction.FireBar
+            : FreestyleHostReaction.GoodHit;
     }
 }
 

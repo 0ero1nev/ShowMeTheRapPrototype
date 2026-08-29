@@ -1976,6 +1976,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseCommentFirstVisible = 0;
         var takeKind = AnalyzeVocalTake(out _, out _);
         releaseCommentTarget = TargetReleaseCommentCount();
+        // A published master owns one immutable internet reaction snapshot.
+        // If present, use it verbatim instead of rerolling authored/AI pools.
+        if (TryPopulateChaosReactionComments()) return;
         // A FEAT release should open with the collaborator's response. Adding
         // it before the six-slot audience mix also keeps the final feed at the
         // requested target instead of silently appending a seventh hidden post.
@@ -1990,25 +1993,31 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                         ? "你没被我的 Beat 甩下去，还在上面留了指纹。趁我没反悔，合作费已转。"
                         : "我发给你的是 Beat，不是对手。你为什么整首都在跟它打架？");
         }
-        AddMixCultureReleaseComments();
-        AddStructuredReleaseComments(takeKind);
-        if (releaseMemeViral)
+        if (!localAiEnabled)
         {
-            var firstMemeComment = UnityEngine.Random.Range(0, MemeSpreadComments.Length);
-            var secondMemeComment = (firstMemeComment +
-                                     UnityEngine.Random.Range(1, MemeSpreadComments.Length)) %
-                                    MemeSpreadComments.Length;
-            AddReleaseComment("@nightbus.mp3", CommentPersona.Fan,
-                UsesEnglishContent()
-                    ? MemeSpreadComments[firstMemeComment]
-                    : MemeSpreadCommentsChinese[firstMemeComment]);
-            AddReleaseComment("@skipbutton", CommentPersona.Hater,
-                UsesEnglishContent()
-                    ? MemeSpreadComments[secondMemeComment]
-                    : MemeSpreadCommentsChinese[secondMemeComment]);
+            AddMixCultureReleaseComments();
+            AddStructuredReleaseComments(takeKind);
+            if (releaseMemeViral)
+            {
+                var firstMemeComment = UnityEngine.Random.Range(0, MemeSpreadComments.Length);
+                var secondMemeComment = (firstMemeComment +
+                                         UnityEngine.Random.Range(1, MemeSpreadComments.Length)) %
+                                        MemeSpreadComments.Length;
+                AddReleaseComment("@nightbus.mp3", CommentPersona.Fan,
+                    UsesEnglishContent()
+                        ? MemeSpreadComments[firstMemeComment]
+                        : MemeSpreadCommentsChinese[firstMemeComment]);
+                AddReleaseComment("@skipbutton", CommentPersona.Hater,
+                    UsesEnglishContent()
+                        ? MemeSpreadComments[secondMemeComment]
+                        : MemeSpreadCommentsChinese[secondMemeComment]);
+            }
         }
+        // The code, not the model, owns the six audience purposes. When local
+        // AI is enabled, reserve up to six seats and let it perform only those
+        // reactions. Any larger thread is padded from authored offline pools.
         releaseAiCommentSlots = localAiEnabled
-            ? RandomAiCommentSlotCount(Mathf.Max(0,
+            ? Mathf.Min(6, Mathf.Max(0,
                 releaseCommentTarget - liveComments.Count))
             : 0;
         var offlineComments = Mathf.Max(0,
@@ -2028,17 +2037,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         aiGenerating = true;
         aiCommentStatus = "更多网友正在赶来……";
         StartCoroutine(GenerateAiComments(releaseGeneration));
-    }
-
-    private static int RandomAiCommentSlotCount(int target)
-    {
-        var aiSlots = 0;
-        for (var index = 0; index < target; index++)
-            if (UnityEngine.Random.value < .5f)
-                aiSlots++;
-        // The lyric/beat specialists are already added before this runs, so
-        // every remaining seat can independently use AI at the intended 50%.
-        return Mathf.Clamp(aiSlots, 0, Mathf.Min(6, target));
     }
 
     private int TargetReleaseCommentCount()
@@ -2437,11 +2435,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (focus == ReleaseCommentFocus.OffTopic)
             return persona == CommentPersona.RapHead
-                ? BuildProfessionalFocusComment(author,
-                    ReleaseCommentFocus.WeakLyrics, context)
+                ? BuildLyricContentReaction(false)
                 : english
-                    ? "I heard the confidence. The brief is still waiting for its verse."
-                    : "自信我听见了，任务主题还在等自己的Verse。";
+                    ? "Confident delivery. I still have no idea what that was about."
+                    : "自信是听见了，唱的什么我还在猜。";
 
         // A comment that claims to judge writing must show which performed
         // line it judged. Delivery and production comments intentionally stay
@@ -2703,7 +2700,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (briefIndex == 0)
             return UsesEnglishContent()
                 ? "The label finally has proof of life that isn't the boss saying trust me."
-                : "第一首终于不是老板口头说“还活着”了，现在有音频证据了。";
+                : "第一首终于不是老板口头说“还活着”了，现在真的有歌了。";
         if (briefIndex == 1)
             return UsesEnglishContent()
                 ? "Never saw this basement, but the track somehow made me miss it."
@@ -2909,7 +2906,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 pool = new[]
                 {
                     $"This one actually belongs to the {CurrentBriefTitle()} chapter.",
-                    $"New brief, new problem: {CurrentBriefTitle()} finally has its own fingerprints.",
+                    $"New song, new problem: {CurrentBriefTitle()} finally has its own fingerprints.",
                     $"The label changed subjects without losing the room it came from."
                 };
         }
@@ -2925,7 +2922,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             else if (briefIndex == 0)
                 pool = new[]
                 {
-                    "第一首终于不是老板口头说“还活着”了，现在有音频证据了。",
+                    "第一首终于不是老板口头说“还活着”了，现在真的有歌了。",
                     "地下室招牌还没修，复活声明倒是先贴出去了。",
                     "这首像给快断电的厂牌接上了一根临时电源。"
                 };
@@ -3454,6 +3451,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         string comment, bool allowRecentRepeat = false)
     {
         comment = EnsureChineseReleaseComment(author, persona, comment);
+        if (ReleaseAudienceCommentPolicy.ContainsSystemLanguage(comment))
+            comment = CommunitySystemLanguageFallback(author, persona);
         comment = ResolveUniqueReleaseComment(author, persona, comment,
             allowRecentRepeat);
         var takeKind = AnalyzeVocalTake(out _, out _);
@@ -3473,6 +3472,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             string.IsNullOrWhiteSpace(completedTaskAudienceComments[briefIndex]))
             completedTaskAudienceComments[briefIndex] = author + "：" + comment;
         releaseCommentFirstVisible = Mathf.Max(0, liveComments.Count - 4);
+    }
+
+    private string CommunitySystemLanguageFallback(string author,
+        CommentPersona persona)
+    {
+        if (UsesEnglishContent())
+        {
+            if (author == "@808archive") return "Kick and snare are arguing again.";
+            if (author == "@pocketwatcher") return "The vocal missed the pocket and kept walking.";
+            if (author == "@barcounter_16") return "That line needed one more draft.";
+            if (persona == CommentPersona.Fan) return "Still here. We move.";
+            if (persona == CommentPersona.Hater) return "BRO 😭";
+            return "wait what was that";
+        }
+        if (author == "@808archive") return "Kick和Snare又吵起来了。";
+        if (author == "@pocketwatcher") return "人声错过Pocket以后继续往前走了。";
+        if (author == "@barcounter_16") return "这句还得再改一版。";
+        if (persona == CommentPersona.Fan) return "还在支持，继续走吧。";
+        if (persona == CommentPersona.Hater) return "哥们 😭";
+        return "等下，刚才那是什么";
     }
 
     private string EnsureChineseReleaseComment(string author,
@@ -3635,7 +3654,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "空间留得很好，好到主角都没进来。",
                 "这一版最清楚的层次，是播放和停止。",
                 "节奏没有散，只是暂时不认识人声。",
-                "证据不足，但评论区已经先开庭了。"
+                "歌还没说明白，评论区已经先开庭了。"
             },
             new[]
             {
@@ -3685,7 +3704,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "The structure arrived. The performance is stuck in traffic.",
                 "There is an idea here. Execution chose remote work.",
                 "The beat is talking. The vocal is maintaining mystery.",
-                "Technical analysis complete: record it again.",
+                "Heard enough. Record it again.",
                 "Great use of space. Even the lead performer stayed out.",
                 "The clearest dynamics are play and stop.",
                 "The rhythm is intact. It just hasn't met the vocal.",
@@ -3695,7 +3714,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             {
                 "I was scrolling past. Why did the hook follow me home?",
                 "One part moves clean. I need another play to find which one.",
-                "Didn't read the brief, but I can tell what it wants.",
+                "No idea what this was going for, but it wanted something.",
                 "I was leaving during the first half. My thumb stopped in the second.",
                 "There is something here. It is still in the packaging.",
                 "Finished listening and currently have one question mark.",
@@ -3742,6 +3761,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (bare.Length < 2 ||
             bare.Equals("comment", StringComparison.OrdinalIgnoreCase) ||
             bare == "评论" || bare == "回复" || bare == "留言")
+            return false;
+        if (ReleaseAudienceCommentPolicy.ContainsSystemLanguage(comment))
             return false;
         var lower = comment.ToLowerInvariant();
         return !lower.Contains("/100") &&
@@ -4058,398 +4079,658 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     //  AI comment generation  (lines 14158 – 14462)
     // ──────────────────────────────────────────────
 
+    private sealed class PlannedAudienceComment
+    {
+        public string id;
+        public string author;
+        public CommentPersona persona;
+        public ReleaseAudienceCommentPurpose purpose;
+        public ReleaseAudienceLengthBand lengthBand;
+    }
+
     private IEnumerator GenerateAiComments(int generation)
     {
-        var transcriptAvailable = !string.IsNullOrWhiteSpace(ReleaseTranscript);
-        var safeLyrics = transcriptAvailable ? ReleaseTranscript : ReleaseLyricDraft ?? "";
-        if (safeLyrics.Length > 240) safeLyrics = safeLyrics.Substring(0, 240);
-        var takeKind = AnalyzeVocalTake(out var takeRms, out var takeActivity);
-        var lyricEvidenceAllowed = transcriptAvailable ||
-                                   (takeKind == VocalTakeKind.Performed && ReleaseVocalContentMode == 1);
-        var takeSummary = VocalTakeSummary(takeKind, takeRms, takeActivity) +
-                          (transcriptAvailable
-                              ? (UsesEnglishContent()
-                                  ? $"; actual transcript: {ReleaseTranscript}"
-                                  : $"；本地实际转写：{ReleaseTranscript}")
-                              : (ReleaseVocalContentMode == 1
-                                  ? (UsesEnglishContent()
-                                      ? "; performer confirmed singing from lyric sheet"
-                                      : "；玩家确认照歌词本演唱")
-                                  : ReleaseVocalContentMode == 2
-                                      ? (UsesEnglishContent()
-                                          ? "; performer claims freestyle, actual lyrics unknown"
-                                          : "；玩家确认自由发挥，实际唱词未知")
-                                      : (UsesEnglishContent()
-                                          ? "; performer did not confirm actual lyrics"
-                                          : "；玩家未确认实际演唱内容")));
+        var takeKind = AnalyzeVocalTake(out _, out _);
         var englishMode = UsesEnglishContent();
-        var bossInstruction = "";
-        var audienceInstruction = "";
-        var expectedAiLines = releaseAiCommentSlots + (releaseBossReviewUsesAi ? 1 : 0);
-        var producerBeatRelease = IsProducerCollabRelease();
-        var storeMasteredBeatRelease = IsPurchasedMasteredBeatRelease();
-        string prompt;
+        var transcriptAvailable = !string.IsNullOrWhiteSpace(ReleaseTranscript);
+        var safeLyrics = transcriptAvailable
+            ? ReleaseTranscript : ReleaseLyricDraft ?? "";
+        var lyricEvidenceAllowed = transcriptAvailable ||
+                                   takeKind == VocalTakeKind.Performed &&
+                                   ReleaseVocalContentMode == 1;
 
-        if (englishMode)
+        // The boss is a private professional channel. It is deliberately a
+        // separate request so audience generation can never see ratings,
+        // assignment wording, keyword checks, or producer diagnostics.
+        if (releaseBossReviewUsesAi)
         {
-            bossInstruction = releaseBossReviewUsesAi
-                ? "Line 1 MUST start with \"BOSS|\" followed by one English boss review. " +
-                  "The boss is a professional A&R and producer. Pick the two most noticeable aspects of this song " +
-                  "from lyrics/bars, flow/pocket, and beat/drums/808, then evaluate them using the evidence below. " +
-                  "Write it as two natural sentences: first evaluate the song itself, then land one short absurd or sarcastic joke. " +
-                  "When lyric evidence is allowed, the first sentence must quote or closely paraphrase one actual lyric and judge how it answers the current brief. " +
-                  "Use direct studio judgments: misses, rushes, drags, covers, collides, keep, remove, or move. " +
-                  "Do not use producer metaphors about standing, breathing, space, floors, floating, locking, support, roads, or finding a voice. " +
-                  "Do not print raw scores, list categories, use report-card phrasing, or chain three clauses with semicolons. " +
-                  "Never use labels such as 'Boss note', 'summary', 'extra note', or 'advice'. " +
-                  "The joke must feel like part of the review, not an appended report field. One line max, 180 characters max. " +
-                  "Match the rating tier. Don't copy reference lines or invent non-existent lyrics.\n" +
-                  $"Boss grade: {ReleaseGrade()}. Reference tone for this tier: " +
-                  $"{string.Join(" / ", BossReviewPoolForGrade())}\n"
-                : "";
-            audienceInstruction = releaseAiCommentSlots > 0
-                ? $"Then output {releaseAiCommentSlots} English audience comments, one per line, " +
-                  "strictly using the \"@FixedID|Comment\" format.\n" +
-                  "Only use these accounts, and stay in character: " +
-                  "@dayone_dre, @basementangel, @nightbus.mp3 are long-time fans; " +
-                  "@skipbutton, @refundmyears, @wronglabel are haters; " +
-                  "@basementkid, @scrollingpast, @busstop.wav are casual listeners; " +
-                  "@barcounter_16 only judges lyrics/wordplay, @pocketwatcher only judges flow and delivery, " +
-                  (producerBeatRelease
-                      ? "@808archive supplied this locked beat and only judges whether the vocal follows or covers it. "
-                      : storeMasteredBeatRelease
-                          ? "@808archive judges the licensed mastered beat and how the vocal fits it; never claim the player programmed its drums. "
-                      : "@808archive only judges the player's current drum loop and low-end. ") +
-                  "Never use a preset beat/style name. " +
-                  (producerBeatRelease || storeMasteredBeatRelease
-                      ? "Do not invent editable stems or player drum decisions for the supplied audio.\n"
-                      : "Never mention an 808 when the bass track is locked or has zero steps.\n") +
-                  "Keep those specialist identities visible: when @barcounter_16 appears, react to or briefly " +
-                  "quote an actual lyric only if lyric evidence is allowed; when @808archive appears, react to " +
-                  "the current beat, drums, kick, or 808; when @pocketwatcher appears, react to delivery or pocket.\n" +
-                  "Every line is a person's reaction, never a review form or test report. Do not force one " +
-                  "comment per scoring category. A comment may notice at most one musical detail. " +
-                  "Never print raw scores, BPM, hit counts, detected results, or analysis language.\n" +
-                  "When lyric evidence is allowed, most comments should grab one concrete object, image, or action " +
-                  "from the player's actual lyrics and turn it into the punchline. If recurring-motif evidence is present, " +
-                  "continue that established forum joke at its stated appearance count instead of reacting as if it were new. " +
-                  "Sound like replies under a post: punchline first, no balanced critique, no assistant-like explanation.\n" +
-                  $"Target praise ratio for this round: around {Mathf.RoundToInt(ReleasePraiseChance() * 100f)}%. " +
-                  "Fans can defend a bad song with their life; haters must begrudgingly admit when a song is good; " +
-                  "casual listeners react to one memorable image or immediate feeling; professionals give one actionable observation. " +
-                  "S/A/B/C/D must change the attitude clearly: S makes fans celebrate and haters evasive; " +
-                  "B is divided; C/D makes fans uncomfortable and haters delighted.\n" +
-                  "Tone reference: @dayone_dre|Been here since the mic was still for sale. / " +
-                  "@basementangel|I'm defending this with my life. Don't ask why. / " +
-                  "@skipbutton|I came here to hate. This is inconvenient. / " +
-                  "@refundmyears|I listened for free and still want a refund. / " +
-                  "@barcounter_16|Four bars entered. One bar made it out. / " +
-                  "@pocketwatcher|The vocal chased the beat for two blocks and still missed it. / " +
-                  "@808archive|The kick and snare timing is right. Keep it.\n" +
-                  "Prefer absurd metaphors, self-owns, and specific internet reactions. Vary the accounts " +
-                  "and do not repeat a handle in this batch. Match this short, real-human tone without copying it.\n" +
-                  "One sentence max per comment, 80 characters max. No explaining the joke. No made-up handles. " +
-                  "A lyric reaction may use one detail from one lyric line only; never merge separate lines into a new story. " +
-                  "Do not invent people, relationships, places, or events absent from the lyrics, and do not guess who a pronoun refers to.\n"
-                : "Do not output audience comments.\n";
-            prompt =
-                "/no_think\n" +
-                "You are simulating the comment section of an underground rap career game. " +
-                "Write comments based on the actual evidence about this release.\n" +
-                bossInstruction +
-                audienceInstruction +
-                "No numbering. No repeating facts. No full essays.\n" +
-                "No generic praise. Never claim to hear lyrics that do not exist in the recording.\n" +
-                "Do not repeat or paraphrase these recent audience comments: " +
-                $"{RecentReleaseCommentPromptMemory()}\n" +
-                "When lyric evidence is allowed, center the current brief's specific story so this song cannot sound like the previous release with a new title.\n" +
-                "If the vocal state is missing, near-silent, or system-simulated: prioritize commenting on that fact. " +
-                "Do not reference the lyric sheet. You may call it experimental music, " +
-                "but explain specifically how the experiment failed.\n" +
-                "If the vocal state is improvised or fragmented: do not pretend to have understood every word.\n" +
-                "Only when \"lyric evidence allowed\" is true may you quote specific original words, objects, " +
-                "or actions from the lyrics to make jokes.\n" +
-                "When \"lyric evidence allowed\" is false, ignore the theme, the keyword, and the lyric sheet. " +
-                "Do not claim the player sang about love, friendship, ambition, etc. " +
-                "Only comment on verifiable facts: vocal delivery, beat quality, rating, gear, or inaudibility.\n" +
-                $"Artist ID: {DisplayPlayerId()}\n" +
-                $"Theme: {CurrentBriefTitle()} | Mood: {CurrentBriefMood()}\n" +
-                $"Brief: {CurrentBriefDescription()}\n" +
-                $"Keyword: {CurrentKeyword()}\n" +
-                $"Keyword in lyrics: {safeLyrics.Contains(CurrentKeyword())}\n" +
-                (specialDissActive ? $"Diss opponent: {DissOpponent}. The opponent is hinting the player went silent after their old crew disbanded. Don't explain this backstory.\n" : "") +
-                (producerBeatRelease || storeMasteredBeatRelease
-                    ? storeMasteredBeatRelease
-                        ? "Beat: licensed store-supplied mastered audio; the player could not edit its pattern.\n"
-                        : "Beat: producer-supplied locked audio; the player could not edit it.\n"
-                    : $"Beat: player-authored loop, {beatBpms[beatIndex]} BPM\n") +
-                $"Beat evidence: {ReleaseBeatEvidenceSummary()}; production score {ReleaseBeatScore()}/100; " +
-                $"active rhythm hits {rhythmHits}. Do not call it {beatNames[beatIndex]} or any preset style name.\n" +
-                (ReleaseHasMeasuredVocal ?
-                $"Recording DNA: rhythm {recordingRhythmScore}/100; flow {recordingFlowScore}/100; " +
-                $"timing {recordingTimingScore}/100; energy {recordingEnergyScore}/100; " +
-                $"pronunciation {recordingPronunciationScore}/100; emotion {recordingEmotionScore}/100; " +
-                $"lyrics accuracy {(recordingLyricsAccuracyAvailable ? recordingLyricsAccuracyScore.ToString() : "N/A")}; " +
-                $"performance {recordingPerformanceScore}/100; keyword bonus {flowKeywordHits * 5}; " +
-                $"rhyme bonus +{flowRhymeBonus} ({flowRhymeHits} accepted links ×5); scheme {flowRhymeScheme}; " +
-                $"rhyme accuracy {flowRhymeAccuracy}/100; density {flowRhymeDensity}/100; " +
-                $"chain {flowRhymeChainScore}/100; complexity {flowRhymeComplexity}/100.\n"
-                : "Vocal performance scores unavailable. Missing measurements are not zero scores or bad delivery.\n") +
-                $"Artist gear: {EquippedGearSummary()}\n" +
-                $"{ReleaseOverallPromptEvidence} | Plays: {plays}\n" +
-                $"Meme viral: {releaseMemeViral} | Meme potential: {releaseMemePotential:0.00}\n" +
-                $"Running-gag evidence: {(lyricEvidenceAllowed ? ReleaseMotifPromptEvidence() : "none — lyric evidence is not allowed")}\n" +
-                (releaseMemeViral
-                    ? "This track went viral for a nonsensical but catchy phrase. Comments may be confused, meme along, or admit it's stuck in their head. Don't pretend the song became professional because it went viral.\n"
-                    : "") +
-                $"Vocal state: {takeSummary}\n" +
-                $"Lyric evidence allowed: {lyricEvidenceAllowed}\n" +
-                $"Available lyric evidence: {(lyricEvidenceAllowed ? safeLyrics : "none — do not guess")}\n" +
-                $"Output exactly {expectedAiLines} lines. No other output whatsoever.";
-        }
-        else
-        {
-            bossInstruction = releaseBossReviewUsesAi
-                ? "第1行必须以\"BOSS|\"开头，后面只写一条中文老板评价；老板毒舌、直接、像真人网络短评，" +
-                  "同时也是专业A&R和制作人；从歌词/押韵、玩家Flow/pocket、Beat/鼓/808中挑这首歌最明显的两个方面评价，" +
-                  "并使用下方真实证据；自然写成两句话：第一句评价歌曲本身，第二句用一句简短、荒谬或毒舌的话收尾；" +
-                  "允许引用歌词证据时，第一句必须引用或紧贴复述一句真实唱词，再评价它如何回应当前任务；" +
-                  "第一句只用直接判断和动作词：没跟上、赶拍、拖拍、撞了、抢了、糊了、留、删、移、换；" +
-                  "禁止用站住、站稳、撑起、托住、顶住、呼吸、留空间、空间关系、锁住、咬住、开始说话、走到一起、落地、飘走、铺路、骨架等制作人比喻；" +
-                  "禁止直接念具体分数、逐项列清单、写成评测报告，禁止用多个分号硬拼三项结论；" +
-                  "禁止出现“老板补充”“总结”“额外评价”“建议”等报告式标签，毒舌收尾必须像评价自然延伸出来；" +
-                  "最多一行、最多180个中文字符；必须符合当前等级强度；" +
-                  "不要照抄参考句，也不要凭空引用不存在的歌词。\n" +
-                  $"老板等级：{ReleaseGrade()}；同等级语气参考：" +
-                  $"{string.Join(" / ", BossReviewPoolForGrade())}\n"
-                : "";
-            audienceInstruction = releaseAiCommentSlots > 0
-                ? $"再输出{releaseAiCommentSlots}条中文观众评论，每行必须严格使用\"@固定ID|评论\"格式。\n" +
-                  "只能使用以下固定账号，且必须遵守人设：" +
-                  "@dayone_dre、@basementangel、@nightbus.mp3 是长期粉丝；" +
-                  "@skipbutton、@refundmyears、@wronglabel 是黑粉；" +
-                  "@basementkid、@scrollingpast、@busstop.wav 是普通路人；" +
-                  "@barcounter_16 只看歌词结构，@pocketwatcher 只看flow与节奏，" +
-                  (producerBeatRelease
-                      ? "@808archive 是本次锁定 Beat 的制作人，只评价人声有没有跟上或盖住 Beat；"
-                      : storeMasteredBeatRelease
-                          ? "@808archive 评价商店成品伴奏以及人声是否贴合，但禁止声称玩家编排了其中的鼓点；"
-                      : "@808archive 只看玩家当前做出的鼓循环和低频；") +
-                  "禁止引用任何预设Beat或曲风名称；" +
-                  (producerBeatRelease || storeMasteredBeatRelease
-                      ? "禁止编造这段外部音频的可编辑分轨或玩家鼓点选择。\n"
-                      : "低音轨未解锁或没有格子时，禁止凭空提到808。\n") +
-                  "专业人格必须明显：@barcounter_16 出现时，只在允许引用歌词证据时针对或简短引用玩家真正唱的一句；" +
-                  "@808archive 必须针对当前Beat、鼓、Kick或808；@pocketwatcher 必须针对唱法、节奏或pocket。\n" +
-                  "每条都必须是一个人的即时反应，不是评测表或检测报告；不要强制按Beat、Flow、歌词逐项覆盖。" +
-                  "每条最多提一个乐理点；禁止输出原始分数、BPM、命中次数、检测结果或分析报告用语。\n" +
-                  "允许引用歌词时，大部分评论都要抓住玩家实际歌词里的一个具体物件、画面或动作，把它直接变成笑点；" +
-                  "若下方提供了内部梗证据，必须根据它是第几次出现来续梗，不能每次都装作第一次看到。" +
-                  "语气必须像帖子下面的回复：先抛梗，不做正反平衡，不写AI式解释。\n" +
-                  $"本轮正面评论目标约 {Mathf.RoundToInt(ReleasePraiseChance() * 100f)}%；" +
-                  "粉丝可以替差歌嘴硬，黑粉面对好歌也只能勉强承认，Rap爱好者按证据评价。\n" +
-                  "路人只抓一个画面或第一反应，专业账号必须给一条可执行观察；" +
-                  "S/A/B/C/D必须明显改变语气：S级粉丝狂喜、黑粉嘴硬，B级意见分裂，C/D级粉丝尴尬、黑粉狂欢。\n" +
-                  "风格参考：@dayone_dre|麦克风还在二手转卖的时候我就在了。 / " +
-                  "@basementangel|我用性命维护这首歌，别问为什么。 / " +
-                  "@skipbutton|我是来骂的，这让我很尴尬。 / " +
-                  "@refundmyears|免费听的我也觉得亏。 / " +
-                  "@barcounter_16|四句进去，只有一句活着出来。 / " +
-                  "@pocketwatcher|人声追了Beat两条街，最后还是没赶上。 / " +
-                  "@808archive|Kick和Snare拍点对。这个可以留。\n" +
-                  "优先使用荒诞比喻、自嘲和具体的互联网反应；同一批不重复ID。" +
-                  "学习这种简短、抽象、像真人留言的语气，但禁止照抄参考句。\n" +
-                  "每条最多一句、最多80个中文字符；像真人短评，不解释梗，不使用陌生账号。" +
-                  "引用歌词时每条只能使用一行歌词中的一个细节，严禁把不同行拼成新故事；" +
-                  "严禁补写歌词中没有的人物、关系、场所或事件，也不要猜歌词里的代词指谁。\n"
-                : "不要输出观众评论。\n";
-            prompt =
-                "/no_think\n" +
-                "你在模拟一款地下说唱生涯游戏的评论区。根据本次作品的真实证据写评论。\n" +
-                bossInstruction +
-                audienceInstruction +
-                "不要编号，不要重复事实，不要写完整小作文。\n" +
-                "禁止通用夸奖，禁止凭空声称听到了录音里不存在的歌词。\n" +
-                "禁止重复或改写这些近期观众留言：" +
-                $"{RecentReleaseCommentPromptMemory()}\n" +
-                "允许引用歌词证据时，必须围绕当前任务独有的故事角度，不能把这一首写成上一首换了标题。\n" +
-                "若演唱状态是没录、近乎静音或系统模拟：优先评论这个事实，不得引用歌词本内容，" +
-                "可以称为实验音乐，但必须指出实验具体失败在哪里。\n" +
-                "若演唱状态是无歌词即兴或断断续续：不得假装逐字听懂。\n" +
-                "只有“允许引用歌词证据”为真时，才可以抓住歌词中的具体原词、物件或行为来开玩笑。\n" +
-                "“允许引用歌词证据”为假时，必须忽略任务主题、必须词和歌词本内容，禁止说玩家唱了失恋、恋爱等主题，" +
-                "只能评论可确认的人声状态、Beat、评分、行头或无法听懂这一事实。\n" +
-                $"玩家ID：{DisplayPlayerId()}\n" +
-                $"主题：{CurrentBriefTitle()}；情绪：{CurrentBriefMood()}\n" +
-                $"任务：{CurrentBriefDescription()}\n" +
-                $"必须词：{CurrentKeyword()}\n" +
-                $"是否完成必须词：{safeLyrics.Contains(CurrentKeyword())}\n" +
-                (specialDissActive ? $"Diss对手：{DissOpponent}；对手正在暗示玩家旧组合解散后曾长期停麦，但不要解释完整背景。\n" : "") +
-                (producerBeatRelease || storeMasteredBeatRelease
-                    ? storeMasteredBeatRelease
-                        ? "Beat：从商店购买的完整成品音频，玩家无法编辑其鼓点。\n"
-                        : "Beat：制作人提供并锁定的音频，玩家无法编辑。\n"
-                    : $"Beat：玩家自制16格循环，{beatBpms[beatIndex]} BPM\n") +
-                $"Beat证据：{ReleaseBeatEvidenceSummary()}；制作分 {ReleaseBeatScore()}/100；" +
-                $"有效节奏触发 {rhythmHits} 次。禁止称它为{beatNames[beatIndex]}或任何预设曲风名。\n" +
-                (ReleaseHasMeasuredVocal ?
-                $"录音DNA：节奏 {recordingRhythmScore}/100；Flow {recordingFlowScore}/100；" +
-                $"卡拍 {recordingTimingScore}/100；能量 {recordingEnergyScore}/100；" +
-                $"咬字 {recordingPronunciationScore}/100；情绪 {recordingEmotionScore}/100；" +
-                $"歌词准确 {(recordingLyricsAccuracyAvailable ? recordingLyricsAccuracyScore.ToString() : "不适用")}；" +
-                $"表现力 {recordingPerformanceScore}/100；关键词小额加分 {flowKeywordHits * 5}；" +
-                $"押韵加分 +{flowRhymeBonus}（{flowRhymeHits} 组×5）；韵式 {flowRhymeScheme}；" +
-                $"押韵准确 {flowRhymeAccuracy}/100；密度 {flowRhymeDensity}/100；" +
-                $"连续性 {flowRhymeChainScore}/100；复杂度 {flowRhymeComplexity}/100。\n"
-                : "演唱评分记录不可用。缺少测量不代表零分或演唱不好。\n") +
-                $"玩家行头：{EquippedGearSummary()}\n" +
-                $"{ReleaseOverallPromptEvidence}；播放：{plays}\n" +
-                $"是否触发互联网Meme传播：{releaseMemeViral}；Meme潜力：{releaseMemePotential:0.00}\n" +
-                $"内部梗证据：{(lyricEvidenceAllowed ? ReleaseMotifPromptEvidence() : "无——本轮不允许引用歌词证据")}\n" +
-                (releaseMemeViral
-                    ? "这首歌因为意义不明但容易记住的唱词意外传播；评论可以困惑、玩梗或承认上头，不能假装歌曲本身因此变专业。\n"
-                    : "") +
-                $"演唱状态：{takeSummary}\n" +
-                $"允许引用歌词证据：{lyricEvidenceAllowed}\n" +
-                $"可用的实际唱词证据：{(lyricEvidenceAllowed ? safeLyrics : "没有，禁止猜测")}\n" +
-                $"严格只输出{expectedAiLines}行，不要输出任何其他内容。";
+            var bossRequestData = new OllamaRequest
+            {
+                prompt = BuildBossOnlyAiPrompt(takeKind, safeLyrics,
+                    lyricEvidenceAllowed, englishMode),
+                options = new OllamaOptions
+                {
+                    temperature = .42f,
+                    num_predict = 150
+                }
+            };
+            using (var bossRequest = CreateOllamaRequest(bossRequestData, 30))
+            {
+                yield return bossRequest.SendWebRequest();
+                if (generation != releaseGeneration) yield break;
+                if (bossRequest.result == UnityWebRequest.Result.Success)
+                {
+                    OllamaResponse response;
+                    try
+                    {
+                        response = JsonUtility.FromJson<OllamaResponse>(
+                            bossRequest.downloadHandler.text);
+                    }
+                    catch
+                    {
+                        response = null;
+                    }
+                    var lines = CleanAiLines(
+                        response != null ? response.response : "", 1, 0);
+                    if (lines.Count > 0)
+                    {
+                        var review = StripBossPrefix(lines[0]);
+                        if (review.Length >= 8 && review.Length <= 180 &&
+                            IsProfessionalBossReview(review) &&
+                            GeneratedTextMatchesLanguage(review, englishMode) &&
+                            (!(takeKind == VocalTakeKind.Performed ||
+                               takeKind == VocalTakeKind.Unscripted ||
+                               takeKind == VocalTakeKind.Fragmented ||
+                               takeKind == VocalTakeKind.Unknown) ||
+                             !ReleaseAudienceCommentPolicy.ClaimsNoVocal(review)))
+                            releaseBossReview = review;
+                    }
+                }
+            }
         }
 
-        var requestData = new OllamaRequest
+        if (briefIndex >= 0 && briefIndex < completedTasks.Length &&
+            completedTasks[briefIndex])
+            completedTaskBossComments[briefIndex] = releaseBossReview;
+
+        if (releaseAiCommentSlots <= 0)
         {
-            prompt = prompt,
+            aiGenerating = false;
+            aiCommentStatus = SettingsText(
+                $"评论区已加载 {liveComments.Count} 条",
+                $"{liveComments.Count} COMMENTS LOADED");
+            yield break;
+        }
+
+        var slots = BuildPlannedAudienceComments(releaseAiCommentSlots,
+            lyricEvidenceAllowed);
+        var facts = BuildAudienceCommentableFacts(takeKind,
+            lyricEvidenceAllowed, safeLyrics, englishMode);
+        var audienceRequestData = new OllamaRequest
+        {
+            prompt = BuildAudienceOnlyAiPrompt(slots, facts, englishMode),
             options = new OllamaOptions
             {
-                // Audience copy still needs personality, but the old .94
-                // setting encouraged the model to merge unrelated lyric lines
-                // and invent story facts. A moderate value keeps the fixed
-                // personas expressive without turning evidence into fanfic.
-                temperature = .55f,
-                num_predict = Mathf.Clamp(100 + expectedAiLines * 38, 160, 360)
+                temperature = .68f,
+                num_predict = Mathf.Clamp(90 + slots.Count * 34, 150, 330)
             }
         };
-        using (var request = CreateOllamaRequest(requestData, 30))
-        {
-            yield return request.SendWebRequest();
-            if (generation != releaseGeneration) yield break;
 
-            if (request.result != UnityWebRequest.Result.Success)
+        List<string> generatedLines = null;
+        using (var audienceRequest = CreateOllamaRequest(
+                   audienceRequestData, 30))
+        {
+            yield return audienceRequest.SendWebRequest();
+            if (generation != releaseGeneration) yield break;
+            if (audienceRequest.result == UnityWebRequest.Result.Success)
             {
-                FillOfflineCommentsToTarget(takeKind);
-                aiGenerating = false;
-                aiCommentStatus = request.error != null && request.error.Contains("timed out")
+                OllamaResponse response;
+                try
+                {
+                    response = JsonUtility.FromJson<OllamaResponse>(
+                        audienceRequest.downloadHandler.text);
+                }
+                catch
+                {
+                    response = null;
+                }
+                generatedLines = CleanAiLines(
+                    response != null ? response.response : "",
+                    slots.Count, 0);
+            }
+            else
+            {
+                aiCommentStatus = audienceRequest.error != null &&
+                                  audienceRequest.error.Contains("timed out")
                     ? SettingsText("网友还在路上 · 已使用离线评论包",
                         "AUDIENCE TIMED OUT · USING OFFLINE COMMENTS")
                     : SettingsText("未连接 Ollama · 已使用离线评论包",
                         "OLLAMA OFFLINE · USING OFFLINE COMMENTS");
-                yield break;
             }
+        }
 
-            OllamaResponse response;
-            try
-            {
-                response = JsonUtility.FromJson<OllamaResponse>(request.downloadHandler.text);
-            }
-            catch
-            {
-                response = null;
-            }
-            // Preserve complete generated lines here. Persona validation below
-            // already rejects rambling responses, while truncating before the
-            // parser permanently cut otherwise valid comments mid-sentence.
-            var lines = CleanAiLines(response != null ? response.response : "",
-                Mathf.Max(1, expectedAiLines), 0);
-            if (lines.Count == 0)
-            {
-                FillOfflineCommentsToTarget(takeKind);
-                aiGenerating = false;
-                aiCommentStatus = SettingsText(
-                    "网友本轮保持沉默 · 评论区认为这也是态度",
-                    "THE AUDIENCE STAYED SILENT · APPARENTLY THAT IS A TAKE");
-                yield break;
-            }
+        aiCommentStatus = SettingsText("评论正在涌入……",
+            "COMMENTS ARE COMING IN...");
+        for (var index = 0; index < slots.Count; index++)
+        {
+            if (generation != releaseGeneration) yield break;
+            yield return new WaitForSecondsRealtime(.7f);
+            var slot = slots[index];
+            var comment = "";
+            if (generatedLines != null)
+                for (var lineIndex = 0;
+                     lineIndex < generatedLines.Count; lineIndex++)
+                    if (TryParsePlannedAudienceComment(
+                            generatedLines[lineIndex], slot, out comment))
+                        break;
 
-            if (releaseBossReviewUsesAi)
-            {
-                var bossLineIndex = lines.FindIndex(line =>
-                    line.StartsWith("BOSS|", StringComparison.OrdinalIgnoreCase) ||
-                    line.StartsWith("BOSS｜", StringComparison.OrdinalIgnoreCase) ||
-                    line.StartsWith("BOSS:", StringComparison.OrdinalIgnoreCase) ||
-                    line.StartsWith("BOSS：", StringComparison.OrdinalIgnoreCase));
-                if (bossLineIndex >= 0)
-                {
-                    var bossLine = lines[bossLineIndex];
-                    var separator = bossLine.IndexOfAny(new[] { '|', '｜', ':', '：' });
-                    var generatedBossReview = separator >= 0
-                        ? bossLine.Substring(separator + 1).Trim()
-                        : "";
-                    if (generatedBossReview.Length >= 8 &&
-                        IsProfessionalBossReview(generatedBossReview) &&
-                        (!(takeKind == VocalTakeKind.Performed || takeKind == VocalTakeKind.Unscripted ||
-                           takeKind == VocalTakeKind.Fragmented || takeKind == VocalTakeKind.Unknown) ||
-                         !ReleaseAudienceCommentPolicy.ClaimsNoVocal(generatedBossReview)) &&
-                        GeneratedTextMatchesLanguage(generatedBossReview,
-                            englishMode))
-                        releaseBossReview = generatedBossReview.Length > 180
-                            ? generatedBossReview.Substring(0, 180)
-                            : generatedBossReview;
-                    lines.RemoveAt(bossLineIndex);
-                }
-                else if (lines.Count > releaseAiCommentSlots)
-                {
-                    // The model produced five lines but ignored the required
-                    // prefix. Keep the fixed boss fallback and discard the
-                    // untrusted first line rather than showing it as a fan.
-                    lines.RemoveAt(0);
-                }
-            }
-            if (briefIndex >= 0 && briefIndex < completedTasks.Length &&
-                completedTasks[briefIndex])
-                completedTaskBossComments[briefIndex] = releaseBossReview;
-            if (lines.Count > releaseAiCommentSlots)
-                lines.RemoveRange(releaseAiCommentSlots,
-                    lines.Count - releaseAiCommentSlots);
+            if (!GeneratedTextMatchesLanguage(comment, englishMode) ||
+                !IsNaturalAudienceComment(comment) ||
+                !ReleaseAudienceCommentPolicy.FitsLengthBand(
+                    comment, slot.lengthBand, englishMode) ||
+                !ReleaseAudienceCommentPolicy.IsPurposeCompatible(
+                    slot.purpose, comment, englishMode,
+                    lyricEvidenceAllowed, safeLyrics) ||
+                !ReleaseAudienceCommentPolicy.IsAcceptable(slot.author,
+                    comment, englishMode, lyricEvidenceAllowed,
+                    safeLyrics, IsProducerCollabRelease()))
+                comment = BuildPlannedAudienceFallback(slot, takeKind);
 
-            aiCommentStatus = SettingsText("评论正在涌入……",
-                "COMMENTS ARE COMING IN...");
-            foreach (var rawLine in lines)
+            AddReleaseComment(slot.author, slot.persona, comment);
+            commentsScroll.y = 100000f;
+        }
+
+        FillOfflineCommentsToTarget(takeKind);
+        aiGenerating = false;
+        aiCommentStatus = SettingsText(
+            $"评论区已加载 {liveComments.Count} 条 · 录音未发送",
+            $"{liveComments.Count} COMMENTS LOADED · AUDIO STAYED LOCAL");
+    }
+
+    private string BuildBossOnlyAiPrompt(VocalTakeKind takeKind,
+        string safeLyrics, bool lyricEvidenceAllowed, bool englishMode)
+    {
+        if (safeLyrics.Length > 320)
+            safeLyrics = safeLyrics.Substring(0, 320);
+        var themeEvidence = releaseTaskRelevanceScore >= 0
+            ? TaskLyricRelevancePolicy.BuildProducerFeedback(
+                briefIndex, safeLyrics, englishMode)
+            : "";
+        var assignment = producerCollabActive || producerCollabReleased
+            ? englishMode
+                ? "Producer collaboration; judge how the vocal works on the supplied beat."
+                : "制作人合作；评价人声如何处理对方提供的Beat。"
+            : specialDissActive
+                ? englishMode
+                    ? "Diss performance; judge the attack and delivery."
+                    : "Diss演出；评价攻击性和演唱。"
+                : freeSessionMode
+                    ? englishMode
+                        ? "Independent release with no assignment."
+                        : "自由发布，没有创作委托。"
+                    : CurrentBriefDescription();
+        if (englishMode)
+            return "/no_think\n" +
+                   "Write one private label-boss note, not an audience comment. " +
+                   "Use one concrete lyric observation and one actionable studio observation. " +
+                   "Be direct, professional, and slightly sarcastic. Do not list numbers or categories. " +
+                   "Do not invent lyrics. Output one line only, at most 180 characters.\n" +
+                   $"Assignment: {assignment}\n" +
+                   $"Professional writing note: {themeEvidence}\n" +
+                   $"Actual performed words: {(lyricEvidenceAllowed ? safeLyrics : "unavailable")}\n" +
+                   $"Vocal result: {ReleaseRecordingScore()}/100; beat result: {ReleaseBeatScore()}/100; overall: {rating}/100.\n" +
+                   $"Vocal state: {takeKind}.";
+        return "/no_think\n" +
+               "只写一条厂牌老板的私下反馈，不是网友评论。引用一个具体唱词观察，再给一个可执行的录音室判断。" +
+               "直接、专业、略毒舌，不要逐项报分，不要编造歌词。只输出一行，最多180字。\n" +
+               $"创作委托：{assignment}\n" +
+               $"词作专业意见：{themeEvidence}\n" +
+               $"实际演唱内容：{(lyricEvidenceAllowed ? safeLyrics : "不可用")}\n" +
+               $"人声结果：{ReleaseRecordingScore()}/100；Beat结果：{ReleaseBeatScore()}/100；综合：{rating}/100。\n" +
+               $"演唱状态：{takeKind}。";
+    }
+
+    private static string StripBossPrefix(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var trimmed = value.Trim();
+        if (!trimmed.StartsWith("BOSS", StringComparison.OrdinalIgnoreCase))
+            return trimmed;
+        var separator = trimmed.IndexOfAny(new[] { '|', '｜', ':', '：' });
+        return separator >= 0 ? trimmed.Substring(separator + 1).Trim() :
+            trimmed.Substring(4).Trim();
+    }
+
+    private List<PlannedAudienceComment> BuildPlannedAudienceComments(
+        int count, bool lyricEvidenceAllowed)
+    {
+        var seed = releaseGeneration * 397 ^ releaseCount * 131 ^
+                   briefIndex * 17 ^ rating;
+        var plan = ReleaseAudienceCommentPolicy.BuildPlan(count,
+            lyricEvidenceAllowed, releaseMemeViral, seed);
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<PlannedAudienceComment>();
+        for (var index = 0; index < plan.Count; index++)
+        {
+            var purpose = producerCollabReleased &&
+                          plan[index].purpose ==
+                          ReleaseAudienceCommentPurpose.BeatReaction
+                ? ReleaseAudienceCommentPurpose.PreviousSongComparison
+                : plan[index].purpose;
+            var author = PickPlannedAudienceAuthor(purpose,
+                reserved, seed + index * 19);
+            reserved.Add(author);
+            if (!TryGetCommentPersona(author, out var persona))
+                persona = CommentPersona.Casual;
+            result.Add(new PlannedAudienceComment
             {
-                if (generation != releaseGeneration) yield break;
-                yield return new WaitForSecondsRealtime(.7f);
-                if (TryParsePersonaComment(rawLine, out var author,
-                        out var persona, out var comment))
+                id = $"S{index + 1}",
+                author = author,
+                persona = persona,
+                purpose = purpose,
+                lengthBand = purpose == plan[index].purpose
+                    ? plan[index].lengthBand
+                    : ReleaseAudienceLengthBand.Long
+            });
+        }
+        return result;
+    }
+
+    private string PickPlannedAudienceAuthor(
+        ReleaseAudienceCommentPurpose purpose, HashSet<string> reserved,
+        int seed)
+    {
+        string[] candidates;
+        switch (purpose)
+        {
+            case ReleaseAudienceCommentPurpose.HaterShort:
+                candidates = HaterCommentIds;
+                break;
+            case ReleaseAudienceCommentPurpose.LyricReaction:
+                candidates = new[] { "@busstop.wav", "@basementkid", "@scrollingpast" };
+                break;
+            case ReleaseAudienceCommentPurpose.Meme:
+                candidates = new[] { "@basementkid", "@scrollingpast", "@nightbus.mp3" };
+                break;
+            case ReleaseAudienceCommentPurpose.LoyalFan:
+                candidates = FanCommentIds;
+                break;
+            case ReleaseAudienceCommentPurpose.BeatReaction:
+                candidates = new[] { "@808archive", "@busstop.wav", "@scrollingpast" };
+                break;
+            case ReleaseAudienceCommentPurpose.VocalReaction:
+                candidates = new[] { "@pocketwatcher", "@busstop.wav", "@scrollingpast" };
+                break;
+            case ReleaseAudienceCommentPurpose.EmotionalReaction:
+                candidates = new[] { "@nightbus.mp3", "@busstop.wav", "@basementangel" };
+                break;
+            case ReleaseAudienceCommentPurpose.PreviousSongComparison:
+                candidates = FanCommentIds;
+                break;
+            default:
+                candidates = new[] { "@scrollingpast", "@refundmyears", "@basementkid" };
+                break;
+        }
+        var start = Mathf.Abs(seed) % candidates.Length;
+        for (var offset = 0; offset < candidates.Length; offset++)
+        {
+            var candidate = candidates[(start + offset) % candidates.Length];
+            if (!reserved.Contains(candidate) &&
+                !liveCommentAuthors.Contains(candidate))
+                return candidate;
+        }
+        return candidates[start];
+    }
+
+    private List<string> BuildAudienceCommentableFacts(VocalTakeKind takeKind,
+        bool lyricEvidenceAllowed, string safeLyrics, bool englishMode)
+    {
+        var facts = new List<string>();
+        if (releaseTaskRelevanceScore >= 40)
+        {
+            var topicsEnglish = new[]
+            {
+                "The song is about keeping a struggling label alive.",
+                "The song looks back on old basement days.",
+                "The song is about refusing an ordinary life and chasing ambition.",
+                "The song is about someone who left and the objects that remain.",
+                "The song uses restraint and open space.",
+                "The song hides bad news from family.",
+                "The song treats a delivery dispute like a breakup.",
+                "The song turns a convenience-store blackout into an epic.",
+                "The song blames the morning for waking up late.",
+                "The song tries to sound expensive on almost no money."
+            };
+            var topicsChinese = new[]
+            {
+                "这首歌在写一个快撑不下去但还活着的厂牌。",
+                "这首歌在回望以前的地下室岁月。",
+                "这首歌在写不甘普通和对未来的野心。",
+                "这首歌在写有人离开后仍留在原地的物件。",
+                "这首歌选择克制和留白。",
+                "这首歌在写对家人隐瞒坏消息。",
+                "这首歌把一次外卖纠纷写成了失恋。",
+                "这首歌把便利店停电写成了一场史诗。",
+                "这首歌把起床失败怪给了早晨。",
+                "这首歌想用很少的钱制造昂贵感。"
+            };
+            if (briefIndex >= 0 && briefIndex < topicsEnglish.Length)
+                facts.Add(englishMode
+                    ? topicsEnglish[briefIndex] : topicsChinese[briefIndex]);
+        }
+
+        if (lyricEvidenceAllowed && !string.IsNullOrWhiteSpace(safeLyrics))
+        {
+            var anchor = SelectReleaseLyricAnchor(safeLyrics);
+            if (!string.IsNullOrWhiteSpace(anchor))
+                facts.Add(englishMode
+                    ? $"One memorable line says: \"{anchor}\"."
+                    : $"一句容易记住的唱词是：“{anchor}”。");
+            var writingEvidence = releaseTaskRelevanceScore >= 0
+                ? releaseTaskRelevanceScore : ReleaseLyricScore;
+            var writingStrength = writingEvidence >= 75
+                ? englishMode
+                    ? "The writing carries its central idea through several lines."
+                    : "几句唱词在持续推进同一个表达。"
+                : writingEvidence >= 60
+                    ? englishMode
+                        ? "The writing has a clear direction but only one or two concrete images."
+                        : "唱词方向清楚，但具体画面只有一两个。"
+                    : englishMode
+                        ? "The lyrics start an emotional idea but do not develop it much."
+                        : "唱词起了一个情绪，但没有展开太多。";
+            facts.Add(writingStrength);
+        }
+
+        var beatScore = ReleaseBeatScore();
+        facts.Add(englishMode
+            ? beatScore < 50 ? "The beat sounds rough."
+                : beatScore < 70 ? "The beat is uneven but usable."
+                : "The beat sounds solid."
+            : beatScore < 50 ? "Beat听起来比较粗糙。"
+                : beatScore < 70 ? "Beat有些不稳，但能听。"
+                : "Beat整体很稳。");
+
+        var vocalScore = ReleaseRecordingScore();
+        facts.Add(englishMode
+            ? takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent
+                ? "The upload has no audible vocal."
+                : vocalScore < 50 ? "The vocal sounds rough and loses the pocket."
+                : vocalScore < 70 ? "The vocal is audible but uneven."
+                : "The vocal sounds confident and controlled."
+            : takeKind == VocalTakeKind.Missing || takeKind == VocalTakeKind.Silent
+                ? "成品里听不到人声。"
+                : vocalScore < 50 ? "人声比较粗糙，也经常丢掉节奏。"
+                : vocalScore < 70 ? "人声能听清，但状态不太稳定。"
+                : "人声听起来有自信，也控制得住。");
+
+        facts.Add(englishMode
+            ? ReleaseGrade() == "S" || ReleaseGrade() == "A"
+                ? "The song feels well above average."
+                : ReleaseGrade() == "B" ? "The song feels decent but divisive."
+                : "The song feels below average."
+            : ReleaseGrade() == "S" || ReleaseGrade() == "A"
+                ? "整首歌明显高于平均水平。"
+                : ReleaseGrade() == "B" ? "整首歌还可以，但会让人意见分裂。"
+                : "整首歌低于平均水平。");
+        if (releaseMemeViral)
+            facts.Add(englishMode
+                ? "A strange moment is turning into a meme."
+                : "其中一个奇怪瞬间正在变成梗。" );
+
+        // A lyric can itself contain words such as "score". Do not pass that
+        // line into the forum model if it resembles internal vocabulary.
+        facts.RemoveAll(ReleaseAudienceCommentPolicy.ContainsSystemLanguage);
+        return facts;
+    }
+
+    private string SelectReleaseLyricAnchor(string source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return "";
+        if (releaseTaskRelevanceScore >= 0)
+        {
+            var evidenceExcerpt = TaskLyricRelevancePolicy.BestEvidenceExcerpt(
+                briefIndex, source, UsesEnglishContent());
+            if (!string.IsNullOrWhiteSpace(evidenceExcerpt))
+                return evidenceExcerpt;
+        }
+        var separators = UsesEnglishContent()
+            ? new[] { '\r', '\n', '.', '!', '?', ',', ';' }
+            : new[] { '\r', '\n', '。', '！', '？', '，', '；' };
+        var lines = source.Split(separators,
+            StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length == 0) return "";
+        var selected = -1;
+        var keyword = CurrentKeyword();
+        if (!string.IsNullOrWhiteSpace(keyword))
+            for (var index = 0; index < lines.Length; index++)
+                if (lines[index].IndexOf(keyword,
+                        StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    var praise = UnityEngine.Random.value < ReleasePraiseChance();
-                    author = ResolveCommentAuthor(author, persona, liveComments.Count);
-                    if (!GeneratedTextMatchesLanguage(comment, englishMode) ||
-                        !IsNaturalAudienceComment(comment) ||
-                        !ReleaseAudienceCommentPolicy.IsAcceptable(author,
-                            comment, englishMode, lyricEvidenceAllowed,
-                            safeLyrics, producerBeatRelease))
-                        comment = BuildStructuredPersonaFallback(author, persona,
-                            takeKind, liveComments.Count);
-                    AddReleaseComment(author, persona, comment);
+                    selected = index;
+                    break;
                 }
-                else
-                {
-                    var fallbackPersona = NextOfflineCommentPersona(liveComments.Count);
-                    var fallbackAuthor = PickCommentAuthor(
-                        fallbackPersona, liveComments.Count);
-                    AddReleaseComment(fallbackAuthor, fallbackPersona,
-                        BuildStructuredPersonaFallback(fallbackAuthor,
-                            fallbackPersona, takeKind, liveComments.Count));
-                }
-                commentsScroll.y = 100000f;
+        if (selected < 0)
+            selected = Mathf.Abs(briefIndex + releaseCount) % lines.Length;
+        var anchor = lines[selected].Trim();
+        var maximum = UsesEnglishContent() ? 72 : 28;
+        return anchor.Length <= maximum ? anchor :
+            anchor.Substring(0, maximum).Trim() + "…";
+    }
+
+    private string BuildAudienceOnlyAiPrompt(
+        List<PlannedAudienceComment> slots, List<string> facts,
+        bool englishMode)
+    {
+        var builder = new StringBuilder();
+        builder.Append("/no_think\n");
+        if (englishMode)
+        {
+            builder.Append("Write posts from ordinary listeners in a real music forum. In their world this is simply a song an artist just released; they know of no assignment or evaluation behind it.\n");
+            builder.Append("COMMENTABLE FACTS (the only song facts you may use):\n");
+            foreach (var fact in facts) builder.Append("- ").Append(fact).Append('\n');
+            builder.Append("HARD RULES:\n");
+            builder.Append("- Never mention games, players, tasks, assignments, missions, briefs, requirements, keywords, theme matches, scores, prompts, required phrases, or objectives.\n");
+            builder.Append("- Comment only as a listener reacting to what the released song made them hear or feel. Never explain a rating or evaluation.\n");
+            builder.Append("- Only the LYRIC_REACTION seat may quote or paraphrase the provided lyric; no specific lyric may be discussed by a second seat.\n");
+            builder.Append("- Every seat has a different reaction purpose. Do not repeat another seat's point.\n");
+            builder.Append("- RANDOM_NON_SEQUITUR may be playfully irrelevant and must not invent a new fact about the song.\n");
+            builder.Append("- Misunderstandings, off-topic reactions, dumb jokes, and disagreement are allowed.\n");
+            builder.Append("- Most writers are ordinary internet users, not music critics. Write posts, not reports.\n");
+        }
+        else
+        {
+            builder.Append("模拟现实音乐论坛里刚听完一首歌的普通网友。在他们眼里，这只是歌手刚发布的一首歌；他们不知道背后有任何创作委托或评判。\n");
+            builder.Append("可评论事实（只能使用这些歌曲事实）：\n");
+            foreach (var fact in facts) builder.Append("- ").Append(fact).Append('\n');
+            builder.Append("硬规则：\n");
+            builder.Append("- 禁止提到游戏、玩家、任务、创作委托、任务要求、关键词、主题匹配率、分数、prompt、required phrase、brief 或 objective。\n");
+            builder.Append("- 只能作为听众说出听完这首歌的感受，禁止解释评分或评判结果。\n");
+            builder.Append("- 只有 LYRIC_REACTION 槽位可以引用或复述唱词；同一句具体唱词不能由第二个人讨论。\n");
+            builder.Append("- 每个槽位必须承担不同的反应功能，禁止重复别人的信息。\n");
+            builder.Append("- RANDOM_NON_SEQUITUR 可以故意跑题，但不能编造新的歌曲事实。\n");
+            builder.Append("- 允许误解歌曲、跑题、开烂梗和意见不一致。\n");
+            builder.Append("- 大多数人只是普通网友，不是乐评人；像真人发帖，不写报告。\n");
+        }
+        builder.Append(englishMode ? "COMMENT PLAN:\n" : "评论计划：\n");
+        foreach (var slot in slots)
+        {
+            builder.Append(slot.id).Append(" | ")
+                .Append(PurposePromptName(slot.purpose)).Append(" | ")
+                .Append(slot.author).Append(" | ")
+                .Append(LengthPrompt(slot.lengthBand, englishMode)).Append(" | ")
+                .Append(PurposePromptInstruction(slot.purpose, englishMode))
+                .Append('\n');
+        }
+        builder.Append(englishMode
+            ? "Output exactly one line per seat in this exact form: S1|@account|comment. No extra text."
+            : "每个槽位严格输出一行，格式必须是：S1|@账号|评论。不要输出其他内容。");
+        return builder.ToString();
+    }
+
+    private static string PurposePromptName(
+        ReleaseAudienceCommentPurpose purpose)
+        => purpose.ToString().ToUpperInvariant();
+
+    private static string LengthPrompt(ReleaseAudienceLengthBand band,
+        bool englishMode)
+    {
+        if (englishMode)
+            return band == ReleaseAudienceLengthBand.Short ? "2-7 words" :
+                band == ReleaseAudienceLengthBand.Medium ? "8-15 words" :
+                "16-30 words";
+        return band == ReleaseAudienceLengthBand.Short ? "2-7个字" :
+            band == ReleaseAudienceLengthBand.Medium ? "8-15个字" :
+            "16-30个字";
+    }
+
+    private static string PurposePromptInstruction(
+        ReleaseAudienceCommentPurpose purpose, bool englishMode)
+    {
+        if (englishMode)
+            switch (purpose)
+            {
+                case ReleaseAudienceCommentPurpose.HaterShort:
+                    return "a dismissive insult or shocked reaction; no explanation";
+                case ReleaseAudienceCommentPurpose.LyricReaction:
+                    return "react to the one quoted line; do not discuss anything else";
+                case ReleaseAudienceCommentPurpose.Meme:
+                    return "turn the strange moment into an internet reaction";
+                case ReleaseAudienceCommentPurpose.LoyalFan:
+                    return "defend the artist even if the song is rough";
+                case ReleaseAudienceCommentPurpose.BeatReaction:
+                    return "react only to the beat or drums";
+                case ReleaseAudienceCommentPurpose.VocalReaction:
+                    return "react only to the vocal delivery or pocket";
+                case ReleaseAudienceCommentPurpose.EmotionalReaction:
+                    return "give one immediate feeling, not an analysis";
+                case ReleaseAudienceCommentPurpose.PreviousSongComparison:
+                    return "compare the vibe with an earlier release";
+                default:
+                    return "a harmless unrelated internet thought; invent no song facts";
             }
-            FillOfflineCommentsToTarget(takeKind);
-            aiGenerating = false;
-            aiCommentStatus = SettingsText(
-                $"评论区已加载 {liveComments.Count} 条 · 录音未发送",
-                $"{liveComments.Count} COMMENTS LOADED · AUDIO STAYED LOCAL");
+        switch (purpose)
+        {
+            case ReleaseAudienceCommentPurpose.HaterShort:
+                return "一句嫌弃或震惊，不解释";
+            case ReleaseAudienceCommentPurpose.LyricReaction:
+                return "只回应那句被引用的唱词";
+            case ReleaseAudienceCommentPurpose.Meme:
+                return "把奇怪瞬间变成网络反应";
+            case ReleaseAudienceCommentPurpose.LoyalFan:
+                return "即使歌很糙也替歌手说话";
+            case ReleaseAudienceCommentPurpose.BeatReaction:
+                return "只回应Beat或鼓";
+            case ReleaseAudienceCommentPurpose.VocalReaction:
+                return "只回应人声唱法或Pocket";
+            case ReleaseAudienceCommentPurpose.EmotionalReaction:
+                return "只说一个即时感受，不分析";
+            case ReleaseAudienceCommentPurpose.PreviousSongComparison:
+                return "只比较上一首的听感";
+            default:
+                return "无害的跑题网络反应，不编造歌曲事实";
         }
     }
 
-    // ──────────────────────────────────────────────
+    private static bool TryParsePlannedAudienceComment(string raw,
+        PlannedAudienceComment slot, out string comment)
+    {
+        comment = "";
+        if (string.IsNullOrWhiteSpace(raw) || slot == null) return false;
+        var first = raw.IndexOfAny(new[] { '|', '｜' });
+        if (first <= 0) return false;
+        var second = raw.IndexOfAny(new[] { '|', '｜' }, first + 1);
+        if (second <= first + 1 || second >= raw.Length - 1) return false;
+        var id = raw.Substring(0, first).Trim();
+        var author = raw.Substring(first + 1, second - first - 1).Trim();
+        if (!string.Equals(id, slot.id, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(author, slot.author,
+                StringComparison.OrdinalIgnoreCase))
+            return false;
+        comment = raw.Substring(second + 1).Trim();
+        return comment.Length >= 2;
+    }
+
+    private string BuildPlannedAudienceFallback(PlannedAudienceComment slot,
+        VocalTakeKind takeKind)
+    {
+        switch (slot.purpose)
+        {
+            case ReleaseAudienceCommentPurpose.HaterShort:
+                return UsesEnglishContent() ? "BRO 😭" : "哥们 😭";
+            case ReleaseAudienceCommentPurpose.LyricReaction:
+                return BuildPlannedLyricReactionFallback();
+            case ReleaseAudienceCommentPurpose.Meme:
+                return UsesEnglishContent()
+                    ? "this part owns my brain now"
+                    : "这段赖在脑里了";
+            case ReleaseAudienceCommentPurpose.LoyalFan:
+                return UsesEnglishContent()
+                    ? "Still here, still supporting, and you all are acting like this song ruined your whole week."
+                    : "还在支持，继续走，你们没必要黑成这样。";
+            case ReleaseAudienceCommentPurpose.BeatReaction:
+                return UsesEnglishContent()
+                    ? ReleaseBeatScore() >= 65
+                        ? "the kick and snare finally sound like they met before today"
+                        : "beat fighting for its life while the snare pays no attention"
+                    : ReleaseBeatScore() >= 65
+                        ? "这个鼓点终于没跟人声吵架"
+                        : "鼓点还在跟自己打架";
+            case ReleaseAudienceCommentPurpose.VocalReaction:
+                return UsesEnglishContent()
+                    ? ReleaseRecordingScore() >= 65
+                        ? "the vocal found the pocket and actually stayed there this time"
+                        : "the delivery keeps chasing the pocket around the whole song"
+                    : ReleaseRecordingScore() >= 65
+                        ? "人声这次终于卡进拍里了"
+                        : "人声一路追着拍点跑";
+            case ReleaseAudienceCommentPurpose.EmotionalReaction:
+                return UsesEnglishContent()
+                    ? "That actually hurt."
+                    : "真的有点疼。";
+            case ReleaseAudienceCommentPurpose.PreviousSongComparison:
+                return UsesEnglishContent()
+                    ? "Last song felt safer; this time the mess at least sounds like you meant every second of it."
+                    : "上一首更稳，这次至少真的像你自己想唱的。";
+            default:
+                return UsesEnglishContent()
+                    ? "why am I craving tacos now"
+                    : "突然想吃夜宵";
+        }
+    }
+
+    private string BuildPlannedLyricReactionFallback()
+    {
+        var source = !string.IsNullOrWhiteSpace(ReleaseTranscript)
+            ? ReleaseTranscript : ReleaseLyricDraft ?? "";
+        var anchor = SelectReleaseLyricAnchor(source).Trim();
+        if (UsesEnglishContent())
+        {
+            var words = anchor.Split(new[]
+            {
+                ' ', '\t', '\r', '\n', '.', ',', '!', '?', ';', ':',
+                '\"', '\'', '(', ')', '[', ']'
+            }, StringSplitOptions.RemoveEmptyEntries);
+            var fragment = "that part";
+            foreach (var word in words)
+                if (word.Length >= 4 &&
+                    !ReleaseAudienceCommentPolicy.ContainsSystemLanguage(word))
+                {
+                    fragment = word;
+                    break;
+                }
+            return $"That \"{fragment}\" line stayed with me after the song ended";
+        }
+
+        var normalized = new StringBuilder();
+        foreach (var character in anchor)
+            if (char.IsLetterOrDigit(character)) normalized.Append(character);
+        var chineseFragment = normalized.Length > 0
+            ? normalized.ToString(0, Mathf.Min(4, normalized.Length))
+            : "那句";
+        return $"“{chineseFragment}”这句真的有点扎心";
+    }
+
     //  Ollama communication  (lines 14464 – 14534)
     // ──────────────────────────────────────────────
 
@@ -4735,6 +5016,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 plays * UnityEngine.Random.Range(1.8f, 5.4f));
             plays += releaseMemeBonusPlays;
         }
+        PrepareChaosReactionRelease(alchemyMix);
         releaseIncome = ReleaseEconomyPolicy.Income(plays);
         if (gearEquipped[1]) releaseIncome = Mathf.RoundToInt(releaseIncome * 1.12f);
         releaseFanGain = ReleaseEconomyPolicy.Fans(plays);
@@ -4955,6 +5237,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         StoreTaskArchiveAudio(briefIndex);
         if (briefIndex == 1 && firstCompletion)
         {
+            // DJ Mike's verdict is authored around the submitted master. The
+            // experimental route is selected from production structure and
+            // chaos before ordinary score bands are considered.
+            PrepareDjMikeBeatReview(SelectedReleaseMusicFile());
             // Street Story wakes up someone from the protagonist's past. The
             // anonymous exchange plays before the boss sends the DREAM brief.
             anonymousContactUnlocked = true;

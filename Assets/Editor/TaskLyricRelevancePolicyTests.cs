@@ -86,6 +86,8 @@ public sealed class TaskLyricRelevancePolicyTests
         StringAssert.Contains("我一定会实现梦想", feedback);
         StringAssert.Contains("普通日子", feedback);
         StringAssert.DoesNotContain("没有围绕任务", feedback);
+        Assert.That(ReleaseAudienceCommentPolicy.ContainsSystemLanguage(feedback),
+            Is.False);
     }
 
     [Test]
@@ -97,7 +99,9 @@ public sealed class TaskLyricRelevancePolicyTests
             2, lyrics, false);
 
         StringAssert.Contains("今天吃面然后坐地铁", feedback);
-        StringAssert.Contains("梦想", feedback);
+        StringAssert.Contains("明确中心", feedback);
+        Assert.That(ReleaseAudienceCommentPolicy.ContainsSystemLanguage(feedback),
+            Is.False);
     }
 
     [Test]
@@ -110,5 +114,21 @@ public sealed class TaskLyricRelevancePolicyTests
 
         StringAssert.Contains("我一定会实现梦想", feedback);
         StringAssert.Contains("以后", feedback);
+        Assert.That(ReleaseAudienceCommentPolicy.ContainsSystemLanguage(feedback),
+            Is.False);
+    }
+
+    [Test]
+    public void BestEvidenceUsesConcreteDetailWhenRequiredPhraseIsAbsent()
+    {
+        const string lyrics =
+            "Your key by the door still waits every night. " +
+            "I tried to put it away so many times.";
+
+        var excerpt = TaskLyricRelevancePolicy.BestEvidenceExcerpt(
+            3, lyrics, true);
+
+        StringAssert.Contains("key by the door", excerpt);
+        StringAssert.DoesNotContain("traces left behind", excerpt);
     }
 }

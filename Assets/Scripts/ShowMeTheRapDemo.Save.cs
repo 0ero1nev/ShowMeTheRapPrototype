@@ -5,9 +5,10 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 15;
+    private const int CareerSaveVersion = 17;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
+    private bool resumeFreestyleAfterCareerLoad;
 #if UNITY_EDITOR
     private const string CareerHotReloadSessionKey =
         "ShowMeTheRap.CareerHotReloadPending";
@@ -98,6 +99,10 @@ public sealed partial class ShowMeTheRapDemo
         public bool djMikeContactUnlocked;
         public bool djMikeContactNew;
         public int djMikeResponseRevealCount;
+        public int djMikeBeatReviewTier = -1;
+        public int djMikeBeatReviewChoice = -1;
+        public int djMikeBeatReviewOpeningRevealCount;
+        public int djMikeBeatReviewResponseRevealCount;
 
         public bool producerContact1Complete;
         public bool producerContact2Complete;
@@ -152,6 +157,7 @@ public sealed partial class ShowMeTheRapDemo
         public string careerEventResult = "";
         public bool freestyleContactUnread;
         public bool freestyleStoryComplete;
+        public bool freestyleSessionActive;
         public bool producerCollabActive;
         public bool producerCollabReleased;
         public bool producerCollabSucceeded;
@@ -464,6 +470,12 @@ public sealed partial class ShowMeTheRapDemo
             djMikeContactUnlocked = djMikeContactUnlocked,
             djMikeContactNew = djMikeContactNew,
             djMikeResponseRevealCount = djMikeResponseRevealCount,
+            djMikeBeatReviewTier = djMikeBeatReviewTier,
+            djMikeBeatReviewChoice = djMikeBeatReviewChoice,
+            djMikeBeatReviewOpeningRevealCount =
+                djMikeBeatReviewOpeningRevealCount,
+            djMikeBeatReviewResponseRevealCount =
+                djMikeBeatReviewResponseRevealCount,
             producerContact1Complete = storyFlags.producerContact1Complete,
             producerContact2Complete = storyFlags.producerContact2Complete,
             producerContact3Complete = storyFlags.producerContact3Complete,
@@ -515,6 +527,9 @@ public sealed partial class ShowMeTheRapDemo
             careerEventResult = careerEventResult,
             freestyleContactUnread = freestyleContactUnread,
             freestyleStoryComplete = freestyleStoryComplete,
+            freestyleSessionActive = !freestyleStoryComplete &&
+                                     (stage == Stage.Freestyle ||
+                                      resumeFreestyleAfterCareerLoad),
             producerCollabActive = producerCollabActive,
             producerCollabReleased = producerCollabReleased,
             producerCollabSucceeded = producerCollabSucceeded,
@@ -542,6 +557,7 @@ public sealed partial class ShowMeTheRapDemo
         data.cash = 9999;
 #endif
         ApplyCareerSaveData(data);
+        ResumeFreestyleAfterCareerLoadIfReady();
         LoadCareerArchiveAudio();
         // Persist migrations immediately so the contradictory v1 snapshot
         // cannot become the next backup when the application closes.
@@ -600,6 +616,16 @@ public sealed partial class ShowMeTheRapDemo
             data.internetChallengeContactUnread ||
             internetDistrictStoryUnlocked &&
             !data.internetChallengeContactUnlocked;
+        if (ChapterOneStoryPolicy.FirstDemoEndsAfterChapterOne)
+        {
+            // First-demo saves stop at FEYA.  Sanitize chapter-two navigation
+            // flags from development/older saves without rejecting the rest
+            // of the player's chapter-one progress.
+            internetStudioActive = false;
+            internetDistrictStoryUnlocked = false;
+            internetChallengeContactUnlocked = false;
+            internetChallengeContactUnread = false;
+        }
         viralChallengeRecord = data.viralChallengeRecord == null
             ? new ViralChallengeRecord()
             : data.viralChallengeRecord.Clone();
@@ -716,6 +742,14 @@ public sealed partial class ShowMeTheRapDemo
         djMikeContactNew = data.djMikeContactNew;
         djMikeResponseRevealCount = Mathf.Max(0,
             data.djMikeResponseRevealCount);
+        djMikeBeatReviewTier = Mathf.Clamp(data.djMikeBeatReviewTier, -1, 3);
+        djMikeBeatReviewChoice = Mathf.Clamp(data.djMikeBeatReviewChoice,
+            -1, 2);
+        djMikeBeatReviewOpeningRevealCount = Mathf.Max(0,
+            data.djMikeBeatReviewOpeningRevealCount);
+        djMikeBeatReviewResponseRevealCount = Mathf.Max(0,
+            data.djMikeBeatReviewResponseRevealCount);
+        djMikeBeatReviewNextRevealAt = Time.unscaledTime + .34f;
 
         storyFlags.producerContact1Complete = data.producerContact1Complete;
         storyFlags.producerContact2Complete = data.producerContact2Complete;
@@ -723,8 +757,10 @@ public sealed partial class ShowMeTheRapDemo
         storyFlags.producerArrivalComplete = data.producerArrivalComplete ||
                                              data.feyaArrivalChoice >= 0;
         internetEpilogueActive = false;
-        internetEpiloguePending = storyFlags.producerArrivalComplete &&
-                                  !internetDistrictStoryUnlocked;
+        internetEpiloguePending = ChapterOneStoryPolicy
+            .ShouldStartInternetEpilogue(
+                storyFlags.producerArrivalComplete,
+                internetDistrictStoryUnlocked);
         if (!internetDistrictStoryUnlocked)
             internetStudioActive = false;
         ending.reunion = Mathf.Max(0, data.endingReunion);
@@ -899,6 +935,19 @@ public sealed partial class ShowMeTheRapDemo
             CompleteAnonymousHeartbreakConversation(false);
         }
 
+        // A quit on the final typing frame can persist every visible line but
+        // miss the completion callback that queues the Freestyle invitation.
+        // The fully revealed transcript is authoritative and safe to commit;
+        // no dialogue or mission reward is replayed by this repair.
+        if (completedTasks.Length > 3 && completedTasks[3] &&
+            AnonymousChatHistoryPolicy.ShouldRepairFullyRevealedConversation(
+                storyFlags.producerContact2Complete,
+                anonymousHeartbreakDialogueStep,
+                anonymousHeartbreakDialogueChoice,
+                anonymousHeartbreakResponseRevealCount,
+                AnonymousHeartbreakResponseLines().Count))
+            CompleteAnonymousHeartbreakConversation(false);
+
         // The v5 authored order inserts UNKNOWN's HEARTBREAK reaction before
         // Freestyle. Recover saves that had finished HEARTBREAK but had only
         // received the old premature radio invitation.
@@ -926,6 +975,15 @@ public sealed partial class ShowMeTheRapDemo
         // The current story only permits it after the full authored chain.
         if (!FreestyleStoryPrerequisitesComplete())
             ClearPrematureFreestyleInvite();
+
+        resumeFreestyleAfterCareerLoad =
+            ChapterOneStoryPolicy.ShouldResumeFreestyleAfterLoad(
+                data.version, data.freestyleSessionActive,
+                freestyleStoryComplete,
+                careerEventSeen != null && careerEventSeen.Length > 0 &&
+                careerEventSeen[0], careerEventIndex, careerEventPending,
+                freestyleContactUnread,
+                FreestyleStoryPrerequisitesComplete());
 
         phoneMessagePopupActive = false;
         phoneNotificationWasPending = false;

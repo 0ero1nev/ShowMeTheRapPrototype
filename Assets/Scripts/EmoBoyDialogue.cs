@@ -101,7 +101,7 @@ public static class EmoBoyDialogue
 
     public static Line[] Completion(bool offerVocal)
     {
-        var lines = new List<Line> { N("卧槽", "YO"), N("对对对", "yes yes yes"), N("就是这个", "that's the one") };
+        var lines = new List<Line>();
         if (offerVocal)
         {
             lines.Add(N("等我一下", "give me a sec"));
@@ -181,6 +181,8 @@ public sealed class EmoBoyRequestState
 {
     public bool unlocked, unread, accepted, beatCompleted;
     public int step, revealCount, completionRevealCount, vocalRevealCount;
+    public int beatReactionTier = -1, beatReactionChoice = -1;
+    public int beatReactionRevealCount, beatReactionResponseRevealCount;
     public int[] choices = { -1, -1, -1, -1, -1 };
     public string beatFileId = "";
     public string submittedFileName = "";
@@ -236,12 +238,20 @@ public sealed class EmoBoyRequestState
         return true;
     }
 
-    public bool CompleteBeat(string fileId, string fileName = "")
+    public bool CompleteBeat(string fileId, string fileName = "",
+        EmoBoyBeatReactionTier reactionTier = EmoBoyBeatReactionTier.Okay)
     {
         if (!CanUpload || string.IsNullOrEmpty(fileId)) return false;
         beatFileId = fileId;
         submittedFileName = fileName ?? "";
         beatCompleted = true;
+        beatReactionTier = (int)reactionTier;
+        beatReactionChoice = -1;
+        beatReactionRevealCount = 0;
+        beatReactionResponseRevealCount = 0;
+        completionRevealCount = 0;
+        vocalChoice = -1;
+        vocalRevealCount = 0;
         unread = true;
         return true;
     }
@@ -292,6 +302,46 @@ public sealed class EmoBoyRequestState
         revealCount = Math.Max(0, Math.Min(revealCount, CurrentLines().Length));
         completionRevealCount = Math.Max(0, Math.Min(completionRevealCount,
             EmoBoyDialogue.Completion(vocalOffered).Length));
+        var legacyBeatReaction = beatCompleted &&
+                                 (beatReactionTier < 0 || beatReactionTier > 3);
+        if (beatCompleted)
+        {
+            if (legacyBeatReaction)
+                beatReactionTier = (int)EmoBoyBeatReactionTier.Okay;
+            if (beatReactionChoice < -1 || beatReactionChoice > 2)
+                beatReactionChoice = -1;
+            var tier = (EmoBoyBeatReactionTier)beatReactionTier;
+            beatReactionRevealCount = Math.Max(0, Math.Min(
+                beatReactionRevealCount,
+                EmoBoyBeatReactionDialogue.Opening(tier).Length));
+            beatReactionResponseRevealCount = Math.Max(0, Math.Min(
+                beatReactionResponseRevealCount,
+                EmoBoyBeatReactionDialogue.Response(tier,
+                    beatReactionChoice).Length));
+            if (beatReactionChoice < 0)
+                beatReactionResponseRevealCount = 0;
+            else
+                beatReactionRevealCount =
+                    EmoBoyBeatReactionDialogue.Opening(tier).Length;
+            // Completed legacy saves were already beyond the old acceptance
+            // dialogue. Do not insert a new mandatory choice before a vocal
+            // file they may already have received.
+            if (legacyBeatReaction && vocalChoice >= 0)
+            {
+                beatReactionRevealCount =
+                    EmoBoyBeatReactionDialogue.Opening(tier).Length;
+                beatReactionChoice = 0;
+                beatReactionResponseRevealCount =
+                    EmoBoyBeatReactionDialogue.Response(tier, 0).Length;
+            }
+        }
+        else
+        {
+            beatReactionTier = -1;
+            beatReactionChoice = -1;
+            beatReactionRevealCount = 0;
+            beatReactionResponseRevealCount = 0;
+        }
         if (vocalChoice < -1 || vocalChoice > 2) vocalChoice = -1;
         // Existing saves may already have chosen a vocal reply under the old,
         // shorter acceptance dialogue. Keep that completed checkpoint complete.

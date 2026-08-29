@@ -16,11 +16,24 @@ public sealed partial class ShowMeTheRapDemo
     private AlbumCoverContext AlbumCoverContextFor(MusicFileData file, bool publish)
     {
         var task = publish ? (IsTaskReleaseRoute() ? briefIndex : -1) : file.lyricTaskIndex;
+        var reaction = publish ? file.reactionProfile : null;
+        var coverTags = file.tags == null
+            ? new List<string>() : new List<string>(file.tags);
+        if (reaction != null)
+        {
+            coverTags.Add("reaction_" + reaction.coverMode.ToString().ToLowerInvariant());
+            if (reaction.theme != ReleaseTheme.None)
+                coverTags.Add(reaction.theme.ToString().ToLowerInvariant());
+            if (!string.IsNullOrWhiteSpace(reaction.fakeGenre))
+                coverTags.Add(reaction.fakeGenre);
+        }
         return new AlbumCoverContext
         {
-            songId = file.id, title = file.displayName, key = file.key, bpm = file.bpm,
-            genre = string.Join(" ", file.tags ?? new List<string>()),
-            tags = file.tags == null ? new List<string>() : new List<string>(file.tags),
+            songId = file.id,
+            title = reaction?.displayTitle ?? file.displayName,
+            key = file.key, bpm = file.bpm,
+            genre = string.Join(" ", coverTags),
+            tags = coverTags,
             lyrics = !string.IsNullOrWhiteSpace(file.lyricTranscript) ? file.lyricTranscript : file.lyricDraft,
             taskRelease = task >= 0,
             taskTheme = task >= 0 && task < briefTitlesEnglish.Length ? briefTitlesEnglish[task] : "",

@@ -20,6 +20,31 @@ public sealed class FreestyleBarAnalyzerTests
     }
 
     [Test]
+    public void PromptDisplayUsesOnlyTheSelectedLanguage()
+    {
+        var word = Word("mirror");
+
+        Assert.That(word.DisplayText(true), Is.EqualTo("MIRROR"));
+        Assert.That(word.DisplayText(false), Is.EqualTo("镜子"));
+        Assert.That(word.DisplayText(true), Does.Not.Contain(word.wordCN));
+    }
+
+    [TestCase("street", "i walk at street")]
+    [TestCase("city", "this city is empty")]
+    public void ValidScreenshotBarsUseSuccessAnimation(string wordId,
+        string line)
+    {
+        var analysis = FreestyleBarAnalyzer.Analyze(Word(wordId), line);
+
+        Assert.That(analysis.wordPresent, Is.True);
+        Assert.That(analysis.meaningfulUse, Is.True);
+        Assert.That(FreestyleFeedbackPolicy.IsSuccessfulHit(analysis),
+            Is.True);
+        Assert.That(FreestyleFeedbackPolicy.SelectHostReaction(
+            analysis, false), Is.EqualTo(FreestyleHostReaction.GoodHit));
+    }
+
+    [Test]
     public void CoherentWeirdSentenceIsMeaningfulEvenWhenUnrealistic()
     {
         var word = Word("microwave");

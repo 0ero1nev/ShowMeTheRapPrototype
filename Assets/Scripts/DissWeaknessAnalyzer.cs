@@ -47,6 +47,7 @@ public sealed class DissWeaknessCandidate
 public sealed class DissLineAnalysis
 {
     public string line;
+    public bool sentenceValid;
     public string matchedWeaknessId;
     public float keywordScore;
     public float semanticScore;
@@ -68,6 +69,16 @@ public sealed class DissVerseAnalysis
     public List<string> hitWeaknessIds = new List<string>();
 
     public int HitCount => hitWeaknessIds.Count;
+
+    public bool HasCompleteSentence
+    {
+        get
+        {
+            for (var index = 0; index < lines.Count; index++)
+                if (lines[index].sentenceValid) return true;
+            return false;
+        }
+    }
 
     public bool WeaknessHit(string weaknessId)
     {
@@ -299,6 +310,33 @@ public static class DissWeaknessCatalog
 
 public static class DissWeaknessAnalyzer
 {
+    private static readonly string[] CjkSentenceCues =
+    {
+        "你", "我", "他", "她", "它", "这", "那", "是", "不", "没",
+        "有", "敢", "让", "把", "被", "像", "只", "都", "就", "还",
+        "会", "能", "要", "给", "叫", "说", "才", "连", "怎么",
+        "什么", "谁", "哪", "的", "了", "着", "得", "过"
+    };
+
+    private static readonly HashSet<string> EnglishSentenceCues =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "am", "is", "are", "was", "were", "be", "been", "being",
+            "ain't", "isn't", "aren't", "don't", "doesn't", "didn't",
+            "won't", "can't", "couldn't", "shouldn't", "wouldn't",
+            "do", "does", "did", "have", "has", "had", "got", "get",
+            "gets", "call", "calls", "called", "claim", "claims",
+            "claimed", "look", "looks", "hide", "hides", "hiding",
+            "take", "takes", "took", "flex", "flexing", "come", "comes",
+            "came", "pay", "pays", "paid", "buy", "buys", "bought",
+            "sell", "sells", "sold", "steal", "steals", "stole", "read",
+            "reads", "reading", "sound", "sounds", "copy", "copies",
+            "copied", "bite", "bites", "biting", "turn", "turns",
+            "turned", "know", "knows", "knew", "find", "finds", "found",
+            "talk", "talks", "acting", "pretend", "pretends", "spend",
+            "spent", "survive", "climb", "climbed", "show", "shows"
+        };
+
     private sealed class RawScore
     {
         public DissWeakness weakness;
@@ -346,9 +384,18 @@ public static class DissWeaknessAnalyzer
     public static DissLineAnalysis AnalyzeLine(string line,
         DissOpponentWeaknessProfile profile)
     {
-        var result = new DissLineAnalysis { line = line ?? "" };
+        var result = new DissLineAnalysis
+        {
+            line = line ?? "",
+            sentenceValid = IsCompleteSentenceLine(line)
+        };
         if (profile == null || string.IsNullOrWhiteSpace(line))
             return result;
+        if (!result.sentenceValid)
+        {
+            result.reason = "Keywords must be written as a complete attack sentence.";
+            return result;
+        }
 
         RawScore best = null;
         for (var index = 0; index < profile.weaknesses.Length; index++)
@@ -393,6 +440,7 @@ public static class DissWeaknessAnalyzer
             return;
 
         var line = analysis.lines[lineIndex];
+        if (!line.sentenceValid) return;
         var judgedConfidence = Mathf.Clamp01(confidence);
         var judgedScore = Mathf.Clamp01(semanticScore);
 
@@ -591,5 +639,96 @@ public static class DissWeaknessAnalyzer
         }
         if (result.Count == 0) result.Add(bars.Trim());
         return result;
+    }
+
+    public static bool IsCompleteAttackSentence(string bars)
+    {
+        var lines = SplitLines(bars);
+        for (var index = 0; index < lines.Count; index++)
+            if (IsCompleteSentenceLine(lines[index])) return true;
+        return false;
+    }
+
+    private static bool IsCompleteSentenceLine(string source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return false;
+        var text = source.Trim().Normalize(NormalizationForm.FormKC);
+        var contentCharacters = 0;
+        var cjkCharacters = 0;
+        var englishWords = new List<string>();
+        var currentWord = new StringBuilder();
+
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            if (char.IsLetterOrDigit(character)) contentCharacters++;
+            if (IsCjkCharacter(character)) cjkCharacters++;
+
+            if (IsAsciiLetterOrDigit(character) || character == '\'')
+            {
+                currentWord.Append(char.ToLowerInvariant(character));
+            }
+            else if (currentWord.Length > 0)
+            {
+                englishWords.Add(currentWord.ToString());
+                currentWord.Length = 0;
+            }
+        }
+        if (currentWord.Length > 0) englishWords.Add(currentWord.ToString());
+
+        if (cjkCharacters > 0)
+        {
+            if (contentCharacters < 5) return false;
+            if (LooksLikeKeywordList(text)) return false;
+            for (var index = 0; index < CjkSentenceCues.Length; index++)
+                if (text.IndexOf(CjkSentenceCues[index],
+                        StringComparison.Ordinal) >= 0)
+                    return true;
+            return false;
+        }
+
+        if (englishWords.Count < 4) return false;
+        for (var index = 0; index < englishWords.Count; index++)
+        {
+            var word = englishWords[index];
+            if (EnglishSentenceCues.Contains(word) ||
+                word.Length > 4 && (word.EndsWith("ed",
+                    StringComparison.OrdinalIgnoreCase) ||
+                    word.EndsWith("ing", StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool LooksLikeKeywordList(string text)
+    {
+        var parts = text.Split(new[]
+        {
+            ' ', '\t', ',', '，', '、', '/', '|'
+        }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3) return false;
+
+        // Three short chunks separated like tags are a keyword list unless
+        // the player supplied an unmistakable grammatical connector.
+        var structuralCues = new[]
+        {
+            "你", "我", "他", "她", "它", "是", "不是", "没有", "把",
+            "被", "都", "就", "还", "会", "能", "让", "给", "的", "了"
+        };
+        for (var index = 0; index < structuralCues.Length; index++)
+            if (text.IndexOf(structuralCues[index],
+                    StringComparison.Ordinal) >= 0)
+                return false;
+
+        for (var index = 0; index < parts.Length; index++)
+            if (parts[index].Length > 8) return false;
+        return true;
+    }
+
+    private static bool IsCjkCharacter(char value)
+    {
+        return value >= '\u3400' && value <= '\u9fff' ||
+               value >= '\u3040' && value <= '\u30ff' ||
+               value >= '\uac00' && value <= '\ud7af';
     }
 }

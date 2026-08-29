@@ -221,6 +221,92 @@ public sealed class RecordedLyricReleaseCommentTests
     }
 }
 
+public sealed class AudiencePromptIsolationTests
+{
+    private const BindingFlags Private = BindingFlags.Instance |
+                                         BindingFlags.NonPublic;
+    private GameObject host;
+    private ShowMeTheRapDemo demo;
+
+    [SetUp]
+    public void SetUp()
+    {
+        host = new GameObject("audience prompt isolation test");
+        host.SetActive(false);
+        demo = host.AddComponent<ShowMeTheRapDemo>();
+        Set("briefIndex", 3);
+        Set("uiLanguageIndex", 1);
+        Set("gameLanguageIndex", 1);
+        Set("releaseTaskRelevanceScore", 62);
+        Set("rating", 49);
+        Set("recordingPerformanceScore", 53);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        Object.DestroyImmediate(host);
+    }
+
+    private void Set(string field, object value)
+    {
+        typeof(ShowMeTheRapDemo).GetField(field, Private)
+            .SetValue(demo, value);
+    }
+
+    [Test]
+    public void ForumPromptReceivesWorldFactsButNotThePrivateEvaluation()
+    {
+        const string lyrics =
+            "Your key by the door still waits every night. " +
+            "I tried to put it away so many times.";
+        var vocalType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "VocalTakeKind", BindingFlags.NonPublic);
+        var performed = System.Enum.Parse(vocalType, "Performed");
+        var facts = (List<string>)typeof(ShowMeTheRapDemo).GetMethod(
+                "BuildAudienceCommentableFacts", Private)
+            .Invoke(demo, new[] { performed, true, lyrics, true });
+        var slots = typeof(ShowMeTheRapDemo).GetMethod(
+                "BuildPlannedAudienceComments", Private)
+            .Invoke(demo, new object[] { 6, true });
+        var prompt = (string)typeof(ShowMeTheRapDemo).GetMethod(
+                "BuildAudienceOnlyAiPrompt", Private)
+            .Invoke(demo, new[] { slots, facts, true });
+
+        Assert.That(facts.Exists(
+            ReleaseAudienceCommentPolicy.ContainsSystemLanguage), Is.False);
+        StringAssert.Contains("key by the door", prompt);
+        StringAssert.Contains("COMMENT PLAN", prompt);
+        StringAssert.Contains("ordinary listeners", prompt);
+        StringAssert.Contains("Only the LYRIC_REACTION seat", prompt);
+        StringAssert.Contains("Misunderstandings, off-topic reactions", prompt);
+        StringAssert.Contains("not music critics", prompt);
+        StringAssert.DoesNotContain("traces left behind", prompt);
+        StringAssert.DoesNotContain("62", prompt);
+        StringAssert.DoesNotContain("49/100", prompt);
+        StringAssert.DoesNotContain("53/100", prompt);
+        StringAssert.DoesNotContain("THEME MATCH", prompt);
+        StringAssert.DoesNotContain("MISSING:", prompt);
+    }
+
+    [Test]
+    public void BossPromptRemainsASeparateProfessionalChannel()
+    {
+        const string lyrics = "Your key by the door still waits every night.";
+        var vocalType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "VocalTakeKind", BindingFlags.NonPublic);
+        var performed = System.Enum.Parse(vocalType, "Performed");
+
+        var prompt = (string)typeof(ShowMeTheRapDemo).GetMethod(
+                "BuildBossOnlyAiPrompt", Private)
+            .Invoke(demo, new[] { performed, lyrics, true, true });
+
+        StringAssert.Contains("private label-boss note", prompt);
+        StringAssert.Contains("49/100", prompt);
+        StringAssert.Contains("key by the door", prompt);
+    }
+}
+
 public sealed class ReleaseDesktopIntroTests
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
