@@ -1,0 +1,166 @@
+{
+    "version": 1,
+    "seed": 1351,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "BOTTOM_SUBJECT",
+    "palette": "green",
+    "title": "REMIX",
+    "printedTitle": "REMIX",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "boom_bap",
+        "mood": "underground",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 45.0,
+        "values": [
+            "boom_bap",
+            "underground",
+            "city_night",
+            "slow",
+            "minor",
+            "medium",
+            "task"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "subway",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "angel",
+            "category": "subject",
+            "text": "",
+            "x": 0.24552857875823975,
+            "y": 0.39629602432250979,
+            "width": 0.4622257351875305,
+            "height": 0.6008934378623962,
+            "rotation": 0.01536982599645853,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "hydrant",
+            "category": "object",
+            "text": "",
+            "x": 0.8452984094619751,
+            "y": 0.7310894727706909,
+            "width": 0.285550057888031,
+            "height": 0.3075154423713684,
+            "rotation": -3.9407057762145998,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "telephone",
+            "category": "object",
+            "text": "",
+            "x": 0.7248949408531189,
+            "y": 0.7436050772666931,
+            "width": 0.283475786447525,
+            "height": 0.3052816092967987,
+            "rotation": 1.7542920112609864,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "blue_fire",
+            "category": "symbol",
+            "text": "",
+            "x": 0.13135217130184174,
+            "y": 0.18754562735557557,
+            "width": 0.17223869264125825,
+            "height": 0.18130390346050263,
+            "rotation": -5.395394325256348,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_grid",
+            "category": "graphic",
+            "text": "",
+            "x": 0.04378760978579521,
+            "y": 0.09878475964069367,
+            "width": 0.9912781119346619,
+            "height": 0.9912781119346619,
+            "rotation": -4.661059856414795,
+            "opacity": 0.4399999976158142,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "REMIX",
+            "x": 0.07999999821186066,
+            "y": 0.07999999821186066,
+            "width": 0.800000011920929,
+            "height": 0.15000000596046449,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#DBE8BA"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "UNDERGO",
+            "x": 0.07000000029802323,
+            "y": 0.8899999856948853,
+            "width": 0.699999988079071,
+            "height": 0.054999999701976779,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#A7E82D"
+        },
+        {
+            "assetId": "texture_dust",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.11999999731779099,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "noise",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "scanline",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "jpeg",
+            "strength": 0.30000001192092898
+        }
+    ],
+    "inheritedFrom": [
+        "678",
+        "541"
+    ]
+}

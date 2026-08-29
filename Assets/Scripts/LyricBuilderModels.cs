@@ -41,6 +41,7 @@ public sealed class LyricTemplate
     public string language;
     public string theme;
     public string sentenceStart;
+    public string sentenceEnd;
     public string blankType;
     public string rhymeKey;
     public List<string> hints = new List<string>();

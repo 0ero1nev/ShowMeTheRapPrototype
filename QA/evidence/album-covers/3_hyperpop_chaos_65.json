@@ -1,0 +1,193 @@
+{
+    "version": 1,
+    "seed": 952,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "OBJECT_COLLAGE",
+    "palette": "cold",
+    "title": "STILL ALIVE",
+    "printedTitle": "STILL ALIVE",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "hyperpop",
+        "mood": "underground",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 65.0,
+        "values": [
+            "hyperpop",
+            "underground",
+            "city_night",
+            "slow",
+            "minor",
+            "medium",
+            "task"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "night_city",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "human_silhouette",
+            "category": "subject",
+            "text": "",
+            "x": 0.34726011753082278,
+            "y": 0.3452530801296234,
+            "width": 0.46443259716033938,
+            "height": 0.5686929821968079,
+            "rotation": -13.18974781036377,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "toilet",
+            "category": "object",
+            "text": "",
+            "x": 0.29238253831863406,
+            "y": 0.5098336935043335,
+            "width": 0.38947322964668276,
+            "height": 0.4172927439212799,
+            "rotation": -7.572853088378906,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "hydrant",
+            "category": "object",
+            "text": "",
+            "x": 0.22957362234592439,
+            "y": 0.3926144242286682,
+            "width": 0.4308810532093048,
+            "height": 0.4616582691669464,
+            "rotation": 7.655097007751465,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "street_light",
+            "category": "object",
+            "text": "",
+            "x": 0.4115901291370392,
+            "y": 0.45944058895111086,
+            "width": 0.4702306091785431,
+            "height": 0.5038185119628906,
+            "rotation": -6.223669052124023,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "telephone",
+            "category": "object",
+            "text": "",
+            "x": 0.4437725245952606,
+            "y": 0.28799939155578616,
+            "width": 0.4500056207180023,
+            "height": 0.4821488857269287,
+            "rotation": 16.14129066467285,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "smiley",
+            "category": "symbol",
+            "text": "",
+            "x": 0.564352810382843,
+            "y": 0.3202182650566101,
+            "width": 0.2516932487487793,
+            "height": 0.26967135071754458,
+            "rotation": -16.46340560913086,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_checker",
+            "category": "graphic",
+            "text": "",
+            "x": 0.1172281801700592,
+            "y": 0.13780201971530915,
+            "width": 0.8988849520683289,
+            "height": 0.878909707069397,
+            "rotation": 25.39824104309082,
+            "opacity": 0.5199999809265137,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "STILL ALIVE",
+            "x": 0.05000000074505806,
+            "y": 0.07999999821186066,
+            "width": 0.8799999952316284,
+            "height": 0.1899999976158142,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#DEEBF3"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "PLAYLIST_01",
+            "x": 0.07000000029802323,
+            "y": 0.8899999856948853,
+            "width": 0.699999988079071,
+            "height": 0.054999999701976779,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#6AA9B3"
+        },
+        {
+            "assetId": "texture_mesh",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.17000000178813935,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "noise",
+            "strength": 0.5199999809265137
+        },
+        {
+            "id": "rgb_shift",
+            "strength": 0.5199999809265137
+        },
+        {
+            "id": "glitch",
+            "strength": 0.5199999809265137
+        },
+        {
+            "id": "jpeg",
+            "strength": 0.5199999809265137
+        }
+    ],
+    "inheritedFrom": []
+}

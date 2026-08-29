@@ -1,0 +1,267 @@
+using System;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+public sealed class RecordingControlTests
+{
+    private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    private GameObject host;
+    private GameObject audioHost;
+    private ShowMeTheRapDemo demo;
+    private AudioClip take;
+    private RecordingControlTestWindow window;
+
+    [SetUp]
+    public void SetUp()
+    {
+        host = new GameObject("Recording control test");
+        host.SetActive(false); // No Awake, microphone access, or player-save writes.
+        demo = host.AddComponent<ShowMeTheRapDemo>();
+        audioHost = new GameObject("Recording test audio");
+        Set("beatSource", audioHost.AddComponent<AudioSource>());
+        Set("vocalSource", audioHost.AddComponent<AudioSource>());
+        Set("suppressCareerSaveForTitleReload", true);
+        Set("lastUiButtonSfxAt", float.PositiveInfinity);
+        Set("uiLanguageIndex", 1);
+        Set("stage", Enum.Parse(typeof(ShowMeTheRapDemo)
+            .GetField("stage", Private).FieldType, "Record"));
+        Set("beatButtonLabelStyle", new GUIStyle { fontSize = 18 });
+        Set("beatSaveButtonStyle", new GUIStyle { fontSize = 14 });
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (window != null) window.Close();
+        Object.DestroyImmediate(host);
+        Object.DestroyImmediate(audioHost);
+        if (take != null) Object.DestroyImmediate(take);
+    }
+
+    private void Set(string name, object value) => typeof(ShowMeTheRapDemo)
+        .GetField(name, Private).SetValue(demo, value);
+    private T Get<T>(string name) => (T)typeof(ShowMeTheRapDemo)
+        .GetField(name, Private).GetValue(demo);
+    private object Call(string name, params object[] args) => typeof(ShowMeTheRapDemo)
+        .GetMethod(name, Private | BindingFlags.Static).Invoke(demo, args);
+
+    private void PrepareTake(bool hasTake)
+    {
+        if (!hasTake) return;
+        take = AudioClip.Create("Previous take", 4410, 1, 44100, false);
+        Set("vocalClip", take);
+    }
+
+    private void OpenControls(bool enabled = true)
+    {
+        window = ScriptableObject.CreateInstance<RecordingControlTestWindow>();
+        window.draw = () =>
+        {
+            GUI.enabled = enabled;
+            Call("DrawRecordingControls", enabled);
+        };
+        window.ShowUtility();
+        window.position = new Rect(0f, 0f, 1180f, 720f);
+        window.SendEvent(new Event { type = EventType.Layout });
+        window.SendEvent(new Event { type = EventType.Repaint });
+        Assert.Greater(window.drawCount, 0, "Exercise a real IMGUI context.");
+    }
+
+    private void Click(float x, float y, float width, float height)
+    {
+        var rect = (Rect)Call("RecordPlateRect", x, y, width, height);
+        foreach (var type in new[] { EventType.MouseDown, EventType.MouseUp })
+            window.SendEvent(new Event { type = type,
+                mousePosition = rect.center, button = 0 });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RemovedRetakeAreaDoesNotStartRecording(bool hasTake)
+    {
+        PrepareTake(hasTake);
+        OpenControls();
+        Click(1005f, 735f, 175f, 175f);
+        Assert.IsFalse(Get<bool>("isArmingRecording"));
+        Assert.IsFalse(Get<bool>("isRecording"));
+        Assert.AreSame(take, Get<AudioClip>("vocalClip"));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RecordButtonArmsBothFirstAndReplacementTakes(bool hasTake)
+    {
+        PrepareTake(hasTake);
+        OpenControls();
+        // Intentionally stop before the asynchronous microphone/count-in work:
+        // the inactive test host cannot run coroutines, but StartRecording must
+        // still enter its arming state through the actual primary button.
+        LogAssert.Expect(LogType.Error, new Regex("Coroutine couldn't be started.*inactive"));
+        Click(675f, 710f, 290f, 205f);
+        Assert.IsTrue(Get<bool>("isArmingRecording"));
+        Assert.IsFalse(Get<bool>("isRecording"));
+        Assert.AreSame(take, Get<AudioClip>("vocalClip"),
+            "Keep the previous take until the next recording actually begins.");
+    }
+
+    [Test]
+    public void GuidedRecordingShowsStablePlainLyricsInsteadOfDetectionColors()
+    {
+        Set("transcriptionUsesLyricGuide", true);
+        Set("lyrics", "Our old photo stays by the bed\n" +
+            "I leave your side untouched\nI could not pack it\nI play our favorite track");
+        Set("isRecording", true);
+        Set("guidedLyricProgress", .82f);
+        Set("guidedConfirmedProgress", .46f);
+
+        var rows = (string[])Call("BuildRecordLyricRows");
+        Assert.AreEqual("Our old photo stays by the bed", rows[0]);
+        Assert.AreEqual("I leave your side untouched", rows[1]);
+        Assert.AreEqual("I could not pack it", rows[2]);
+        Assert.AreEqual("I play our favorite track", rows[3]);
+        foreach (var row in rows)
+        {
+            StringAssert.DoesNotContain("<color=", row);
+            StringAssert.DoesNotContain("#78DCEC", row);
+            StringAssert.DoesNotContain("#EF4A86", row);
+        }
+    }
+
+    [Test]
+    public void FinishedTakeReplacesTheGuideWithPlainRecognizedLyrics()
+    {
+        PrepareTake(true);
+        Set("transcriptionUsesLyricGuide", true);
+        Set("lyrics", "AUTHORED GUIDE ONE\nAUTHORED GUIDE TWO");
+        Set("transcribedLyrics", "recognized one\nrecognized two");
+        Set("isRecording", false);
+        Set("isArmingRecording", false);
+        Set("isTranscribing", false);
+
+        var rows = (string[])Call("BuildRecordLyricRows");
+        Assert.AreEqual("recognized one", rows[0]);
+        Assert.AreEqual("recognized two", rows[1]);
+        StringAssert.DoesNotContain("AUTHORED GUIDE", string.Join("\n", rows));
+        StringAssert.DoesNotContain("<color=", string.Join("\n", rows));
+    }
+
+    [Test]
+    public void PressingRecordAgainImmediatelyRestoresTheLyricGuide()
+    {
+        PrepareTake(true);
+        Set("transcriptionUsesLyricGuide", true);
+        Set("lyrics", "GUIDE RETURNS ON RECORD\nSECOND GUIDE LINE");
+        Set("transcribedLyrics", "old recognized result");
+        Set("transcriptViewportStart", 3);
+        OpenControls();
+
+        LogAssert.Expect(LogType.Error, new Regex("Coroutine couldn't be started.*inactive"));
+        Click(675f, 710f, 290f, 205f);
+
+        var rows = (string[])Call("BuildRecordLyricRows");
+        Assert.IsTrue(Get<bool>("isArmingRecording"));
+        Assert.AreEqual(0, Get<int>("transcriptViewportStart"));
+        Assert.AreEqual("GUIDE RETURNS ON RECORD", rows[0]);
+        Assert.AreEqual("SECOND GUIDE LINE", rows[1]);
+        StringAssert.DoesNotContain("old recognized result", string.Join("\n", rows));
+    }
+
+    [Test]
+    public void StoppedTakeCanShowTheLatestRecognitionWhileFinalAnalysisRuns()
+    {
+        PrepareTake(true);
+        Set("transcriptionUsesLyricGuide", true);
+        Set("lyrics", "THE GUIDE SHOULD BE GONE");
+        Set("liveTranscript", "latest recorded recognition");
+        Set("transcribedLyrics", "");
+        Set("isTranscribing", true);
+
+        var rows = (string[])Call("BuildRecordLyricRows");
+        Assert.AreEqual("latest recorded recognition", rows[0]);
+        StringAssert.DoesNotContain("THE GUIDE", string.Join("\n", rows));
+    }
+
+    [Test]
+    public void FinishedTakeWithoutAUsableTranscriptShowsAResultMessageNotTheGuide()
+    {
+        PrepareTake(true);
+        Set("transcriptionUsesLyricGuide", true);
+        Set("lyrics", "DO NOT PRETEND THIS GUIDE WAS RECOGNIZED");
+        Set("liveTranscript", "");
+        Set("transcribedLyrics", "");
+        Set("isTranscribing", false);
+
+        var rows = (string[])Call("BuildRecordLyricRows");
+        Assert.AreEqual("NO CLEAR LYRICS RECOGNIZED · PRESS RECORD TO TRY AGAIN", rows[0]);
+        StringAssert.DoesNotContain("DO NOT PRETEND", string.Join("\n", rows));
+        StringAssert.DoesNotContain("<color=", rows[0]);
+    }
+
+    [Test]
+    public void DisabledPageDoesNotArmAReplacementTake()
+    {
+        PrepareTake(true);
+        OpenControls(false);
+        Click(675f, 710f, 290f, 205f);
+        Assert.IsFalse(Get<bool>("isArmingRecording"));
+        Assert.AreSame(take, Get<AudioClip>("vocalClip"));
+    }
+
+    [TestCase(GameUiLanguage.Chinese)]
+    [TestCase(GameUiLanguage.English)]
+    [TestCase(GameUiLanguage.Japanese)]
+    [TestCase(GameUiLanguage.Korean)]
+    public void ReadyHintNamesRecordAsTheRerecordControl(GameUiLanguage language)
+    {
+        var hint = GameLocalization.Get(language, "record.status.take_ready");
+        StringAssert.Contains("RECORD", hint);
+        StringAssert.DoesNotContain("RETAKE", hint);
+    }
+
+    [Test]
+    public void UpdatedHardwareBackgroundIsAvailableToThePlayer()
+    {
+        var texture = Resources.Load<Texture2D>("UI/RecordHardwarePlateV4");
+        Assert.IsNotNull(texture);
+        Assert.That((float)texture.width / texture.height,
+            Is.EqualTo(1672f / 941f).Within(.002f));
+        Assert.AreEqual(FilterMode.Point, texture.filterMode);
+    }
+
+    [Test]
+    public void OfflineRecognitionLeavesCpuHeadroomForTheGame()
+    {
+        var threads = (int)Call("OfflineRecognitionThreadCount");
+        Assert.That(threads, Is.InRange(2, 4));
+        Assert.That(threads, Is.LessThanOrEqualTo(
+            Mathf.Max(2, SystemInfo.processorCount)));
+    }
+
+    [TestCase("UI/RecordHardwarePlateV3")]
+    [TestCase("UI/RecordHardwarePlateV4")]
+    public void HotReloadUsesTheBackgroundWithoutRetake(string previousResource)
+    {
+        var previous = Resources.Load<Texture2D>(previousResource);
+        Assert.IsNotNull(previous);
+        Set("recordHardwarePlateTexture", previous);
+        Call("EnsureRecordHardwarePlateVisualResource");
+        Assert.AreSame(Resources.Load<Texture2D>("UI/RecordHardwarePlateV4"),
+            Get<Texture2D>("recordHardwarePlateTexture"));
+    }
+}
+
+public sealed class RecordingControlTestWindow : EditorWindow
+{
+    public Action draw;
+    public int drawCount;
+    private void OnGUI()
+    {
+        drawCount++;
+        draw?.Invoke();
+    }
+}

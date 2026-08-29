@@ -9,6 +9,37 @@ using System.Text;
 /// </summary>
 public static class ReleaseAudienceCommentPolicy
 {
+    public static bool ClaimsNoVocal(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        var text = comment.ToLowerInvariant();
+        foreach (var phrase in new[] { "没有人声", "没人声", "无人声", "人声都没有", "人声没来",
+            "没录人声", "麦没开", "没开麦", "没听见你", "空拍", "no vocal", "zero vocal",
+            "without vocals", "no voice", "empty beat", "forgot to record", "mic wasn't on",
+            "was there supposed to be a vocal" })
+            if (text.Contains(phrase)) return true;
+        return false;
+    }
+
+    public static bool IsLikelyEnglishOnly(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var latinLetters = 0;
+        var cjkCharacters = 0;
+        foreach (var character in value)
+        {
+            if (character >= 'A' && character <= 'Z' ||
+                character >= 'a' && character <= 'z')
+                latinLetters++;
+            else if (character >= 0x3400 && character <= 0x9fff)
+                cjkCharacters++;
+        }
+        // Numeric/emoji reactions such as "808????" and "😭😭😭" are
+        // language-neutral. Three Latin letters are enough to catch short
+        // accidental English posts such as "BRO".
+        return cjkCharacters == 0 && latinLetters >= 3;
+    }
+
     private static readonly string[] ChineseReportTerms =
     {
         "/100", "测试", "检测", "证据", "命中", "分析结果", "评分为", "BPM"
@@ -108,6 +139,16 @@ public static class ReleaseAudienceCommentPolicy
 
         var safeEvidence = lyricEvidence ?? string.Empty;
         if (ContainsUngroundedNarrative(comment, safeEvidence, englishMode))
+            return false;
+
+        // BASEMENT CHROME is the name of the supplied FEAT beat, not proof
+        // that the player's verse is about a literal basement. Small local
+        // models otherwise borrow the previous Street Story setting from the
+        // game context and turn it into a fabricated lyric reaction.
+        if (producerBeatRelease &&
+            Contains(comment, englishMode ? "basement" : "地下室", true) &&
+            !Contains(safeEvidence,
+                englishMode ? "basement" : "地下室", true))
             return false;
 
         if (lyricEvidenceAllowed && ReferencesSeveralLyricLines(

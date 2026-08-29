@@ -1,0 +1,21 @@
+{
+  "request": "Use authored lyrics as a fixed recording guide, show recognition after stopping, and restore the guide on the next RECORD press.",
+  "result": "Passed",
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "isolatedProject": "/private/tmp/rap-cover-inheritance-erbzf3r9",
+  "testedSourcesMatch": true,
+  "sourceSha256": {
+    "Assets/Scripts/ShowMeTheRapDemo.Recording.cs": "61731759808985afb0075c4396605614982ae70cfa32e1a4358025455433eaf2",
+    "Assets/Editor/RecordingControlTests.cs": "fbf6a398b7046cb3bfa893c6b9d22abedc0ca477cfa06d7eb2e761daddbdd819"
+  },
+  "coverage": [
+    "Stable plain guide while recording",
+    "Final recognized text replaces guide",
+    "RECORD immediately restores guide",
+    "Latest take recognition shown during final analysis",
+    "No-result state never masquerades as guide text"
+  ],
+  "note": "The first broader fixture run had five pre-existing harness/resource failures; all five new tests passed there and passed again in this isolated final run."
+}

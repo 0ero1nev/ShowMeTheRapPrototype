@@ -82,6 +82,15 @@ public static class ChineseRhymeNormalizer
 
         var initial = ExtractInitial(value);
         var final = initial.Length > 0 ? value.Substring(initial.Length) : value;
+        // Orthographic pinyin calls all three of these finals "i", although
+        // their rhyme nuclei differ: shi [retroflex apical], si [alveolar
+        // apical], and li [ordinary i]. Preserve that distinction internally.
+        if (final == "i" && (initial == "zh" || initial == "ch" ||
+                             initial == "sh" || initial == "r"))
+            return "ir";
+        if (final == "i" && (initial == "z" || initial == "c" ||
+                             initial == "s"))
+            return "iz";
         if ((initial == "j" || initial == "q" || initial == "x") &&
             final.StartsWith("u", StringComparison.Ordinal))
             final = "v" + final.Substring(1);

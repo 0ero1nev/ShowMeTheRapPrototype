@@ -1,0 +1,2473 @@
+{
+  "version": "underground-atlas-v1",
+  "size": 512,
+  "tagBoost": 2.5,
+  "inheritanceChance": 0.8,
+  "assets": [
+    {
+      "id": "night_city",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 24,
+      "y": 44,
+      "width": 107,
+      "height": 193,
+      "tags": [
+        "boom_bap",
+        "underground",
+        "city_night"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "alley",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 150,
+      "y": 44,
+      "width": 107,
+      "height": 193,
+      "tags": [
+        "boom_bap",
+        "dark"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "subway",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 272,
+      "y": 44,
+      "width": 107,
+      "height": 193,
+      "tags": [
+        "old_school",
+        "boom_bap",
+        "underground"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "rooftop",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 398,
+      "y": 44,
+      "width": 107,
+      "height": 193,
+      "tags": [
+        "emo",
+        "lonely"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "basement",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 520,
+      "y": 44,
+      "width": 107,
+      "height": 193,
+      "tags": [
+        "old_school",
+        "dark"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "empty_road",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 643,
+      "y": 44,
+      "width": 107,
+      "height": 193,
+      "tags": [
+        "emo",
+        "lonely",
+        "slow"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "powerlines",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 765,
+      "y": 44,
+      "width": 107,
+      "height": 193,
+      "tags": [
+        "emo",
+        "city_night"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "static_room",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 24,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "dark"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "desktop_noise",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 112,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "hyperpop",
+        "fast"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "black_void",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 287,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "minimal",
+        "lonely"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "paper_wall",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 462,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "purple_abstract",
+      "category": "background",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 727,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "hyperpop",
+        "cute"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "human_silhouette",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 930,
+      "y": 49,
+      "width": 90,
+      "height": 90,
+      "tags": [
+        "boom_bap",
+        "underground"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "hooded_person",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1035,
+      "y": 49,
+      "width": 87,
+      "height": 90,
+      "tags": [
+        "dark",
+        "underground"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "back_view",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1135,
+      "y": 49,
+      "width": 86,
+      "height": 90,
+      "tags": [
+        "emo",
+        "lonely"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "hair_silhouette",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1240,
+      "y": 50,
+      "width": 80,
+      "height": 87,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "hands_on_head",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1340,
+      "y": 50,
+      "width": 86,
+      "height": 89,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "skull",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1433,
+      "y": 50,
+      "width": 73,
+      "height": 88,
+      "tags": [
+        "dark",
+        "aggressive"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "hood_mask",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 932,
+      "y": 154,
+      "width": 88,
+      "height": 89,
+      "tags": [
+        "dark"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "bucket_mask",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1034,
+      "y": 155,
+      "width": 88,
+      "height": 88,
+      "tags": [
+        "boom_bap"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "purple_rapper",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1142,
+      "y": 155,
+      "width": 85,
+      "height": 89,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "angel",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1290,
+      "y": 156,
+      "width": 110,
+      "height": 88,
+      "tags": [
+        "emo",
+        "lonely"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "black_cat",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1431,
+      "y": 153,
+      "width": 70,
+      "height": 94,
+      "tags": [
+        "cute"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "crow",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 935,
+      "y": 254,
+      "width": 80,
+      "height": 85,
+      "tags": [
+        "dark"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "microphone_hand",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1038,
+      "y": 255,
+      "width": 75,
+      "height": 84,
+      "tags": [
+        "vocal",
+        "boom_bap"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "balaclava",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1133,
+      "y": 255,
+      "width": 96,
+      "height": 84,
+      "tags": [
+        "aggressive"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "prayer_hands",
+      "category": "subject",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1255,
+      "y": 254,
+      "width": 112,
+      "height": 90,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "crt",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 33,
+      "y": 302,
+      "width": 84,
+      "height": 73,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "boombox",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 139,
+      "y": 303,
+      "width": 101,
+      "height": 69,
+      "tags": [
+        "old_school",
+        "boom_bap"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "cassette",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 270,
+      "y": 305,
+      "width": 80,
+      "height": 62,
+      "tags": [
+        "boom_bap",
+        "old_school"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "cd",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 385,
+      "y": 301,
+      "width": 72,
+      "height": 72,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "headphones",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 488,
+      "y": 298,
+      "width": 85,
+      "height": 77,
+      "tags": [
+        "boom_bap"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "cigarette",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 582,
+      "y": 298,
+      "width": 75,
+      "height": 74,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "cup",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 702,
+      "y": 303,
+      "width": 47,
+      "height": 71,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "street_light",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 797,
+      "y": 297,
+      "width": 55,
+      "height": 80,
+      "tags": [
+        "city_night"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "chain_fence",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 30,
+      "y": 396,
+      "width": 99,
+      "height": 89,
+      "tags": [
+        "underground"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "dumpster",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 152,
+      "y": 400,
+      "width": 105,
+      "height": 86,
+      "tags": [
+        "underground"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "hydrant",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 291,
+      "y": 403,
+      "width": 56,
+      "height": 82,
+      "tags": [
+        "boom_bap"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "telephone",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 385,
+      "y": 400,
+      "width": 66,
+      "height": 88,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "medicine",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 485,
+      "y": 403,
+      "width": 73,
+      "height": 77,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "spray_can",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 598,
+      "y": 407,
+      "width": 46,
+      "height": 78,
+      "tags": [
+        "underground"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "lighter",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 703,
+      "y": 404,
+      "width": 52,
+      "height": 78,
+      "tags": [
+        "dark"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "trash_bag",
+      "category": "object",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 794,
+      "y": 402,
+      "width": 66,
+      "height": 83,
+      "tags": [
+        "dark"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "banana",
+      "category": "object",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 543,
+      "y": 278,
+      "width": 68,
+      "height": 69,
+      "tags": [
+        "cute"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "toilet",
+      "category": "object",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 624,
+      "y": 278,
+      "width": 64,
+      "height": 78,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "microwave",
+      "category": "object",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 710,
+      "y": 278,
+      "width": 101,
+      "height": 68,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "old_computer",
+      "category": "object",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 823,
+      "y": 274,
+      "width": 112,
+      "height": 81,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "traffic_cone",
+      "category": "object",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 541,
+      "y": 358,
+      "width": 67,
+      "height": 83,
+      "tags": [
+        "underground"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "plastic_chair",
+      "category": "object",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 710,
+      "y": 359,
+      "width": 66,
+      "height": 81,
+      "tags": [
+        "lonely"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "pizza",
+      "category": "object",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 865,
+      "y": 367,
+      "width": 65,
+      "height": 74,
+      "tags": [
+        "cute"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "fish",
+      "category": "object",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 932,
+      "y": 369,
+      "width": 87,
+      "height": 65,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "star",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 937,
+      "y": 392,
+      "width": 56,
+      "height": 54,
+      "tags": [
+        "cute"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "heart",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1018,
+      "y": 392,
+      "width": 64,
+      "height": 60,
+      "tags": [
+        "emo",
+        "cute"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "cross",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1119,
+      "y": 392,
+      "width": 39,
+      "height": 57,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "fire",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1191,
+      "y": 391,
+      "width": 55,
+      "height": 59,
+      "tags": [
+        "aggressive",
+        "high"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "broken_heart",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1265,
+      "y": 392,
+      "width": 67,
+      "height": 57,
+      "tags": [
+        "emo",
+        "lonely"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "eye",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1346,
+      "y": 391,
+      "width": 66,
+      "height": 63,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "smiley",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1441,
+      "y": 392,
+      "width": 65,
+      "height": 62,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "barcode",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 933,
+      "y": 462,
+      "width": 79,
+      "height": 55,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "advisory",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1031,
+      "y": 462,
+      "width": 80,
+      "height": 54,
+      "tags": [
+        "boom_bap"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "warning",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1127,
+      "y": 462,
+      "width": 63,
+      "height": 54,
+      "tags": [
+        "aggressive"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "cursor",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1220,
+      "y": 461,
+      "width": 54,
+      "height": 58,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "love",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1277,
+      "y": 472,
+      "width": 74,
+      "height": 38,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "sad_face",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1365,
+      "y": 461,
+      "width": 62,
+      "height": 56,
+      "tags": [
+        "lonely"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "target",
+      "category": "symbol",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1445,
+      "y": 460,
+      "width": 61,
+      "height": 59,
+      "tags": [
+        "aggressive"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "rose",
+      "category": "symbol",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 302,
+      "y": 356,
+      "width": 78,
+      "height": 105,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "blue_fire",
+      "category": "symbol",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 302,
+      "y": 272,
+      "width": 58,
+      "height": 80,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_cat_white",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 9,
+      "y": 39,
+      "width": 70,
+      "height": 82,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_cat_shout",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 94,
+      "y": 38,
+      "width": 78,
+      "height": 83,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_cat_blue",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 181,
+      "y": 43,
+      "width": 70,
+      "height": 82,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_cat_black",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 341,
+      "y": 34,
+      "width": 83,
+      "height": 90,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_cat_tuxedo",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 441,
+      "y": 36,
+      "width": 78,
+      "height": 88,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_hamster",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 265,
+      "y": 129,
+      "width": 75,
+      "height": 95,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_pigeon",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 347,
+      "y": 131,
+      "width": 75,
+      "height": 95,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_alien",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 539,
+      "y": 131,
+      "width": 76,
+      "height": 94,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_mannequin",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 621,
+      "y": 131,
+      "width": 73,
+      "height": 92,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_t_pose",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 705,
+      "y": 132,
+      "width": 74,
+      "height": 92,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_404",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1052,
+      "y": 44,
+      "width": 98,
+      "height": 68,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_wtf",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1170,
+      "y": 44,
+      "width": 92,
+      "height": 66,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_lol",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1284,
+      "y": 45,
+      "width": 93,
+      "height": 66,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_bruh",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1413,
+      "y": 46,
+      "width": 101,
+      "height": 60,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_no_signal",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1058,
+      "y": 126,
+      "width": 116,
+      "height": 47,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_loading",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1187,
+      "y": 126,
+      "width": 148,
+      "height": 48,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_error",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1358,
+      "y": 124,
+      "width": 103,
+      "height": 54,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_giant_cursor",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1062,
+      "y": 184,
+      "width": 79,
+      "height": 82,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_hourglass",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1465,
+      "y": 120,
+      "width": 49,
+      "height": 57,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_sad_file",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 1385,
+      "y": 190,
+      "width": 57,
+      "height": 68,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_system_popup",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 376,
+      "y": 568,
+      "width": 136,
+      "height": 132,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_warning_popup",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 551,
+      "y": 568,
+      "width": 146,
+      "height": 108,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_loading_popup",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 711,
+      "y": 793,
+      "width": 222,
+      "height": 91,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "meme_trash_cat",
+      "category": "meme",
+      "resource": "AlbumCovers/InternetAtlas",
+      "x": 384,
+      "y": 733,
+      "width": 117,
+      "height": 149,
+      "tags": [
+        "hyperpop",
+        "weird"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "texture_grain",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 24,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_rgb_lines",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 112,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_scanlines",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 200,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_dust",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 287,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_cracks",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 374,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_paper",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 462,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_photocopy",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 550,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_mesh",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 638,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_purple_dust",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 726,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "texture_blocks",
+      "category": "texture",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 814,
+      "y": 546,
+      "width": 71,
+      "height": 71,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": false,
+      "weight": 1
+    },
+    {
+      "id": "graphic_checker",
+      "category": "graphic",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 919,
+      "y": 566,
+      "width": 54,
+      "height": 62,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "graphic_grid",
+      "category": "graphic",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 983,
+      "y": 566,
+      "width": 59,
+      "height": 62,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "graphic_wire",
+      "category": "graphic",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1052,
+      "y": 566,
+      "width": 65,
+      "height": 62,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "graphic_spiral",
+      "category": "graphic",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1127,
+      "y": 566,
+      "width": 59,
+      "height": 62,
+      "tags": [
+        "emo"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "graphic_globe",
+      "category": "graphic",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1198,
+      "y": 566,
+      "width": 65,
+      "height": 62,
+      "tags": [
+        "old_school"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "graphic_waveform",
+      "category": "graphic",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1274,
+      "y": 566,
+      "width": 69,
+      "height": 62,
+      "tags": [
+        "boom_bap"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "graphic_flames",
+      "category": "graphic",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1355,
+      "y": 566,
+      "width": 68,
+      "height": 62,
+      "tags": [
+        "aggressive"
+      ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "graphic_window_frame",
+      "category": "graphic",
+      "resource": "AlbumCovers/UndergroundAtlas",
+      "x": 1435,
+      "y": 566,
+      "width": 73,
+      "height": 62,
+      "tags": [
+        "hyperpop"
+      ],
+      "cutout": true,
+      "weight": 1
+    }
+  ],
+  "tagRules": [
+    {
+      "dimension": "genre",
+      "tag": "boom_bap",
+      "keywords": [
+        "boom bap",
+        "boom_bap",
+        "boombap",
+        "地下"
+      ]
+    },
+    {
+      "dimension": "genre",
+      "tag": "old_school",
+      "keywords": [
+        "old school",
+        "old_school",
+        "oldschool",
+        "经典",
+        "复古"
+      ]
+    },
+    {
+      "dimension": "genre",
+      "tag": "emo",
+      "keywords": [
+        "emo",
+        "lonely",
+        "孤独",
+        "失恋"
+      ]
+    },
+    {
+      "dimension": "genre",
+      "tag": "hyperpop",
+      "keywords": [
+        "hyperpop",
+        "glitch",
+        "internet",
+        "网络",
+        "电脑"
+      ]
+    },
+    {
+      "dimension": "mood",
+      "tag": "lonely",
+      "keywords": [
+        "lonely",
+        "alone",
+        "empty",
+        "孤独",
+        "一个人",
+        "夜晚"
+      ]
+    },
+    {
+      "dimension": "mood",
+      "tag": "aggressive",
+      "keywords": [
+        "rage",
+        "fight",
+        "angry",
+        "愤怒",
+        "战斗",
+        "街头"
+      ]
+    },
+    {
+      "dimension": "theme",
+      "tag": "underground",
+      "keywords": [
+        "underground",
+        "basement",
+        "still alive",
+        "地下",
+        "活着",
+        "活下去"
+      ]
+    },
+    {
+      "dimension": "theme",
+      "tag": "love",
+      "keywords": [
+        "heart",
+        "love",
+        "breakup",
+        "爱",
+        "分手",
+        "心碎"
+      ]
+    },
+    {
+      "dimension": "visual",
+      "tag": "computer",
+      "keywords": [
+        "computer",
+        "404",
+        "error",
+        "电脑",
+        "错误"
+      ]
+    },
+    {
+      "dimension": "visual",
+      "tag": "city_night",
+      "keywords": [
+        "city",
+        "night",
+        "街",
+        "夜",
+        "城市"
+      ]
+    }
+  ],
+  "compositions": [
+    {
+      "id": "CENTER_SUBJECT",
+      "weight": 4,
+      "chaosWeight": -3,
+      "subject": {
+        "x": 0.23,
+        "y": 0.21,
+        "width": 0.56,
+        "height": 0.73,
+        "jitter": 0.025
+      },
+      "objects": {
+        "x": 0.04,
+        "y": 0.61,
+        "width": 0.28,
+        "height": 0.3,
+        "jitter": 0.07
+      },
+      "symbols": {
+        "x": 0.71,
+        "y": 0.1,
+        "width": 0.18,
+        "height": 0.2,
+        "jitter": 0.07
+      },
+      "graphic": {
+        "x": 0.05,
+        "y": 0.05,
+        "width": 0.9,
+        "height": 0.9,
+        "jitter": 0
+      },
+      "text": {
+        "x": 0.07,
+        "y": 0.07,
+        "width": 0.84,
+        "height": 0.15,
+        "jitter": 0
+      }
+    },
+    {
+      "id": "BOTTOM_SUBJECT",
+      "weight": 3,
+      "chaosWeight": -1,
+      "subject": {
+        "x": 0.26,
+        "y": 0.39,
+        "width": 0.5,
+        "height": 0.65,
+        "jitter": 0.025
+      },
+      "objects": {
+        "x": 0.7,
+        "y": 0.62,
+        "width": 0.26,
+        "height": 0.28,
+        "jitter": 0.07
+      },
+      "symbols": {
+        "x": 0.1,
+        "y": 0.18,
+        "width": 0.19,
+        "height": 0.2,
+        "jitter": 0.07
+      },
+      "graphic": {
+        "x": 0.05,
+        "y": 0.05,
+        "width": 0.9,
+        "height": 0.9,
+        "jitter": 0
+      },
+      "text": {
+        "x": 0.08,
+        "y": 0.08,
+        "width": 0.8,
+        "height": 0.15,
+        "jitter": 0
+      }
+    },
+    {
+      "id": "LEFT_SUBJECT",
+      "weight": 4,
+      "chaosWeight": -3,
+      "subject": {
+        "x": 0.03,
+        "y": 0.24,
+        "width": 0.58,
+        "height": 0.77,
+        "jitter": 0.025
+      },
+      "objects": {
+        "x": 0.64,
+        "y": 0.58,
+        "width": 0.3,
+        "height": 0.32,
+        "jitter": 0.07
+      },
+      "symbols": {
+        "x": 0.69,
+        "y": 0.16,
+        "width": 0.18,
+        "height": 0.2,
+        "jitter": 0.07
+      },
+      "graphic": {
+        "x": 0.55,
+        "y": 0.17,
+        "width": 0.4,
+        "height": 0.5,
+        "jitter": 0
+      },
+      "text": {
+        "x": 0.51,
+        "y": 0.08,
+        "width": 0.45,
+        "height": 0.17,
+        "jitter": 0
+      }
+    },
+    {
+      "id": "FULL_BACKGROUND",
+      "weight": 1,
+      "chaosWeight": 0.1,
+      "subject": {
+        "x": 0.4,
+        "y": 0.58,
+        "width": 0.24,
+        "height": 0.36,
+        "jitter": 0.025
+      },
+      "objects": {
+        "x": 0.12,
+        "y": 0.65,
+        "width": 0.23,
+        "height": 0.25,
+        "jitter": 0.07
+      },
+      "symbols": {
+        "x": 0.76,
+        "y": 0.13,
+        "width": 0.14,
+        "height": 0.16,
+        "jitter": 0.07
+      },
+      "graphic": {
+        "x": 0.04,
+        "y": 0.04,
+        "width": 0.92,
+        "height": 0.92,
+        "jitter": 0
+      },
+      "text": {
+        "x": 0.08,
+        "y": 0.12,
+        "width": 0.84,
+        "height": 0.14,
+        "jitter": 0
+      }
+    },
+    {
+      "id": "PORTRAIT_CLOSEUP",
+      "weight": 1,
+      "chaosWeight": 1,
+      "subject": {
+        "x": 0.1,
+        "y": 0.12,
+        "width": 0.82,
+        "height": 0.96,
+        "jitter": 0.025
+      },
+      "objects": {
+        "x": 0.69,
+        "y": 0.65,
+        "width": 0.3,
+        "height": 0.35,
+        "jitter": 0.07
+      },
+      "symbols": {
+        "x": 0.08,
+        "y": 0.33,
+        "width": 0.2,
+        "height": 0.23,
+        "jitter": 0.07
+      },
+      "graphic": {
+        "x": 0.02,
+        "y": 0.02,
+        "width": 0.96,
+        "height": 0.96,
+        "jitter": 0
+      },
+      "text": {
+        "x": 0.06,
+        "y": 0.07,
+        "width": 0.86,
+        "height": 0.15,
+        "jitter": 0
+      }
+    },
+    {
+      "id": "OBJECT_COLLAGE",
+      "weight": 0.1,
+      "chaosWeight": 5,
+      "subject": {
+        "x": 0.23,
+        "y": 0.29,
+        "width": 0.49,
+        "height": 0.6,
+        "jitter": 0.025
+      },
+      "objects": {
+        "x": 0.32,
+        "y": 0.32,
+        "width": 0.42,
+        "height": 0.45,
+        "jitter": 0.07
+      },
+      "symbols": {
+        "x": 0.68,
+        "y": 0.15,
+        "width": 0.28,
+        "height": 0.3,
+        "jitter": 0.07
+      },
+      "graphic": {
+        "x": 0.05,
+        "y": 0.06,
+        "width": 0.9,
+        "height": 0.88,
+        "jitter": 0
+      },
+      "text": {
+        "x": 0.05,
+        "y": 0.08,
+        "width": 0.88,
+        "height": 0.19,
+        "jitter": 0
+      }
+    },
+    {
+      "id": "MINIMAL_CENTER",
+      "weight": 4,
+      "chaosWeight": -3.9,
+      "subject": {
+        "x": 0.33,
+        "y": 0.36,
+        "width": 0.34,
+        "height": 0.45,
+        "jitter": 0.025
+      },
+      "objects": {
+        "x": 0.72,
+        "y": 0.73,
+        "width": 0.13,
+        "height": 0.15,
+        "jitter": 0.07
+      },
+      "symbols": {
+        "x": 0.43,
+        "y": 0.17,
+        "width": 0.13,
+        "height": 0.14,
+        "jitter": 0.07
+      },
+      "graphic": {
+        "x": 0.1,
+        "y": 0.1,
+        "width": 0.8,
+        "height": 0.8,
+        "jitter": 0
+      },
+      "text": {
+        "x": 0.12,
+        "y": 0.08,
+        "width": 0.76,
+        "height": 0.13,
+        "jitter": 0
+      }
+    },
+    {
+      "id": "DESKTOP_MESS",
+      "weight": 0.02,
+      "chaosWeight": 6,
+      "subject": {
+        "x": 0.31,
+        "y": 0.27,
+        "width": 0.59,
+        "height": 0.67,
+        "jitter": 0.025
+      },
+      "objects": {
+        "x": 0.25,
+        "y": 0.25,
+        "width": 0.43,
+        "height": 0.44,
+        "jitter": 0.07
+      },
+      "symbols": {
+        "x": 0.07,
+        "y": 0.16,
+        "width": 0.29,
+        "height": 0.32,
+        "jitter": 0.07
+      },
+      "graphic": {
+        "x": 0.02,
+        "y": 0.02,
+        "width": 0.96,
+        "height": 0.96,
+        "jitter": 0
+      },
+      "text": {
+        "x": 0.1,
+        "y": 0.09,
+        "width": 0.84,
+        "height": 0.2,
+        "jitter": 0
+      }
+    }
+  ],
+  "chaosBands": [
+    {
+      "min": 0,
+      "memeChance": 0,
+      "objectMin": 0,
+      "objectMax": 2,
+      "symbolMin": 0,
+      "symbolMax": 2,
+      "extraMin": 0,
+      "extraMax": 0,
+      "jitter": 0.01,
+      "rotation": 2,
+      "distortion": 0,
+      "textureOpacity": 0.06,
+      "effectStrength": 0.1,
+      "effects": [
+        "noise",
+        "color_tint"
+      ]
+    },
+    {
+      "min": 25,
+      "memeChance": 0,
+      "objectMin": 1,
+      "objectMax": 2,
+      "symbolMin": 0,
+      "symbolMax": 2,
+      "extraMin": 0,
+      "extraMax": 0,
+      "jitter": 0.035,
+      "rotation": 8,
+      "distortion": 0.03,
+      "textureOpacity": 0.09,
+      "effectStrength": 0.2,
+      "effects": [
+        "noise",
+        "color_tint",
+        "posterize"
+      ]
+    },
+    {
+      "min": 40,
+      "memeChance": 0.05,
+      "objectMin": 1,
+      "objectMax": 3,
+      "symbolMin": 1,
+      "symbolMax": 2,
+      "extraMin": 1,
+      "extraMax": 2,
+      "jitter": 0.05,
+      "rotation": 12,
+      "distortion": 0.06,
+      "textureOpacity": 0.12,
+      "effectStrength": 0.3,
+      "effects": [
+        "noise",
+        "scanline",
+        "jpeg"
+      ]
+    },
+    {
+      "min": 50,
+      "memeChance": 0.15,
+      "objectMin": 2,
+      "objectMax": 3,
+      "symbolMin": 1,
+      "symbolMax": 3,
+      "extraMin": 1,
+      "extraMax": 3,
+      "jitter": 0.07,
+      "rotation": 18,
+      "distortion": 0.1,
+      "textureOpacity": 0.14,
+      "effectStrength": 0.4,
+      "effects": [
+        "noise",
+        "rgb_shift",
+        "jpeg"
+      ]
+    },
+    {
+      "min": 60,
+      "memeChance": 0.3,
+      "objectMin": 2,
+      "objectMax": 4,
+      "symbolMin": 1,
+      "symbolMax": 3,
+      "extraMin": 2,
+      "extraMax": 4,
+      "jitter": 0.1,
+      "rotation": 26,
+      "distortion": 0.14,
+      "textureOpacity": 0.17,
+      "effectStrength": 0.52,
+      "effects": [
+        "noise",
+        "rgb_shift",
+        "glitch",
+        "jpeg"
+      ]
+    },
+    {
+      "min": 70,
+      "memeChance": 0.5,
+      "objectMin": 2,
+      "objectMax": 4,
+      "symbolMin": 2,
+      "symbolMax": 3,
+      "extraMin": 3,
+      "extraMax": 6,
+      "jitter": 0.13,
+      "rotation": 35,
+      "distortion": 0.21,
+      "textureOpacity": 0.2,
+      "effectStrength": 0.65,
+      "effects": [
+        "noise",
+        "rgb_shift",
+        "glitch",
+        "jpeg",
+        "high_contrast"
+      ]
+    },
+    {
+      "min": 80,
+      "memeChance": 0.75,
+      "objectMin": 3,
+      "objectMax": 4,
+      "symbolMin": 2,
+      "symbolMax": 4,
+      "extraMin": 3,
+      "extraMax": 6,
+      "jitter": 0.16,
+      "rotation": 48,
+      "distortion": 0.28,
+      "textureOpacity": 0.22,
+      "effectStrength": 0.78,
+      "effects": [
+        "crt",
+        "rgb_shift",
+        "glitch",
+        "jpeg",
+        "posterize"
+      ]
+    },
+    {
+      "min": 90,
+      "memeChance": 1,
+      "objectMin": 3,
+      "objectMax": 5,
+      "symbolMin": 2,
+      "symbolMax": 4,
+      "extraMin": 5,
+      "extraMax": 10,
+      "jitter": 0.23,
+      "rotation": 70,
+      "distortion": 0.38,
+      "textureOpacity": 0.24,
+      "effectStrength": 0.95,
+      "effects": [
+        "pixelate",
+        "crt",
+        "rgb_shift",
+        "glitch",
+        "jpeg",
+        "posterize"
+      ]
+    }
+  ],
+  "palettes": [
+    {
+      "id": "purple",
+      "dark": "#120A25",
+      "light": "#ECD9FC",
+      "accent": "#B86CFF",
+      "weight": 1,
+      "tags": [
+        "hyperpop",
+        "city_night"
+      ]
+    },
+    {
+      "id": "cold",
+      "dark": "#081E2D",
+      "light": "#DEEBF3",
+      "accent": "#6AA9B3",
+      "weight": 1,
+      "tags": [
+        "emo",
+        "lonely"
+      ]
+    },
+    {
+      "id": "green",
+      "dark": "#0C160B",
+      "light": "#DBE8BA",
+      "accent": "#A7E82D",
+      "weight": 1,
+      "tags": [
+        "underground",
+        "old_school"
+      ]
+    },
+    {
+      "id": "rose",
+      "dark": "#250B25",
+      "light": "#F8D9EB",
+      "accent": "#ED669C",
+      "weight": 1,
+      "tags": [
+        "love",
+        "cute"
+      ]
+    },
+    {
+      "id": "silver",
+      "dark": "#0E1013",
+      "light": "#EBEBE2",
+      "accent": "#A8A6BB",
+      "weight": 1,
+      "tags": [
+        "boom_bap",
+        "old_school"
+      ]
+    }
+  ],
+  "metadata": [
+    "REC",
+    "CAM 01",
+    "NO SIGNAL",
+    "03:27 AM",
+    "200X",
+    "PLAYLIST_01",
+    "UNDERGO",
+    "LOCAL / OFFLINE"
+  ],
+  "brokenTitles": [
+    "FINAL_FINAL_2",
+    "UNTITLED_07.WAV",
+    "ERROR_404",
+    "NO_SIGNAL",
+    "???",
+    "LOADING_99"
+  ],
+  "glyphs": [
+    {
+      "character": "A",
+      "rows": "01110/10001/10001/11111/10001/10001/10001"
+    },
+    {
+      "character": "B",
+      "rows": "11110/10001/10001/11110/10001/10001/11110"
+    },
+    {
+      "character": "C",
+      "rows": "01111/10000/10000/10000/10000/10000/01111"
+    },
+    {
+      "character": "D",
+      "rows": "11110/10001/10001/10001/10001/10001/11110"
+    },
+    {
+      "character": "E",
+      "rows": "11111/10000/10000/11110/10000/10000/11111"
+    },
+    {
+      "character": "F",
+      "rows": "11111/10000/10000/11110/10000/10000/10000"
+    },
+    {
+      "character": "G",
+      "rows": "01111/10000/10000/10111/10001/10001/01111"
+    },
+    {
+      "character": "H",
+      "rows": "10001/10001/10001/11111/10001/10001/10001"
+    },
+    {
+      "character": "I",
+      "rows": "11111/00100/00100/00100/00100/00100/11111"
+    },
+    {
+      "character": "J",
+      "rows": "00111/00010/00010/00010/10010/10010/01100"
+    },
+    {
+      "character": "K",
+      "rows": "10001/10010/10100/11000/10100/10010/10001"
+    },
+    {
+      "character": "L",
+      "rows": "10000/10000/10000/10000/10000/10000/11111"
+    },
+    {
+      "character": "M",
+      "rows": "10001/11011/10101/10101/10001/10001/10001"
+    },
+    {
+      "character": "N",
+      "rows": "10001/11001/10101/10011/10001/10001/10001"
+    },
+    {
+      "character": "O",
+      "rows": "01110/10001/10001/10001/10001/10001/01110"
+    },
+    {
+      "character": "P",
+      "rows": "11110/10001/10001/11110/10000/10000/10000"
+    },
+    {
+      "character": "Q",
+      "rows": "01110/10001/10001/10001/10101/10010/01101"
+    },
+    {
+      "character": "R",
+      "rows": "11110/10001/10001/11110/10100/10010/10001"
+    },
+    {
+      "character": "S",
+      "rows": "01111/10000/10000/01110/00001/00001/11110"
+    },
+    {
+      "character": "T",
+      "rows": "11111/00100/00100/00100/00100/00100/00100"
+    },
+    {
+      "character": "U",
+      "rows": "10001/10001/10001/10001/10001/10001/01110"
+    },
+    {
+      "character": "V",
+      "rows": "10001/10001/10001/10001/10001/01010/00100"
+    },
+    {
+      "character": "W",
+      "rows": "10001/10001/10001/10101/10101/10101/01010"
+    },
+    {
+      "character": "X",
+      "rows": "10001/10001/01010/00100/01010/10001/10001"
+    },
+    {
+      "character": "Y",
+      "rows": "10001/10001/01010/00100/00100/00100/00100"
+    },
+    {
+      "character": "Z",
+      "rows": "11111/00001/00010/00100/01000/10000/11111"
+    },
+    {
+      "character": "0",
+      "rows": "01110/10001/10011/10101/11001/10001/01110"
+    },
+    {
+      "character": "1",
+      "rows": "00100/01100/00100/00100/00100/00100/01110"
+    },
+    {
+      "character": "2",
+      "rows": "01110/10001/00001/00010/00100/01000/11111"
+    },
+    {
+      "character": "3",
+      "rows": "11110/00001/00001/01110/00001/00001/11110"
+    },
+    {
+      "character": "4",
+      "rows": "00010/00110/01010/10010/11111/00010/00010"
+    },
+    {
+      "character": "5",
+      "rows": "11111/10000/10000/11110/00001/00001/11110"
+    },
+    {
+      "character": "6",
+      "rows": "01110/10000/10000/11110/10001/10001/01110"
+    },
+    {
+      "character": "7",
+      "rows": "11111/00001/00010/00100/01000/01000/01000"
+    },
+    {
+      "character": "8",
+      "rows": "01110/10001/10001/01110/10001/10001/01110"
+    },
+    {
+      "character": "9",
+      "rows": "01110/10001/10001/01111/00001/00001/01110"
+    },
+    {
+      "character": "_",
+      "rows": "00000/00000/00000/00000/00000/00000/11111"
+    },
+    {
+      "character": ".",
+      "rows": "00000/00000/00000/00000/00000/00110/00110"
+    },
+    {
+      "character": ":",
+      "rows": "00000/00110/00110/00000/00110/00110/00000"
+    },
+    {
+      "character": "-",
+      "rows": "00000/00000/00000/11111/00000/00000/00000"
+    },
+    {
+      "character": "/",
+      "rows": "00001/00010/00010/00100/01000/01000/10000"
+    },
+    {
+      "character": "?",
+      "rows": "01110/10001/00001/00010/00100/00000/00100"
+    },
+    {
+      "character": " ",
+      "rows": "00000/00000/00000/00000/00000/00000/00000"
+    }
+  ],
+  "effectRules": [
+    {
+      "tag": "boom_bap",
+      "chance": 0.3,
+      "strength": 0.72,
+      "effects": [
+        "grayscale"
+      ]
+    },
+    {
+      "tag": "old_school",
+      "chance": 0.6,
+      "strength": 0.8,
+      "effects": [
+        "duotone",
+        "high_contrast"
+      ]
+    },
+    {
+      "tag": "emo",
+      "chance": 0.5,
+      "strength": 0.28,
+      "effects": [
+        "blur",
+        "duotone"
+      ]
+    },
+    {
+      "tag": "hyperpop",
+      "chance": 0.35,
+      "strength": 0.4,
+      "effects": [
+        "invert",
+        "rgb_shift"
+      ]
+    }
+  ]
+}

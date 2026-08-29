@@ -79,15 +79,61 @@ public sealed class MusicFileData
     public int generation;
     public List<AudioGene> genes = new List<AudioGene>();
     public List<string> parentIds = new List<string>();
+    // Render-time ancestry snapshot. Unlike parentIds, this survives removal
+    // of an intermediate mix from the user's limited-capacity library.
+    public List<string> sourceFileIds = new List<string>();
     public float mixQuality;
     public MixArchetype mixArchetype;
+    // Publication belongs to this rendered master ID, not its name or parents.
+    // A fresh render starts unpublished; renaming/saving does not clear it.
+    public bool hasBeenReleased;
+    // Independent instrumental-production report. Vocal and adlib files are
+    // never inputs to this score; null marks a legacy file that needs lineage
+    // backfill before release.
+    public BeatProductionScoreData beatProduction;
+    // Render-time brief evidence, independent of technical production quality.
+    // Null means legacy/unknown; an explicit zero must not acquire seed traits.
+    public EmoRapBeatTraits emoRapTraits;
+    // Null is a legacy master; an empty snapshot is a known instrumental.
+    // Individual takes survive remixes, parent deletion and late transcription.
+    public MusicVocalEvidence vocalEvidence;
     // A vocal's actual local transcript travels with the project file and is
     // inherited by its mixed master. It is used only for task relevance.
     public string lyricTranscript;
     public string lyricDraft;
     public int lyricTaskIndex = -1;
 
+    // Optional for legacy saves. The complete recipe survives parent deletion;
+    // its PNG lives under the same local music-library directory.
+    public AlbumCoverData albumCover;
+
     [NonSerialized] public AudioClip clip;
+}
+
+[Serializable]
+public sealed class BeatProductionScoreData
+{
+    public int rhythm;
+    public int compatibility;
+    public int arrangement;
+    public int soundDesign;
+    public int technical;
+    public int total;
+    public int instrumentalSourceCount;
+
+    public BeatProductionScoreData Clone()
+    {
+        return new BeatProductionScoreData
+        {
+            rhythm = rhythm,
+            compatibility = compatibility,
+            arrangement = arrangement,
+            soundDesign = soundDesign,
+            technical = technical,
+            total = total,
+            instrumentalSourceCount = instrumentalSourceCount
+        };
+    }
 }
 
 [Serializable]

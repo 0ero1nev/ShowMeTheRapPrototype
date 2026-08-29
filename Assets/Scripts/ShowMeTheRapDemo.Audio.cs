@@ -283,17 +283,6 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ApplyThemeBeat()
     {
-        if (producerCollabActive)
-        {
-            beatIndex = ProducerCollabBeatIndex;
-            ApplyStylePattern(beatIndex);
-            if (!ApplyProducerFeatBeat(true))
-                RebuildBeat();
-            status = SettingsText(
-                "FEAT // BASEMENT CHROME · 制作人的 Beat 已从头播放",
-                "FEAT // BASEMENT CHROME · PRODUCER BEAT RESTARTED");
-            return;
-        }
         beatIndex = ThemeBeatIndex();
         creativeMoodIndex = 0;
         ApplyStylePattern(beatIndex);
@@ -1392,6 +1381,10 @@ public sealed partial class ShowMeTheRapDemo
         }
         var clip = AudioClip.Create($"Beat {style}", samples.Length, 1, rate, false);
         clip.SetData(samples, 0);
+        renderedEmoRapTraits.Add(clip, EmoRapBeatPolicy.FromPattern(sequence,
+            melodyInstrument, CalculateMelodyAttributes().emotion, trackVolumes,
+            bassTrackUnlocked, activeKick != null && kit808 != null &&
+            (style == 0 || style == 2 || style == 3 || style == 5)));
         return clip;
     }
 

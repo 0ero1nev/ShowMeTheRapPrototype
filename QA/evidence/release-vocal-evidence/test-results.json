@@ -1,0 +1,96 @@
+{
+  "result": "Passed",
+  "total": "534",
+  "passed": "534",
+  "failed": "0",
+  "skipped": "0",
+  "duration": "12.1802522",
+  "fixtures": [
+    {
+      "name": "AlbumCoverGeneratorTests",
+      "passed": "15",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "EmoBoyRequestTests",
+      "passed": "350",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "EnglishReleaseReviewPolicyTests",
+      "passed": "36",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixAlchemyPolicyTests",
+      "passed": "10",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixCompletionAudioTests",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixSourcePagingTests",
+      "passed": "39",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseAudienceCommentPolicyTests",
+      "passed": "17",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseDesktopIntroTests",
+      "passed": "8",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseDesktopLayoutTests",
+      "passed": "18",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleasePresentationFlowTests",
+      "passed": "14",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseVocalEvidenceTests",
+      "passed": "16",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "TaskReleaseGateTests",
+      "passed": "7",
+      "failed": "0",
+      "skipped": "0"
+    }
+  ],
+  "testedSourcesMatch": true,
+  "sourceHashes": {
+    "Assets/Scripts/MusicVocalEvidence.cs": "3949c1ffcdb05a33cfdfa5e7ea89989ee8a5f29e204a4f27cabb05eca6534451",
+    "Assets/Scripts/MixingAlchemyModels.cs": "97a38ee72fbe5c9770dc8becac8389ece1765b1f73f9fc0213817719187f086a",
+    "Assets/Scripts/ShowMeTheRapDemo.ReleaseEvidence.cs": "35bb063bba261129979f39d6b4ba5e1e061b0e80cddc22445462ff5e809c3b54",
+    "Assets/Scripts/ShowMeTheRapDemo.MixingAlchemy.cs": "152a1e8a159e396638cada60a9e9b918ef38bbee8fc84b7d70919498c0be30b3",
+    "Assets/Scripts/ShowMeTheRapDemo.cs": "a6898fe47e068f3ad65dfbffc4d7c509623677d070efcfcc9f5ca936ecaa6431",
+    "Assets/Scripts/ShowMeTheRapDemo.Release.cs": "3e00ee9e7b47f524dcb405084e325b86d6d01ec7cf48aa120081ed3c2e7824f1",
+    "Assets/Scripts/ShowMeTheRapDemo.ReleaseDesktop.cs": "c095e1e7b8dbf5a77dd1932578786b1ee22e2eead01fbbbee7e61424a21fcbef",
+    "Assets/Scripts/ReleaseAudienceCommentPolicy.cs": "0bbc8dd7bf5cd4d39f7c977667e143b0a463e55716b928ae18bdd115e0e0cf6f",
+    "Assets/Editor/ReleasePresentationFlowTests.cs": "841253d87a4cd24157eb8059c8606d32a70115418f4d45f92161e5ecfb8ffea1"
+  },
+  "testProject": "/private/tmp/rap-cover-inheritance-erbzf3r9",
+  "resultsFile": "vocal-evidence-final-v4.xml"
+}

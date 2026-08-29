@@ -1,0 +1,91 @@
+{
+  "result": "Passed",
+  "total": "538",
+  "passed": "538",
+  "failed": "0",
+  "skipped": "0",
+  "duration": "4.3339376",
+  "fixtures": [
+    {
+      "name": "AlbumCoverGeneratorTests",
+      "passed": "15",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "EmoBoyRequestTests",
+      "passed": "350",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "EnglishReleaseReviewPolicyTests",
+      "passed": "36",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixAlchemyPolicyTests",
+      "passed": "10",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixCompletionAudioTests",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixSourcePagingTests",
+      "passed": "39",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseAudienceCommentPolicyTests",
+      "passed": "17",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseDesktopIntroTests",
+      "passed": "8",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseDesktopLayoutTests",
+      "passed": "20",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleasePresentationFlowTests",
+      "passed": "14",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseVocalEvidenceTests",
+      "passed": "18",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "TaskReleaseGateTests",
+      "passed": "7",
+      "failed": "0",
+      "skipped": "0"
+    }
+  ],
+  "testedSourcesMatch": true,
+  "sourceHashes": {
+    "Assets/Scripts/ShowMeTheRapDemo.ReleaseEvidence.cs": "f65ea4f31efc3e6adbcd2d7f414f3d87f91c98b6af8b256d362e2fa8b195db4d",
+    "Assets/Scripts/ShowMeTheRapDemo.Release.cs": "98fd166bc5675be4d74e99afa921970b1bdc8f33681e9d6a36e9e69e70a88de1",
+    "Assets/Scripts/ShowMeTheRapDemo.ReleaseDesktop.cs": "c7424cc667de092469daa89eaa73ee58b7a05a3127e05cb1b16f39225df65b8f",
+    "Assets/Scripts/ShowMeTheRapDemo.Studio.cs": "bc54876fadd560c83cbb58bfbec5d908d6d37b3f3c7d8c3f2dfc471e3e534158",
+    "Assets/Editor/ReleasePresentationFlowTests.cs": "5fdec5c8ff7cf47dc3b937868272a9577fd1135c20325b49a7421e1fcedb1ac9",
+    "Assets/Editor/ReleaseDesktopLayoutTests.cs": "7b78246faeb66a02531698d64e06556d0bfa9ed9dd4b36e6c2d2faf6115b81c8"
+  }
+}

@@ -1,0 +1,7 @@
+First song desktop guide: production -> shop
+Unity 6000.5.7f1
+41 checks passed via FirstSongProductionGuideTests.RunChecks.
+Verified: anywhere click advances production to shop, next click dismisses, both down/up consumed, no click-through, held clicks cannot skip steps, modal gating, save step and dismissal round-trip, legacy default.
+Visual QA used actual game drawing/input functions in a temporary isolated EditorWindow. Clicked Beat: stayed on desk and showed shop hint. Clicked shop: dismissed hint without opening store. Clicked shop again: store opened normally.
+Player save not reset. Temporary preview removed after inspection.
+shop-guide.png shows the updated second step; desktop-guide.png is the earlier single-step reference.

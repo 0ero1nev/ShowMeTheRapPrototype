@@ -1,0 +1,165 @@
+{
+    "version": 1,
+    "seed": 1201,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "BOTTOM_SUBJECT",
+    "palette": "green",
+    "title": "REMIX",
+    "printedTitle": "REMIX",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "boom_bap",
+        "mood": "underground",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 45.0,
+        "values": [
+            "boom_bap",
+            "underground",
+            "city_night",
+            "slow",
+            "minor",
+            "medium",
+            "task"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "night_city",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "angel",
+            "category": "subject",
+            "text": "",
+            "x": 0.23442231118679048,
+            "y": 0.380118727684021,
+            "width": 0.4559132754802704,
+            "height": 0.5926872491836548,
+            "rotation": -0.23308369517326356,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "hydrant",
+            "category": "object",
+            "text": "",
+            "x": 0.7644117474555969,
+            "y": 0.4114634096622467,
+            "width": 0.2896362841129303,
+            "height": 0.3119160234928131,
+            "rotation": 0.7697081565856934,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "hydrant",
+            "category": "object",
+            "text": "",
+            "x": 0.7782604098320007,
+            "y": 0.6197294592857361,
+            "width": 0.25979137420654299,
+            "height": 0.27977535128593447,
+            "rotation": 0.47202587127685549,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "broken_heart",
+            "category": "symbol",
+            "text": "",
+            "x": -0.042649030685424808,
+            "y": 0.01771540939807892,
+            "width": 0.2101360708475113,
+            "height": 0.22119586169719697,
+            "rotation": 8.575169563293457,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "star",
+            "category": "symbol",
+            "text": "",
+            "x": 0.18726377189159394,
+            "y": 0.11627013236284256,
+            "width": 0.17920953035354615,
+            "height": 0.18864160776138307,
+            "rotation": -3.823110580444336,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_wire",
+            "category": "graphic",
+            "text": "",
+            "x": 0.04878923296928406,
+            "y": 0.022963648661971093,
+            "width": 0.825279951095581,
+            "height": 0.825279951095581,
+            "rotation": 2.914167881011963,
+            "opacity": 0.4399999976158142,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "REMIX",
+            "x": 0.07999999821186066,
+            "y": 0.07999999821186066,
+            "width": 0.800000011920929,
+            "height": 0.15000000596046449,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#DBE8BA"
+        },
+        {
+            "assetId": "texture_dust",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.11999999731779099,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "noise",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "scanline",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "jpeg",
+            "strength": 0.30000001192092898
+        }
+    ],
+    "inheritedFrom": [
+        "541"
+    ]
+}

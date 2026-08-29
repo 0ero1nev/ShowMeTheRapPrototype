@@ -1,0 +1,170 @@
+{
+    "version": 1,
+    "seed": 1301,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "BOTTOM_SUBJECT",
+    "palette": "green",
+    "title": "REMIX",
+    "printedTitle": "REMIX",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "boom_bap",
+        "mood": "underground",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 45.0,
+        "values": [
+            "boom_bap",
+            "underground",
+            "city_night",
+            "slow",
+            "minor",
+            "medium",
+            "task"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "subway",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "angel",
+            "category": "subject",
+            "text": "",
+            "x": 0.23321068286895753,
+            "y": 0.38042476773262026,
+            "width": 0.45680010318756106,
+            "height": 0.5938401222229004,
+            "rotation": 0.5385422110557556,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "traffic_cone",
+            "category": "object",
+            "text": "",
+            "x": 0.7173457145690918,
+            "y": 0.7256407141685486,
+            "width": 0.2602923512458801,
+            "height": 0.2803148627281189,
+            "rotation": 7.830501079559326,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "street_light",
+            "category": "object",
+            "text": "",
+            "x": 0.8228703141212463,
+            "y": 0.7470679879188538,
+            "width": 0.2545691132545471,
+            "height": 0.27415135502815249,
+            "rotation": 7.32147216796875,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "street_light",
+            "category": "object",
+            "text": "",
+            "x": 0.8236682415008545,
+            "y": 0.49352899193763735,
+            "width": 0.22930288314819337,
+            "height": 0.24694158136844636,
+            "rotation": 2.6850857734680177,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "broken_heart",
+            "category": "symbol",
+            "text": "",
+            "x": 0.3111915588378906,
+            "y": 0.3475743532180786,
+            "width": 0.1981649249792099,
+            "height": 0.2085946649312973,
+            "rotation": 10.643997192382813,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "advisory",
+            "category": "symbol",
+            "text": "",
+            "x": 0.14138947427272798,
+            "y": 0.13204705715179444,
+            "width": 0.17705143988132478,
+            "height": 0.18636994063854218,
+            "rotation": -6.325481414794922,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_waveform",
+            "category": "graphic",
+            "text": "",
+            "x": 0.08518613129854202,
+            "y": 0.07388363778591156,
+            "width": 0.9393895268440247,
+            "height": 0.9393895268440247,
+            "rotation": -9.809930801391602,
+            "opacity": 0.4399999976158142,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "texture_paper",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.11999999731779099,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "noise",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "scanline",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "jpeg",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "grayscale",
+            "strength": 0.7200000286102295
+        }
+    ],
+    "inheritedFrom": [
+        "678",
+        "541"
+    ]
+}

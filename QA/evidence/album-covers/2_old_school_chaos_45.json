@@ -1,0 +1,137 @@
+{
+    "version": 1,
+    "seed": 815,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "DESKTOP_MESS",
+    "palette": "purple",
+    "title": "STILL ALIVE",
+    "printedTitle": "STILL ALIVE",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "old_school",
+        "mood": "underground",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 45.0,
+        "values": [
+            "old_school",
+            "underground",
+            "city_night",
+            "slow",
+            "minor",
+            "medium",
+            "task"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "paper_wall",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "purple_rapper",
+            "category": "subject",
+            "text": "",
+            "x": 0.32226401567459109,
+            "y": 0.22294318675994874,
+            "width": 0.6154361963272095,
+            "height": 0.6988852620124817,
+            "rotation": 0.34709644317626955,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "dumpster",
+            "category": "object",
+            "text": "",
+            "x": 0.33051130175590517,
+            "y": 0.1867266148328781,
+            "width": 0.3871054947376251,
+            "height": 0.396107941865921,
+            "rotation": -6.121285915374756,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "barcode",
+            "category": "symbol",
+            "text": "",
+            "x": -0.019262144342064859,
+            "y": 0.215653657913208,
+            "width": 0.26969486474990847,
+            "height": 0.2975943386554718,
+            "rotation": 3.447173595428467,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "blue_fire",
+            "category": "symbol",
+            "text": "",
+            "x": 0.15898014605045319,
+            "y": 0.31055188179016116,
+            "width": 0.2656075060367584,
+            "height": 0.29308414459228518,
+            "rotation": 8.289124488830567,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_waveform",
+            "category": "graphic",
+            "text": "",
+            "x": -0.01379045844078064,
+            "y": 0.04112056642770767,
+            "width": 0.9402136206626892,
+            "height": 0.9402136206626892,
+            "rotation": -10.520895004272461,
+            "opacity": 0.4399999976158142,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "texture_mesh",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.11999999731779099,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "noise",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "scanline",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "jpeg",
+            "strength": 0.30000001192092898
+        }
+    ],
+    "inheritedFrom": []
+}

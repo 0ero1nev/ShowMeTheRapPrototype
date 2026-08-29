@@ -333,14 +333,16 @@ public sealed partial class ShowMeTheRapDemo
             releaseCommentStyle);
 
         var next = ReleasePlateRect(1150f, 721f, 205f, 52f);
-        tutorialReleaseFinishRect = TutorialContentRect(next);
+        tutorialReleaseFinishRect = TutorialContentRect(dialogue);
         var canContinue = Time.unscaledTime - firstReleaseKitEventPhaseAt >=
                           FirstReleaseKitPhaseLockDuration();
         GUI.color = canContinue ? Color.white : new Color(.42f, .42f, .48f);
         GUI.Label(next, firstReleaseKitEventPhase == 5
             ? SettingsText("带走  >", "TAKE IT  >")
             : SettingsText("继续  >", "CONTINUE  >"), releaseButtonStyle);
-        if (canContinue && GUI.Button(next, GUIContent.none, GUIStyle.none))
+        // The whole subtitle card is the interaction target. Players can click
+        // the portrait, dialogue text, empty space, or the continue label.
+        if (canContinue && UiButton(dialogue, GUIContent.none, GUIStyle.none))
         {
             if (!dialogueComplete)
             {
@@ -351,8 +353,8 @@ public sealed partial class ShowMeTheRapDemo
             else
                 AdvanceFirstReleaseKitEvent();
         }
-        if (canContinue && next.Contains(Event.current.mousePosition))
-            UseHandCursor(next);
+        if (canContinue && dialogue.Contains(Event.current.mousePosition))
+            UseHandCursor(dialogue);
         GUI.color = Color.white;
     }
 

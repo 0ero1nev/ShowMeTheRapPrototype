@@ -1,0 +1,23 @@
+{
+    "libraryUnchanged": true,
+    "masters": [
+        {
+            "name": "夜班混音.wav",
+            "kind": "Fragmented",
+            "overallGrade": "--",
+            "lyricScore": 80,
+            "vocalScore": -1,
+            "displayedOverall": -1,
+            "measured": false
+        },
+        {
+            "name": "untitled_disaster.wav",
+            "kind": "Performed",
+            "overallGrade": "--",
+            "lyricScore": 90,
+            "vocalScore": -1,
+            "displayedOverall": -1,
+            "measured": false
+        }
+    ]
+}

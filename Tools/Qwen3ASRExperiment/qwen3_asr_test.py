@@ -386,7 +386,9 @@ def run_server(args: argparse.Namespace) -> int:
         for request_path in requests:
             request_id = request_path.stem.removeprefix("request-")
             response_path = server_dir / f"response-{request_id}.json"
+            busy_path = server_dir / "busy.json"
             try:
+                write_json_atomically(busy_path, {"id": request_id})
                 payload = json.loads(request_path.read_text(encoding="utf-8"))
                 result = transcribe_audio(
                     Path(payload["audio"]),
@@ -407,6 +409,10 @@ def run_server(args: argparse.Namespace) -> int:
             write_json_atomically(response_path, result)
             try:
                 request_path.unlink()
+            except FileNotFoundError:
+                pass
+            try:
+                busy_path.unlink()
             except FileNotFoundError:
                 pass
 

@@ -8,6 +8,26 @@ public sealed class ReleaseAudienceCommentPolicyTests
         "可故事走到这里我们必须分手\n" +
         "转身离开不再回头";
 
+    [TestCase("what key is this")]
+    [TestCase("BRO")]
+    [TestCase("autotune fighting for its life")]
+    public void DetectsEnglishOnlyCommentsBeforeTheyReachTheChineseFeed(
+        string comment)
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.IsLikelyEnglishOnly(comment),
+            Is.True);
+    }
+
+    [TestCase("这是什么调")]
+    [TestCase("他跟 Beat 认识吗")]
+    [TestCase("808????")]
+    [TestCase("😭😭😭")]
+    public void KeepsChineseAndLanguageNeutralReactions(string comment)
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.IsLikelyEnglishOnly(comment),
+            Is.False);
+    }
+
     [TestCase("@dayone_dre", "我看到你在后台哭了，因为你还记得他的号码，爷爷的名字。")]
     [TestCase("@basementangel", "对不起，我在想我和他分手了，不过我还在用他的号码，我们继续争执，故事走到这里，我必须离开。")]
     [TestCase("@scrollingpast", "我刚听到他说我们继续争吵，那是他离开的信号，不过前面的歌词还说要继续。")]
@@ -49,6 +69,20 @@ public sealed class ReleaseAudienceCommentPolicyTests
         Assert.That(ReleaseAudienceCommentPolicy.IsAcceptable(
             "@dayone_dre", "爷爷听完都记住了这个号码。",
             false, true, ChineseLyrics, false), Is.False);
+    }
+
+    [TestCase(false, "我没去过这个地下室，听完居然有点怀念。", "今天路过街口")]
+    [TestCase(true, "Never saw this basement, but the track made me miss it.", "walking home today")]
+    public void FeatRejectsBasementNarrativeUnlessLyricsActuallyContainIt(
+        bool english, string comment, string lyricsWithoutBasement)
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.IsAcceptable(
+            "@scrollingpast", comment, english, true,
+            lyricsWithoutBasement, true), Is.False);
+        Assert.That(ReleaseAudienceCommentPolicy.IsAcceptable(
+            "@scrollingpast", comment, english, true,
+            english ? "I came out of the basement" : "我从地下室走出来",
+            true), Is.True);
     }
 
     [Test]

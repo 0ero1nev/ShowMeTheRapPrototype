@@ -1,0 +1,14 @@
+{
+  "result": "Passed",
+  "total": "55",
+  "passed": "55",
+  "failed": "0",
+  "skipped": "0",
+  "duration": "1.0330949",
+  "testedSourcesMatch": true,
+  "sourceHashes": {
+    "Assets/Scripts/ShowMeTheRapDemo.ProducerFeat.cs": "ec7f7a3899486fec5a54ec090bcce3b41ba5b94464c86a140dc398409804f377",
+    "Assets/Scripts/ShowMeTheRapDemo.Studio.cs": "a519da04e265ad93e4e4a0da7a3cbc507ec089605cbdf861b68a3e0cfe6d7c83",
+    "Assets/Editor/MusicFileProvenancePolicyTests.cs": "d951ab14c2e943e0dfacd7b556f5d368c437c65b89f5c341e441c22af1e4d0f8"
+  }
+}

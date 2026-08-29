@@ -1392,7 +1392,7 @@ public sealed partial class ShowMeTheRapDemo
                 arrowStyle);
         }
         GUI.color = Color.white;
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
     private void DrawFreestyleWriting()
@@ -2071,12 +2071,10 @@ public sealed partial class ShowMeTheRapDemo
             "● LOCAL / OFFLINE", releaseSmallStyle);
         GUI.Label(ReleasePlateRect(970f, 105f, 112f, 42f),
             SettingsText("在线 34", "ONLINE 34"), releaseSmallStyle);
-        GUI.Label(ReleasePlateRect(1110f, 105f, 100f, 42f),
+        DrawReleaseHeaderCounters(
             SettingsText($"回复 {freestyleVisibleCommentCount:00}",
                 $"REPLIES {freestyleVisibleCommentCount:00}"),
-            releaseSmallStyle);
-        GUI.Label(ReleasePlateRect(1265f, 105f, 155f, 42f),
-            "THREAD // ONE TAKE", releaseSmallStyle);
+            "THREAD // ONE TAKE");
     }
 
     private void DrawFreestyleCinematicResult()
@@ -2146,7 +2144,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = acid;
         DrawOutline(next, 2f);
         GUI.color = Color.white;
-        if (GUI.Button(next, GUIContent.none, GUIStyle.none))
+        if (UiButton(next, GUIContent.none, GUIStyle.none))
             AcknowledgeFreestyleResult();
         var style = new GUIStyle(releaseSmallStyle)
         {
@@ -2208,7 +2206,7 @@ public sealed partial class ShowMeTheRapDemo
         if (slide < .999f) return;
 
         GUI.Label(ReleasePlateRect(555f, 178f, 430f, 34f),
-            SettingsText("置顶评价 // B1MENT RADIO",
+            SettingsText("置顶评价 // 负一层电台",
                 "PINNED REVIEW // B1MENT RADIO"), releaseHeaderStyle);
         DrawFreestyleHostFrame(ReleasePlateRect(559f, 232f, 73f, 82f),
             freestyleHostReaction, 0);
@@ -2237,7 +2235,7 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         var claim = ReleasePlateRect(1015f, 772f, 386f, 52f);
-        if (GUI.Button(claim, GUIContent.none, GUIStyle.none))
+        if (UiButton(claim, GUIContent.none, GUIStyle.none))
             FinishFreestyleChallenge();
         GUI.Label(claim,
             SettingsText("领取奖励并返回  >", "CLAIM & RETURN  >"),
@@ -2405,9 +2403,9 @@ public sealed partial class ShowMeTheRapDemo
         var maximumFirst = visible - FreestyleCommentViewportRows;
         var up = ReleasePlateRect(1391f, 390f, 22f, 25f);
         var down = ReleasePlateRect(1391f, 724f, 22f, 25f);
-        if (GUI.Button(up, GUIContent.none, GUIStyle.none))
+        if (UiButton(up, GUIContent.none, GUIStyle.none))
             freestyleCommentFirstVisible = Mathf.Max(0, firstComment - 1);
-        if (GUI.Button(down, GUIContent.none, GUIStyle.none))
+        if (UiButton(down, GUIContent.none, GUIStyle.none))
             freestyleCommentFirstVisible = Mathf.Min(maximumFirst,
                 firstComment + 1);
         if (up.Contains(Event.current.mousePosition)) UseHandCursor(up);
@@ -2704,7 +2702,7 @@ public sealed partial class ShowMeTheRapDemo
             rect.width - 16f, rect.height - 12f), label,
             freestyleButtonStyle);
         GUI.color = Color.white;
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
     private void LogFreestyleBarAnalysis(FreestyleBarAnalysis analysis,

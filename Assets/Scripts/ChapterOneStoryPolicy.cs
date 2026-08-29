@@ -97,6 +97,43 @@ public static class ChapterOneStoryPolicy
                progress.secondUnknownContactComplete;
     }
 
+    public static bool CanDispatchDream(ChapterOneStoryProgress progress)
+    {
+        return NextStep(progress) == ChapterOneStoryStep.Dream;
+    }
+
+    public static int BriefIndexForStep(ChapterOneStoryStep step)
+    {
+        switch (step)
+        {
+            case ChapterOneStoryStep.StillAlive:
+            case ChapterOneStoryStep.NewDrumKit:
+                return 0;
+            case ChapterOneStoryStep.StreetStory:
+            case ChapterOneStoryStep.FirstUnknownContact:
+            case ChapterOneStoryStep.ProducerFeat:
+                return 1;
+            case ChapterOneStoryStep.Dream:
+            case ChapterOneStoryStep.DissBattle:
+                return 2;
+            case ChapterOneStoryStep.Heartbreak:
+            case ChapterOneStoryStep.SecondUnknownContact:
+            case ChapterOneStoryStep.Freestyle:
+                return 3;
+            default:
+                return 4;
+        }
+    }
+
+    public static bool ShouldClearPrematureDreamState(
+        bool producerFeatComplete, bool dreamComplete, int briefIndex,
+        int dialogueStep, int revealCount, bool hasDialogueChoice)
+    {
+        return !producerFeatComplete && !dreamComplete &&
+               (briefIndex == 2 || dialogueStep > 0 || revealCount > 0 ||
+                hasDialogueChoice);
+    }
+
     public static bool ShouldHoldDreamUntilDiss(bool dreamComplete,
         bool dissBattleComplete)
     {

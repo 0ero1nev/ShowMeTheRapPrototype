@@ -1,10 +1,36 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 
 public sealed class WavAudioFileTests
 {
+    [Test]
+    public void WriteSamplesCanEncodeOnAWorkerThread()
+    {
+        var path = TemporaryWavPath();
+        AudioClip result = null;
+        try
+        {
+            var samples = new[] { -.5f, 0f, .5f, 1f };
+            Task.Run(() => WavAudioFile.WriteSamples(samples, 1, 1000, path))
+                .GetAwaiter().GetResult();
+            result = WavAudioFile.Read(path, "Worker encoded");
+            Assert.That(result, Is.Not.Null);
+            var decoded = new float[result.samples];
+            Assert.That(result.GetData(decoded, 0), Is.True);
+            Assert.That(decoded[0], Is.EqualTo(-.5f).Within(.001f));
+            Assert.That(decoded[2], Is.EqualTo(.5f).Within(.001f));
+            Assert.That(decoded[3], Is.EqualTo(1f).Within(.001f));
+        }
+        finally
+        {
+            if (result != null) UnityEngine.Object.DestroyImmediate(result);
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     [Test]
     public void WriteMixDelaysVocalAndKeepsBeatTimeline()
     {

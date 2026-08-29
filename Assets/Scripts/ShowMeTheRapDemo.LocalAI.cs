@@ -340,6 +340,9 @@ public sealed partial class ShowMeTheRapDemo
                 File.Delete(stalePath);
             foreach (var stalePath in Directory.GetFiles(serverDirectory, "response-*.json"))
                 File.Delete(stalePath);
+            var staleBusyPath = Path.Combine(serverDirectory, "busy.json");
+            if (File.Exists(staleBusyPath))
+                File.Delete(staleBusyPath);
         }
         catch { }
 
@@ -411,6 +414,21 @@ public sealed partial class ShowMeTheRapDemo
             return false;
         try { return !qwenLiveServerProcess.HasExited; }
         catch { return false; }
+    }
+
+    private bool QwenLiveServerCanAcceptFinalRequest()
+    {
+        if (!QwenLiveServerIsReady()) return false;
+        var directory = QwenLiveServerDirectory();
+        if (File.Exists(Path.Combine(directory, "busy.json"))) return false;
+        try
+        {
+            return Directory.GetFiles(directory, "request-*.json").Length == 0;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private string QwenLanguageName()

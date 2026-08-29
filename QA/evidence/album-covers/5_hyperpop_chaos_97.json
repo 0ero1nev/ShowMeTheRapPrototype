@@ -1,0 +1,305 @@
+{
+    "version": 1,
+    "seed": 1226,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "DESKTOP_MESS",
+    "palette": "purple",
+    "title": "STILL ALIVE",
+    "printedTitle": "NO_SIGNAL",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "hyperpop",
+        "mood": "underground",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 97.0,
+        "values": [
+            "hyperpop",
+            "underground",
+            "city_night",
+            "slow",
+            "minor",
+            "medium",
+            "task"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "night_city",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "hair_silhouette",
+            "category": "subject",
+            "text": "",
+            "x": 0.20795312523841859,
+            "y": 0.05163116753101349,
+            "width": 0.5400972962379456,
+            "height": 0.6133308410644531,
+            "rotation": 4.910843372344971,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "medicine",
+            "category": "object",
+            "text": "",
+            "x": 0.28196462988853457,
+            "y": -0.10344603657722473,
+            "width": 0.39057937264442446,
+            "height": 0.3996626138687134,
+            "rotation": -14.11834716796875,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "street_light",
+            "category": "object",
+            "text": "",
+            "x": 0.2545422911643982,
+            "y": 0.33548301458358767,
+            "width": 0.3945736587047577,
+            "height": 0.4037497937679291,
+            "rotation": 0.6399011611938477,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "spray_can",
+            "category": "object",
+            "text": "",
+            "x": 0.4145399034023285,
+            "y": 0.20812630653381349,
+            "width": 0.4342377185821533,
+            "height": 0.44433626532554629,
+            "rotation": 52.6874885559082,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "toilet",
+            "category": "object",
+            "text": "",
+            "x": 0.20954635739326478,
+            "y": 0.31189626455307009,
+            "width": 0.4118939936161041,
+            "height": 0.4214729368686676,
+            "rotation": -38.971588134765628,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "fire",
+            "category": "symbol",
+            "text": "",
+            "x": 0.15628722310066224,
+            "y": -0.07538061589002609,
+            "width": 0.30398601293563845,
+            "height": 0.33543285727500918,
+            "rotation": -44.754661560058597,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "smiley",
+            "category": "symbol",
+            "text": "",
+            "x": -0.12469629943370819,
+            "y": -0.11549042910337448,
+            "width": 0.26341697573661806,
+            "height": 0.29066699743270876,
+            "rotation": -29.053226470947267,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "star",
+            "category": "symbol",
+            "text": "",
+            "x": -0.045451339334249499,
+            "y": 0.2730535864830017,
+            "width": 0.2764587998390198,
+            "height": 0.30505797266960146,
+            "rotation": -34.33665084838867,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "meme_cat_black",
+            "category": "meme",
+            "text": "",
+            "x": 0.3270074725151062,
+            "y": 0.7027756571769714,
+            "width": 0.6804252862930298,
+            "height": 0.6481373310089111,
+            "rotation": -40.59221649169922,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "meme_error",
+            "category": "meme",
+            "text": "",
+            "x": -0.101738840341568,
+            "y": 0.6072449088096619,
+            "width": 0.5971765518188477,
+            "height": 0.7138705253601074,
+            "rotation": 50.02852249145508,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "meme_mannequin",
+            "category": "meme",
+            "text": "",
+            "x": 0.3067533075809479,
+            "y": 0.17697280645370484,
+            "width": 0.19207067787647248,
+            "height": 0.13431210815906526,
+            "rotation": -24.18448257446289,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "meme_error",
+            "category": "meme",
+            "text": "",
+            "x": -0.11276836693286896,
+            "y": 0.7677109837532044,
+            "width": 0.896002471446991,
+            "height": 0.7206365466117859,
+            "rotation": 28.420068740844728,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "meme_pigeon",
+            "category": "meme",
+            "text": "",
+            "x": 0.2756313681602478,
+            "y": 0.713352620601654,
+            "width": 0.884404718875885,
+            "height": 1.0881538391113282,
+            "rotation": -46.548622131347659,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "meme_cat_black",
+            "category": "meme",
+            "text": "",
+            "x": 0.6890380382537842,
+            "y": 0.1421007663011551,
+            "width": 0.1992935836315155,
+            "height": 0.24232682585716248,
+            "rotation": 47.180686950683597,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_grid",
+            "category": "graphic",
+            "text": "",
+            "x": 0.24909360706806184,
+            "y": 0.10731898248195648,
+            "width": 0.8604503870010376,
+            "height": 0.8604503870010376,
+            "rotation": 11.481304168701172,
+            "opacity": 0.6480000019073486,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "NO_SIGNAL",
+            "x": 0.10000000149011612,
+            "y": 0.09000000357627869,
+            "width": 0.8399999737739563,
+            "height": 0.20000000298023225,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#ECD9FC"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "REC",
+            "x": 0.07000000029802323,
+            "y": 0.8899999856948853,
+            "width": 0.699999988079071,
+            "height": 0.054999999701976779,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#B86CFF"
+        },
+        {
+            "assetId": "texture_blocks",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.23999999463558198,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "pixelate",
+            "strength": 0.949999988079071
+        },
+        {
+            "id": "crt",
+            "strength": 0.949999988079071
+        },
+        {
+            "id": "rgb_shift",
+            "strength": 0.949999988079071
+        },
+        {
+            "id": "glitch",
+            "strength": 0.949999988079071
+        },
+        {
+            "id": "jpeg",
+            "strength": 0.949999988079071
+        },
+        {
+            "id": "posterize",
+            "strength": 0.949999988079071
+        }
+    ],
+    "inheritedFrom": []
+}

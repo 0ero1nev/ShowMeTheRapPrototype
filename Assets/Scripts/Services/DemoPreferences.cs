@@ -129,6 +129,15 @@ internal static class DemoPreferences
         PlayerPrefs.Save();
     }
 
+    public static void ResetCareerProgress()
+    {
+        PlayerPrefs.DeleteKey(TutorialCompleteKey);
+        PlayerPrefs.DeleteKey(DreamAmbitionChoiceKey);
+        PlayerPrefs.DeleteKey(BossMemoryKey);
+        PlayerPrefs.DeleteKey(BeatBossMemoryKey);
+        PlayerPrefs.Save();
+    }
+
     public static void SaveDreamAmbitionChoice(int choice)
     {
         PlayerPrefs.SetInt(DreamAmbitionChoiceKey, choice);

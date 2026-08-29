@@ -63,4 +63,52 @@ public sealed class TaskLyricRelevancePolicyTests
         Assert.That(TaskLyricRelevancePolicy.ApplyToTaskRating(92, 100),
             Is.GreaterThanOrEqualTo(88));
     }
+
+    [Test]
+    public void DreamLyricsRecognizeConcreteAmbitionLanguage()
+    {
+        const string lyrics = "我从来没想过过普通日子 他们问我以后要去哪，我说要活出个样子 " +
+                              "在那之前，谁也别叫我毛头小子 我一定会实现梦想";
+
+        Assert.That(TaskLyricRelevancePolicy.Score(2, lyrics),
+            Is.GreaterThanOrEqualTo(75));
+    }
+
+    [Test]
+    public void ProducerFeedbackQuotesThePerformedDreamLyric()
+    {
+        const string lyrics = "我从来没想过过普通日子 他们问我以后要去哪，我说要活出个样子 " +
+                              "在那之前，谁也别叫我毛头小子 我一定会实现梦想";
+
+        var feedback = TaskLyricRelevancePolicy.BuildProducerFeedback(
+            2, lyrics, false);
+
+        StringAssert.Contains("我一定会实现梦想", feedback);
+        StringAssert.Contains("普通日子", feedback);
+        StringAssert.DoesNotContain("没有围绕任务", feedback);
+    }
+
+    [Test]
+    public void OffBriefFeedbackNamesWhatWasActuallyHeard()
+    {
+        const string lyrics = "今天吃面然后坐地铁";
+
+        var feedback = TaskLyricRelevancePolicy.BuildProducerFeedback(
+            2, lyrics, false);
+
+        StringAssert.Contains("今天吃面然后坐地铁", feedback);
+        StringAssert.Contains("梦想", feedback);
+    }
+
+    [Test]
+    public void AudienceFeedbackUsesRecordedLyricEvidence()
+    {
+        const string lyrics = "我一定会实现梦想 以后我要活出个样子 不过普通日子";
+
+        var feedback = TaskLyricRelevancePolicy.BuildAudienceFeedback(
+            2, lyrics, false);
+
+        StringAssert.Contains("我一定会实现梦想", feedback);
+        StringAssert.Contains("以后", feedback);
+    }
 }

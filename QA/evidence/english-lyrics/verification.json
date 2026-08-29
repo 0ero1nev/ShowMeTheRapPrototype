@@ -1,0 +1,30 @@
+{
+  "request": "English lyrics still sound unnatural: me and you FEAT screenshot",
+  "rootCause": "English FEAT bypassed whole-story planning and joined the seed to an old opening plus unrelated continuations.",
+  "verification": "Isolated Unity 6000.5.7f1 EditMode run; no changes to the active player save or scene.",
+  "result": "Passed",
+  "total": 136,
+  "passed": 136,
+  "failed": 0,
+  "testedSourcesMatch": true,
+  "changedSinceRun": [],
+  "sourceSha256": {
+    "Assets/Scripts/FreeLyricStoryPlanner.cs": "e37eadacdfda2947e01789b035940b7205f09fde4294357a616cfdf1ebde70bb",
+    "Assets/Scripts/ShowMeTheRapDemo.FirstChapterLyrics.cs": "230ec87a1fe41624c70b6364085f14a9da85abd51c9bdaf167bbc36caea87c81",
+    "Assets/Editor/FreeLyricStoryPlannerTests.cs": "970cd9fdbd1095577c2e8796de3677056eb91d2ca4039043dc17d24b56e8fddf",
+    "Assets/Editor/FreeLyricStoryIntegrationTests.cs": "d52da759ebe651d82093ff57a7db3408b3049028bc3a0ddc82a8bc13fce182f6"
+  },
+  "coverage": [
+    "English FEAT offline story routing and task ownership",
+    "Both me and you fallback variants with filled phrases",
+    "Whole-plan rejection for old writing-process filler",
+    "Valid conversational English and music scenes",
+    "Reconfirming old cached opening without deleting player input",
+    "Chinese and authored task routing",
+    "Complete player-written final line and rhyme feedback"
+  ],
+  "limitations": [
+    "No live model-output quality benchmark was run; validation rejects known filler, not every possible awkward sentence.",
+    "Existing confirmed lyrics are not silently rewritten; reconfirm the theme to refresh an old draft."
+  ]
+}

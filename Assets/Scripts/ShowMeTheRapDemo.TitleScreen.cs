@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -14,6 +13,7 @@ public sealed partial class ShowMeTheRapDemo
     [SerializeField] private bool titleScreenOpen = true;
     private bool careerSaveAvailable;
     private bool titleNewGameConfirm;
+    private bool titleNewGameResetFailed;
     private bool suppressCareerSaveForTitleReload;
     private int titleMenuSelection;
     private float titleScreenStartedAt;
@@ -277,7 +277,7 @@ public sealed partial class ShowMeTheRapDemo
             subtitle, subtitleStyle);
         if (!enabled) return false;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
     private void DrawTitlePixelPlate(Rect rect, Color face, Color edge,
@@ -470,7 +470,8 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.color = new Color(.82f, .78f, .86f);
         GUI.Label(new Rect(panel.x + 48f, panel.y + 89f,
-            panel.width - 96f, 72f), Loc("title.confirm.body"), copyStyle);
+            panel.width - 96f, 72f), Loc(titleNewGameResetFailed
+                ? "title.reset.failed" : "title.confirm.body"), copyStyle);
         GUI.color = Color.white;
 
         var cancel = new Rect(panel.x + 40f, panel.yMax - 92f,
@@ -510,7 +511,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.Label(rect, label, style);
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
     private void UpdateTitleScreenInput()
@@ -583,44 +584,59 @@ public sealed partial class ShowMeTheRapDemo
 
     private void RequestNewCareerFromTitle()
     {
-        PlayDialogueChoiceConfirm();
-        if (careerSaveAvailable)
+        titleNewGameResetFailed = false;
+        // An orphaned library/sample still belongs to the old career even if
+        // its main save is missing or unreadable.
+        try
         {
-            titleNewGameConfirm = true;
+            if (careerSaveAvailable || CareerResetStorage.HasData(Application.persistentDataPath))
+            {
+                PlayDialogueChoiceConfirm();
+                titleNewGameConfirm = true;
+                return;
+            }
+        }
+        catch (Exception exception)
+        {
+            ShowNewCareerResetFailure(exception);
             return;
         }
-        titleScreenOpen = false;
-        showingPrologue = true;
-        prologuePage = 0;
-        prologuePanelRevealAt = Time.unscaledTime;
+        StartNewCareerFromTitle();
     }
 
     private void StartNewCareerFromTitle()
     {
         PlayDialogueChoiceConfirm();
         suppressCareerSaveForTitleReload = true;
+        StopCustomMelodyCapture(true);
+        CancelMixAlchemyRender();
+        StopAlchemySourcePreview();
+        try
+        {
+            DeleteCareerFilesForNewGame();
+            DemoPreferences.ResetCareerProgress();
+        }
+        catch (Exception exception)
+        {
+            suppressCareerSaveForTitleReload = false;
+            ShowNewCareerResetFailure(exception);
+            return;
+        }
         startFreshCareerAfterReload = true;
-        DeleteCareerFilesForNewGame();
-        DemoPreferences.ResetTutorialProgress();
         var activeScene = SceneManager.GetActiveScene();
         SceneManager.LoadScene(activeScene.name);
     }
 
     private static void DeleteCareerFilesForNewGame()
     {
-        try
-        {
-            var save = CareerSavePath();
-            var backup = CareerSaveBackupPath();
-            if (File.Exists(save)) File.Delete(save);
-            if (File.Exists(backup)) File.Delete(backup);
-            var archive = CareerArchiveAudioDirectory();
-            if (Directory.Exists(archive)) Directory.Delete(archive, true);
-        }
-        catch (Exception exception)
-        {
-            Debug.LogWarning("New game could not clear every old career " +
-                             "file: " + exception.Message);
-        }
+        CareerResetStorage.Clear(Application.persistentDataPath);
+    }
+
+    private void ShowNewCareerResetFailure(Exception exception)
+    {
+        startFreshCareerAfterReload = false;
+        titleNewGameConfirm = true;
+        titleNewGameResetFailed = true;
+        Debug.LogWarning("New game reset failed: " + exception.Message);
     }
 }

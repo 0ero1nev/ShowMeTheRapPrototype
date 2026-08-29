@@ -1,0 +1,22 @@
+{
+  "result": "Passed",
+  "total": "51",
+  "passed": "51",
+  "failed": "0",
+  "skipped": "0",
+  "duration": "0.267265",
+  "testedSourcesMatch": true,
+  "sourceHashes": {
+    "Assets/Scripts/ShowMeTheRapDemo.ProducerFeat.cs": "6aae420b30ed17fa04b730ba8e7d050816682596613323aab74c8d74bcfa9477",
+    "Assets/Scripts/ShowMeTheRapDemo.Studio.cs": "5005c3d59d405344e6461f6815399843825f588516e02b9d3bea279d858a2b72",
+    "Assets/Editor/MusicFileProvenancePolicyTests.cs": "8197cebef51fc2c0521902b79d892d4654d92161d5e56d8498755fadba3c920d"
+  },
+  "coverage": [
+    "Chinese and English acceptance toast",
+    "Beat exists before delivery confirmation",
+    "Toast visible after phone closes and remains for 4.5 seconds",
+    "Resume does not duplicate beat or notification",
+    "Missing beat cannot claim delivery",
+    "Declining creates no delivery or toast"
+  ]
+}

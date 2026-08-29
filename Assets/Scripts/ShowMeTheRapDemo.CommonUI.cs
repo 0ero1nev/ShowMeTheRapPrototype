@@ -131,8 +131,10 @@ public sealed partial class ShowMeTheRapDemo
             false, false, GUIStyle.none, GUIStyle.none);
     }
 
+    private float activeVerticalScrollbarPointerY;
+
     private void EndFunctionalVerticalScrollView(Rect viewport,
-        ref Vector2 scrollPosition, float contentHeight)
+        ref Vector2 scrollPosition, float contentHeight, int reservedControlId = 0)
     {
         GUI.EndScrollView();
 
@@ -160,7 +162,7 @@ public sealed partial class ShowMeTheRapDemo
             track.width - 4f, thumbHeight);
         var hitBar = new Rect(bar.x - 5f, bar.y, bar.width + 9f, bar.height);
 
-        var controlId = GUIUtility.GetControlID(
+        var controlId = reservedControlId != 0 ? reservedControlId : GUIUtility.GetControlID(
             "ShowMeTheRap.VerticalScrollbar".GetHashCode(),
             FocusType.Passive, hitBar);
         var currentEvent = Event.current;
@@ -182,6 +184,7 @@ public sealed partial class ShowMeTheRapDemo
                     GUIUtility.hotControl = controlId;
                     activeVerticalScrollbarControl = controlId;
                     activeVerticalScrollbarDragOffset = pointer.y - thumb.y;
+                    activeVerticalScrollbarPointerY = pointer.y;
                 }
                 else
                 {
@@ -196,11 +199,24 @@ public sealed partial class ShowMeTheRapDemo
                      GUIUtility.hotControl == controlId &&
                      activeVerticalScrollbarControl == controlId)
             {
-                var nextThumbY = Mathf.Clamp(pointer.y -
-                    activeVerticalScrollbarDragOffset, track.y,
-                    track.y + travel);
-                scrollPosition.y = travel <= .01f ? 0f :
-                    (nextThumbY - track.y) / travel * maxScroll;
+                if (reservedControlId != 0)
+                {
+                    // The chat may grow while held. Move from the current
+                    // reading position instead of remapping an old thumb
+                    // offset onto a newly resized track/content ratio.
+                    var delta = pointer.y - activeVerticalScrollbarPointerY;
+                    scrollPosition.y = Mathf.Clamp(scrollPosition.y +
+                        (travel <= .01f ? 0f : delta / travel * maxScroll), 0f, maxScroll);
+                    activeVerticalScrollbarPointerY = pointer.y;
+                }
+                else
+                {
+                    var nextThumbY = Mathf.Clamp(pointer.y -
+                        activeVerticalScrollbarDragOffset, track.y,
+                        track.y + travel);
+                    scrollPosition.y = travel <= .01f ? 0f :
+                        (nextThumbY - track.y) / travel * maxScroll;
+                }
                 currentEvent.Use();
             }
             else if (currentEvent.type == EventType.MouseUp &&
@@ -269,6 +285,7 @@ public sealed partial class ShowMeTheRapDemo
                 currentEvent.button == 0 && button.Contains(pointer))
             {
                 settingsOpen = true;
+                PlayUiButtonSfx(UiButtonTone.Neutral);
                 currentEvent.Use();
             }
             return;
@@ -298,6 +315,7 @@ public sealed partial class ShowMeTheRapDemo
         if (!panel.Contains(pointer) ||
             SettingsCloseRect(panel).Contains(pointer))
         {
+            PlayUiButtonSfx(UiButtonTone.Back);
             CloseSettings();
             currentEvent.Use();
             return;
@@ -308,12 +326,14 @@ public sealed partial class ShowMeTheRapDemo
         {
             settingsVolumeDragging = true;
             SetMasterVolumeFromPointer(pointer.x, volumeRect);
+            PlayUiButtonSfx(UiButtonTone.Neutral);
             currentEvent.Use();
             return;
         }
 
         if (SettingsQuitRect(panel).Contains(pointer))
         {
+            PlayUiButtonSfx(UiButtonTone.Back);
             Application.Quit();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -324,6 +344,7 @@ public sealed partial class ShowMeTheRapDemo
 
         if (SettingsDisplayRect(panel).Contains(pointer))
         {
+            PlayUiButtonSfx(UiButtonTone.Neutral);
             ToggleFullscreen();
             currentEvent.Use();
             return;
@@ -331,6 +352,9 @@ public sealed partial class ShowMeTheRapDemo
 
         if (SettingsMuteRect(panel).Contains(pointer))
         {
+            var wasMuted = masterVolume <= .001f;
+            if (!wasMuted)
+                PlayUiButtonSfx(UiButtonTone.Back);
             if (masterVolume > .001f)
             {
                 volumeBeforeMute = Mathf.Max(.08f, masterVolume);
@@ -342,6 +366,8 @@ public sealed partial class ShowMeTheRapDemo
                     Mathf.Max(.08f, volumeBeforeMute));
             }
             AudioListener.volume = masterVolume;
+            if (wasMuted)
+                PlayUiButtonSfx(UiButtonTone.Primary);
             SaveSettings();
             currentEvent.Use();
             return;
@@ -351,6 +377,7 @@ public sealed partial class ShowMeTheRapDemo
         {
             if (!SettingsUiLanguageRect(panel, index).Contains(pointer))
                 continue;
+            PlayUiButtonSfx(UiButtonTone.Neutral);
             SetUiLanguage(index);
             currentEvent.Use();
             return;
@@ -363,6 +390,7 @@ public sealed partial class ShowMeTheRapDemo
             {
                 if (!SettingsLanguageRect(panel, index).Contains(pointer))
                     continue;
+                PlayUiButtonSfx(UiButtonTone.Neutral);
                 SetGameLanguage(index);
                 currentEvent.Use();
                 return;
@@ -879,8 +907,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStudioCurrentTaskBar()
     {
-        if (!studioTaskAccepted || briefIndex < 0 ||
-            briefIndex >= completedTasks.Length || completedTasks[briefIndex])
+        if (!EmoRapBeatTaskActive && (!studioTaskAccepted || briefIndex < 0 ||
+            briefIndex >= completedTasks.Length || completedTasks[briefIndex]))
             return;
 
         // Keep the task card on the right rail, directly below the store and
@@ -910,7 +938,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.Label(new Rect(screen.x + 10f, screen.y + 23f,
                 screen.width - 20f, 39f),
-            CurrentBriefTitle(), titleStyle);
+            EmoRapBeatTaskActive ? "EMO RAP" : CurrentBriefTitle(), titleStyle);
         var moodStyle = new GUIStyle(phoneNavStyle)
         {
             fontSize = 9,
@@ -921,7 +949,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
                 screen.width - 20f, 28f),
-            SettingsText($"方向：{CurrentBriefMood()}",
+            EmoRapBeatTaskActive ? EmoRapBrief : SettingsText($"方向：{CurrentBriefMood()}",
                 $"MOOD: {CurrentBriefMood()}"), moodStyle);
         GUI.color = Color.white;
     }
@@ -947,7 +975,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.Label(rect, SettingsText("退出", "EXIT"), labelStyle);
         if (hovered) UseHandCursor(rect);
-        if (!GUI.Button(rect, GUIContent.none, GUIStyle.none)) return false;
+        if (!UiButton(rect, GUIContent.none, GUIStyle.none)) return false;
 
         PlayAlchemyClick(.78f);
         if (stage == Stage.Release && !releaseUploadPending &&
@@ -1211,7 +1239,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         var oldBackground = GUI.backgroundColor;
         GUI.backgroundColor = new Color(.25f, .20f, .32f);
-        if (GUI.Button(new Rect(16, 34, 42, 42), "‹", buttonStyle))
+        if (UiButton(new Rect(16, 34, 42, 42), "‹", buttonStyle))
             NavigateBack();
         GUI.backgroundColor = oldBackground;
         GUI.Label(new Rect(16, 78, 84, 20),
@@ -1282,23 +1310,9 @@ public sealed partial class ShowMeTheRapDemo
                 break;
             case Stage.Lyrics:
                 beatSource.Stop();
-                if (producerCollabActive)
-                {
-                    stage = Stage.Brief;
-                    phoneOpen = true;
-                    phoneAppPage = 4;
-                    selectedPublisher = ProducerContactIndex;
-                    phoneScroll = Vector2.zero;
-                    status = SettingsText(
-                        "已返回 FEAT 消息 · 制作人的 Beat 仍然锁定",
-                        "BACK TO FEAT CHAT · THE PRODUCER BEAT IS STILL LOCKED");
-                }
-                else
-                {
-                    stage = Stage.Beat;
-                    status = SettingsText("已返回编曲 · 歌词草稿仍然保留",
-                        "BACK TO BEAT · LYRIC DRAFT KEPT");
-                }
+                stage = Stage.Beat;
+                status = SettingsText("已返回编曲 · 歌词草稿仍然保留",
+                    "BACK TO BEAT · LYRIC DRAFT KEPT");
                 break;
             case Stage.Record:
                 CancelRecordingForNavigation();
@@ -1482,7 +1496,7 @@ public sealed partial class ShowMeTheRapDemo
             var canAdvance = prologuePage < 3 || elapsed >= 1.05f;
             var wasEnabled = GUI.enabled;
             GUI.enabled = wasEnabled && canAdvance;
-            var advanceClicked = GUI.Button(new Rect(0f, 0f, 1180f, 760f),
+            var advanceClicked = UiButton(new Rect(0f, 0f, 1180f, 760f),
                 GUIContent.none, GUIStyle.none);
             GUI.enabled = wasEnabled;
             if (advanceClicked)
@@ -1790,7 +1804,7 @@ public sealed partial class ShowMeTheRapDemo
 
         var wasEnabled = GUI.enabled;
         GUI.enabled = wasEnabled && hasName;
-        var startClicked = GUI.Button(actionRect, GUIContent.none, GUIStyle.none);
+        var startClicked = UiButton(actionRect, GUIContent.none, GUIStyle.none);
         GUI.enabled = wasEnabled;
         if (!startClicked) return;
 
@@ -1988,17 +2002,19 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawStudioProductionFlow()
     {
         if (tutorialRunActive) return;
-        var cnLabels = new[] { "制作 BEAT", "写词+录音", "混音", "发行" };
+        var cnLabels = new[] { "制作 BEAT", "写词+录音", "混音", "发布" };
         var enLabels = new[] { "MAKE BEAT", "WRITE+REC", "MIX", "RELEASE" };
         var labels = UsesEnglishContent() ? enLabels : cnLabels;
         // The flow belongs to the studio hub. It sits on the empty right-hand
         // wall, immediately left of the shop and phone launchers.
-        var rack = new Rect(626f, 122f, 340f, 68f);
+        var rack = StudioProductionRackRect();
         DrawBeatChassisPanel(rack, true);
         var barY = rack.y + 8f;
         var startX = rack.x + 10f;
         var totalW = rack.width - 20f;
         var segW = (totalW - (labels.Length - 1) * 5f) / labels.Length;
+        var firstSongGuide = ShouldShowFirstSongProductionGuide() &&
+                            firstSongProductionGuideStep == 0;
         var progressLabelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             fontSize = 9,
@@ -2011,13 +2027,14 @@ public sealed partial class ShowMeTheRapDemo
         for (var i = 0; i < labels.Length; i++)
         {
             var x = startX + i * (segW + 5f);
-            // These are four equal hub shortcuts, not a progress indicator.
-            // Nothing is selected until the pointer moves over a card.
+            // Equal hub shortcuts. The opening desk guide highlights Beat;
+            // otherwise only the hovered card is highlighted.
 
             // Recessed CRT window with a tiny state lamp, matching the
             // cassette-era display modules used throughout the studio.
             var screen = new Rect(x, barY, segW, 48f);
             var hovered = screen.Contains(Event.current.mousePosition);
+            var guided = firstSongGuide && i == 0;
             GUI.color = new Color(.006f, .009f, .018f, .97f);
             GUI.DrawTexture(screen, whiteTexture);
             GUI.color = new Color(.26f, .22f, .34f, .92f);
@@ -2027,23 +2044,23 @@ public sealed partial class ShowMeTheRapDemo
             GUI.DrawTexture(new Rect(screen.x + 3f, screen.y + 3f,
                 screen.width - 6f, screen.height - 6f), whiteTexture);
 
-            var stateColor = hovered
+            var stateColor = guided ? acid : hovered
                 ? beatIce : new Color(.29f, .25f, .36f);
-            if (hovered)
+            if (hovered || guided)
             {
-                GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .16f);
+                GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b, .16f);
                 GUI.DrawTexture(new Rect(screen.center.x - 12f,
                     screen.y + 4f, 24f, 23f), whiteTexture);
             }
             GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b,
-                hovered ? 1f : .76f);
+                hovered || guided ? 1f : .76f);
             DrawProductionFlowIcon(new Rect(screen.center.x - 10f, screen.y + 5f,
                 20f, 20f), i, stateColor);
 
             // The state-lamp tint must not multiply the text colour. Without
             // this reset, inactive captions become almost black on the CRT.
             GUI.color = Color.white;
-            var labelColor = hovered
+            var labelColor = guided ? acid : hovered
                 ? new Color(.82f, .98f, 1f) : new Color(.66f, .61f, .75f);
             var labelRect = new Rect(screen.x + 3f, screen.y + 28f,
                 screen.width - 6f, 16f);
@@ -2060,7 +2077,7 @@ public sealed partial class ShowMeTheRapDemo
             var tooltip = UsesEnglishContent()
                 ? $"OPEN {labels[i]}"
                 : $"进入{labels[i]}页面";
-            if (GUI.Button(screen, new GUIContent("", tooltip), GUIStyle.none))
+            if (UiButton(screen, new GUIContent("", tooltip), GUIStyle.none))
             {
                 OpenStudioProductionStep(i);
                 GUI.color = Color.white;
@@ -2074,6 +2091,7 @@ public sealed partial class ShowMeTheRapDemo
     private void OpenStudioProductionStep(int step)
     {
         step = Mathf.Clamp(step, 0, 3);
+        StopUiButtonSfxLayer();
         if (studioProductionFlowClickClip == null)
             studioProductionFlowClickClip = LoadBundledAudioClip(
                 "Audio/UI/StudioProductionFlowClick");
@@ -2095,9 +2113,13 @@ public sealed partial class ShowMeTheRapDemo
                     ResetLyricBuilderSession();
                 }
                 stage = Stage.Lyrics;
-                status = SettingsText(
-                    "写词 + 录音 · 请选择任务模式或自由模式",
-                    "WRITE + RECORD · CHOOSE TASK MODE OR FREE MODE");
+                status = CanSelectFirstChapterTaskMode()
+                    ? SettingsText(
+                        "写词 + 录音 · 请选择任务模式或自由模式",
+                        "WRITE + RECORD · CHOOSE TASK MODE OR FREE MODE")
+                    : SettingsText(
+                        "当前没有已接任务 · 可选择自由模式，或先去手机接取任务",
+                        "NO ACTIVE TASK · CHOOSE FREE MODE OR ACCEPT A TASK FROM THE PHONE");
                 break;
             case 2:
                 StartMix();
@@ -2343,8 +2365,8 @@ public sealed partial class ShowMeTheRapDemo
                 {
                     target = tutorialRecordStartRect;
                     heading = SettingsText("REC // 唱完按 STOP", "REC // PRESS STOP WHEN DONE");
-                    instruction = SettingsText("最多录 60 秒；点击 STOP 后可以试听、重录或保存。",
-                        "RECORD UP TO 60 SECONDS; PRESS STOP TO PREVIEW, RETAKE, OR SAVE.");
+                    instruction = SettingsText("最多录 60 秒；点击 STOP 后可以试听或保存，再按 RECORD 可重录。",
+                        "RECORD UP TO 60 SECONDS; PRESS STOP TO PREVIEW OR SAVE. PRESS RECORD AGAIN FOR A NEW TAKE.");
                     action = StopRecording;
                 }
                 else if (vocalClip == null)
@@ -2359,8 +2381,8 @@ public sealed partial class ShowMeTheRapDemo
                 {
                     target = tutorialTakePreviewRect;
                     heading = SettingsText("STEP 9 // 配 Beat 试听", "STEP 9 // PREVIEW THE TAKE");
-                    instruction = SettingsText("先听一遍。不满意时以后可以选择重新录制。",
-                        "HEAR YOUR VOICE WITH THE BEAT. YOU CAN RETAKE IT LATER.");
+                    instruction = SettingsText("先听一遍。不满意时，再按 RECORD 重新录制。",
+                        "HEAR YOUR VOICE WITH THE BEAT. PRESS RECORD AGAIN IF YOU WANT A NEW TAKE.");
                     action = () =>
                     {
                         PlayTakeTogether();
@@ -2393,7 +2415,7 @@ public sealed partial class ShowMeTheRapDemo
                         "SUBMIT THE MIX TO RECEIVE A GRADE, PLAYS, MONEY, AND COMMENTS.");
                     action = () =>
                     {
-                        GenerateRelease();
+                        if (!GenerateRelease()) return;
                         stage = Stage.Release;
                         status = Loc("mix.status.released");
                         BeginReleaseComments();
@@ -2402,27 +2424,27 @@ public sealed partial class ShowMeTheRapDemo
                 break;
 
             case Stage.Release:
-                if (firstReleaseKitEventActive)
+                if (firstReleaseKitEventActive || ReleaseDesktopIntroActive())
                 {
-                    // The story event owns its own dialogue and continue
-                    // button. Do not cover it with the tutorial spotlight.
+                    // The reveal and story event own their controls. Do not
+                    // expose the result's comments action over the animation.
                     target = Rect.zero;
                     break;
                 }
-                if (!releaseResultAcknowledged &&
-                    ReleaseSequenceRawElapsed() >= ReleaseResultHoldAt - .02f)
+                if (!releaseResultAcknowledged)
                 {
-                    target = TutorialContentRect(new Rect(850f, 668f, 265f, 50f));
-                    heading = SettingsText("歌曲排行已揭晓", "CHART RESULT READY");
+                    target = TutorialContentRect(
+                        ReleaseDesktopContentRect(ReleaseDesktopRect(927f, 752f, 330f, 48f)));
+                    heading = SettingsText("发行结算已生成", "RELEASE RESULT READY");
                     instruction = SettingsText(
-                        "这个画面会一直保留。看完等级、收益和歌曲排行后，点击这里进入评论区。",
-                        "THIS SCREEN WILL STAY HERE. READ THE GRADE, REWARDS, AND CHART RANK, THEN CONTINUE TO COMMENTS.");
-                    action = AcknowledgeReleaseResult;
+                        "看完等级、演唱评分和收益后，点击这里进入评论区。",
+                        "REVIEW THE GRADE, PERFORMANCE, AND REWARDS, THEN OPEN THE RELEASE THREAD.");
+                    action = OpenReleaseDesktopThread;
                     break;
                 }
                 if (!ReleaseSequenceComplete())
                 {
-                    target = TutorialContentRect(ReleasePlateLocalRect());
+                    target = TutorialContentRect(ReleaseDesktopScreenRect());
                     heading = SettingsText("发行中 // 正在结算", "RELEASING // CALCULATING RESULTS");
                     instruction = SettingsText("等级、收益和评价会依次揭晓。按空格可以跳过动画。",
                         "GRADE, REWARDS, AND REACTIONS WILL APPEAR IN ORDER. PRESS SPACE TO SKIP.");
@@ -2432,7 +2454,7 @@ public sealed partial class ShowMeTheRapDemo
                     !tutorialReleaseCommentsAcknowledged)
                 {
                     target = TutorialContentRect(
-                        ReleasePlateRect(540f, 178f, 865f, 562f));
+                        ReleaseDesktopContentRect(ReleaseDesktopRect(405f, 254f, 890f, 500f)));
                     heading = aiGenerating || releaseVisibleCommentCount < liveComments.Count
                         ? SettingsText("STEP 12 // 评论正在出现", "STEP 12 // COMMENTS ARE ARRIVING")
                         : SettingsText("STEP 12 // 看看评论区", "STEP 12 // READ THE COMMENTS");
@@ -2506,7 +2528,7 @@ public sealed partial class ShowMeTheRapDemo
             UseHandCursor(target);
             var previousEnabled = GUI.enabled;
             GUI.enabled = true;
-            if (GUI.Button(target, GUIContent.none, GUIStyle.none))
+            if (UiButton(target, GUIContent.none, GUIStyle.none))
                 action();
             GUI.enabled = previousEnabled;
         }
@@ -2522,7 +2544,7 @@ public sealed partial class ShowMeTheRapDemo
             UseHandCursor(skip);
             var previousEnabled = GUI.enabled;
             GUI.enabled = true;
-            if (GUI.Button(skip, GUIContent.none, GUIStyle.none))
+            if (UiButton(skip, GUIContent.none, GUIStyle.none))
                 CompleteTutorialEarly();
             GUI.enabled = previousEnabled;
         }

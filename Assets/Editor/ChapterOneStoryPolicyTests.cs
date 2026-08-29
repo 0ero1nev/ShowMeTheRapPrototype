@@ -108,6 +108,49 @@ public sealed class ChapterOneStoryPolicyTests
     }
 
     [Test]
+    public void DreamDispatchWaitsForProducerFeatCompletion()
+    {
+        var progress = new ChapterOneStoryProgress
+        {
+            stillAliveComplete = true,
+            newDrumKitUnlocked = true,
+            streetStoryComplete = true,
+            firstUnknownContactComplete = true
+        };
+
+        Assert.That(ChapterOneStoryPolicy.CanDispatchDream(progress), Is.False,
+            "DREAM must not appear beside the pending FEAT assignment.");
+        progress.producerFeatComplete = true;
+        Assert.That(ChapterOneStoryPolicy.CanDispatchDream(progress), Is.True);
+        progress.dreamComplete = true;
+        Assert.That(ChapterOneStoryPolicy.CanDispatchDream(progress), Is.False);
+    }
+
+    [Test]
+    public void ContactAndFeatStepsHoldStreetStoryUntilDreamActuallyUnlocks()
+    {
+        Assert.That(ChapterOneStoryPolicy.BriefIndexForStep(
+            ChapterOneStoryStep.FirstUnknownContact), Is.EqualTo(1));
+        Assert.That(ChapterOneStoryPolicy.BriefIndexForStep(
+            ChapterOneStoryStep.ProducerFeat), Is.EqualTo(1));
+        Assert.That(ChapterOneStoryPolicy.BriefIndexForStep(
+            ChapterOneStoryStep.Dream), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void PrematureDreamStateIsClearedButCompletedProgressIsPreserved()
+    {
+        Assert.That(ChapterOneStoryPolicy.ShouldClearPrematureDreamState(
+            false, false, 2, 0, 0, false), Is.True);
+        Assert.That(ChapterOneStoryPolicy.ShouldClearPrematureDreamState(
+            false, false, 1, 1, 0, true), Is.True);
+        Assert.That(ChapterOneStoryPolicy.ShouldClearPrematureDreamState(
+            true, false, 2, 1, 1, true), Is.False);
+        Assert.That(ChapterOneStoryPolicy.ShouldClearPrematureDreamState(
+            false, true, 2, 2, 10, true), Is.False);
+    }
+
+    [Test]
     public void V5SelectedUnknownReplyRepairsTheMissingFreestyleInvite()
     {
         Assert.That(

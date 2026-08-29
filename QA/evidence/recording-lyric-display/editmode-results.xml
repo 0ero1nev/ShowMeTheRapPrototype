@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="5" result="Passed" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-08-29 05:22:33Z" end-time="2026-08-29 05:22:35Z" duration="2.1000856">
+  <test-suite type="TestSuite" id="1000" name="Show Me The Rap" fullname="Show Me The Rap" runstate="Runnable" testcasecount="1205" result="Passed" start-time="2026-08-29 05:22:33Z" end-time="2026-08-29 05:22:35Z" duration="2.100086" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="2386" name="Assembly-CSharp-Editor.dll" fullname="/private/tmp/rap-cover-inheritance-erbzf3r9/Library/ScriptAssemblies/Assembly-CSharp-Editor.dll" runstate="Runnable" testcasecount="1205" result="Passed" start-time="2026-08-29 05:22:33Z" end-time="2026-08-29 05:22:35Z" duration="2.026963" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="688" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestFixture" id="2008" name="RecordingControlTests" fullname="RecordingControlTests" classname="RecordingControlTests" runstate="Runnable" testcasecount="17" result="Passed" start-time="2026-08-29 05:22:33Z" end-time="2026-08-29 05:22:35Z" duration="1.935981" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="2016" name="FinishedTakeReplacesTheGuideWithPlainRecognizedLyrics" fullname="RecordingControlTests.FinishedTakeReplacesTheGuideWithPlainRecognizedLyrics" methodname="FinishedTakeReplacesTheGuideWithPlainRecognizedLyrics" classname="RecordingControlTests" runstate="Runnable" seed="184067939" result="Passed" start-time="2026-08-29 05:22:33Z" end-time="2026-08-29 05:22:33Z" duration="0.190994" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="2019" name="FinishedTakeWithoutAUsableTranscriptShowsAResultMessageNotTheGuide" fullname="RecordingControlTests.FinishedTakeWithoutAUsableTranscriptShowsAResultMessageNotTheGuide" methodname="FinishedTakeWithoutAUsableTranscriptShowsAResultMessageNotTheGuide" classname="RecordingControlTests" runstate="Runnable" seed="1828796074" result="Passed" start-time="2026-08-29 05:22:33Z" end-time="2026-08-29 05:22:34Z" duration="0.238343" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="2015" name="GuidedRecordingShowsStablePlainLyricsInsteadOfDetectionColors" fullname="RecordingControlTests.GuidedRecordingShowsStablePlainLyricsInsteadOfDetectionColors" methodname="GuidedRecordingShowsStablePlainLyricsInsteadOfDetectionColors" classname="RecordingControlTests" runstate="Runnable" seed="1353491269" result="Passed" start-time="2026-08-29 05:22:34Z" end-time="2026-08-29 05:22:34Z" duration="0.004441" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="2017" name="PressingRecordAgainImmediatelyRestoresTheLyricGuide" fullname="RecordingControlTests.PressingRecordAgainImmediatelyRestoresTheLyricGuide" methodname="PressingRecordAgainImmediatelyRestoresTheLyricGuide" classname="RecordingControlTests" runstate="Runnable" seed="1108560344" result="Passed" start-time="2026-08-29 05:22:34Z" end-time="2026-08-29 05:22:35Z" duration="1.470531" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+          <output><![CDATA[Coroutine couldn't be started because the the game object 'Recording control test' is inactive!
+]]></output>
+        </test-case>
+        <test-case id="2018" name="StoppedTakeCanShowTheLatestRecognitionWhileFinalAnalysisRuns" fullname="RecordingControlTests.StoppedTakeCanShowTheLatestRecognitionWhileFinalAnalysisRuns" methodname="StoppedTakeCanShowTheLatestRecognitionWhileFinalAnalysisRuns" classname="RecordingControlTests" runstate="Runnable" seed="887764975" result="Passed" start-time="2026-08-29 05:22:35Z" end-time="2026-08-29 05:22:35Z" duration="0.001600" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+          <output><![CDATA[Saving results to: /Users/axis/Library/Application Support/AFTERBLUE RECORDS/Show Me The Rap/TestResults.xml
+]]></output>
+        </test-case>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

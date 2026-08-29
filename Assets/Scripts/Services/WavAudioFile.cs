@@ -17,6 +17,25 @@ public static class WavAudioFile
         WritePcm16(samples, clip.channels, clip.frequency, path);
     }
 
+    // AudioClip.GetData must stay on Unity's main thread. Callers that need a
+    // responsive UI can copy there, then encode and write these plain samples
+    // on a worker thread with WriteSamples.
+    public static float[] CopySamples(AudioClip clip)
+    {
+        if (clip == null)
+            throw new InvalidOperationException("没有人声 Take");
+        var samples = new float[clip.samples * clip.channels];
+        if (!clip.GetData(samples, 0))
+            throw new InvalidOperationException("无法读取人声采样");
+        return samples;
+    }
+
+    public static void WriteSamples(float[] samples, int channels,
+        int sampleRate, string path)
+    {
+        WritePcm16(samples, channels, sampleRate, path);
+    }
+
     public static void WriteMix(AudioClip beat, float beatGain,
         AudioClip vocal, float vocalGain, float vocalOffset, string path)
     {
@@ -119,9 +138,12 @@ public static class WavAudioFile
             writer.Write(dataSize);
             for (var index = 0; index < samples.Length; index++)
             {
-                var value = Mathf.Clamp(
-                    Mathf.RoundToInt(samples[index] * 32767f),
-                    short.MinValue, short.MaxValue);
+                // Keep this method free of Unity API calls so it is safe to
+                // run on a worker thread.
+                var value = (int)Math.Round(samples[index] * 32767f,
+                    MidpointRounding.ToEven);
+                value = Math.Max(short.MinValue,
+                    Math.Min(short.MaxValue, value));
                 writer.Write((short)value);
             }
         }

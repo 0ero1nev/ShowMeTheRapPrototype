@@ -1,0 +1,39 @@
+using System;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+public static class RecordingBatch
+{
+    public static void Run()
+    {
+        int passed = 0, failed = 0;
+        foreach (var type in new[] { typeof(RecordingControlTests), typeof(LyricRhymeFeedbackTests) })
+        foreach (var method in type.GetMethods())
+        {
+            var cases = method.GetCustomAttributes(typeof(TestCaseAttribute), false);
+            if (cases.Length == 0 && !method.IsDefined(typeof(TestAttribute), false)) continue;
+            var arguments = cases.Length == 0 ? new[] { new object[0] } :
+                Array.ConvertAll(cases, item => ((TestCaseAttribute)item).Arguments);
+            foreach (var args in arguments)
+            {
+                var tests = Activator.CreateInstance(type);
+                var scopeType = typeof(LogAssert).Assembly.GetType("UnityEngine.TestTools.Logging.LogScope");
+                var scope = (IDisposable)Activator.CreateInstance(scopeType);
+                try
+                {
+                    type.GetMethod("SetUp").Invoke(tests, null);
+                    method.Invoke(tests, args);
+                    scopeType.GetMethod("EvaluateLogScope").Invoke(scope, new object[] { true });
+                    passed++;
+                    Debug.Log("[PASS] " + method.Name + "(" + string.Join(", ", args) + ")");
+                }
+                catch (Exception e) { failed++; Debug.LogError(method.Name + ": " + e.GetBaseException()); }
+                finally { type.GetMethod("TearDown").Invoke(tests, null); scope.Dispose(); }
+            }
+        }
+        Debug.Log($"[RECORDING REGRESSION] {passed} passed, {failed} failed");
+        if (failed > 0) throw new Exception("Recording regression tests failed.");
+    }
+}

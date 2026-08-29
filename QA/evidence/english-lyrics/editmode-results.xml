@@ -1,0 +1,911 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="136" result="Passed" total="136" passed="136" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:05Z" duration="1.928626">
+  <test-suite type="TestSuite" id="1000" name="Show Me The Rap" fullname="Show Me The Rap" runstate="Runnable" testcasecount="1192" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:05Z" duration="1.928626" total="136" passed="136" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="2371" name="Assembly-CSharp-Editor.dll" fullname="/private/tmp/rap-cover-inheritance-erbzf3r9/Library/ScriptAssemblies/Assembly-CSharp-Editor.dll" runstate="Runnable" testcasecount="1192" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:05Z" duration="1.905079" total="136" passed="136" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="97721" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestFixture" id="1214" name="BossLyricsAnalyzerTests" fullname="BossLyricsAnalyzerTests" classname="BossLyricsAnalyzerTests" runstate="Runnable" testcasecount="11" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.094200" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1219" name="CuratedPoolsContainEnoughTemplatesToProtectRecentTen" fullname="BossLyricsAnalyzerTests.CuratedPoolsContainEnoughTemplatesToProtectRecentTen" methodname="CuratedPoolsContainEnoughTemplatesToProtectRecentTen" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="503937192" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.018892" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1221" name="DetectsClicheGrandioseAbstractAndNoRhymeAsDifferentEvents" fullname="BossLyricsAnalyzerTests.DetectsClicheGrandioseAbstractAndNoRhymeAsDifferentEvents" methodname="DetectsClicheGrandioseAbstractAndNoRhymeAsDifferentEvents" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="1802259830" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.034656" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1216" name="FourAhLinesDetectLowEffortAndRepetition" fullname="BossLyricsAnalyzerTests.FourAhLinesDetectLowEffortAndRepetition" methodname="FourAhLinesDetectLowEffortAndRepetition" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="473443282" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.007979" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1224" name="NormalShortEnglishWordsAreNotPlaceholderTokens" fullname="BossLyricsAnalyzerTests.NormalShortEnglishWordsAreNotPlaceholderTokens" methodname="NormalShortEnglishWordsAreNotPlaceholderTokens" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="531779669" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.003275" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1218" name="OffTopicProduceUsedForMatchingEndingDetectsForcedRhyme" fullname="BossLyricsAnalyzerTests.OffTopicProduceUsedForMatchingEndingDetectsForcedRhyme" methodname="OffTopicProduceUsedForMatchingEndingDetectsForcedRhyme" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="2120275341" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001328" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1225" name="PerLineReactionDoesNotReuseAnOlderLinesAnomaly" fullname="BossLyricsAnalyzerTests.PerLineReactionDoesNotReuseAnOlderLinesAnomaly" methodname="PerLineReactionDoesNotReuseAnOlderLinesAnomaly" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="2048634437" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001815" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1220" name="RecentlyUsedTemplateIdsAreNeverSelectedAgainWithinTenUses" fullname="BossLyricsAnalyzerTests.RecentlyUsedTemplateIdsAreNeverSelectedAgainWithinTenUses" methodname="RecentlyUsedTemplateIdsAreNeverSelectedAgainWithinTenUses" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="739823511" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001384" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1223" name="RepeatedLetterPlaceholderInsideEnglishLineIsNotPraised" fullname="BossLyricsAnalyzerTests.RepeatedLetterPlaceholderInsideEnglishLineIsNotPraised" methodname="RepeatedLetterPlaceholderInsideEnglishLineIsNotPraised" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="1056647374" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001063" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1217" name="StrongRhymeQuotesConcreteEndings" fullname="BossLyricsAnalyzerTests.StrongRhymeQuotesConcreteEndings" methodname="StrongRhymeQuotesConcreteEndings" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="390358335" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000819" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1222" name="VeryLongLineGetsBreathAndRecordingReaction" fullname="BossLyricsAnalyzerTests.VeryLongLineGetsBreathAndRecordingReaction" methodname="VeryLongLineGetsBreathAndRecordingReaction" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="850715118" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000303" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1215" name="WeirdNumberAlwaysBeatsComebackTheme" fullname="BossLyricsAnalyzerTests.WeirdNumberAlwaysBeatsComebackTheme" methodname="WeirdNumberAlwaysBeatsComebackTheme" classname="BossLyricsAnalyzerTests" runstate="Runnable" seed="520585526" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000468" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1728" name="EnglishStoryLocalizationTests" fullname="EnglishStoryLocalizationTests" classname="EnglishStoryLocalizationTests" runstate="Runnable" testcasecount="15" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.037049" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1741" name="ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" fullname="EnglishStoryLocalizationTests.ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" methodname="ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1639797536" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.027647" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1740" name="ContactNamesUseTheApprovedChineseAndEnglishNames" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" testcasecount="11" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.004857" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1729" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;boss&quot;,&quot;老板 // UNDERGO&quot;,&quot;BOSS // UNDERGO&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;boss&quot;,&quot;老板 // UNDERGO&quot;,&quot;BOSS // UNDERGO&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1218049954" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000779" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1730" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;moon&quot;,&quot;DJ 老麦&quot;,&quot;DJ MIKE&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;moon&quot;,&quot;DJ 老麦&quot;,&quot;DJ MIKE&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1548559507" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000127" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1731" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;blockfm&quot;,&quot;街区电台&quot;,&quot;BLOCK FM&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;blockfm&quot;,&quot;街区电台&quot;,&quot;BLOCK FM&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="372720270" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000204" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1732" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;vanta&quot;,&quot;黑墨&quot;,&quot;VANTA&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;vanta&quot;,&quot;黑墨&quot;,&quot;VANTA&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1895681265" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000113" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1733" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;listener&quot;,&quot;@凌晨两点在线&quot;,&quot;@LASTSEEN_2AM&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;listener&quot;,&quot;@凌晨两点在线&quot;,&quot;@LASTSEEN_2AM&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1398574883" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000102" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1734" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;unknown&quot;,&quot;陌生号码&quot;,&quot;UNKNOWN&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;unknown&quot;,&quot;陌生号码&quot;,&quot;UNKNOWN&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1220525938" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000099" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1735" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;feya&quot;,&quot;菲娅&quot;,&quot;FEYA&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;feya&quot;,&quot;菲娅&quot;,&quot;FEYA&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="369783382" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000060" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1736" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;challenge&quot;,&quot;热榜小子&quot;,&quot;KID VIRAL&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;challenge&quot;,&quot;热榜小子&quot;,&quot;KID VIRAL&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1010109625" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000179" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1737" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;emo&quot;,&quot;心碎到永久&quot;,&quot;xXemo4everXx&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;emo&quot;,&quot;心碎到永久&quot;,&quot;xXemo4everXx&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="828080414" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000060" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1738" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;producer&quot;,&quot;@808档案室&quot;,&quot;@808ARCHIVE&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;producer&quot;,&quot;@808档案室&quot;,&quot;@808ARCHIVE&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="692142846" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000060" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1739" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;radio&quot;,&quot;@负一层电台&quot;,&quot;@B1MENT RADIO&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;radio&quot;,&quot;@负一层电台&quot;,&quot;@B1MENT RADIO&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="191201076" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000068" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1744" name="FeyaArrivalEnglishDialogueHasAllExpectedStages" fullname="EnglishStoryLocalizationTests.FeyaArrivalEnglishDialogueHasAllExpectedStages" methodname="FeyaArrivalEnglishDialogueHasAllExpectedStages" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="520348658" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000504" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1742" name="OpeningFlowHasDedicatedTranslationsForEveryUiLanguage" fullname="EnglishStoryLocalizationTests.OpeningFlowHasDedicatedTranslationsForEveryUiLanguage" methodname="OpeningFlowHasDedicatedTranslationsForEveryUiLanguage" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1799438736" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001068" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1743" name="Track05EnglishReviewsMatchTheirProductionFailure" fullname="EnglishStoryLocalizationTests.Track05EnglishReviewsMatchTheirProductionFailure" methodname="Track05EnglishReviewsMatchTheirProductionFailure" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="2042263857" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000331" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1792" name="FreeLyricStoryIntegrationTests" fullname="FreeLyricStoryIntegrationTests" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" testcasecount="20" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.219029" total="20" passed="20" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="ParameterizedMethod" id="1805" name="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone" fullname="FreeLyricStoryIntegrationTests.EnglishFeatStoryRoutingLeavesOtherTaskModesAlone" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.035893" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1800" name="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(False,True,False,0,False)" fullname="FreeLyricStoryIntegrationTests.EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(False,True,False,0,False)" methodname="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="2052521825" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.029417" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1801" name="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(False,True,False,1,True)" fullname="FreeLyricStoryIntegrationTests.EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(False,True,False,1,True)" methodname="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="811964430" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001104" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1802" name="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(False,False,False,1,False)" fullname="FreeLyricStoryIntegrationTests.EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(False,False,False,1,False)" methodname="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="466645218" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001469" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1803" name="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(False,True,True,1,False)" fullname="FreeLyricStoryIntegrationTests.EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(False,True,True,1,False)" methodname="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="483429107" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001166" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1804" name="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(True,False,False,1,True)" fullname="FreeLyricStoryIntegrationTests.EnglishFeatStoryRoutingLeavesOtherTaskModesAlone(True,False,False,1,True)" methodname="EnglishFeatStoryRoutingLeavesOtherTaskModesAlone" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="871649455" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001136" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="1814" name="EveryModeUsesAFullLineEnding" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.015865" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1806" name="EveryModeUsesAFullLineEnding(False,False,False,0)" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding(False,False,False,0)" methodname="EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="575651447" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.004089" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1807" name="EveryModeUsesAFullLineEnding(False,False,False,1)" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding(False,False,False,1)" methodname="EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="469949153" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001540" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1808" name="EveryModeUsesAFullLineEnding(False,False,False,2)" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding(False,False,False,2)" methodname="EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="12836807" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001121" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1809" name="EveryModeUsesAFullLineEnding(False,False,False,3)" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding(False,False,False,3)" methodname="EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="180871461" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001103" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1810" name="EveryModeUsesAFullLineEnding(True,False,False,0)" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding(True,False,False,0)" methodname="EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="267263668" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001728" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1811" name="EveryModeUsesAFullLineEnding(True,True,False,0)" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding(True,True,False,0)" methodname="EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="203632007" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001301" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1812" name="EveryModeUsesAFullLineEnding(False,True,False,0)" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding(False,True,False,0)" methodname="EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="2012341035" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000995" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1813" name="EveryModeUsesAFullLineEnding(True,False,True,0)" fullname="FreeLyricStoryIntegrationTests.EveryModeUsesAFullLineEnding(True,False,True,0)" methodname="EveryModeUsesAFullLineEnding" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="865226497" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001043" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1794" name="FourthLineIsScoredAsACompleteSentence" fullname="FreeLyricStoryIntegrationTests.FourthLineIsScoredAsACompleteSentence" methodname="FourthLineIsScoredAsACompleteSentence" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="1497173980" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.002633" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1798" name="OfflineEnglishFeatUsesOneStoryWithoutBecomingAFreeSession" fullname="FreeLyricStoryIntegrationTests.OfflineEnglishFeatUsesOneStoryWithoutBecomingAFreeSession" methodname="OfflineEnglishFeatUsesOneStoryWithoutBecomingAFreeSession" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="1922327959" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.004201" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1797" name="OldRequestsCannotOverwriteANewThemeOrLanguage" fullname="FreeLyricStoryIntegrationTests.OldRequestsCannotOverwriteANewThemeOrLanguage" methodname="OldRequestsCannotOverwriteANewThemeOrLanguage" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="1500097080" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.003663" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1799" name="ReconfirmingScreenshotOpeningReplacesItButKeepsThePlayersWords" fullname="FreeLyricStoryIntegrationTests.ReconfirmingScreenshotOpeningReplacesItButKeepsThePlayersWords" methodname="ReconfirmingScreenshotOpeningReplacesItButKeepsThePlayersWords" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="1129129520" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.002721" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1795" name="RhymeUsesTheEndingOfThePlayersWholeLine" fullname="FreeLyricStoryIntegrationTests.RhymeUsesTheEndingOfThePlayersWholeLine" methodname="RhymeUsesTheEndingOfThePlayersWholeLine" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="1809820882" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.045117" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1793" name="RuntimeKeepsTheStoryButLeavesTheWholeFourthLineToThePlayer" fullname="FreeLyricStoryIntegrationTests.RuntimeKeepsTheStoryButLeavesTheWholeFourthLineToThePlayer" methodname="RuntimeKeepsTheStoryButLeavesTheWholeFourthLineToThePlayer" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="17224772" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.002810" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1796" name="ThemeChangeReopensLaterLinesWithoutDeletingPlayerWords" fullname="FreeLyricStoryIntegrationTests.ThemeChangeReopensLaterLinesWithoutDeletingPlayerWords" methodname="ThemeChangeReopensLaterLinesWithoutDeletingPlayerWords" classname="FreeLyricStoryIntegrationTests" runstate="Runnable" seed="1210506801" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.100845" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1815" name="FreeLyricStoryPlannerTests" fullname="FreeLyricStoryPlannerTests" classname="FreeLyricStoryPlannerTests" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.024129" total="38" passed="38" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1843" name="AiCannotSupplyAFourthLineTemplate" fullname="FreeLyricStoryPlannerTests.AiCannotSupplyAFourthLineTemplate" methodname="AiCannotSupplyAFourthLineTemplate" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="799379703" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000363" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1858" name="BlankCannotBecomeAnEmptyCompletedLine" fullname="FreeLyricStoryPlannerTests.BlankCannotBecomeAnEmptyCompletedLine" methodname="BlankCannotBecomeAnEmptyCompletedLine" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="2096073094" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000135" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1845" name="ChangingFilledWordsCannotRegenerateLaterStarters" fullname="FreeLyricStoryPlannerTests.ChangingFilledWordsCannotRegenerateLaterStarters" methodname="ChangingFilledWordsCannotRegenerateLaterStarters" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1152895402" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000288" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1842" name="EndingIgnoresEvenStaleTemplateStartersAndSuffixes" fullname="FreeLyricStoryPlannerTests.EndingIgnoresEvenStaleTemplateStartersAndSuffixes" classname="FreeLyricStoryPlannerTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001181" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1840" name="EndingIgnoresEvenStaleTemplateStartersAndSuffixes(False,&quot;天亮之前，我想再见你一次&quot;)" fullname="FreeLyricStoryPlannerTests.EndingIgnoresEvenStaleTemplateStartersAndSuffixes(False,&quot;天亮之前，我想再见你一次&quot;)" methodname="EndingIgnoresEvenStaleTemplateStartersAndSuffixes" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="862580677" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000387" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1841" name="EndingIgnoresEvenStaleTemplateStartersAndSuffixes(True,&quot;Before daylight, I want to see you one more time.&quot;)" fullname="FreeLyricStoryPlannerTests.EndingIgnoresEvenStaleTemplateStartersAndSuffixes(True,&quot;Before daylight, I want to see you one more time.&quot;)" methodname="EndingIgnoresEvenStaleTemplateStartersAndSuffixes" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1418405645" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000153" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1830" name="EnglishMiddleBlankHasCorrectSpacing" fullname="FreeLyricStoryPlannerTests.EnglishMiddleBlankHasCorrectSpacing" methodname="EnglishMiddleBlankHasCorrectSpacing" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="742933524" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000339" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1831" name="EnglishPunctuationAfterTheBlankDoesNotGainASpace" fullname="FreeLyricStoryPlannerTests.EnglishPunctuationAfterTheBlankDoesNotGainASpace" methodname="EnglishPunctuationAfterTheBlankDoesNotGainASpace" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="534589990" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000306" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1837" name="EnglishWritingProcessFillerRejectsTheEntirePlan" fullname="FreeLyricStoryPlannerTests.EnglishWritingProcessFillerRejectsTheEntirePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.002509" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1833" name="EnglishWritingProcessFillerRejectsTheEntirePlan(&quot;The recording light comes on; I leave the first line with me and you&quot;,&quot;I kept your number but I never {blank}&quot;)" fullname="FreeLyricStoryPlannerTests.EnglishWritingProcessFillerRejectsTheEntirePlan(&quot;The recording light comes on; I leave the first line with me and you&quot;,&quot;I kept your number but I never {blank}&quot;)" methodname="EnglishWritingProcessFillerRejectsTheEntirePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="902125181" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000363" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1834" name="EnglishWritingProcessFillerRejectsTheEntirePlan(&quot;Your message still says me and you on my phone&quot;,&quot;Dust falls from the speaker wall; I shape the next bar into {blank}&quot;)" fullname="FreeLyricStoryPlannerTests.EnglishWritingProcessFillerRejectsTheEntirePlan(&quot;Your message still says me and you on my phone&quot;,&quot;Dust falls from the speaker wall; I shape the next bar into {blank}&quot;)" methodname="EnglishWritingProcessFillerRejectsTheEntirePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="2103870340" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000178" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1835" name="EnglishWritingProcessFillerRejectsTheEntirePlan(&quot;Your message still says me and you on my phone&quot;,&quot;I shape this verse into another {blank}&quot;)" fullname="FreeLyricStoryPlannerTests.EnglishWritingProcessFillerRejectsTheEntirePlan(&quot;Your message still says me and you on my phone&quot;,&quot;I shape this verse into another {blank}&quot;)" methodname="EnglishWritingProcessFillerRejectsTheEntirePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1336690433" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000144" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1836" name="EnglishWritingProcessFillerRejectsTheEntirePlan(&quot;Your message still says me and you on my phone&quot;,&quot;I turn my breathing into {blank}&quot;)" fullname="FreeLyricStoryPlannerTests.EnglishWritingProcessFillerRejectsTheEntirePlan(&quot;Your message still says me and you on my phone&quot;,&quot;I turn my breathing into {blank}&quot;)" methodname="EnglishWritingProcessFillerRejectsTheEntirePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="469213361" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000111" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="1849" name="FixedSaltIsStableAndSafe" fullname="FreeLyricStoryPlannerTests.FixedSaltIsStableAndSafe" classname="FreeLyricStoryPlannerTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001992" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1846" name="FixedSaltIsStableAndSafe(0)" fullname="FreeLyricStoryPlannerTests.FixedSaltIsStableAndSafe(0)" methodname="FixedSaltIsStableAndSafe" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="2128169226" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000841" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1847" name="FixedSaltIsStableAndSafe(int.MinValue)" fullname="FreeLyricStoryPlannerTests.FixedSaltIsStableAndSafe(int.MinValue)" methodname="FixedSaltIsStableAndSafe" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="534422783" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000108" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1848" name="FixedSaltIsStableAndSafe(int.MaxValue)" fullname="FreeLyricStoryPlannerTests.FixedSaltIsStableAndSafe(int.MaxValue)" methodname="FixedSaltIsStableAndSafe" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="794345965" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000098" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="1857" name="InvalidAiOutputIsRejectedAsAWhole" fullname="FreeLyricStoryPlannerTests.InvalidAiOutputIsRejectedAsAWhole" classname="FreeLyricStoryPlannerTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.002894" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1850" name="InvalidAiOutputIsRejectedAsAWhole(&quot;只有第一句时间\n没有后面两句&quot;)" fullname="FreeLyricStoryPlannerTests.InvalidAiOutputIsRejectedAsAWhole(&quot;只有第一句时间\n没有后面两句&quot;)" methodname="InvalidAiOutputIsRejectedAsAWhole" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="546720190" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000231" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1851" name="InvalidAiOutputIsRejectedAsAWhole(&quot;时间走过窗边\n墙上的钟停了{blank}\n他们说不会回来&quot;)" fullname="FreeLyricStoryPlannerTests.InvalidAiOutputIsRejectedAsAWhole(&quot;时间走过窗边\n墙上的钟停了{blank}\n他们说不会回来&quot;)" methodname="InvalidAiOutputIsRejectedAsAWhole" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="95783596" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000095" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1852" name="InvalidAiOutputIsRejectedAsAWhole(&quot;时间走过窗边\n墙上的钟{blank}却{blank}\n他们说不会{blank}&quot;)" fullname="FreeLyricStoryPlannerTests.InvalidAiOutputIsRejectedAsAWhole(&quot;时间走过窗边\n墙上的钟{blank}却{blank}\n他们说不会{blank}&quot;)" methodname="InvalidAiOutputIsRejectedAsAWhole" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1821130452" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000072" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1853" name="InvalidAiOutputIsRejectedAsAWhole(&quot;时间走过窗边\n上一句停在诗歌，我要{blank}\n他们说不会{blank}&quot;)" fullname="FreeLyricStoryPlannerTests.InvalidAiOutputIsRejectedAsAWhole(&quot;时间走过窗边\n上一句停在诗歌，我要{blank}\n他们说不会{blank}&quot;)" methodname="InvalidAiOutputIsRejectedAsAWhole" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="80344214" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000123" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1854" name="InvalidAiOutputIsRejectedAsAWhole(&quot;雨水敲打玻璃\n墙上的钟停了{blank}\n他们说不会{blank}&quot;)" fullname="FreeLyricStoryPlannerTests.InvalidAiOutputIsRejectedAsAWhole(&quot;雨水敲打玻璃\n墙上的钟停了{blank}\n他们说不会{blank}&quot;)" methodname="InvalidAiOutputIsRejectedAsAWhole" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1565487382" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000271" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1855" name="InvalidAiOutputIsRejectedAsAWhole(&quot;时间走过窗边\n墙上的钟停了{blank}\n墙上的钟停了{blank}&quot;)" fullname="FreeLyricStoryPlannerTests.InvalidAiOutputIsRejectedAsAWhole(&quot;时间走过窗边\n墙上的钟停了{blank}\n墙上的钟停了{blank}&quot;)" methodname="InvalidAiOutputIsRejectedAsAWhole" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="186228727" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000099" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1856" name="InvalidAiOutputIsRejectedAsAWhole(&quot;01 时间走过窗边\n墙上的钟停了{blank}\n他们说不会{blank}&quot;)" fullname="FreeLyricStoryPlannerTests.InvalidAiOutputIsRejectedAsAWhole(&quot;01 时间走过窗边\n墙上的钟停了{blank}\n他们说不会{blank}&quot;)" methodname="InvalidAiOutputIsRejectedAsAWhole" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1357051985" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000096" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1832" name="MeAndYouFallbacksKeepTheRelationshipSceneAndAllowNaturalFills" fullname="FreeLyricStoryPlannerTests.MeAndYouFallbacksKeepTheRelationshipSceneAndAllowNaturalFills" methodname="MeAndYouFallbacksKeepTheRelationshipSceneAndAllowNaturalFills" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1384654051" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000608" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1838" name="OrdinaryMusicScenesAndConversationalEnglishAreStillAccepted" fullname="FreeLyricStoryPlannerTests.OrdinaryMusicScenesAndConversationalEnglishAreStillAccepted" methodname="OrdinaryMusicScenesAndConversationalEnglishAreStillAccepted" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="795144268" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000225" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1844" name="PromptReservesTheCompleteEndingForThePlayer" fullname="FreeLyricStoryPlannerTests.PromptReservesTheCompleteEndingForThePlayer" methodname="PromptReservesTheCompleteEndingForThePlayer" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1683626974" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000447" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1828" name="ThemeSelectsAWholeFourLinePlan" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" testcasecount="12" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.007570" total="12" passed="12" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1816" name="ThemeSelectsAWholeFourLinePlan(&quot;时间&quot;,&quot;time&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;时间&quot;,&quot;time&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="327499082" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.001125" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1817" name="ThemeSelectsAWholeFourLinePlan(&quot;时光&quot;,&quot;time&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;时光&quot;,&quot;time&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1318512472" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000332" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1818" name="ThemeSelectsAWholeFourLinePlan(&quot;孤独&quot;,&quot;emotion&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;孤独&quot;,&quot;emotion&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1262174622" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000434" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1819" name="ThemeSelectsAWholeFourLinePlan(&quot;失恋&quot;,&quot;relationship&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;失恋&quot;,&quot;relationship&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1261815238" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000331" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1820" name="ThemeSelectsAWholeFourLinePlan(&quot;梦想&quot;,&quot;dream&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;梦想&quot;,&quot;dream&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="619404470" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000333" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1821" name="ThemeSelectsAWholeFourLinePlan(&quot;家&quot;,&quot;place&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;家&quot;,&quot;place&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1218038092" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000345" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1822" name="ThemeSelectsAWholeFourLinePlan(&quot;城市&quot;,&quot;city_night&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;城市&quot;,&quot;city_night&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="345691490" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000334" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1823" name="ThemeSelectsAWholeFourLinePlan(&quot;一碗热汤&quot;,&quot;generic&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;一碗热汤&quot;,&quot;generic&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1415009215" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000334" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1824" name="ThemeSelectsAWholeFourLinePlan(&quot;time&quot;,&quot;time&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;time&quot;,&quot;time&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1163660087" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000365" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1825" name="ThemeSelectsAWholeFourLinePlan(&quot;me and you&quot;,&quot;relationship&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;me and you&quot;,&quot;relationship&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="624619008" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000406" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1826" name="ThemeSelectsAWholeFourLinePlan(&quot;monkey&quot;,&quot;generic&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;monkey&quot;,&quot;generic&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1342582269" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000606" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1827" name="ThemeSelectsAWholeFourLinePlan(&quot;homework&quot;,&quot;generic&quot;)" fullname="FreeLyricStoryPlannerTests.ThemeSelectsAWholeFourLinePlan(&quot;homework&quot;,&quot;generic&quot;)" methodname="ThemeSelectsAWholeFourLinePlan" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1243330189" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000296" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1829" name="UserWritesTheCompleteEndingWithoutTemplateText" fullname="FreeLyricStoryPlannerTests.UserWritesTheCompleteEndingWithoutTemplateText" methodname="UserWritesTheCompleteEndingWithoutTemplateText" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1948198664" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000520" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1839" name="WritingScaffoldDetectionHandlesCaseAndWhitespaceWithoutBlockingLongerWords" fullname="FreeLyricStoryPlannerTests.WritingScaffoldDetectionHandlesCaseAndWhitespaceWithoutBlockingLongerWords" methodname="WritingScaffoldDetectionHandlesCaseAndWhitespaceWithoutBlockingLongerWords" classname="FreeLyricStoryPlannerTests" runstate="Runnable" seed="1536148662" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:03Z" duration="0.000132" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1873" name="LyricRhymeFeedbackTests" fullname="LyricRhymeFeedbackTests" classname="LyricRhymeFeedbackTests" runstate="Runnable" testcasecount="27" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:05Z" duration="1.412844" total="27" passed="27" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="ParameterizedMethod" id="1879" name="ContextCaptionsUseTwoRowsOnlyWhenNeeded" fullname="LyricRhymeFeedbackTests.ContextCaptionsUseTwoRowsOnlyWhenNeeded" classname="LyricRhymeFeedbackTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:05Z" duration="1.336746" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1874" name="ContextCaptionsUseTwoRowsOnlyWhenNeeded(True,&quot;BACK THEN, AS SOON AS MIDNIGHT CAME, we wake up&quot;)" fullname="LyricRhymeFeedbackTests.ContextCaptionsUseTwoRowsOnlyWhenNeeded(True,&quot;BACK THEN, AS SOON AS MIDNIGHT CAME, we wake up&quot;)" methodname="ContextCaptionsUseTwoRowsOnlyWhenNeeded" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="869910768" result="Passed" start-time="2026-08-28 17:53:03Z" end-time="2026-08-28 17:53:05Z" duration="1.231915" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1875" name="ContextCaptionsUseTwoRowsOnlyWhenNeeded(True,&quot;BACK THEN, AS SOON AS MIDNIGHT CAME, we wake up and step into the street&quot;)" fullname="LyricRhymeFeedbackTests.ContextCaptionsUseTwoRowsOnlyWhenNeeded(True,&quot;BACK THEN, AS SOON AS MIDNIGHT CAME, we wake up and step into the street&quot;)" methodname="ContextCaptionsUseTwoRowsOnlyWhenNeeded" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="601712897" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.002042" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1876" name="ContextCaptionsUseTwoRowsOnlyWhenNeeded(False,&quot;THEY REPLACED THE SIGN, BUT THEY COULD NOT ERASE ______&quot;)" fullname="LyricRhymeFeedbackTests.ContextCaptionsUseTwoRowsOnlyWhenNeeded(False,&quot;THEY REPLACED THE SIGN, BUT THEY COULD NOT ERASE ______&quot;)" methodname="ContextCaptionsUseTwoRowsOnlyWhenNeeded" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1122526665" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.004095" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1877" name="ContextCaptionsUseTwoRowsOnlyWhenNeeded(True,&quot;BACK THEN, AS SOON AS MIDNIGHT CAME, &lt;color=#FF5EAD&gt;&lt;b&gt;we wake up&lt;/b&gt;&lt;/color&gt;&quot;)" fullname="LyricRhymeFeedbackTests.ContextCaptionsUseTwoRowsOnlyWhenNeeded(True,&quot;BACK THEN, AS SOON AS MIDNIGHT CAME, &lt;color=#FF5EAD&gt;&lt;b&gt;we wake up&lt;/b&gt;&lt;/color&gt;&quot;)" methodname="ContextCaptionsUseTwoRowsOnlyWhenNeeded" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="538968564" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.016349" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1878" name="ContextCaptionsUseTwoRowsOnlyWhenNeeded(False,&quot;他们换掉了门口的招牌，却没能抹去我们在地下室里留下的名字和回声。&quot;)" fullname="LyricRhymeFeedbackTests.ContextCaptionsUseTwoRowsOnlyWhenNeeded(False,&quot;他们换掉了门口的招牌，却没能抹去我们在地下室里留下的名字和回声。&quot;)" methodname="ContextCaptionsUseTwoRowsOnlyWhenNeeded" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="891503917" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.080568" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="1901" name="EndingFitsBothReadoutsWithoutClipping" fullname="LyricRhymeFeedbackTests.EndingFitsBothReadoutsWithoutClipping" classname="LyricRhymeFeedbackTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.010135" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1897" name="EndingFitsBothReadoutsWithoutClipping(&quot;Back in the basement, the lights stayed on&quot;,&quot;on&quot;)" fullname="LyricRhymeFeedbackTests.EndingFitsBothReadoutsWithoutClipping(&quot;Back in the basement, the lights stayed on&quot;,&quot;on&quot;)" methodname="EndingFitsBothReadoutsWithoutClipping" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1834925232" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.003045" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1898" name="EndingFitsBothReadoutsWithoutClipping(&quot;I take responsibility&quot;,&quot;responsibility&quot;)" fullname="LyricRhymeFeedbackTests.EndingFitsBothReadoutsWithoutClipping(&quot;I take responsibility&quot;,&quot;responsibility&quot;)" methodname="EndingFitsBothReadoutsWithoutClipping" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1714002910" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000922" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1899" name="EndingFitsBothReadoutsWithoutClipping(&quot;It landed uncharacteristically&quot;,&quot;uncharacteristically&quot;)" fullname="LyricRhymeFeedbackTests.EndingFitsBothReadoutsWithoutClipping(&quot;It landed uncharacteristically&quot;,&quot;uncharacteristically&quot;)" methodname="EndingFitsBothReadoutsWithoutClipping" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1156972940" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000849" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1900" name="EndingFitsBothReadoutsWithoutClipping(&quot;我依然留在地下&quot;,&quot;地下&quot;)" fullname="LyricRhymeFeedbackTests.EndingFitsBothReadoutsWithoutClipping(&quot;我依然留在地下&quot;,&quot;地下&quot;)" methodname="EndingFitsBothReadoutsWithoutClipping" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1845433571" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000926" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="1896" name="EndingReadoutExtractsOnlyThePreviousLinesEnding" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.007869" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1887" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;Back in the basement, the lights stayed on&quot;,&quot;on&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;Back in the basement, the lights stayed on&quot;,&quot;on&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1846066691" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000855" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1888" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;Back in the basement, the lights stayed ON!&quot;,&quot;on&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;Back in the basement, the lights stayed ON!&quot;,&quot;on&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1261047898" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000685" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1889" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;The lights\tstayed\non...&quot;,&quot;on&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;The lights\tstayed\non...&quot;,&quot;on&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="63492539" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000632" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1890" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;I still know I can’t.&quot;,&quot;can't&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;I still know I can’t.&quot;,&quot;can't&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="241774589" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000712" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1891" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;我依然留在地下。&quot;,&quot;地下&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;我依然留在地下。&quot;,&quot;地下&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1215127436" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000638" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1892" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;这条街 belongs to us&quot;,&quot;us&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;这条街 belongs to us&quot;,&quot;us&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1435598056" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000591" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1893" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;this beat 属于月光&quot;,&quot;月光&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;this beat 属于月光&quot;,&quot;月光&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="187827975" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000640" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1894" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;&quot;,&quot;&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(&quot;&quot;,&quot;&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="881335397" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000547" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1895" name="EndingReadoutExtractsOnlyThePreviousLinesEnding(null,&quot;&quot;)" fullname="LyricRhymeFeedbackTests.EndingReadoutExtractsOnlyThePreviousLinesEnding(null,&quot;&quot;)" methodname="EndingReadoutExtractsOnlyThePreviousLinesEnding" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1756531652" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000735" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1883" name="ExpandedStarterScreenStaysAboveWritingPanel" fullname="LyricRhymeFeedbackTests.ExpandedStarterScreenStaysAboveWritingPanel" methodname="ExpandedStarterScreenStaysAboveWritingPanel" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="152245971" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.001001" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1903" name="MatchingInputDoesNotAwardOrAnnouncePoints" fullname="LyricRhymeFeedbackTests.MatchingInputDoesNotAwardOrAnnouncePoints" methodname="MatchingInputDoesNotAwardOrAnnouncePoints" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="1750241528" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.011596" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1905" name="NonRhymingSubmissionDoesNotAnnounceBonus" fullname="LyricRhymeFeedbackTests.NonRhymingSubmissionDoesNotAnnounceBonus" methodname="NonRhymingSubmissionDoesNotAnnounceBonus" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="799084486" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.012358" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1886" name="RhymeCableTracksSecondRowAndStaysBelowBothRows" fullname="LyricRhymeFeedbackTests.RhymeCableTracksSecondRowAndStaysBelowBothRows" classname="LyricRhymeFeedbackTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.006692" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1884" name="RhymeCableTracksSecondRowAndStaysBelowBothRows(&quot;we wake up&quot;)" fullname="LyricRhymeFeedbackTests.RhymeCableTracksSecondRowAndStaysBelowBothRows(&quot;we wake up&quot;)" methodname="RhymeCableTracksSecondRowAndStaysBelowBothRows" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="286569221" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.004544" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1885" name="RhymeCableTracksSecondRowAndStaysBelowBothRows(&quot;&lt;color=#FF5EAD&gt;&lt;b&gt;we wake up&lt;/b&gt;&lt;/color&gt;&quot;)" fullname="LyricRhymeFeedbackTests.RhymeCableTracksSecondRowAndStaysBelowBothRows(&quot;&lt;color=#FF5EAD&gt;&lt;b&gt;we wake up&lt;/b&gt;&lt;/color&gt;&quot;)" methodname="RhymeCableTracksSecondRowAndStaysBelowBothRows" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="974187299" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.001171" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="1882" name="ShortContextCaptionsKeepOneRowAtNormalSize" fullname="LyricRhymeFeedbackTests.ShortContextCaptionsKeepOneRowAtNormalSize" classname="LyricRhymeFeedbackTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.003025" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1880" name="ShortContextCaptionsKeepOneRowAtNormalSize(True)" fullname="LyricRhymeFeedbackTests.ShortContextCaptionsKeepOneRowAtNormalSize(True)" methodname="ShortContextCaptionsKeepOneRowAtNormalSize" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="24577711" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.001234" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1881" name="ShortContextCaptionsKeepOneRowAtNormalSize(False)" fullname="LyricRhymeFeedbackTests.ShortContextCaptionsKeepOneRowAtNormalSize(False)" methodname="ShortContextCaptionsKeepOneRowAtNormalSize" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="359731530" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000717" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1902" name="ShortEnglishEndingHighlightsOnlyThatWord" fullname="LyricRhymeFeedbackTests.ShortEnglishEndingHighlightsOnlyThatWord" methodname="ShortEnglishEndingHighlightsOnlyThatWord" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="177387964" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.001701" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1904" name="SubmittedRhymeAwardsAndAnnouncesFivePoints" fullname="LyricRhymeFeedbackTests.SubmittedRhymeAwardsAndAnnouncesFivePoints" methodname="SubmittedRhymeAwardsAndAnnouncesFivePoints" classname="LyricRhymeFeedbackTests" runstate="Runnable" seed="337968200" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.018373" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+          <output><![CDATA[Can not play a disabled audio source
+]]></output>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1906" name="LyricWritingModePolicyTests" fullname="LyricWritingModePolicyTests" classname="LyricWritingModePolicyTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.002227" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1909" name="FixedTasksAndDissDoNotEnterThemeWordContinuation" fullname="LyricWritingModePolicyTests.FixedTasksAndDissDoNotEnterThemeWordContinuation" methodname="FixedTasksAndDissDoNotEnterThemeWordContinuation" classname="LyricWritingModePolicyTests" runstate="Runnable" seed="993908258" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000352" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1908" name="ProducerFeatKeepsTheSameWritingInteractionWithoutBecomingFree" fullname="LyricWritingModePolicyTests.ProducerFeatKeepsTheSameWritingInteractionWithoutBecomingFree" methodname="ProducerFeatKeepsTheSameWritingInteractionWithoutBecomingFree" classname="LyricWritingModePolicyTests" runstate="Runnable" seed="1346620700" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000197" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1907" name="StandaloneFreeSessionUsesFeatStyleWritingInteraction" fullname="LyricWritingModePolicyTests.StandaloneFreeSessionUsesFeatStyleWritingInteraction" methodname="StandaloneFreeSessionUsesFeatStyleWritingInteraction" classname="LyricWritingModePolicyTests" runstate="Runnable" seed="319840810" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000135" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="1994" name="ProducerFeatAcceptanceTests" fullname="ProducerFeatAcceptanceTests" classname="ProducerFeatAcceptanceTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.023526" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="ParameterizedMethod" id="1997" name="AcceptingFeatShowsVisibleArchiveConfirmationAfterBeatArrives" fullname="ProducerFeatAcceptanceTests.AcceptingFeatShowsVisibleArchiveConfirmationAfterBeatArrives" classname="ProducerFeatAcceptanceTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.012442" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1995" name="AcceptingFeatShowsVisibleArchiveConfirmationAfterBeatArrives(0,&quot;已加入档案&quot;)" fullname="ProducerFeatAcceptanceTests.AcceptingFeatShowsVisibleArchiveConfirmationAfterBeatArrives(0,&quot;已加入档案&quot;)" methodname="AcceptingFeatShowsVisibleArchiveConfirmationAfterBeatArrives" classname="ProducerFeatAcceptanceTests" runstate="Runnable" seed="1326382754" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.010651" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1996" name="AcceptingFeatShowsVisibleArchiveConfirmationAfterBeatArrives(1,&quot;ADDED TO ARCHIVE&quot;)" fullname="ProducerFeatAcceptanceTests.AcceptingFeatShowsVisibleArchiveConfirmationAfterBeatArrives(1,&quot;ADDED TO ARCHIVE&quot;)" methodname="AcceptingFeatShowsVisibleArchiveConfirmationAfterBeatArrives" classname="ProducerFeatAcceptanceTests" runstate="Runnable" seed="295189749" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.001110" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-suite type="ParameterizedMethod" id="2000" name="ArchiveConfirmationUsesTheActualBeatName" fullname="ProducerFeatAcceptanceTests.ArchiveConfirmationUsesTheActualBeatName" classname="ProducerFeatAcceptanceTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.003150" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1998" name="ArchiveConfirmationUsesTheActualBeatName(0,&quot;已加入档案&quot;)" fullname="ProducerFeatAcceptanceTests.ArchiveConfirmationUsesTheActualBeatName(0,&quot;已加入档案&quot;)" methodname="ArchiveConfirmationUsesTheActualBeatName" classname="ProducerFeatAcceptanceTests" runstate="Runnable" seed="973232960" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.001495" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1999" name="ArchiveConfirmationUsesTheActualBeatName(1,&quot;ADDED TO ARCHIVE&quot;)" fullname="ProducerFeatAcceptanceTests.ArchiveConfirmationUsesTheActualBeatName(1,&quot;ADDED TO ARCHIVE&quot;)" methodname="ArchiveConfirmationUsesTheActualBeatName" classname="ProducerFeatAcceptanceTests" runstate="Runnable" seed="2043709763" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000736" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="2005" name="DecliningFeatDoesNotAnnounceOrDeliverTheBeat" fullname="ProducerFeatAcceptanceTests.DecliningFeatDoesNotAnnounceOrDeliverTheBeat" methodname="DecliningFeatDoesNotAnnounceOrDeliverTheBeat" classname="ProducerFeatAcceptanceTests" runstate="Runnable" seed="1281111302" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000734" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="2003" name="FullFilenameAndChineseTitleFitTheExpandedToast" fullname="ProducerFeatAcceptanceTests.FullFilenameAndChineseTitleFitTheExpandedToast" classname="ProducerFeatAcceptanceTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.004530" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="2001" name="FullFilenameAndChineseTitleFitTheExpandedToast(0)" fullname="ProducerFeatAcceptanceTests.FullFilenameAndChineseTitleFitTheExpandedToast(0)" methodname="FullFilenameAndChineseTitleFitTheExpandedToast" classname="ProducerFeatAcceptanceTests" runstate="Runnable" seed="477654439" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.002581" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2002" name="FullFilenameAndChineseTitleFitTheExpandedToast(1)" fullname="ProducerFeatAcceptanceTests.FullFilenameAndChineseTitleFitTheExpandedToast(1)" methodname="FullFilenameAndChineseTitleFitTheExpandedToast" classname="ProducerFeatAcceptanceTests" runstate="Runnable" seed="2029532759" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000947" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="2004" name="MissingBeatDoesNotAnnounceSuccessfulDelivery" fullname="ProducerFeatAcceptanceTests.MissingBeatDoesNotAnnounceSuccessfulDelivery" methodname="MissingBeatDoesNotAnnounceSuccessfulDelivery" classname="ProducerFeatAcceptanceTests" runstate="Runnable" seed="1149225802" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000850" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+      </test-suite>
+      <test-suite type="TestFixture" id="2139" name="TaskLyricRelevancePolicyTests" fullname="TaskLyricRelevancePolicyTests" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" testcasecount="14" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.006839" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="2141" name="APassingAudioScoreStillFallsToDWhenTheSongIsOffBrief" fullname="TaskLyricRelevancePolicyTests.APassingAudioScoreStillFallsToDWhenTheSongIsOffBrief" methodname="APassingAudioScoreStillFallsToDWhenTheSongIsOffBrief" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="1101963165" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.002159" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="2140" name="CompletelyUnrelatedLyricsCannotReachB" fullname="TaskLyricRelevancePolicyTests.CompletelyUnrelatedLyricsCannotReachB" methodname="CompletelyUnrelatedLyricsCannotReachB" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="1810313035" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000529" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="2152" name="EnglishLyricsAreScoredAgainstTheSameTaskMeaning" fullname="TaskLyricRelevancePolicyTests.EnglishLyricsAreScoredAgainstTheSameTaskMeaning" methodname="EnglishLyricsAreScoredAgainstTheSameTaskMeaning" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="1384407484" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000150" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="2154" name="HighRelevanceDoesNotArtificiallyCapAStrongSong" fullname="TaskLyricRelevancePolicyTests.HighRelevanceDoesNotArtificiallyCapAStrongSong" methodname="HighRelevanceDoesNotArtificiallyCapAStrongSong" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="607250476" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000092" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="2153" name="MerelyRepeatingTheRequiredPhraseDoesNotEarnB" fullname="TaskLyricRelevancePolicyTests.MerelyRepeatingTheRequiredPhraseDoesNotEarnB" methodname="MerelyRepeatingTheRequiredPhraseDoesNotEarnB" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="1878310379" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000150" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="2151" name="OnBriefChineseLyricsClearThePassingRelevanceBand" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.002031" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="2142" name="OnBriefChineseLyricsClearThePassingRelevanceBand(0,&quot;灯还亮着 证明我们还活着 名字和声音从地下室继续传播&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(0,&quot;灯还亮着 证明我们还活着 名字和声音从地下室继续传播&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="999031465" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000119" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2143" name="OnBriefChineseLyricsClearThePassingRelevanceBand(1,&quot;那年地下室的灯光和旧墙 记得街区过去的故事&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(1,&quot;那年地下室的灯光和旧墙 记得街区过去的故事&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="1182139207" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000064" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2144" name="OnBriefChineseLyricsClearThePassingRelevanceBand(2,&quot;现在两手空空 以后我要站上舞台 亲手证明我的梦想&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(2,&quot;现在两手空空 以后我要站上舞台 亲手证明我的梦想&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="405861082" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000070" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2145" name="OnBriefChineseLyricsClearThePassingRelevanceBand(3,&quot;钥匙和外套留在房间 照片提醒我那段回忆还没放下&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(3,&quot;钥匙和外套留在房间 照片提醒我那段回忆还没放下&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="1408608573" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000081" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2146" name="OnBriefChineseLyricsClearThePassingRelevanceBand(5,&quot;别担心妈妈 我很好 欠下的房租和坏消息等成功以后再说&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(5,&quot;别担心妈妈 我很好 欠下的房租和坏消息等成功以后再说&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="407931917" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000105" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2147" name="OnBriefChineseLyricsClearThePassingRelevanceBand(6,&quot;不要香菜 外卖员别拉黑我 这单迟到我还在门口等你回来&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(6,&quot;不要香菜 外卖员别拉黑我 这单迟到我还在门口等你回来&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="1209012223" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000059" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2148" name="OnBriefChineseLyricsClearThePassingRelevanceBand(7,&quot;便利店凌晨停电 最后一根烤肠还在发光 这是史诗般的告别&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(7,&quot;便利店凌晨停电 最后一根烤肠还在发光 这是史诗般的告别&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="771707794" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000052" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2149" name="OnBriefChineseLyricsClearThePassingRelevanceBand(8,&quot;再睡五分钟 闹钟和早晨都是敌人 今天迟到不是我的错&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(8,&quot;再睡五分钟 闹钟和早晨都是敌人 今天迟到不是我的错&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="777763853" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000073" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="2150" name="OnBriefChineseLyricsClearThePassingRelevanceBand(9,&quot;现金还是扫码 二十元预算也要让Logo和品牌听起来很贵&quot;)" fullname="TaskLyricRelevancePolicyTests.OnBriefChineseLyricsClearThePassingRelevanceBand(9,&quot;现金还是扫码 二十元预算也要让Logo和品牌听起来很贵&quot;)" methodname="OnBriefChineseLyricsClearThePassingRelevanceBand" classname="TaskLyricRelevancePolicyTests" runstate="Runnable" seed="756518946" result="Passed" start-time="2026-08-28 17:53:05Z" end-time="2026-08-28 17:53:05Z" duration="0.000058" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+            <output><![CDATA[Saving results to: /Users/axis/Library/Application Support/AFTERBLUE RECORDS/Show Me The Rap/TestResults.xml
+]]></output>
+          </test-case>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

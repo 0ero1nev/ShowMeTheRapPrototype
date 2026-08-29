@@ -10,6 +10,15 @@ using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private static Rect BeatKitSoundControlRect()
+        => BeatPlateRect(976f, 766f, 195f, 145f);
+
+    private static Rect BeatMelodySoundControlRect()
+        => BeatPlateRect(1173f, 766f, 195f, 145f);
+
+    private static Rect BeatSampleSoundButtonRect()
+        => BeatPlateRect(1433f, 300f, 194f, 38f);
+
     private void DrawBeat()
     {
         HandleBeatPadGuiInput();
@@ -44,7 +53,7 @@ public sealed partial class ShowMeTheRapDemo
             // The V4 layout removed the old top-row sampler button while the
             // recorder itself remained intact. Keep its launcher on the
             // Melody module so recording a personal sound stays discoverable.
-            var sampleButton = BeatPlateRect(1433f, 300f, 194f, 38f);
+            var sampleButton = BeatSampleSoundButtonRect();
             if (DrawCustomSamplerLauncher(sampleButton))
                 OpenCustomMelodyRecorder();
         }
@@ -99,9 +108,12 @@ public sealed partial class ShowMeTheRapDemo
             : SettingsText(
                 "KIT // 鼓组音色\n当前：初始鼓组\n完成第一首歌后可以找到新的旧鼓组音色。",
                 "KIT // DRUM SOUND\nCURRENT: STARTER KIT\nFinish the first song to discover another drum sound.");
-        if (DrawPlateKnobControl(BeatPlateRect(976f, 766f, 195f, 145f),
+        if (DrawPlateKnobControl(BeatKitSoundControlRect(),
                 arrangementLocked || oldSchoolDrumKitEquipped ? beatRose : beatIce, kitTooltip))
+        {
+            AcknowledgeBeatSoundGuide();
             CycleDrumKit();
+        }
         DrawBeatLocalizedHardwareCaption(
             BeatPlateRect(1039f, 774f, 78f, 27f),
             Loc("beat.control.kit"), Color.white, 12);
@@ -111,9 +123,10 @@ public sealed partial class ShowMeTheRapDemo
             $"MELODY // Instrument sound\nCurrent: {MelodyInstrumentPanelName()}\n" +
             "Click to change the instrument playing your melody. Your placed notes stay where they are.");
         GUI.enabled = controlsWereEnabled && !arrangementLocked;
-        if (DrawPlateKnobControl(BeatPlateRect(1173f, 766f, 195f, 145f),
+        if (DrawPlateKnobControl(BeatMelodySoundControlRect(),
                 beatIce, melodyTooltip))
         {
+            AcknowledgeBeatSoundGuide();
             CycleMelodyInstrument();
             status = $"MELODY · {MelodyInstrumentPanelName()} · SOLO PREVIEW";
         }
@@ -201,9 +214,12 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
+    private static Rect BeatMelodyRecordButtonRect()
+        => BeatPlateRect(716f, 780f, 246f, 116f);
+
     private void DrawMelodyPadRecordControl()
     {
-        var rect = BeatPlateRect(716f, 780f, 246f, 116f);
+        var rect = BeatMelodyRecordButtonRect();
         var tooltip = SettingsText(
             melodyPadMode
                 ? "停止录制，并把数字键演奏写入 16 格旋律面板。"
@@ -455,7 +471,7 @@ public sealed partial class ShowMeTheRapDemo
         DrawCustomSamplerRecordLabel(drawn,
             SettingsText("采样声音", "SAMPLE SOUND"));
         GUI.color = Color.white;
-        return GUI.Button(rect, new GUIContent("",
+        return UiButton(rect, new GUIContent("",
             SettingsText(
                 "录制一个声音，自动生成 5 个旋律音高。",
                 "Record one sound and map it across 5 melody pitches.")),
@@ -464,6 +480,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void OpenCustomMelodyRecorder()
     {
+        AcknowledgeBeatSampleGuide();
         customMelodyRecorderOpen = true;
         customMelodyRecorderError = false;
         customMelodyRecorderStatus = SettingsText(
@@ -683,10 +700,26 @@ public sealed partial class ShowMeTheRapDemo
             DrawCustomSamplerRecordLabel(rect, label);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, new GUIContent("", label), GUIStyle.none);
+        return UiButton(rect, new GUIContent("", label), GUIStyle.none);
     }
 
     private void DrawCustomSamplerRecordLabel(Rect rect, string label)
+    {
+        var labelRect = CustomSamplerRecordLabelRect(rect);
+        var labelStyle = CustomSamplerRecordLabelStyle(rect, label);
+        GUI.color = Color.white;
+        GUI.Label(labelRect, label, labelStyle);
+    }
+
+    private static Rect CustomSamplerRecordLabelRect(Rect rect)
+    {
+        // Keep the lettering between the record lamp and the raised right rim.
+        return new Rect(rect.x + rect.width * .30f,
+            rect.y + rect.height * .18f, rect.width * .60f,
+            rect.height * .64f);
+    }
+
+    private GUIStyle CustomSamplerRecordLabelStyle(Rect rect, string label)
     {
         var labelStyle = new GUIStyle(beatButtonLabelStyle)
         {
@@ -699,10 +732,15 @@ public sealed partial class ShowMeTheRapDemo
             padding = new RectOffset(0, 0, 0, 0),
             normal = { textColor = new Color(.16f, .025f, .055f, .98f) }
         };
-        GUI.color = Color.white;
-        GUI.Label(new Rect(rect.x + rect.width * .30f,
-            rect.y + rect.height * .18f, rect.width * .66f,
-            rect.height * .64f), label, labelStyle);
+        var labelRect = CustomSamplerRecordLabelRect(rect);
+        var content = new GUIContent(label);
+        // This key is also reused by the much smaller Beat-page launcher.
+        // Fit the complete localized caption instead of relying on clipping.
+        while (labelStyle.fontSize > 8 &&
+               (labelStyle.CalcSize(content).x > labelRect.width ||
+                labelStyle.CalcSize(content).y > labelRect.height))
+            labelStyle.fontSize--;
+        return labelStyle;
     }
 
     private void StartCustomMelodyRecording()
@@ -1025,7 +1063,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void SaveCustomMelodySample(int slot)
     {
-        if (slot < 0 || slot >= CustomMelodySlotCount ||
+        if (suppressCareerSaveForTitleReload || slot < 0 || slot >= CustomMelodySlotCount ||
             customMelodySamples[slot] == null) return;
         try
         {
@@ -1205,7 +1243,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool DrawBakedVolumeStepButton(Rect rect, string tooltip)
     {
         var hovered = GUI.enabled && rect.Contains(Event.current.mousePosition);
-        var clicked = GUI.Button(rect, new GUIContent("", tooltip),
+        var clicked = UiButton(rect, new GUIContent("", tooltip),
             GUIStyle.none);
         if (hovered)
         {
@@ -1509,7 +1547,7 @@ public sealed partial class ShowMeTheRapDemo
         // at runtime over the language-neutral plate.
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect,
+        return UiButton(rect,
             string.IsNullOrEmpty(tooltip)
                 ? GUIContent.none
                 : new GUIContent("", tooltip), GUIStyle.none);
@@ -1536,7 +1574,7 @@ public sealed partial class ShowMeTheRapDemo
             secondLineRect.width, secondLineRect.height), secondLine, beatHardwareSmallLabelStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
     private void DrawBeatLocalizedHardwareCaption(Rect rect, string label,
@@ -1599,7 +1637,7 @@ public sealed partial class ShowMeTheRapDemo
             UseHandCursor(rect);
         }
         GUI.color = Color.white;
-        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        return UiButton(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
     private bool DrawBeatModeTab(Rect rect, string label, bool selected)
@@ -1617,7 +1655,7 @@ public sealed partial class ShowMeTheRapDemo
             label, beatButtonLabelStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
     private bool DrawBeatHardwareButton(Rect rect, string label, bool selected)
@@ -1643,11 +1681,41 @@ public sealed partial class ShowMeTheRapDemo
             label, beatButtonLabelStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return UiButton(rect, GUIContent.none, GUIStyle.none);
+    }
+
+    private string BeatDrumDisplayName(int track)
+    {
+        return Loc(track == 0 ? "beat.drum.kick" :
+            track == 1 ? "beat.drum.snare" : "beat.drum.hihat");
+    }
+
+    private void DrawBeatDrumHeaderLabels()
+    {
+        var labelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 13,
+            fontStyle = FontStyle.Normal,
+            padding = new RectOffset(0, 0, 0, 0),
+            normal = { textColor = Color.white }
+        };
+        for (var track = 0; track < 3; track++)
+        {
+            var x = track == 0 ? 104f : track == 1 ? 310f : 530f;
+            var label = BeatPlateRect(x, 317f, 110f, 34f);
+            // Cover only the baked English letters with an unlettered piece
+            // of the same rail. Preserve the drum icons and border artwork.
+            DrawBeatPlateCrop(label, new Rect(700f, 317f, 110f, 34f));
+            GUI.color = Color.white;
+            GUI.Label(label, BeatDrumDisplayName(track), labelStyle);
+        }
+        GUI.color = Color.white;
     }
 
     private void DrawBeatDrumRack(Rect rack)
     {
+        DrawBeatDrumHeaderLabels();
         var visibleTracks = new[] { 0, 1, 2 };
         const float padStartSourceX = 99f;
         const float padPitchSource = 52.8f;
@@ -1750,7 +1818,6 @@ public sealed partial class ShowMeTheRapDemo
             whiteTexture);
 
         var keys = new[] { "J", "K", "L" };
-        var sounds = new[] { "KICK", "SNARE", "HI-HAT" };
         var colors = new[] { beatRose, beatLavender, beatIce };
         for (var index = 0; index < keys.Length; index++)
         {
@@ -1782,7 +1849,7 @@ public sealed partial class ShowMeTheRapDemo
             };
             GUI.Label(new Rect(key.xMax + 9f, item.y,
                 item.width - key.width - 9f, item.height),
-                sounds[index], soundStyle);
+                BeatDrumDisplayName(index), soundStyle);
         }
         GUI.color = Color.white;
     }
@@ -2293,7 +2360,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        return UiButton(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
     private void DrawPlateVolumeControl(int shownRow, int track)
@@ -2369,7 +2436,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        return UiButton(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
     private void DrawBeatVolumeKnob(Rect rect, int track)
@@ -2460,6 +2527,18 @@ public sealed partial class ShowMeTheRapDemo
         GUILayout.Space(5);
     }
 
+    private string MelodyPitchRowLabel(int row)
+    {
+        switch (row)
+        {
+            case 0: return Loc("beat.pitch.airy.label");
+            case 1: return Loc("beat.pitch.bright.label");
+            case 2: return Loc("beat.pitch.steady.label");
+            case 3: return Loc("beat.pitch.dark.label");
+            default: return Loc("beat.pitch.deep.label");
+        }
+    }
+
     private void DrawMelodyRoll(Rect panel)
     {
         var grid = BeatPlateRect(1128f, 343f, 499f, 367f);
@@ -2472,10 +2551,6 @@ public sealed partial class ShowMeTheRapDemo
         // the note grid (source X 1098..1166). Keep the label bounds identical
         // to that strip so longer words such as BRIGHT stay inside the frame.
         var labelColumn = BeatPlateRect(1040f, 343f, 88f, 367f);
-        var pitchLabels = new[]
-        {
-            "5 AIRY", "4 BRIGHT", "3 STEADY", "2 DARK", "1 DEEP"
-        };
         var pitchLabelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             alignment = TextAnchor.MiddleCenter,
@@ -2505,7 +2580,7 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = new Color(.012f, .014f, .026f, .98f);
             GUI.DrawTexture(labelRect, whiteTexture);
             GUI.color = new Color(.78f, .56f, .92f, .96f);
-            GUI.Label(labelRect, pitchLabels[row], pitchLabelStyle);
+            GUI.Label(labelRect, MelodyPitchRowLabel(row), pitchLabelStyle);
             var hovered = rowRect.Contains(Event.current.mousePosition);
             if (hovered)
             {

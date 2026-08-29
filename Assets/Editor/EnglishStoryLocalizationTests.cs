@@ -3,6 +3,25 @@ using NUnit.Framework;
 
 public sealed class EnglishStoryLocalizationTests
 {
+    [TestCase("boss", "老板 // UNDERGO", "BOSS // UNDERGO")]
+    [TestCase("moon", "DJ 老麦", "DJ MIKE")]
+    [TestCase("blockfm", "街区电台", "BLOCK FM")]
+    [TestCase("vanta", "黑墨", "VANTA")]
+    [TestCase("listener", "@凌晨两点在线", "@LASTSEEN_2AM")]
+    [TestCase("unknown", "陌生号码", "UNKNOWN")]
+    [TestCase("feya", "菲娅", "FEYA")]
+    [TestCase("challenge", "热榜小子", "KID VIRAL")]
+    [TestCase("emo", "心碎到永久", "xXemo4everXx")]
+    [TestCase("producer", "@808档案室", "@808ARCHIVE")]
+    [TestCase("radio", "@负一层电台", "@B1MENT RADIO")]
+    public void ContactNamesUseTheApprovedChineseAndEnglishNames(
+        string contact, string chinese, string english)
+    {
+        var key = "contact." + contact + ".name";
+        Assert.That(GameLocalization.Get(GameUiLanguage.Chinese, key), Is.EqualTo(chinese));
+        Assert.That(GameLocalization.Get(GameUiLanguage.English, key), Is.EqualTo(english));
+    }
+
     [Test]
     public void ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback()
     {

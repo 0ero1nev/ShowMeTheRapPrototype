@@ -42,6 +42,13 @@ def pinyin_final(value: str) -> str:
     for initial in INITIALS:
         if value.startswith(initial) and len(value) > len(initial):
             final = value[len(initial):]
+            # Pinyin writes three different Mandarin vowels as "i". The
+            # retroflex apical vowel in zhi/chi/shi/ri and the alveolar apical
+            # vowel in zi/ci/si must not rhyme with the ordinary vowel in li.
+            if final == "i" and initial in ("zh", "ch", "sh", "r"):
+                return "ir"
+            if final == "i" and initial in ("z", "c", "s"):
+                return "iz"
             if initial in ("j", "q", "x") and final.startswith("u"):
                 final = "v" + final[1:]
             return {"iu": "iou", "ui": "uei", "un": "uen"}.get(final, final)

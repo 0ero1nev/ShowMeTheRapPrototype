@@ -34,6 +34,10 @@ public sealed partial class ShowMeTheRapDemo
         new List<string>();
     private AudioClip mixAlchemyStartSfxClip;
     private AudioClip mixAlchemyCompleteSfxClip;
+    private AudioSource mixAlchemyCompleteSfxSource;
+    private AudioSource mixDesktopDropSfxSource;
+    private AudioClip mixDesktopSlotDropClip;
+    private AudioClip mixDesktopTrashDropClip;
     private string selectedReleaseMusicFileId = "";
     // -1 = choose a route, 0 = current task, 1 = free release.
     private int releaseRouteSelection = -1;
@@ -56,53 +60,11 @@ public sealed partial class ShowMeTheRapDemo
     private GUIStyle mixAlchemySourceTitleStyle;
     private GUIStyle mixAlchemySourceCountStyle;
     private GUIStyle mixAlchemySourceArrowStyle;
+    private const float MixAlchemySourcePagingWidth = 76f;
 
     private void DrawMix()
     {
-        // This page owns its interaction gating. A disabled state left by the
-        // production flow used to tint every label almost black after a drag.
-        var callerEnabled = GUI.enabled;
-        var callerContentColor = GUI.contentColor;
-        var callerBackgroundColor = GUI.backgroundColor;
-        GUI.enabled = true;
-        GUI.contentColor = Color.white;
-        GUI.backgroundColor = Color.white;
-        EnsureFirstChapterMusicLibrary();
-        EnsureMixAlchemyHeaderStyles();
-        UpdateMixAlchemyRenderProcess();
-        var full = new Rect(18f, 50f, 1144f, 640f);
-        DrawBeatChassisPanel(full, true);
-        GUI.color = new Color(.006f, .009f, .018f, .98f);
-        GUI.DrawTexture(new Rect(full.x + 12f, full.y + 12f,
-            full.width - 24f, full.height - 24f), whiteTexture);
-        GUI.color = Color.white;
-
-        GUI.Label(new Rect(44f, 67f, 520f, 38f),
-            "MIXING ALCHEMY", mixAlchemyHeaderStyle);
-        GUI.Label(new Rect(604f, 72f, 430f, 28f),
-            SettingsText("作品文档 // BEAT · 人声 · MIX",
-                "PROJECT FILES // BEAT · VOCAL · MIX"),
-            mixAlchemyLibraryHeaderStyle);
-        if (DrawProductionExitButton(new Rect(1060f, 64f, 76f, 34f)))
-        {
-            GUI.enabled = callerEnabled;
-            GUI.contentColor = callerContentColor;
-            GUI.backgroundColor = callerBackgroundColor;
-            return;
-        }
-
-        var wasEnabled = GUI.enabled;
-        GUI.enabled = wasEnabled && !mixAlchemyRendering;
-        DrawAlchemySourceRows(new Rect(42f, 112f, 1086f, 252f));
-        DrawAlchemySlots(new Rect(42f, 378f, 1086f, 86f));
-        DrawAlchemyMixControl(new Rect(42f, 482f, 548f, 174f));
-        GUI.enabled = wasEnabled;
-        DrawAlchemyResult(new Rect(626f, 482f, 502f, 174f));
-        DrawAlchemyDragOverlay();
-        GUI.color = Color.white;
-        GUI.enabled = callerEnabled;
-        GUI.contentColor = callerContentColor;
-        GUI.backgroundColor = callerBackgroundColor;
+        DrawMixDesktop();
     }
 
     private void EnsureMixAlchemyHeaderStyles()
@@ -190,7 +152,7 @@ public sealed partial class ShowMeTheRapDemo
                 Mathf.Max(0f, remove.x - row.x - 3f), row.height);
             if (preview.Contains(Event.current.mousePosition))
                 UseHandCursor(preview);
-            if (GUI.Button(preview,
+            if (UiButton(preview,
                     new GUIContent("", SettingsText(
                         "点击试听", "Click to preview")), GUIStyle.none))
             {
@@ -199,7 +161,7 @@ public sealed partial class ShowMeTheRapDemo
             }
             if (remove.Contains(Event.current.mousePosition))
                 UseHandCursor(remove);
-            if (GUI.Button(remove, "×", buttonStyle))
+            if (UiButton(remove, "×", buttonStyle))
             {
                 PlayAlchemyClick(.86f);
                 mixAlchemySlotIds[slot] = "";
@@ -286,7 +248,8 @@ public sealed partial class ShowMeTheRapDemo
                 alignment = TextAnchor.MiddleCenter,
                 clipping = TextClipping.Clip,
                 wordWrap = false,
-                fontSize = 16,
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
                 padding = new RectOffset(0, 0, 0, 0)
             };
 
@@ -298,9 +261,9 @@ public sealed partial class ShowMeTheRapDemo
         mixAlchemySourceArrowStyle.normal.background = null;
         mixAlchemySourceArrowStyle.hover.background = null;
         mixAlchemySourceArrowStyle.active.background = null;
-        mixAlchemySourceArrowStyle.normal.textColor = beatLavender;
-        mixAlchemySourceArrowStyle.hover.textColor = beatIce;
-        mixAlchemySourceArrowStyle.active.textColor = acid;
+        mixAlchemySourceArrowStyle.normal.textColor = Color.white;
+        mixAlchemySourceArrowStyle.hover.textColor = Color.white;
+        mixAlchemySourceArrowStyle.active.textColor = Color.white;
     }
 
     private void DrawAlchemySourceRow(Rect rect, MusicFileType type,
@@ -340,20 +303,17 @@ public sealed partial class ShowMeTheRapDemo
 
         const float cardWidth = 190f;
         const float cardGap = 8f;
-        const float arrowWidth = 24f;
         var cardStride = cardWidth + cardGap;
         var rawContentWidth = files.Count * cardStride + 4f;
         var needsPaging = rawContentWidth > viewport.width;
-        var listViewport = new Rect(viewport.x, viewport.y,
-            viewport.width - (needsPaging ? arrowWidth + 6f : 0f),
-            viewport.height);
+        var listViewport = AlchemySourceListViewport(viewport, needsPaging);
         var maxScroll = Mathf.Max(0f, rawContentWidth - listViewport.width);
         scroll.x = Mathf.Clamp(scroll.x, 0f, maxScroll);
         scroll.y = 0f;
 
         // This row behaves like a compact carousel. A clipped group avoids
-        // Unity's large platform scrollbar; the only navigation control is
-        // the small arrow at the right edge.
+        // Unity's large platform scrollbar. Reserve both navigation buttons so
+        // clipped cards never extend underneath either hit area.
         GUI.BeginGroup(listViewport);
         for (var index = 0; index < files.Count; index++)
         {
@@ -392,23 +352,84 @@ public sealed partial class ShowMeTheRapDemo
 
         if (needsPaging)
         {
-            var arrow = new Rect(viewport.xMax - arrowWidth,
-                viewport.y + 8f, arrowWidth, 38f);
-            if (arrow.Contains(Event.current.mousePosition))
-                UseHandCursor(arrow);
-            if (GUI.Button(arrow,
-                    new GUIContent("▶", SettingsText(
-                        "查看更多素材", "SHOW MORE FILES")),
-                    mixAlchemySourceArrowStyle))
+            if (DrawAlchemySourcePagingButton(
+                    AlchemySourcePagingButtonRect(viewport, true), accent,
+                    true, scroll.x > 0f))
             {
                 PlayAlchemyClick(.94f);
-                // Once the last card is visible, the same single arrow wraps
-                // back to the newest files instead of adding a second button.
-                scroll.x = scroll.x >= maxScroll - 1f
-                    ? 0f
-                    : Mathf.Min(maxScroll, scroll.x + cardStride);
+                scroll.x = AlchemySourcePageOffset(scroll.x, maxScroll, cardStride, true);
+            }
+            if (DrawAlchemySourcePagingButton(
+                    AlchemySourcePagingButtonRect(viewport, false), accent,
+                    false, scroll.x < maxScroll))
+            {
+                PlayAlchemyClick(.94f);
+                scroll.x = AlchemySourcePageOffset(scroll.x, maxScroll, cardStride, false);
             }
         }
+    }
+
+    private static Rect AlchemySourceListViewport(Rect viewport, bool needsPaging)
+    {
+        var inset = needsPaging ? MixAlchemySourcePagingWidth + 10f : 0f;
+        return new Rect(viewport.x + inset, viewport.y,
+            viewport.width - inset * 2f,
+            viewport.height);
+    }
+
+    private static Rect AlchemySourcePagingButtonRect(Rect viewport, bool previous)
+    {
+        return new Rect(previous ? viewport.x : viewport.xMax - MixAlchemySourcePagingWidth,
+            viewport.center.y - 27f, MixAlchemySourcePagingWidth, 54f);
+    }
+
+    private static float AlchemySourcePageOffset(float current, float maximum,
+        float stride, bool previous)
+    {
+        maximum = Mathf.Max(0f, maximum);
+        current = Mathf.Clamp(current, 0f, maximum);
+        return Mathf.Clamp(current + (previous ? -stride : stride), 0f, maximum);
+    }
+
+    private bool DrawAlchemySourcePagingButton(Rect rect, Color accent,
+        bool previous, bool canPage)
+    {
+        var previousColor = GUI.color;
+        var previousEnabled = GUI.enabled;
+        GUI.enabled = previousEnabled && canPage;
+        var hovered = GUI.enabled && rect.Contains(Event.current.mousePosition);
+        var highlight = !GUI.enabled ? new Color(.34f, .32f, .42f) : hovered ? acid : accent;
+        GUI.color = new Color(.015f, .024f, .039f, 1f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(highlight.r, highlight.g, highlight.b,
+            hovered ? .24f : .12f);
+        GUI.DrawTexture(new Rect(rect.x + 2f, rect.y + 2f,
+            rect.width - 4f, rect.height - 4f), whiteTexture);
+        GUI.color = highlight;
+        DrawOutline(rect, hovered ? 3f : 2f);
+
+        // Chunky pixel chevrons stay legible even with the game's bitmap font.
+        // Directions stay fixed; the unavailable end is visibly disabled.
+        for (var chevron = 0; chevron < 2; chevron++)
+        for (var row = 0; row < 7; row++)
+        {
+            var indent = (3 - Mathf.Abs(row - 3)) * 3f;
+            var x = rect.center.x - 15f + chevron * 15f +
+                    (previous ? 9f - indent : indent);
+            GUI.DrawTexture(new Rect(x, rect.y + 7f + row * 3f, 4f, 3f),
+                whiteTexture);
+        }
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + 5f, rect.y + 31f, rect.width - 10f, 18f),
+            previous ? SettingsText("上一页", "PREV") : SettingsText("下一页", "NEXT"),
+            mixAlchemySourceArrowStyle);
+        if (hovered) UseHandCursor(rect);
+        var clicked = UiButton(rect, new GUIContent("", previous
+                ? SettingsText("查看前面的素材", "SHOW PREVIOUS FILES")
+                : SettingsText("查看后面的素材", "SHOW NEXT FILES")), GUIStyle.none);
+        GUI.enabled = previousEnabled;
+        GUI.color = previousColor;
+        return clicked;
     }
 
     private void HandleAlchemySourceCardInput(Rect card, MusicFileData file)
@@ -463,6 +484,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DropAlchemyFileIntoHoveredSlot(string fileId)
     {
+        if (mixAlchemyRendering || settingsOpen || phoneOpen || storeOpen ||
+            MixDesktopDeleteConfirmationOpen() || MusicFileNamingOpen() || MusicLibraryCapacityOpen())
+            return;
+        var file = FindMusicFile(fileId);
+        if (file == null) return;
+        if (TryDropMixDesktopFileInTrash(fileId)) return;
         var targetSlot = -1;
         for (var slot = 0; slot < mixAlchemySlotDropScreenRects.Length; slot++)
         {
@@ -473,7 +500,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         if (targetSlot < 0)
         {
-            status = SettingsText("未装入 · 请拖到下方槽位内",
+            status = SettingsText("未装入 · 请拖到右侧槽位内",
                 "NOT LOADED · DROP THE FILE INSIDE A SLOT");
             return;
         }
@@ -483,8 +510,7 @@ public sealed partial class ShowMeTheRapDemo
             mixAlchemySlotIds[previousSlot] = "";
         mixAlchemySlotIds[targetSlot] = fileId;
         mixAlchemyResult = null;
-        PlayAlchemyClick(1.12f);
-        var file = FindMusicFile(fileId);
+        PlayMixDesktopDropSfx(false);
         status = SettingsText(
             $"已装入槽位 {targetSlot + 1:00} · {file?.displayName}",
             $"LOADED INTO SLOT {targetSlot + 1:00} · {file?.displayName}");
@@ -515,6 +541,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Vector2 CurrentAlchemyPointerScreen()
     {
+        // Use the same IMGUI transform as the drop targets. Input.mousePosition
+        // is Game View-relative in the Editor and can disagree after resizing
+        // or when the renderer is hosted in an EditorWindow.
+        if (Event.current != null)
+            return GUIUtility.GUIToScreenPoint(Event.current.mousePosition);
         var pointer = Input.mousePosition;
         return new Vector2(pointer.x, Screen.height - pointer.y);
     }
@@ -546,7 +577,7 @@ public sealed partial class ShowMeTheRapDemo
             rect.width - 36f, 60f);
         var wasEnabled = GUI.enabled;
         GUI.enabled = wasEnabled && canMix;
-        if (GUI.Button(mixButton,
+        if (UiButton(mixButton,
                 SettingsText("开始混音", "START MIXING"),
                 buttonStyle))
             BeginMixAlchemyRender(inputs);
@@ -580,7 +611,7 @@ public sealed partial class ShowMeTheRapDemo
 
         var y = rect.y + 100f;
         var play = new Rect(rect.x + 16f, y, rect.width - 32f, 48f);
-        if (GUI.Button(play, vocalSource != null && vocalSource.isPlaying
+        if (UiButton(play, vocalSource != null && vocalSource.isPlaying
                 ? "STOP" : "▶ PLAY", buttonStyle))
         {
             PlayAlchemyClick(vocalSource != null && vocalSource.isPlaying
@@ -690,6 +721,18 @@ public sealed partial class ShowMeTheRapDemo
             firstChapterMusicLibrary.Add(existing);
         }
         existing.clip = beatSource.clip;
+        // Capturing a backing track is only provenance when that audio is
+        // actually being saved, never merely because a FEAT task is active.
+        var sourceFile = firstChapterMusicLibrary.Find(file =>
+            file != null && file != existing && file.clip == existing.clip);
+        existing.parentIds = sourceFile != null
+            ? new List<string> { sourceFile.id } : new List<string>();
+        existing.sourceFileIds = MusicFileProvenancePolicy.CollectSources(
+            new[] { sourceFile }, FindMusicFile);
+        existing.emoRapTraits = renderedEmoRapTraits.TryGetValue(existing.clip, out var renderedTraits)
+            ? renderedTraits.Clone() : EmoRapBeatPolicy.ReadTraits(sourceFile ?? existing);
+        existing.vocalEvidence = sourceFile != null ? EnsureMusicVocalEvidence(sourceFile).Clone()
+            : new MusicVocalEvidence { version = 1 };
         existing.bpm = beatBpms[Mathf.Clamp(beatIndex, 0, beatBpms.Length - 1)];
         var hits = 0;
         for (var track = 0; track < 3; track++)
@@ -704,6 +747,18 @@ public sealed partial class ShowMeTheRapDemo
         if (melodyInstrument >= 4) existing.tags.Add("internet");
         existing.genes = new List<AudioGene>();
         MixGeneticsSystem.EnsureSeedGenes(existing);
+        if (BackboardBeatArrangementLocked)
+        {
+            // BACKBOARD is a complete instrumental whose editable pattern is
+            // intentionally empty. Analyze its audio/metadata like any other
+            // imported production instead of manufacturing a zero report.
+            existing.beatProduction = null;
+            existing.beatProduction = BeatProductionScoringPolicy.Analyze(
+                new[] { existing });
+        }
+        else
+            existing.beatProduction = AnalyzeCurrentPatternBeatProduction(
+                existing.clip);
         WriteMusicFileClip(existing);
         SaveFirstChapterMusicLibrary();
     }
@@ -737,6 +792,7 @@ public sealed partial class ShowMeTheRapDemo
         existing.lyricTranscript = transcribedLyrics ?? "";
         existing.lyricDraft = lyrics ?? "";
         existing.lyricTaskIndex = briefIndex;
+        existing.vocalEvidence = CaptureVocalEvidence(existing.id);
         existing.tags = new List<string> { "vocal", "rap" };
         if (vocalIsFallback) existing.tags.Add("weird");
         existing.genes = new List<AudioGene>();
@@ -750,8 +806,24 @@ public sealed partial class ShowMeTheRapDemo
         var file = FindMusicFile(transcribingVocalMusicFileId);
         if (file == null || file.type != MusicFileType.Vocal) return;
         file.lyricTranscript = transcribedLyrics ?? "";
-        file.lyricDraft = lyrics ?? "";
-        file.lyricTaskIndex = briefIndex;
+        // The draft/task were captured when this take was saved; recognition
+        // must not replace them with a later session's notebook.
+        var evidence = EnsureMusicVocalEvidence(file);
+        foreach (var take in evidence.takes)
+        {
+            take.transcript = file.lyricTranscript;
+            take.accuracyAvailable = !string.IsNullOrWhiteSpace(take.draft) &&
+                !string.IsNullOrWhiteSpace(take.transcript);
+            take.accuracy = take.accuracyAvailable ? TextSimilarityScore(take.draft, take.transcript) : 0;
+            if (currentVocalMusicFileId == file.id && file.clip == ActiveVocalClip() && stage != Stage.Release)
+            {
+                take.flow = recordingFlowScore;
+                take.overall = RecordingDnaOverall();
+                take.rhymeHits = flowRhymeHits;
+                take.rhymeAccuracy = flowRhymeAccuracy;
+            }
+        }
+        SyncVocalEvidenceToDescendants(file);
         SaveFirstChapterMusicLibrary();
     }
 
@@ -800,24 +872,121 @@ public sealed partial class ShowMeTheRapDemo
             .Where(file => file != null)
             .ToList();
         mixAlchemyPendingInputIds.Clear();
-        PlayMixAlchemyProcessSfx(true);
         RenderMixAlchemyResult(inputs);
     }
 
     private void PlayAlchemyClick(float pitch)
     {
+        StopUiButtonSfxLayer();
         PlayReleaseSfx(releaseTickClip, pitch, .34f);
+    }
+
+    private void PlayMixDesktopDropSfx(bool trash)
+    {
+        // Dedicated, cached clips make drop feedback independent of the release
+        // tick's initialization and of music/source-preview playback.
+        if (trash && mixDesktopTrashDropClip == null)
+            mixDesktopTrashDropClip = BuildMixDesktopDropSfx(true);
+        // Hot reload can retain the old synthesized clip in an open session.
+        if (!trash && (mixDesktopSlotDropClip == null ||
+            mixDesktopSlotDropClip.name != "Mixer Slot Drop - Soft Tap"))
+            mixDesktopSlotDropClip = BuildMixDesktopDropSfx(false);
+        if (mixDesktopDropSfxSource == null)
+            mixDesktopDropSfxSource = gameObject.AddComponent<AudioSource>();
+        StopUiButtonSfxLayer();
+        if (releaseSfxSource != null) releaseSfxSource.Stop();
+        mixDesktopDropSfxSource.Stop();
+        mixDesktopDropSfxSource.enabled = true;
+        mixDesktopDropSfxSource.mute = false;
+        mixDesktopDropSfxSource.playOnAwake = false;
+        mixDesktopDropSfxSource.loop = false;
+        mixDesktopDropSfxSource.spatialBlend = 0f;
+        mixDesktopDropSfxSource.ignoreListenerPause = true;
+        mixDesktopDropSfxSource.priority = 8;
+        mixDesktopDropSfxSource.pitch = 1f;
+        mixDesktopDropSfxSource.volume = trash ? .76f : .52f;
+        mixDesktopDropSfxSource.clip = trash ? mixDesktopTrashDropClip : mixDesktopSlotDropClip;
+        // Inactive editor fixtures can inspect routing without emitting warnings.
+        if (mixDesktopDropSfxSource.gameObject.activeInHierarchy)
+            mixDesktopDropSfxSource.Play();
+    }
+
+    private static AudioClip BuildMixDesktopDropSfx(bool trash)
+    {
+        if (!trash) return BuildMixDesktopSlotDropSfx();
+        const int sampleRate = 44100;
+        const float duration = .24f;
+        var samples = new float[Mathf.RoundToInt(sampleRate * duration)];
+        var phase = 0f;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var time = i / (float)sampleRate;
+            var progress = i / (float)(samples.Length - 1);
+            // Keep the existing descending trash cue unchanged.
+            var frequency = Mathf.Lerp(780f, 180f, progress);
+            phase += frequency * Mathf.PI * 2f / sampleRate;
+            var attack = Mathf.SmoothStep(0f, 1f, time / .005f);
+            var release = Mathf.SmoothStep(0f, 1f, (samples.Length - 1 - i) / (sampleRate * .025f));
+            var tone = (Mathf.Sin(phase) + .14f * Mathf.Sin(phase * 2f)) / 1.14f;
+            samples[i] = tone * attack * release * Mathf.Exp(-time * 4f) * .44f;
+        }
+        var clip = AudioClip.Create("Mixer Trash Drop",
+            samples.Length, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private static AudioClip BuildMixDesktopSlotDropSfx()
+    {
+        const int sampleRate = 44100;
+        const float duration = .075f;
+        var samples = new float[Mathf.RoundToInt(sampleRate * duration)];
+        var random = new System.Random(7319);
+        var softenedNoise = 0f;
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var time = i / (float)sampleRate;
+            var attack = Mathf.SmoothStep(0f, 1f, time / .0015f);
+            var release = Mathf.SmoothStep(0f, 1f,
+                (samples.Length - 1 - i) / (sampleRate * .012f));
+            softenedNoise = Mathf.Lerp(softenedNoise,
+                (float)random.NextDouble() * 2f - 1f, .16f);
+            // A damped contact sound: brief low body and a soft surface tick.
+            // Fixed frequencies, no rising chirp, ringing tail or reverb.
+            var body = Mathf.Sin(time * 240f * Mathf.PI * 2f) * Mathf.Exp(-time * 100f) * .32f;
+            var tick = Mathf.Sin(time * 1240f * Mathf.PI * 2f) * Mathf.Exp(-time * 150f) * .09f;
+            var texture = softenedNoise * Mathf.Exp(-time * 190f) * .12f;
+            samples[i] = (body + tick + texture) * attack * release;
+        }
+        var clip = AudioClip.Create("Mixer Slot Drop - Soft Tap", samples.Length, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
     }
 
     private void PlayMixAlchemyProcessSfx(bool complete)
     {
         if (complete)
         {
+            // Use one short, deterministic confirmation instead of the legacy
+            // scrambled MP3 / four-strike fallback. Stop the process tick tail
+            // before the result lands so the two cues cannot collide.
+            StopUiButtonSfxLayer();
+            if (releaseSfxSource != null) releaseSfxSource.Stop();
             if (mixAlchemyCompleteSfxClip == null)
-                mixAlchemyCompleteSfxClip = LoadBundledAudioClip(
-                    "Audio/UI/MixAlchemyComplete") ??
-                    BuildMixAlchemyProcessSfx(true);
-            PlayReleaseSfx(mixAlchemyCompleteSfxClip, 1f, .82f);
+                mixAlchemyCompleteSfxClip = BuildMixAlchemyProcessSfx(true);
+            if (mixAlchemyCompleteSfxSource == null)
+                mixAlchemyCompleteSfxSource = gameObject.AddComponent<AudioSource>();
+            mixAlchemyCompleteSfxSource.Stop();
+            mixAlchemyCompleteSfxSource.enabled = true;
+            mixAlchemyCompleteSfxSource.mute = false;
+            mixAlchemyCompleteSfxSource.playOnAwake = false;
+            mixAlchemyCompleteSfxSource.loop = false;
+            mixAlchemyCompleteSfxSource.spatialBlend = 0f;
+            mixAlchemyCompleteSfxSource.ignoreListenerPause = true;
+            mixAlchemyCompleteSfxSource.priority = 8;
+            mixAlchemyCompleteSfxSource.pitch = 1f;
+            mixAlchemyCompleteSfxSource.volume = .64f;
+            mixAlchemyCompleteSfxSource.PlayOneShot(mixAlchemyCompleteSfxClip);
             return;
         }
 
@@ -828,12 +997,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private static AudioClip BuildMixAlchemyProcessSfx(bool complete)
     {
+        if (complete) return BuildMixAlchemyCompletionSfx();
         const int sampleRate = 22050;
-        var duration = complete ? .72f : .58f;
+        const float duration = .58f;
         var sampleCount = Mathf.RoundToInt(sampleRate * duration);
         var samples = new float[sampleCount];
         var filteredNoise = 0f;
-        var random = new System.Random(complete ? 9041 : 4177);
+        var random = new System.Random(4177);
 
         for (var index = 0; index < sampleCount; index++)
         {
@@ -841,46 +1011,58 @@ public sealed partial class ShowMeTheRapDemo
             var progress = index / (float)sampleCount;
             var attack = Mathf.Clamp01(time / .012f);
             var release = Mathf.Pow(Mathf.Clamp01(1f - progress), 1.5f);
-            float signal;
-
-            if (!complete)
-            {
-                // A low machine ignition followed by a rising digital scan.
-                var sweep = Mathf.Lerp(105f, 760f,
-                    Mathf.SmoothStep(0f, 1f, progress));
-                var square = Mathf.Sin(time * sweep * Mathf.PI * 2f) >= 0f
-                    ? 1f : -1f;
-                var noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                filteredNoise += (noise - filteredNoise) * .09f;
-                var pulse = Mathf.Sin(time * 18f * Mathf.PI * 2f) > .15f
-                    ? 1f : .28f;
-                signal = (Mathf.Sin(time * sweep * Mathf.PI * 2f) * .55f +
+            // Preserve the existing start cue; only the completion changes.
+            var sweep = Mathf.Lerp(105f, 760f,
+                Mathf.SmoothStep(0f, 1f, progress));
+            var square = Mathf.Sin(time * sweep * Mathf.PI * 2f) >= 0f
+                ? 1f : -1f;
+            var noise = (float)(random.NextDouble() * 2.0 - 1.0);
+            filteredNoise += (noise - filteredNoise) * .09f;
+            var pulse = Mathf.Sin(time * 18f * Mathf.PI * 2f) > .15f
+                ? 1f : .28f;
+            var signal = (Mathf.Sin(time * sweep * Mathf.PI * 2f) * .55f +
                           square * .16f + filteredNoise * .22f) * pulse;
-            }
-            else
-            {
-                // Three ascending locks followed by a bright rendered-master hit.
-                var strike = Mathf.Min(3, Mathf.FloorToInt(time / .145f));
-                var local = time - strike * .145f;
-                var frequency = new[] { 440f, 590f, 760f, 1040f }[strike];
-                var strikeEnvelope = Mathf.Clamp01(local / .004f) *
-                                     Mathf.Exp(-local * (strike == 3 ? 8f : 18f));
-                signal = (Mathf.Sin(local * frequency * Mathf.PI * 2f) * .66f +
-                          Mathf.Sin(local * frequency * 2.01f * Mathf.PI * 2f) * .22f +
-                          Mathf.Sin(local * frequency * .5f * Mathf.PI * 2f) * .12f) *
-                         strikeEnvelope;
-                release = 1f;
-            }
 
             samples[index] = signal * attack * release * .48f;
         }
 
-        var clip = AudioClip.Create(complete
-                ? "Mixer Render Complete SFX"
-                : "Mixer Process Start SFX",
+        var clip = AudioClip.Create("Mixer Process Start SFX",
             sampleCount, 1, sampleRate, false);
         clip.SetData(samples, 0);
         return clip;
+    }
+
+    private static AudioClip BuildMixAlchemyCompletionSfx()
+    {
+        const int sampleRate = 44100;
+        const float duration = .40f;
+        var samples = new float[Mathf.RoundToInt(sampleRate * duration)];
+        for (var index = 0; index < samples.Length; index++)
+        {
+            var time = index / (float)sampleRate;
+            // Two warm notes a perfect fifth apart, with overlapping natural
+            // decays. No noise, detuning, pitch sweep or hard envelope resets.
+            var first = MixCompletionNote(time, 523.251f, .24f);
+            var second = MixCompletionNote(time - .10f, 784.0f, .30f);
+            var fadeOut = Mathf.SmoothStep(0f, 1f,
+                (samples.Length - 1 - index) / (sampleRate * .06f));
+            samples[index] = (first * .30f + second * .34f) * fadeOut;
+        }
+        var clip = AudioClip.Create("Mixer Complete - Soft Double Chime",
+            samples.Length, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private static float MixCompletionNote(float time, float frequency,
+        float duration)
+    {
+        if (time <= 0f || time >= duration) return 0f;
+        var attack = Mathf.SmoothStep(0f, 1f, time / .012f);
+        var release = Mathf.SmoothStep(0f, 1f, (duration - time) / .08f);
+        var phase = time * frequency * Mathf.PI * 2f;
+        return (Mathf.Sin(phase) + Mathf.Sin(phase * 2f) * .08f) *
+               attack * release * Mathf.Exp(-time * 11f);
     }
 
     private void CancelMixAlchemyRender()
@@ -929,7 +1111,9 @@ public sealed partial class ShowMeTheRapDemo
         mixAlchemyResult = new MusicFileData
         {
             id = id,
-            displayName = UniqueMusicFileName(analysis.fileName),
+            displayName = UniqueMusicFileName(
+                GameLocalization.LocalizeGeneratedMixFileName(
+                    CurrentUiLanguage(), analysis.fileName)),
             type = MusicFileType.FullMix,
             bpm = inputs[analysis.anchorIndex].bpm,
             energy = analysis.energy,
@@ -939,8 +1123,13 @@ public sealed partial class ShowMeTheRapDemo
             generation = analysis.generation,
             genes = analysis.genes.Select(gene => gene.Clone()).ToList(),
             parentIds = new List<string>(analysis.parentIds),
+            sourceFileIds = MusicFileProvenancePolicy.CollectSources(inputs,
+                FindMusicFile),
             mixQuality = analysis.quality,
             mixArchetype = analysis.archetype,
+            beatProduction = BuildBeatProductionScore(inputs),
+            emoRapTraits = EmoRapBeatPolicy.Inherit(inputs, analysis),
+            vocalEvidence = BuildMixedVocalEvidence(inputs),
             tags = new List<string>(analysis.resultTags),
             lyricTranscript = string.Join("\n", inheritedTranscripts),
             lyricDraft = string.Join("\n", inheritedDrafts),
@@ -949,6 +1138,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         WriteMusicFileClip(mixAlchemyResult);
         BeginMusicFileNaming(mixAlchemyResult, 3);
+        PlayMixAlchemyProcessSfx(true);
     }
 
     private void SaveAlchemyResult()
@@ -956,6 +1146,7 @@ public sealed partial class ShowMeTheRapDemo
         if (mixAlchemyResult == null) return;
         if (FindMusicFile(mixAlchemyResult.id) == null)
             firstChapterMusicLibrary.Add(mixAlchemyResult);
+        EnsureMusicFileAlbumCover(mixAlchemyResult);
         SaveFirstChapterMusicLibrary();
         status = SettingsText($"已保存到文件库 · {mixAlchemyResult.displayName}",
             $"SAVED TO LIBRARY · {mixAlchemyResult.displayName}");
@@ -995,6 +1186,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void OpenReleaseTerminalForMix(MusicFileData file)
     {
+        RememberVisibleLegacyRelease();
         // Task release is the default route. The player can still switch to
         // Free Release, but never has to clear an extra route-selection gate.
         selectedReleaseMusicFileId = "";
@@ -1007,6 +1199,7 @@ public sealed partial class ShowMeTheRapDemo
         releaseSequenceStartedAt = -100f;
         releaseSequenceCueMask = 0;
         releaseVisibleCommentCount = 0;
+        releaseScoreAcknowledged = false;
         releaseResultAcknowledged = false;
         stage = Stage.Release;
         status = SettingsText("已默认选择发行任务曲 · 请选择混音成品",
@@ -1039,6 +1232,11 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (file == null || !visited.Add(file.id ?? "")) return "";
         var direct = transcript ? file.lyricTranscript : file.lyricDraft;
+        if (file.vocalEvidence != null)
+        {
+            var savedText = VocalEvidenceText(file.vocalEvidence, transcript);
+            if (!string.IsNullOrWhiteSpace(savedText)) return savedText;
+        }
         if (!string.IsNullOrWhiteSpace(direct)) return direct;
         if (file.parentIds == null || file.parentIds.Count == 0) return "";
         return string.Join("\n", file.parentIds
@@ -1134,15 +1332,118 @@ public sealed partial class ShowMeTheRapDemo
         if (storeMixerBeatClips[slot] != null)
             return storeMixerBeatClips[slot];
         var resourcePath = storeMixerBeatResources[slot];
+        var clip = LoadStoreMixerBeatAsset(resourcePath);
+        var ownsClip = false;
+        var companionPath = StoreMixerBeatCompanionResource(slot);
+        if (!string.IsNullOrEmpty(companionPath))
+        {
+            var companion = LoadStoreMixerBeatAsset(companionPath);
+            // An Organic Session product represents the advertised two-stem
+            // composition. Never silently preview or sell only half the kit.
+            if (clip == null || companion == null) return null;
+            clip = MixStoreBeatStems(clip, companion,
+                storeMixerBeatFileNames[slot]);
+            ownsClip = clip != null;
+        }
+
+        var normalized = NormalizeQuietStoreBeat(clip, out var ownsNormalized);
+        if (ownsClip && normalized != clip && clip != null) Destroy(clip);
+        storeMixerBeatClips[slot] = normalized;
+        storeMixerBeatClipOwned[slot] = ownsClip || ownsNormalized;
+        return storeMixerBeatClips[slot];
+    }
+
+    private static AudioClip LoadStoreMixerBeatAsset(string resourcePath)
+    {
         var clip = Resources.Load<AudioClip>(resourcePath);
 #if UNITY_EDITOR
         if (clip == null)
-            clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(
-                $"Assets/Resources/{resourcePath}.mp3");
+        {
+            var extensions = new[] { ".wav", ".mp3", ".aiff", ".ogg" };
+            for (var index = 0; index < extensions.Length && clip == null; index++)
+                clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>(
+                    $"Assets/Resources/{resourcePath}{extensions[index]}");
+        }
 #endif
-        storeMixerBeatClips[slot] = NormalizeQuietStoreBeat(
-            clip, out storeMixerBeatClipOwned[slot]);
-        return storeMixerBeatClips[slot];
+        return clip;
+    }
+
+    private static string StoreMixerBeatCompanionResource(int slot)
+    {
+        switch (slot)
+        {
+            case 19:
+                return "Audio/StoreBeats/OrganicHipHopSessions/" +
+                       "SS_ohhs_78_keys_loop_soulboi_piano1_d";
+            case 20:
+                return "Audio/StoreBeats/OrganicHipHopSessions/" +
+                       "SS_ohhs_86_guitar_loop_promise_guitar1_c";
+            case 21:
+                return "Audio/StoreBeats/OrganicHipHopSessions/" +
+                       "SS_ohhs_86_music_loop_loose_bass_&_guitar_d";
+            case 22:
+                return "Audio/StoreBeats/OrganicHipHopSessions/" +
+                       "SS_ohhs_80_synth_loop_galaxy_synth1_a";
+            default:
+                return null;
+        }
+    }
+
+    private static AudioClip MixStoreBeatStems(AudioClip drums,
+        AudioClip music, string clipName)
+    {
+        if (drums == null || music == null || drums.samples <= 0 ||
+            music.samples <= 0) return null;
+        var sampleRate = Mathf.Max(drums.frequency, music.frequency);
+        var channels = Mathf.Clamp(Mathf.Max(drums.channels, music.channels), 1, 2);
+        var duration = Mathf.Max(drums.length, music.length);
+        var frameCount = Mathf.Max(1, Mathf.CeilToInt(duration * sampleRate));
+        var drumSamples = new float[drums.samples * drums.channels];
+        var musicSamples = new float[music.samples * music.channels];
+        if (!drums.GetData(drumSamples, 0) || !music.GetData(musicSamples, 0))
+            return null;
+
+        var output = new float[frameCount * channels];
+        var peak = .0001f;
+        for (var frame = 0; frame < frameCount; frame++)
+        {
+            var time = frame / (double)sampleRate;
+            for (var channel = 0; channel < channels; channel++)
+            {
+                var value = StoreStemSampleAt(drums, drumSamples, time, channel) * .78f +
+                            StoreStemSampleAt(music, musicSamples, time, channel) * .78f;
+                output[frame * channels + channel] = value;
+                peak = Mathf.Max(peak, Mathf.Abs(value));
+            }
+        }
+        var gain = peak > .90f ? .90f / peak : 1f;
+        if (gain < 1f)
+            for (var index = 0; index < output.Length; index++)
+                output[index] *= gain;
+
+        var result = AudioClip.Create(clipName, frameCount, channels,
+            sampleRate, false);
+        if (result.SetData(output, 0))
+        {
+            result.hideFlags = HideFlags.DontSave;
+            return result;
+        }
+        Destroy(result);
+        return null;
+    }
+
+    private static float StoreStemSampleAt(AudioClip clip, float[] samples,
+        double time, int outputChannel)
+    {
+        if (time < 0d || time >= clip.length) return 0f;
+        var position = time * clip.frequency;
+        var firstFrame = Math.Min((int)position, clip.samples - 1);
+        var secondFrame = Math.Min(firstFrame + 1, clip.samples - 1);
+        var blend = (float)(position - firstFrame);
+        var sourceChannel = clip.channels == 1 ? 0 : outputChannel % clip.channels;
+        var first = samples[firstFrame * clip.channels + sourceChannel];
+        var second = samples[secondFrame * clip.channels + sourceChannel];
+        return Mathf.Lerp(first, second, blend);
     }
 
     private static AudioClip NormalizeQuietStoreBeat(AudioClip source,
@@ -1206,28 +1507,50 @@ public sealed partial class ShowMeTheRapDemo
         }
         file.displayName = storeMixerBeatFileNames[slot];
         file.bpm = storeMixerBeatBpms[slot];
+        var storeBeatKey = StoreMixerBeatKey(slot);
+        if (!string.IsNullOrEmpty(storeBeatKey)) file.key = storeBeatKey;
         file.energy = new[]
             { 82f, 68f, 90f, 74f, 86f, 78f, 80f, 76f, 74f,
-              88f, 74f, 60f, 66f, 70f, 62f, 84f, 92f, 78f, 64f }[slot];
+              88f, 74f, 60f, 66f, 70f, 62f, 84f, 92f, 78f, 64f,
+              58f, 64f, 56f, 52f }[slot];
         file.chaos = new[]
             { 22f, 15f, 30f, 18f, 28f, 20f, 22f, 18f, 16f,
-              26f, 16f, 10f, 18f, 22f, 12f, 20f, 24f, 20f, 14f }[slot];
+              26f, 16f, 10f, 18f, 22f, 12f, 20f, 24f, 20f, 14f,
+              8f, 10f, 20f, 12f }[slot];
         file.darkness = new[]
             { 68f, 38f, 54f, 72f, 58f, 48f, 52f, 62f, 66f,
-              54f, 66f, 48f, 58f, 62f, 72f, 46f, 50f, 68f, 64f }[slot];
+              54f, 66f, 48f, 58f, 62f, 72f, 46f, 50f, 68f, 64f,
+              38f, 44f, 56f, 48f }[slot];
         file.aggression = new[]
             { 76f, 52f, 84f, 62f, 82f, 72f, 74f, 68f, 64f,
-              80f, 64f, 52f, 66f, 70f, 58f, 78f, 88f, 74f, 60f }[slot];
-        file.tags = new List<string> { "beat" };
+              80f, 64f, 52f, 66f, 70f, 58f, 78f, 88f, 74f, 60f,
+              42f, 48f, 38f, 34f }[slot];
+        file.tags = slot >= 19
+            ? new List<string> { "beat", "organic", "hip-hop", "stem-kit" }
+            : new List<string> { "beat" };
         file.clip = LoadStoreMixerBeatClip(storeIndex) ?? file.clip;
         file.genes = new List<AudioGene>();
         MixGeneticsSystem.EnsureSeedGenes(file);
+        file.beatProduction = BeatProductionScoringPolicy.Analyze(
+            new[] { file });
         var needsAudioCopy = file.clip != null &&
                              (string.IsNullOrWhiteSpace(file.audioPath) ||
                               !File.Exists(file.audioPath));
         if (needsAudioCopy) WriteMusicFileClip(file);
         if (added || needsAudioCopy) SaveFirstChapterMusicLibrary();
         return added;
+    }
+
+    private static string StoreMixerBeatKey(int slot)
+    {
+        switch (slot)
+        {
+            case 19: return "D minor";
+            case 20: return "C minor";
+            case 21: return "D minor";
+            case 22: return "A minor";
+            default: return "";
+        }
     }
 
     private void SyncPurchasedStoreMixerBeats()
@@ -1287,6 +1610,10 @@ public sealed partial class ShowMeTheRapDemo
     private void BeginMusicFileNaming(MusicFileData file, int context)
     {
         if (file == null) return;
+        if (context == 3)
+            file.displayName = UniqueMusicFileName(
+                GameLocalization.LocalizeGeneratedMixFileName(
+                    CurrentUiLanguage(), file.displayName), file.id);
         pendingMusicFileNameTarget = file;
         pendingMusicFileNameContext = context;
         pendingMusicFileNameInput = Path.GetFileNameWithoutExtension(
@@ -1364,13 +1691,15 @@ public sealed partial class ShowMeTheRapDemo
             pendingMusicFileNameFocus = false;
         }
 
-        var useDefault = new Rect(panel.x + 40f, panel.y + 205f, 220f, 55f);
-        var confirm = new Rect(panel.xMax - 300f, useDefault.y, 260f, 55f);
-        if (GUI.Button(useDefault,
-                SettingsText("使用默认名称", "USE DEFAULT NAME"), buttonStyle))
+        var useDefault = MusicFileNamingButtonRect(panel, true);
+        var confirm = MusicFileNamingButtonRect(panel, false);
+        var defaultLabel = SettingsText("使用默认名称", "USE DEFAULT NAME");
+        var confirmLabel = SettingsText("确认名称", "CONFIRM NAME");
+        if (UiButton(useDefault, defaultLabel,
+                MusicFileNamingButtonStyle(useDefault, defaultLabel)))
             CommitMusicFileName(true);
-        if (GUI.Button(confirm,
-                SettingsText("确认名称", "CONFIRM NAME"), buttonStyle))
+        if (UiButton(confirm, confirmLabel,
+                MusicFileNamingButtonStyle(confirm, confirmLabel)))
             CommitMusicFileName(false);
 
         if (MusicFileNamingOpen() && Event.current.type == EventType.KeyDown &&
@@ -1383,6 +1712,30 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
+    private static Rect MusicFileNamingButtonRect(Rect panel, bool useDefault)
+    {
+        return new Rect(useDefault ? panel.x + 40f : panel.xMax - 300f,
+            panel.y + 205f, 260f, 55f);
+    }
+
+    private GUIStyle MusicFileNamingButtonStyle(Rect rect, string label)
+    {
+        var style = new GUIStyle(buttonStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            wordWrap = false,
+            clipping = TextClipping.Clip
+        };
+        var content = new GUIContent(label);
+        // CalcSize includes padding: the whole caption must fit between the
+        // button's insets, not just inside its outer bounds.
+        while (style.fontSize > 12 &&
+               (style.CalcSize(content).x > rect.width ||
+                style.CalcSize(content).y > rect.height))
+            style.fontSize--;
+        return style;
+    }
+
     private void CommitMusicFileName(bool useDefault)
     {
         var file = pendingMusicFileNameTarget;
@@ -1393,7 +1746,10 @@ public sealed partial class ShowMeTheRapDemo
             SanitizeMusicFileName(pendingMusicFileNameInput);
         if (string.IsNullOrWhiteSpace(requested))
             requested = context == 1 ? $"beat_{briefIndex + 1:00}" :
-                context == 2 ? $"vocal_{briefIndex + 1:00}" : "final_mix";
+                context == 2 ? $"vocal_{briefIndex + 1:00}" :
+                Path.GetFileNameWithoutExtension(
+                    GameLocalization.LocalizeGeneratedMixFileName(
+                        CurrentUiLanguage(), "final_mix.wav"));
         file.displayName = UniqueMusicFileName(requested + ".wav", file.id);
         SaveFirstChapterMusicLibrary();
 
@@ -1443,7 +1799,8 @@ public sealed partial class ShowMeTheRapDemo
     private int MusicLibraryFileCount(MusicFileType type)
     {
         return firstChapterMusicLibrary.Count(file =>
-            MusicFileRecordIsVisible(file) && file.type == type);
+            MusicFileRecordIsVisible(file) && file.type == type &&
+            file.id != MusicFileProvenancePolicy.ProducerFeatBeatId);
     }
 
     private bool MusicLibraryCapacityOpen()
@@ -1498,8 +1855,9 @@ public sealed partial class ShowMeTheRapDemo
     private static bool IsProtectedStoreMixerBeat(MusicFileData file)
     {
         return file != null && !string.IsNullOrEmpty(file.id) &&
-               file.id.StartsWith("store_mixer_beat_",
-                   StringComparison.Ordinal);
+               (file.id == MusicFileProvenancePolicy.ProducerFeatBeatId ||
+                file.id.StartsWith("store_mixer_beat_",
+                    StringComparison.Ordinal));
     }
 
     private void DrawMusicLibraryCapacityModal()
@@ -1508,7 +1866,8 @@ public sealed partial class ShowMeTheRapDemo
         var type = (MusicFileType)musicLibraryOverflowType;
         var limit = MusicLibraryLimit(type);
         var files = firstChapterMusicLibrary
-            .Where(file => MusicFileRecordIsVisible(file) && file.type == type)
+            .Where(file => MusicFileRecordIsVisible(file) && file.type == type &&
+                file.id != MusicFileProvenancePolicy.ProducerFeatBeatId)
             .ToList();
         if (files.Count <= limit)
         {
@@ -1561,15 +1920,15 @@ public sealed partial class ShowMeTheRapDemo
                     row.width - 250f, 18f), MusicFileDescriptor(file),
                 phoneNavStyle);
 
-            if (GUI.Button(new Rect(row.xMax - 220f, row.y + 8f, 92f, 40f),
+            if (UiButton(new Rect(row.xMax - 220f, row.y + 8f, 92f, 40f),
                     SettingsText("试听", "PLAY"), buttonStyle))
                 ToggleAlchemySourcePreview(file);
 
             var protectedBeat = IsProtectedStoreMixerBeat(file);
             GUI.enabled = !protectedBeat;
-            if (GUI.Button(new Rect(row.xMax - 116f, row.y + 8f, 104f, 40f),
+            if (UiButton(new Rect(row.xMax - 116f, row.y + 8f, 104f, 40f),
                     protectedBeat
-                        ? SettingsText("商店文件", "STORE FILE")
+                        ? SettingsText("保留素材", "PROTECTED")
                         : SettingsText("删除", "DELETE"), buttonStyle))
             {
                 GUI.enabled = true;
@@ -1584,8 +1943,8 @@ public sealed partial class ShowMeTheRapDemo
 
         GUI.Label(new Rect(panel.x + 38f, panel.yMax - 70f,
                 panel.width - 76f, 34f),
-            SettingsText("该窗口不能跳过；商店购买的 Beat 不会被删除。",
-                "THIS STEP CANNOT BE SKIPPED. PURCHASED STORE BEATS ARE PROTECTED."),
+            SettingsText("该窗口不能跳过；商店和任务 Beat 不会被删除。",
+                "THIS STEP CANNOT BE SKIPPED. STORE AND TASK BEATS ARE PROTECTED."),
             phoneNavStyle);
         GUI.color = Color.white;
     }
@@ -1594,6 +1953,12 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (file == null || IsProtectedStoreMixerBeat(file)) return;
         StopAlchemySourcePreview();
+        // Result playback has no source-preview ID, so stop and detach it too.
+        if (vocalSource != null && file.clip != null && vocalSource.clip == file.clip)
+        {
+            vocalSource.Stop();
+            vocalSource.clip = null;
+        }
 
         for (var slot = 0; slot < mixAlchemySlotIds.Count; slot++)
             if (mixAlchemySlotIds[slot] == file.id)
@@ -1602,6 +1967,7 @@ public sealed partial class ShowMeTheRapDemo
         if (selectedReleaseMusicFileId == file.id)
             selectedReleaseMusicFileId = "";
         if (currentBeatMusicFileId == file.id) currentBeatMusicFileId = "";
+        if (recordingBackingMusicFileId == file.id) recordingBackingMusicFileId = "";
         if (currentVocalMusicFileId == file.id) currentVocalMusicFileId = "";
         if (transcribingVocalMusicFileId == file.id)
             transcribingVocalMusicFileId = "";
@@ -1611,8 +1977,17 @@ public sealed partial class ShowMeTheRapDemo
             mixAlchemyDragging = false;
         }
 
+        // Preserve legacy mixes' ancestry before removing a parent document.
+        foreach (var remaining in firstChapterMusicLibrary)
+            if (remaining != null && remaining != file &&
+                remaining.type == MusicFileType.FullMix)
+            {
+                EnsureMusicVocalEvidence(remaining);
+                remaining.sourceFileIds = MusicFileProvenancePolicy.CollectSources(
+                    new[] { remaining }, FindMusicFile);
+            }
         firstChapterMusicLibrary.Remove(file);
-        DeleteMusicLibraryAudioFile(file.audioPath);
+        if (!suppressCareerSaveForTitleReload) DeleteMusicLibraryAudioFile(file.audioPath);
         SaveFirstChapterMusicLibrary();
         status = SettingsText($"已删除 · {file.displayName}",
             $"DELETED · {file.displayName}");
@@ -1681,6 +2056,7 @@ public sealed partial class ShowMeTheRapDemo
             // purchased store files that are missing from the live library.
             if (PurchasedStoreMixerBeatLibraryNeedsRepair())
                 SyncPurchasedStoreMixerBeats();
+            EnsureProducerFeatTaskBeat();
             RefreshMusicLibraryCapacityState();
             return;
         }
@@ -1709,6 +2085,7 @@ public sealed partial class ShowMeTheRapDemo
             Debug.LogWarning($"Music library load failed: {exception.Message}");
         }
         SyncPurchasedStoreMixerBeats();
+        EnsureProducerFeatTaskBeat();
         RefreshMusicLibraryCapacityState();
     }
 
@@ -1728,10 +2105,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ReloadFirstChapterMusicLibraryAfterHotReload()
     {
+        DisposeAlbumCovers();
         StopAlchemySourcePreview();
         firstChapterMusicLibrary.Clear();
         firstChapterMusicLibraryLoaded = false;
         EnsureFirstChapterMusicLibrary();
+        RememberVisibleLegacyRelease();
     }
 
     private static bool MusicFileRecordIsVisible(MusicFileData file)
@@ -1743,6 +2122,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void SaveFirstChapterMusicLibrary()
     {
+        if (suppressCareerSaveForTitleReload) return;
         try
         {
             Directory.CreateDirectory(MusicLibraryDirectory());
@@ -1759,7 +2139,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void WriteMusicFileClip(MusicFileData file)
     {
-        if (file?.clip == null) return;
+        if (suppressCareerSaveForTitleReload || file?.clip == null) return;
         try
         {
             Directory.CreateDirectory(MusicLibraryDirectory());
@@ -1783,7 +2163,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private static string MusicLibraryDirectory()
     {
-        return Path.Combine(Application.persistentDataPath, "music_library");
+        return Path.Combine(Application.persistentDataPath, CareerResetStorage.LibraryDirectoryName);
     }
 
     private static string MusicLibraryMetadataPath()
@@ -1829,7 +2209,12 @@ public sealed partial class ShowMeTheRapDemo
         var typeLabel = file.type == MusicFileType.FullMix
             ? "SONG"
             : file.type.ToString().ToUpperInvariant();
-        return $"{typeLabel}{bpm}";
+        var beatScore = file.type == MusicFileType.FullMix &&
+                        file.beatProduction != null &&
+                        file.beatProduction.instrumentalSourceCount > 0
+            ? $" · BEAT {file.beatProduction.total:000}"
+            : "";
+        return $"{typeLabel}{bpm}{beatScore}";
     }
 
     private void ResetMixAlchemySongSession()

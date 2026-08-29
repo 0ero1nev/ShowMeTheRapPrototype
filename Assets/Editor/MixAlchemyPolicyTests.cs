@@ -4,6 +4,40 @@ using NUnit.Framework;
 public sealed class MixAlchemyPolicyTests
 {
     [Test]
+    public void EveryGeneratedMixNameHasAChineseVersionAndEnglishIsStable()
+    {
+        var names = new[]
+        {
+            "this_should_not_work.wav", "accidental_banger.wav",
+            "DO_NOT_UPLOAD.wav", "what_happened.wav", "untitled_disaster.wav",
+            "internet_mix_07.wav", "final_final_REAL.wav", "why_is_it_louder.wav",
+            "nightshift_mix.wav", "final_mix.wav", "demo_03.wav"
+        };
+        foreach (var name in names)
+        {
+            Assert.AreEqual(name, GameLocalization.LocalizeGeneratedMixFileName(
+                GameUiLanguage.English, name));
+            var chinese = GameLocalization.LocalizeGeneratedMixFileName(
+                GameUiLanguage.Chinese, name);
+            Assert.AreNotEqual(name, chinese, name);
+            Assert.That(chinese, Does.EndWith(".wav"), name);
+            Assert.That(chinese, Does.Not.Contain("[mix.name."), name);
+        }
+        Assert.AreEqual("发生了什么.wav",
+            GameLocalization.LocalizeGeneratedMixFileName(
+                GameUiLanguage.Chinese, "what_happened.wav"));
+    }
+
+    [Test]
+    public void GeneratedMixNameLocalizationLeavesCustomNamesUntouched()
+    {
+        Assert.AreEqual("我的歌.wav", GameLocalization.LocalizeGeneratedMixFileName(
+            GameUiLanguage.Chinese, "我的歌.wav"));
+        Assert.AreEqual("custom_title.wav", GameLocalization.LocalizeGeneratedMixFileName(
+            GameUiLanguage.Chinese, "custom_title.wav"));
+    }
+
+    [Test]
     public void BeatAndVocalBecomeCleanMix()
     {
         var files = new List<MusicFileData>

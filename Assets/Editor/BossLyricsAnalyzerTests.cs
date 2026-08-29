@@ -182,6 +182,22 @@ public sealed class BossLyricsAnalyzerTests
     }
 
     [Test]
+    public void EnglishContractionsAreNotRepeatedLetterPlaceholders()
+    {
+        var analysis = BossLyricsAnalyzer.Analyze(new[]
+        {
+            "Your key by the door still waits every night",
+            "I tried to put it away, but it never felt right",
+            "There is less of you left there, but your voice is all I hear",
+            "Maybe one day, you'll disappear; I know what you’ll become"
+        }, "heartbreak");
+
+        Assert.AreNotEqual(BossLyricFeature.WeirdToken,
+            analysis.primaryFeature);
+        Assert.IsEmpty(analysis.weirdTokens);
+    }
+
+    [Test]
     public void PerLineReactionDoesNotReuseAnOlderLinesAnomaly()
     {
         var lines = new[]

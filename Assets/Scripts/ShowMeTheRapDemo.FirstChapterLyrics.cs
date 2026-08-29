@@ -13,87 +13,186 @@ public sealed partial class ShowMeTheRapDemo
     private string firstChapterAiOpeningSeed = "";
     private bool firstChapterAiOpeningPending;
     private int firstChapterAiOpeningGeneration;
+    private FreeLyricStoryPlan firstChapterFreeStoryPlan;
+    private readonly int[] firstChapterCuratedStarterVariants = { -1, -1 };
+    private readonly string[] firstChapterCuratedStarterKeys = { "", "" };
     // -1 = choose a mode, 0 = current task, 1 = free writing.
     private int firstChapterLyricModeSelection = -1;
 
     private void DrawFirstChapterLyricModePicker()
     {
-        var full = new Rect(18f, 50f, 1144f, 640f);
-        DrawBeatChassisPanel(full, true);
-        GUI.color = new Color(.006f, .009f, .018f, .98f);
-        GUI.DrawTexture(new Rect(full.x + 12f, full.y + 12f,
-            full.width - 24f, full.height - 24f), whiteTexture);
+        var shell = new Rect(8f, 8f, 1164f, 692f);
+        DrawBeatChassisPanel(shell, true);
+        GUI.color = new Color(.006f, .008f, .017f, .99f);
+        GUI.DrawTexture(new Rect(shell.x + 7f, shell.y + 7f,
+            shell.width - 14f, shell.height - 14f), whiteTexture);
         GUI.color = Color.white;
 
-        GUI.Label(new Rect(52f, 76f, 620f, 42f),
+        DrawFirstChapterLyricModeHeader(new Rect(20f, 17f, 1140f, 50f));
+
+        var console = new Rect(28f, 76f, 1124f, 514f);
+        DrawFirstChapterModeConsole(console);
+        var pageTitle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 25,
+            fontStyle = FontStyle.Normal,
+            alignment = TextAnchor.MiddleLeft
+        };
+        var pageSubtitle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Normal,
+            alignment = TextAnchor.MiddleLeft,
+            normal = { textColor = beatLavender }
+        };
+        GUI.Label(new Rect(48f, 91f, 720f, 34f),
             SettingsText("写词 + 录音 // 选择创作模式",
-                "WRITE + RECORD // CHOOSE A MODE"), beatHeaderStyle);
-        var task = new Rect(92f, 190f, 470f, 330f);
-        var free = new Rect(618f, 190f, 470f, 330f);
+                "WRITE + RECORD // CHOOSE CREATION MODE"), pageTitle);
+        GUI.Label(new Rect(49f, 124f, 620f, 22f),
+            "LYRIC + RECORDING // CHOOSE CREATION MODE", pageSubtitle);
+
+        var task = new Rect(46f, 158f, 528f, 420f);
+        var free = new Rect(606f, 158f, 528f, 420f);
+        var taskModeAvailable = CanSelectFirstChapterTaskMode();
         DrawFirstChapterLyricModeCard(task, 0, beatRose,
             SettingsText("任务模式", "TASK MODE"),
-            SettingsText($"当前任务：{CurrentBriefTitle()}",
-                $"CURRENT TASK: {CurrentBriefTitle()}"),
-            SettingsText("围绕任务主题写词\n录音会作为任务曲素材\n选择“发行任务曲”后推进任务",
-                "WRITE TO THE ACTIVE BRIEF\nTHE VOCAL BELONGS TO THE TASK SONG\nTASK RELEASE ADVANCES THE JOB"));
+            taskModeAvailable
+                ? SettingsText($"当前任务：{CurrentBriefTitle()}",
+                    $"CURRENT TASK: {CurrentBriefTitle()}")
+                : SettingsText("当前没有已接任务", "NO ACTIVE TASK ACCEPTED"),
+            !taskModeAvailable
+                ? SettingsText("请先在手机中接取任务\n接取后才能使用任务模式\n也可以直接选择自由模式",
+                    "ACCEPT A TASK FROM THE PHONE FIRST\nTASK MODE UNLOCKS AFTER ACCEPTANCE\nFREE MODE IS STILL AVAILABLE")
+                : producerCollabActive
+                ? SettingsText("任务 Beat 已在 BEAT 素材库\n成品必须包含它，允许二次混音\n仅录人声或试听过 Beat 不算使用",
+                    "TASK BEAT IS IN THE BEAT LIBRARY\nINCLUDE IT IN THE MASTER; REMIXES COUNT\nVOCAL-ONLY OR PREVIEWING DOES NOT COUNT")
+                : SettingsText("围绕任务主题写词\n录音会作为任务曲素材\n选择“发行任务曲”后推进任务",
+                    "WRITE TO THE ACTIVE BRIEF\nTHE VOCAL BELONGS TO THE TASK SONG\nTASK RELEASE ADVANCES THE JOB"),
+            taskModeAvailable);
         DrawFirstChapterLyricModeCard(free, 1, beatIce,
             SettingsText("自由模式", "FREE MODE"),
             SettingsText("不绑定当前任务", "NOT TIED TO THE CURRENT TASK"),
             SettingsText("自由选择主题和表达\n录音保存为独立人声素材\n适合之后选择“自由发行”",
-                "CHOOSE YOUR OWN THEME\nSAVE AN INDEPENDENT VOCAL TAKE\nDESIGNED FOR A FREE RELEASE"));
+                "CHOOSE YOUR OWN THEME\nSAVE AN INDEPENDENT VOCAL TAKE\nDESIGNED FOR A FREE RELEASE"),
+            true);
+
+        DrawFirstChapterModeTips(new Rect(28f, 600f, 1124f, 88f));
     }
 
     private void DrawFirstChapterLyricModeCard(Rect rect, int mode,
-        Color accent, string title, string subtitle, string description)
+        Color accent, string title, string subtitle, string description,
+        bool interactive)
     {
-        var hovered = rect.Contains(Event.current.mousePosition);
-        GUI.color = hovered
-            ? new Color(accent.r, accent.g, accent.b, .15f)
-            : new Color(.012f, .010f, .025f, .99f);
+        var hovered = interactive && rect.Contains(Event.current.mousePosition);
+        if (!interactive)
+            accent = new Color(.34f, .31f, .40f);
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            hovered ? .13f : .045f);
         GUI.DrawTexture(rect, whiteTexture);
-        GUI.color = hovered ? accent :
-            new Color(accent.r, accent.g, accent.b, .58f);
-        DrawOutline(rect, hovered ? 3f : 2f);
-        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 5f), whiteTexture);
+        GUI.color = new Color(.006f, .007f, .017f, hovered ? .91f : .96f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
+            rect.width - 6f, rect.height - 6f), whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            hovered ? 1f : .72f);
+        DrawOutline(rect, hovered ? 2f : 1f);
+        DrawOutline(new Rect(rect.x + 9f, rect.y + 9f,
+            rect.width - 18f, rect.height - 18f), 1f);
+        DrawFirstChapterModeCorners(rect, accent, hovered);
+        GUI.DrawTexture(new Rect(rect.x + 22f, rect.y + 22f, 9f, 9f),
+            whiteTexture);
         GUI.color = Color.white;
 
-        var titleStyle = new GUIStyle(beatHeaderStyle)
+        var kickerStyle = new GUIStyle(phoneButtonLabelStyle)
         {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 25
+            alignment = TextAnchor.MiddleLeft,
+            fontStyle = FontStyle.Normal,
+            fontSize = 14,
+            normal = { textColor = accent }
         };
         var subtitleStyle = new GUIStyle(phoneButtonLabelStyle)
         {
             alignment = TextAnchor.MiddleCenter,
-            fontSize = 14
+            fontStyle = FontStyle.Normal,
+            fontSize = 14,
+            normal = { textColor = new Color(.91f, .90f, .95f) }
         };
         var body = new GUIStyle(phoneNavStyle)
         {
-            alignment = TextAnchor.MiddleCenter,
+            alignment = TextAnchor.MiddleLeft,
             fontSize = 14,
-            wordWrap = true
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            normal = { textColor = new Color(.88f, .87f, .93f) }
         };
-        var actionStyle = new GUIStyle(buttonStyle)
+        var heroStyle = new GUIStyle(beatHeaderStyle)
         {
             alignment = TextAnchor.MiddleCenter,
-            clipping = TextClipping.Clip,
-            wordWrap = false,
-            fontSize = 16,
+            fontStyle = FontStyle.Normal,
+            fontSize = 33,
             padding = new RectOffset(0, 0, 0, 0),
-            margin = new RectOffset(0, 0, 0, 0)
+            normal = { textColor = accent }
         };
-        GUI.Label(new Rect(rect.x + 24f, rect.y + 40f,
-            rect.width - 48f, 50f), title, titleStyle);
-        GUI.Label(new Rect(rect.x + 24f, rect.y + 102f,
-            rect.width - 48f, 34f), subtitle, subtitleStyle);
-        GUI.Label(new Rect(rect.x + 42f, rect.y + 150f,
-            rect.width - 84f, 96f), description, body);
-        GUI.Label(new Rect(rect.x + 80f, rect.yMax - 62f,
-                rect.width - 160f, 38f),
-            hovered ? SettingsText("点击进入", "CLICK TO ENTER") :
-                SettingsText("选择模式", "SELECT MODE"), actionStyle);
+
+        var kicker = mode == 0
+            ? SettingsText("任务模式 / TASK MODE", "TASK MODE / 任务模式")
+            : SettingsText("自由模式 / FREE MODE", "FREE MODE / 自由模式");
+        GUI.Label(new Rect(rect.x + 42f, rect.y + 15f,
+            rect.width - 164f, 28f), kicker, kickerStyle);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .42f);
+        GUI.DrawTexture(new Rect(rect.x + 42f, rect.y + 44f,
+            rect.width - 250f, 1f), whiteTexture);
+        GUI.color = Color.white;
+
+        DrawFirstChapterModeIcon(new Rect(rect.xMax - 126f, rect.y + 25f,
+            86f, 70f), mode, accent);
+        GUI.Label(new Rect(rect.x + 34f, rect.y + 80f,
+            rect.width - 68f, 54f), title, heroStyle);
+        GUI.Label(new Rect(rect.x + 34f, rect.y + 131f,
+            rect.width - 68f, 28f), subtitle, subtitleStyle);
+
+        GUI.color = new Color(accent.r, accent.g, accent.b, .48f);
+        GUI.DrawTexture(new Rect(rect.x + 104f, rect.y + 174f,
+            rect.width - 208f, 2f), whiteTexture);
+        GUI.color = Color.white;
+        var lines = description.Split('\n');
+        for (var i = 0; i < lines.Length && i < 3; i++)
+        {
+            var lineY = rect.y + 197f + i * 35f;
+            GUI.color = accent;
+            GUI.DrawTexture(new Rect(rect.x + 134f, lineY + 8f,
+                5f, 5f), whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(rect.x + 153f, lineY,
+                rect.width - 183f, 22f), lines[i], body);
+        }
+
+        var action = new Rect(rect.x + 64f, rect.yMax - 91f,
+            rect.width - 128f, 59f);
+        DrawFirstChapterModeAction(action, mode, accent, hovered, interactive);
+        if (!interactive) return;
         if (hovered) UseHandCursor(rect);
-        if (!GUI.Button(rect, GUIContent.none, GUIStyle.none)) return;
+        if (!UiButton(rect, GUIContent.none, GUIStyle.none)) return;
+        TrySelectFirstChapterLyricMode(mode);
+    }
+
+    private bool CanSelectFirstChapterTaskMode()
+    {
+        if (producerCollabActive || specialDissActive) return true;
+        return studioTaskAccepted && completedTasks != null &&
+               briefIndex >= 0 && briefIndex < completedTasks.Length &&
+               !completedTasks[briefIndex];
+    }
+
+    private bool TrySelectFirstChapterLyricMode(int mode)
+    {
+        mode = Mathf.Clamp(mode, 0, 1);
+        if (mode == 0 && !CanSelectFirstChapterTaskMode())
+        {
+            status = SettingsText(
+                "当前没有已接任务 · 请先在手机中接取任务，或选择自由模式",
+                "NO ACTIVE TASK · ACCEPT ONE FROM THE PHONE OR CHOOSE FREE MODE");
+            return false;
+        }
 
         firstChapterLyricModeSelection = mode;
         freeSessionMode = mode == 1;
@@ -103,6 +202,210 @@ public sealed partial class ShowMeTheRapDemo
                 $"TASK MODE · {CurrentBriefTitle()}")
             : SettingsText("自由模式 · 输入你自己的主题开始创作",
                 "FREE MODE · START WITH YOUR OWN THEME");
+        return true;
+    }
+
+    private void DrawFirstChapterLyricModeHeader(Rect rect)
+    {
+        DrawBeatScreenPanel(rect);
+        GUI.color = new Color(.018f, .018f, .031f, .98f);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 4f,
+            rect.width - 8f, rect.height - 8f), whiteTexture);
+        GUI.color = beatLavender;
+        GUI.DrawTexture(new Rect(rect.x + 20f, rect.center.y - 5f,
+            9f, 9f), whiteTexture);
+        GUI.color = Color.white;
+
+        var headerStyle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 16,
+            fontStyle = FontStyle.Normal,
+            normal = { textColor = beatLavender }
+        };
+        GUI.Label(new Rect(rect.x + 38f, rect.y + 8f, 440f, 30f),
+            "UNDERGO // LYRIC CONSOLE", headerStyle);
+        GUI.color = beatLavender;
+        GUI.DrawTexture(new Rect(rect.x + 38f, rect.yMax - 10f,
+            90f, 2f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawFirstChapterModeConsole(Rect rect)
+    {
+        DrawBeatChassisPanel(rect, true);
+        GUI.color = new Color(.004f, .006f, .014f, .985f);
+        GUI.DrawTexture(new Rect(rect.x + 8f, rect.y + 8f,
+            rect.width - 16f, rect.height - 16f), whiteTexture);
+        GUI.color = new Color(.34f, .24f, .46f, .045f);
+        for (var y = rect.y + 11f; y < rect.yMax - 10f; y += 5f)
+            GUI.DrawTexture(new Rect(rect.x + 10f, y,
+                rect.width - 20f, 1f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawFirstChapterModeCorners(Rect rect, Color accent,
+        bool active)
+    {
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            active ? 1f : .78f);
+        const float length = 14f;
+        const float width = 2f;
+        GUI.DrawTexture(new Rect(rect.x, rect.y, length, width), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, width, length), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.xMax - length, rect.y, length, width), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.xMax - width, rect.y, width, length), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax - width, length, width), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax - length, width, length), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.xMax - length, rect.yMax - width,
+            length, width), whiteTexture);
+        GUI.DrawTexture(new Rect(rect.xMax - width, rect.yMax - length,
+            width, length), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawFirstChapterModeAction(Rect rect, int mode,
+        Color accent, bool hovered, bool interactive)
+    {
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            hovered ? .16f : .075f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.006f, .010f, .019f, .78f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
+            rect.width - 6f, rect.height - 6f), whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            hovered ? 1f : .68f);
+        DrawOutline(rect, hovered ? 2f : 1f);
+        GUI.DrawTexture(new Rect(rect.x + 18f, rect.center.y - 6f,
+            12f, 12f), whiteTexture);
+        GUI.color = Color.white;
+
+        var actionStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontStyle = FontStyle.Normal,
+            fontSize = 19,
+            normal = { textColor = accent }
+        };
+        var arrowStyle = new GUIStyle(actionStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 32,
+            fontStyle = FontStyle.Bold
+        };
+        GUI.Label(new Rect(rect.x + 42f, rect.y + 3f,
+                rect.width - 92f, rect.height - 6f),
+            !interactive
+                ? SettingsText("请先接取任务", "ACCEPT A TASK FIRST")
+                : mode == 0
+                ? SettingsText("选择任务模式", "SELECT TASK MODE")
+                : SettingsText("选择自由模式", "SELECT FREE MODE"),
+            actionStyle);
+        GUI.Label(new Rect(rect.xMax - 52f, rect.y - 1f, 40f, rect.height),
+            interactive ? "»" : "×", arrowStyle);
+    }
+
+    private void DrawFirstChapterModeIcon(Rect rect, int mode,
+        Color accent)
+    {
+        GUI.color = new Color(accent.r, accent.g, accent.b, .16f);
+        if (mode == 0)
+        {
+            GUI.DrawTexture(new Rect(rect.x + 47f, rect.y,
+                31f, 45f), whiteTexture);
+            GUI.color = new Color(.005f, .008f, .016f, 1f);
+            GUI.DrawTexture(new Rect(rect.x + 51f, rect.y + 4f,
+                23f, 37f), whiteTexture);
+            GUI.color = accent;
+            for (var i = 0; i < 3; i++)
+                GUI.DrawTexture(new Rect(rect.x + 56f, rect.y + 10f + i * 8f,
+                    14f, 3f), whiteTexture);
+            GUI.color = new Color(accent.r, accent.g, accent.b, .25f);
+            GUI.DrawTexture(new Rect(rect.x + 8f, rect.y + 27f,
+                50f, 34f), whiteTexture);
+            GUI.color = new Color(.005f, .008f, .016f, 1f);
+            GUI.DrawTexture(new Rect(rect.x + 13f, rect.y + 32f,
+                40f, 24f), whiteTexture);
+            GUI.color = accent;
+            DrawOutline(new Rect(rect.x + 16f, rect.y + 36f,
+                34f, 15f), 2f);
+            GUI.DrawTexture(new Rect(rect.x + 23f, rect.y + 41f,
+                5f, 5f), whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x + 38f, rect.y + 41f,
+                5f, 5f), whiteTexture);
+        }
+        else
+        {
+            GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f,
+                28f, 41f), whiteTexture);
+            GUI.color = new Color(.005f, .008f, .016f, 1f);
+            GUI.DrawTexture(new Rect(rect.x + 8f, rect.y + 7f,
+                18f, 30f), whiteTexture);
+            GUI.color = accent;
+            GUI.DrawTexture(new Rect(rect.x + 15f, rect.y + 39f,
+                4f, 15f), whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x + 7f, rect.y + 52f,
+                20f, 3f), whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 23f,
+                3f, 14f), whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x + 30f, rect.y + 23f,
+                3f, 14f), whiteTexture);
+            GUI.color = new Color(accent.r, accent.g, accent.b, .20f);
+            GUI.DrawTexture(new Rect(rect.x + 42f, rect.y + 20f,
+                42f, 32f), whiteTexture);
+            GUI.color = new Color(.005f, .008f, .016f, 1f);
+            GUI.DrawTexture(new Rect(rect.x + 46f, rect.y + 24f,
+                34f, 24f), whiteTexture);
+            GUI.color = accent;
+            var heights = new[] { 5f, 13f, 20f, 9f, 16f, 7f, 12f };
+            for (var i = 0; i < heights.Length; i++)
+                GUI.DrawTexture(new Rect(rect.x + 49f + i * 4f,
+                    rect.y + 36f - heights[i] * .5f, 2f, heights[i]), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawFirstChapterModeTips(Rect rect)
+    {
+        DrawBeatChassisPanel(rect, true);
+        GUI.color = new Color(.006f, .008f, .017f, .96f);
+        GUI.DrawTexture(new Rect(rect.x + 7f, rect.y + 7f,
+            rect.width - 14f, rect.height - 14f), whiteTexture);
+        GUI.color = new Color(.25f, .16f, .34f, 1f);
+        GUI.DrawTexture(new Rect(rect.x + 21f, rect.y + 17f, 46f, 46f),
+            whiteTexture);
+        GUI.color = new Color(.018f, .014f, .031f, 1f);
+        GUI.DrawTexture(new Rect(rect.x + 25f, rect.y + 21f, 38f, 38f),
+            whiteTexture);
+        GUI.color = beatLavender;
+        GUI.DrawTexture(new Rect(rect.x + 35f, rect.y + 31f, 18f, 18f),
+            whiteTexture);
+        GUI.color = new Color(.018f, .014f, .031f, 1f);
+        GUI.DrawTexture(new Rect(rect.x + 40f, rect.y + 36f, 8f, 8f),
+            whiteTexture);
+        GUI.color = Color.white;
+
+        var tipsTitle = new GUIStyle(beatHeaderStyle)
+        {
+            fontSize = 15,
+            fontStyle = FontStyle.Bold,
+            normal = { textColor = beatLavender }
+        };
+        var tipsBody = new GUIStyle(phoneButtonLabelStyle)
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Normal,
+            alignment = TextAnchor.MiddleLeft,
+            normal = { textColor = new Color(.78f, .74f, .84f) }
+        };
+        GUI.Label(new Rect(rect.x + 84f, rect.y + 13f, 160f, 25f),
+            "TIPS", tipsTitle);
+        GUI.Label(new Rect(rect.x + 84f, rect.y + 39f,
+                rect.width - 112f, 28f),
+            SettingsText(
+                "任务模式会围绕任务推进剧情，自由模式更适合练习和尝试不同风格。",
+                "TASK MODE ADVANCES THE ACTIVE BRIEF; FREE MODE IS FOR PRACTICE AND NEW STYLES."),
+            tipsBody);
+        GUI.color = Color.white;
     }
 
     private bool UsesThemeWordContinuationLyrics()
@@ -111,6 +414,29 @@ public sealed partial class ShowMeTheRapDemo
         // this predicate carries no producer, beat, or career-state meaning.
         return LyricWritingModePolicy.UsesThemeWordContinuation(
             freeSessionMode, producerCollabActive, specialDissActive);
+    }
+
+    private bool UsesFreeStoryPlanLyrics()
+    {
+        return LyricWritingModePolicy.IsStandaloneFreeSession(
+            freeSessionMode, producerCollabActive, specialDissActive) ||
+            // Every FEAT language needs one coherent plan for lines 1–3.
+            // This changes only lyric authoring; task ownership, the required
+            // Beat, and the release route remain the producer collaboration's.
+            producerCollabActive && !specialDissActive;
+    }
+
+    private FreeLyricStoryPlan CurrentFreeLyricStoryPlan()
+    {
+        var seed = CompactLyricInput(ThemeContinuationSeedWord());
+        if (!UsesFreeStoryPlanLyrics() || string.IsNullOrWhiteSpace(seed))
+            return null;
+        if (firstChapterFreeStoryPlan == null ||
+            !string.Equals(firstChapterFreeStoryPlan.theme, seed,
+                System.StringComparison.OrdinalIgnoreCase))
+            firstChapterFreeStoryPlan = FreeLyricStoryPlanner.Build(seed,
+                Random.Range(0, 2));
+        return firstChapterFreeStoryPlan;
     }
 
     private string ThemeContinuationSeedWord()
@@ -147,6 +473,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterLineRole(int lineIndex)
     {
+        if (UsesFreeStoryPlanLyrics())
+        {
+            if (lineIndex == 0) return SettingsText("画面", "IMAGE");
+            if (lineIndex == 1) return SettingsText("展开", "DEVELOP");
+            if (lineIndex == 2) return SettingsText("转折", "TURN");
+            return SettingsText("收尾", "ENDING");
+        }
         if (UsesThemeWordContinuationLyrics())
         {
             if (lineIndex == 0) return SettingsText("主题", "THEME");
@@ -162,6 +495,20 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterLineGoal(int lineIndex)
     {
+        if (UsesFreeStoryPlanLyrics())
+        {
+            switch (Mathf.Clamp(lineIndex, 0, 3))
+            {
+                case 0: return SettingsText("输入主题，先确定这四句的小故事",
+                    "ENTER A THEME TO PLAN THE FOUR-LINE STORY");
+                case 1: return SettingsText("补上画面里的关键动作",
+                    "CHOOSE THE KEY ACTION IN THE SCENE");
+                case 2: return SettingsText("改变故事走向的关键落点",
+                    "CHOOSE THE TURNING POINT");
+                default: return SettingsText("用自己的话，完整写下最后一句",
+                    "WRITE THE COMPLETE LAST LINE IN YOUR OWN WORDS");
+            }
+        }
         if (UsesThemeWordContinuationLyrics())
         {
             switch (Mathf.Clamp(lineIndex, 0, 3))
@@ -211,6 +558,28 @@ public sealed partial class ShowMeTheRapDemo
 
     private string FirstChapterBossPrompt(int lineIndex)
     {
+        if (UsesFreeStoryPlanLyrics())
+        {
+            switch (Mathf.Clamp(lineIndex, 0, 3))
+            {
+                case 0:
+                    return SettingsText(
+                        "给我一个主题。\n我先把四句的故事路线定下来。",
+                        "GIVE ME A THEME.\nI'LL PLAN THE FOUR-LINE STORY FIRST.");
+                case 1:
+                    return SettingsText(
+                        "故事路线已经定了。\n补上这个画面里的关键动作。",
+                        "THE STORY ROUTE IS SET.\nLAND THE KEY ACTION IN THIS SCENE.");
+                case 2:
+                    return SettingsText(
+                        "现在轮到转折。\n填一个会改变前面意思的落点。",
+                        "NOW GIVE IT A TURN.\nCHOOSE THE WORD THAT CHANGES THE MEANING.");
+                default:
+                    return SettingsText(
+                        "最后一句，整句由你自己写。\n用自己的话把前面的故事收住。",
+                        "WRITE THE WHOLE LAST LINE YOURSELF.\nCLOSE THE STORY IN YOUR OWN WORDS.");
+            }
+        }
         if (UsesThemeWordContinuationLyrics())
         {
             switch (Mathf.Clamp(lineIndex, 0, 3))
@@ -287,16 +656,17 @@ public sealed partial class ShowMeTheRapDemo
     private void EnsureFirstChapterLyricTemplates()
     {
         var language = UsesEnglishContent() ? "en" : "zh";
+        var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
+            briefTitles.Length - 1);
+        var templateTheme = UsesFreeStoryPlanLyrics() ? "free_story_plan" :
+            UsesThemeWordContinuationLyrics() ? "theme_continuation" : GuidedTaskThemeId(taskIndex);
         if (firstChapterLyricTemplates != null &&
             firstChapterLyricTemplates.Length == 4 &&
             firstChapterLyricTemplates[1] != null &&
             firstChapterLyricTemplates[1].language == language &&
+            firstChapterLyricTemplates[1].theme == templateTheme &&
             firstChapterTemplateBriefIndex == lyricBuilderThemeBriefIndex)
             return;
-        var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
-            briefTitles.Length - 1);
-        var templateTheme = UsesThemeWordContinuationLyrics()
-            ? "theme_continuation" : GuidedTaskThemeId(taskIndex);
         firstChapterLyricTemplates = new[]
         {
             new LyricTemplate
@@ -314,7 +684,7 @@ public sealed partial class ShowMeTheRapDemo
                 language = language,
                 theme = templateTheme,
                 sentenceStart = "",
-                blankType = "ending_word"
+                blankType = UsesFreeStoryPlanLyrics() ? "story_moment" : "ending_word"
             },
             new LyricTemplate
             {
@@ -322,7 +692,7 @@ public sealed partial class ShowMeTheRapDemo
                 language = language,
                 theme = templateTheme,
                 sentenceStart = "",
-                blankType = "ending_word"
+                blankType = UsesFreeStoryPlanLyrics() ? "story_moment" : "ending_word"
             },
             new LyricTemplate
             {
@@ -330,6 +700,7 @@ public sealed partial class ShowMeTheRapDemo
                 language = language,
                 theme = templateTheme,
                 sentenceStart = "",
+                sentenceEnd = "",
                 blankType = "full_line"
             }
         };
@@ -449,24 +820,16 @@ public sealed partial class ShowMeTheRapDemo
 
     private string GenerateThemeContinuationOpeningFallback(string seed)
     {
+        if (UsesFreeStoryPlanLyrics())
+        {
+            var plan = CurrentFreeLyricStoryPlan();
+            if (plan != null)
+                return UsesEnglishContent()
+                    ? plan.openingEnglish : plan.openingChinese;
+        }
         var flavor = ThemeContinuationFlavor(seed);
         if (UsesEnglishContent())
-        {
-            if (flavor == 1)
-                return "Shutters down, neon and bass wake up in " + seed;
-            if (flavor == 2)
-                return "The beat leaves the basement and follows the rails toward " +
-                       seed;
-            if (flavor == 3)
-                return "The drums cut through the noise in my chest; I finally admit " +
-                       seed;
-            if (flavor == 4)
-                return "The old light flickers twice, but I am still chasing " + seed;
-            if (flavor == 5)
-                return "Beat one lands; I do not look back, I keep moving to " + seed;
-            return "The recording light comes on; I leave the first line with " +
-                   seed;
-        }
+            return FreeLyricStoryPlanner.Build(seed, 0).Opening(true);
         if (flavor == 1)
             return "卷帘门落下，霓虹和鼓点一起醒在" + seed;
         if (flavor == 2)
@@ -489,8 +852,12 @@ public sealed partial class ShowMeTheRapDemo
             !string.IsNullOrWhiteSpace(firstChapterAiOpeningLine))
             return firstChapterAiOpeningLine;
         if (firstChapterAiOpeningPending)
-            return SettingsText("正在根据主题生成第一句……",
-                "WRITING LINE 01 FROM THE THEME...");
+            return UsesFreeStoryPlanLyrics()
+                ? SettingsText("正在构思四句小故事……", "PLANNING THE FOUR-LINE STORY...")
+                : SettingsText("正在根据主题生成第一句……", "WRITING LINE 01 FROM THE THEME...");
+        if (UsesFreeStoryPlanLyrics())
+            return SettingsText($"确认“{seed}”，一次确定四句故事",
+                $"CONFIRM “{seed}” TO PLAN ALL FOUR LINES");
         return SettingsText($"确认后，模型会围绕“{seed}”生成第一句",
             $"CONFIRM TO WRITE LINE 01 AROUND “{seed}”");
     }
@@ -502,11 +869,17 @@ public sealed partial class ShowMeTheRapDemo
             return false;
         var seed = CompactLyricInput(ThemeContinuationSeedWord());
         if (string.IsNullOrWhiteSpace(seed)) return false;
+        // Reconfirming an old generated opening must not reuse the broken
+        // scaffold after a hot reload. Player-entered words stay untouched.
+        if (UsesEnglishContent() && FreeLyricStoryPlanner.HasEnglishWritingScaffold(firstChapterAiOpeningLine))
+            InvalidateFirstChapterAiOpening();
         if (string.Equals(firstChapterAiOpeningSeed, seed,
                 System.StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(firstChapterAiOpeningLine))
             return false;
         if (firstChapterAiOpeningPending) return true;
+        if (UsesFreeStoryPlanLyrics())
+            return TryBeginFreeLyricStoryPlan(seed);
         if (!localAiEnabled)
         {
             firstChapterAiOpeningSeed = seed;
@@ -627,6 +1000,7 @@ public sealed partial class ShowMeTheRapDemo
                 continue;
             if (englishMode)
             {
+                if (FreeLyricStoryPlanner.HasEnglishWritingScaffold(candidate)) continue;
                 var wordCount = candidate.Split(new[] { ' ', '\t' },
                     System.StringSplitOptions.RemoveEmptyEntries).Length;
                 if (wordCount < 5 || wordCount > 14) continue;
@@ -725,10 +1099,21 @@ public sealed partial class ShowMeTheRapDemo
     private string AdaptiveFirstChapterStarter(int lineIndex,
         string previousLine)
     {
+        if (lineIndex == 3) return "";
+        if (UsesFreeStoryPlanLyrics())
+        {
+            var plan = CurrentFreeLyricStoryPlan();
+            if (plan == null || lineIndex < 0 || lineIndex > 3) return "";
+            return plan.Starter(lineIndex, UsesEnglishContent());
+        }
         if (UsesThemeWordContinuationLyrics())
             return ThemeContinuationStarter(lineIndex, previousLine);
         var taskIndex = Mathf.Clamp(lyricBuilderThemeBriefIndex, 0,
             briefTitles.Length - 1);
+        var curatedStarter = CuratedFirstFourTaskStarter(taskIndex,
+            lineIndex);
+        if (!string.IsNullOrWhiteSpace(curatedStarter))
+            return curatedStarter;
         var lower = (previousLine ?? "").ToLowerInvariant();
         if (taskIndex != 0)
         {
@@ -813,6 +1198,158 @@ public sealed partial class ShowMeTheRapDemo
             "THEY SAY THIS PLACE IS DONE, BUT WE");
     }
 
+    private string CuratedFirstFourTaskStarter(int taskIndex, int lineIndex)
+    {
+        if (taskIndex < 0 || taskIndex > 3 || lineIndex < 1 || lineIndex > 2)
+            return "";
+
+        var opening = FirstChapterSelectedPhrase(0);
+        var openingId = opening != null ? opening.id : "";
+        if (taskIndex == 0)
+        {
+            if (lineIndex == 1)
+            {
+                if (openingId == "sa_place_story")
+                    return SettingsText("名字被擦掉以后，",
+                        "AFTER OUR NAME WAS ERASED,");
+                if (openingId == "sa_place_abstract")
+                    return SettingsText("灯泡闪了两下，",
+                        "THE BULB FLICKERED TWICE,");
+                return SettingsText("墙皮一层层掉下来，",
+                    "THE PAINT PEELS OFF THE WALL,");
+            }
+            return RandomCuratedStarter(taskIndex, lineIndex, openingId,
+                new[]
+                {
+                    "明天太阳升不升都无所谓，",
+                    "门外已经一个人都没有，",
+                    "至少今晚，",
+                    "只要还有一个人站在这里，"
+                },
+                new[]
+                {
+                    "IT DOES NOT MATTER IF THE SUN RISES TOMORROW,",
+                    "THERE IS NOBODY LEFT OUTSIDE,",
+                    "AT LEAST TONIGHT,",
+                    "AS LONG AS ONE PERSON IS STILL STANDING HERE,"
+                });
+        }
+
+        if (taskIndex == 1)
+        {
+            if (lineIndex == 1)
+            {
+                if (openingId == "P0067")
+                    return SettingsText("我闭上眼还能看见，",
+                        "WHEN I CLOSE MY EYES, I CAN STILL SEE");
+                if (openingId == "P0068")
+                    return SettingsText("以前放学以后，我们总会",
+                        "AFTER SCHOOL, WE WOULD ALWAYS");
+                return SettingsText("那时候一到半夜，",
+                    "BACK THEN, AS SOON AS MIDNIGHT CAME,");
+            }
+            return RandomCuratedStarter(taskIndex, lineIndex, openingId,
+                new[]
+                {
+                    "后来那家店也关了，",
+                    "现在再走过这里，",
+                    "他们换掉了招牌，却没换掉",
+                    "有些东西拆掉以后，"
+                },
+                new[]
+                {
+                    "LATER, THAT STORE CLOSED TOO,",
+                    "NOW WHEN I WALK THROUGH HERE,",
+                    "THEY REPLACED THE SIGN, BUT THEY COULD NOT REPLACE",
+                    "AFTER SOME THINGS ARE TORN DOWN,"
+                });
+        }
+
+        if (taskIndex == 2)
+        {
+            if (lineIndex == 1)
+                return RandomCuratedStarter(taskIndex, lineIndex, openingId,
+                    new[]
+                    {
+                        "口袋里只剩零钱，但我想",
+                        "他们问我以后要去哪，我说",
+                        "如果真有一天轮到我，",
+                        "我把所有没说出口的东西"
+                    },
+                    new[]
+                    {
+                        "I ONLY HAVE CHANGE IN MY POCKET, BUT I WANT TO",
+                        "THEY ASK WHERE I AM GOING NEXT; I SAY",
+                        "IF MY TURN REALLY COMES ONE DAY,",
+                        "I TAKE EVERYTHING I NEVER SAID AND"
+                    });
+            return RandomCuratedStarter(taskIndex, lineIndex, openingId,
+                new[]
+                {
+                    "可能明天还是一无所有，",
+                    "等我的名字真的亮起来，",
+                    "我知道这听起来有点蠢，但",
+                    "在那之前，谁也别叫我"
+                },
+                new[]
+                {
+                    "MAYBE TOMORROW I WILL STILL HAVE NOTHING,",
+                    "WHEN MY NAME FINALLY LIGHTS UP,",
+                    "I KNOW THIS SOUNDS A LITTLE STUPID, BUT",
+                    "UNTIL THEN, NOBODY GETS TO CALL ME"
+                });
+        }
+
+        if (lineIndex == 1)
+        {
+            if (openingId == "P0199")
+                return SettingsText("半夜翻身的时候，我还是会",
+                    "WHEN I TURN OVER AT NIGHT, I STILL");
+            if (openingId == "P0200")
+                return SettingsText("号码我一直没删，只是",
+                    "I NEVER DELETED YOUR NUMBER; I JUST");
+            return SettingsText("我好几次想把它收起来，可",
+                "I TRIED TO PUT IT AWAY SO MANY TIMES, BUT");
+        }
+        return RandomCuratedStarter(taskIndex, lineIndex, openingId,
+            new[]
+            {
+                "昨天差一点又打给你，",
+                "你留下的东西越来越少，",
+                "我已经不等你了，只是",
+                "如果哪天真的碰见你，",
+                "最后那句话，我到现在都没"
+            },
+            new[]
+            {
+                "YESTERDAY I ALMOST CALLED YOU AGAIN,",
+                "THERE IS LESS AND LESS OF YOU LEFT HERE,",
+                "I AM NOT WAITING FOR YOU ANYMORE; I JUST",
+                "IF I REALLY RUN INTO YOU SOMEDAY,",
+                "THAT LAST THING I WANTED TO SAY—I STILL HAVE NOT"
+            });
+    }
+
+    private string RandomCuratedStarter(int taskIndex, int lineIndex,
+        string openingId, string[] chinese, string[] english)
+    {
+        var slot = Mathf.Clamp(lineIndex - 1, 0,
+            firstChapterCuratedStarterVariants.Length - 1);
+        var key = taskIndex + "|" + lineIndex + "|" + openingId;
+        if (lineIndex == 2)
+            key += "|" + (firstChapterTemplateInputs[1] ?? "").Trim();
+        if (firstChapterCuratedStarterKeys[slot] != key ||
+            firstChapterCuratedStarterVariants[slot] < 0)
+        {
+            firstChapterCuratedStarterKeys[slot] = key;
+            firstChapterCuratedStarterVariants[slot] =
+                Random.Range(0, Mathf.Min(chinese.Length, english.Length));
+        }
+        var variant = Mathf.Clamp(firstChapterCuratedStarterVariants[slot],
+            0, Mathf.Min(chinese.Length, english.Length) - 1);
+        return SettingsText(chinese[variant], english[variant]);
+    }
+
     private string ThemeContinuationStarter(int lineIndex,
         string previousLine)
     {
@@ -821,55 +1358,11 @@ public sealed partial class ShowMeTheRapDemo
             theme = SettingsText("这个主题", "this theme");
         var flavor = ThemeContinuationFlavor(theme);
         var previous = (previousLine ?? "").ToLowerInvariant();
-        var cleanPrevious = CleanRhymeText(previousLine);
-        var previousEnding = ContainsCjk(cleanPrevious)
-            ? cleanPrevious.Substring(Mathf.Max(0, cleanPrevious.Length - 2))
-            : CleanEnglishLastWord(cleanPrevious);
+        var previousEnding = LyricEndingText(previousLine);
         if (string.IsNullOrWhiteSpace(previousEnding))
             previousEnding = SettingsText("上一句", "the last line");
         if (UsesEnglishContent())
-        {
-            if (lineIndex == 1)
-            {
-                if (flavor == 1)
-                    return "Neon breaks in the puddles; I cross the empty block toward";
-                if (flavor == 2)
-                    return "Gravel turns under my shoes; every street sign points to";
-                if (flavor == 3)
-                    return "I lower the words I never said and turn my breathing into";
-                if (flavor == 4)
-                    return "The old lights stutter above me; I still look up and see";
-                if (flavor == 5)
-                    return "The kick keeps pushing my steps past the doorway toward";
-                return "Dust falls from the speaker wall; I shape the next bar into";
-            }
-            if (flavor == 1)
-                return "The last train disappears; the bass stays on the wall until";
-            if (flavor == 2)
-                return "I turn the final corner and hear the whole city answer with";
-            if (flavor == 3)
-                return "Dawn gets closer, but the feeling stays; I can only choose";
-            if (flavor == 4)
-                return "The rooftop wind cuts hard; I keep my eyes fixed on";
-            if (flavor == 5)
-                return "Footsteps gather outside; I turn the motion into";
-            if (ContainsAnyLyricToken(previous, new[]
-                { "but", "never", "can't", "cannot", "lost", "fear" }))
-                return "Even after the last line landed on " + previousEnding +
-                       ", I answer with";
-            if (HasLyricDestination(theme))
-                return "The last line landed on " + previousEnding +
-                       "; the road through " + theme + " now points to";
-            if (ContainsAnyLyricToken(theme.ToLowerInvariant(), new[]
-                { "pain", "love", "fear", "anger", "hope", "lonely", "lost" }))
-                return "From " + previousEnding + ", I go one layer deeper into " +
-                       theme + " until only";
-            if (HasLyricAction(theme))
-                return "After " + previousEnding + ", I push " + theme +
-                       " one step further and choose";
-            return "The last line left me with " + previousEnding + "; " +
-                   theme + " keeps moving until it becomes";
-        }
+            return FreeLyricStoryPlanner.Build(theme, 0).Starter(lineIndex, true);
         if (lineIndex == 1)
         {
             if (flavor == 1)
@@ -937,6 +1430,11 @@ public sealed partial class ShowMeTheRapDemo
         if (lyricBuilderLineIndex < 0 || lyricBuilderLineIndex >= 4)
             return null;
         var template = firstChapterLyricTemplates[lyricBuilderLineIndex];
+        if (UsesFreeStoryPlanLyrics())
+        {
+            ApplyFreeStoryTemplate(template, lyricBuilderLineIndex);
+            return template;
+        }
         if (lyricBuilderLineIndex == 0)
             template.sentenceStart = "";
         else if (lyricBuilderLineIndex < 3)
@@ -956,6 +1454,12 @@ public sealed partial class ShowMeTheRapDemo
             firstChapterTemplateInputs[index] = "";
             firstChapterDetectedRhymeKeys[index] = "";
         }
+        for (var index = 0;
+             index < firstChapterCuratedStarterVariants.Length; index++)
+        {
+            firstChapterCuratedStarterVariants[index] = -1;
+            firstChapterCuratedStarterKeys[index] = "";
+        }
         firstChapterLyricTemplates = null;
         firstChapterTemplateBriefIndex = -1;
     }
@@ -966,6 +1470,15 @@ public sealed partial class ShowMeTheRapDemo
         firstChapterAiOpeningPending = false;
         firstChapterAiOpeningLine = "";
         firstChapterAiOpeningSeed = "";
+        firstChapterFreeStoryPlan = null;
+        if (UsesFreeStoryPlanLyrics())
+            for (var index = 1; index < lyricBuilderLines.Length; index++)
+            {
+                // Preserve the player's words, but ask them to confirm them
+                // against the new story after changing the theme.
+                lyricBuilderLines[index] = new LyricLineSelection();
+                firstChapterDetectedRhymeKeys[index] = "";
+            }
     }
 
     private string BuildFirstChapterTemplateLine(int lineIndex)
@@ -973,7 +1486,15 @@ public sealed partial class ShowMeTheRapDemo
         EnsureFirstChapterLyricTemplates();
         if (lineIndex < 0 || lineIndex >= firstChapterLyricTemplates.Length)
             return "";
+        if (lineIndex == 3)
+            return (firstChapterTemplateInputs[lineIndex] ?? "").Trim();
         var template = firstChapterLyricTemplates[lineIndex];
+        if (UsesFreeStoryPlanLyrics())
+        {
+            var plan = CurrentFreeLyricStoryPlan();
+            return plan == null ? "" : plan.Compose(lineIndex,
+                firstChapterTemplateInputs[lineIndex], UsesEnglishContent());
+        }
         if (lineIndex == 0 && UsesFixedTaskOpeningChoice())
         {
             var selected = FirstChapterSelectedPhrase(0);
@@ -1000,14 +1521,18 @@ public sealed partial class ShowMeTheRapDemo
             return line;
         if (level == RhymeLevel.None) return line;
         var input = (firstChapterTemplateInputs[lineIndex] ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(input)) return line;
+        var highlightActualEnding = lineIndex == 0 || lineIndex == 3 ||
+                                    UsesFreeStoryPlanLyrics();
+        if (string.IsNullOrWhiteSpace(input) && !highlightActualEnding)
+            return line;
         var token = input;
-        if (lineIndex == 3)
+        if (highlightActualEnding)
         {
-            var rhymeLine = BuildRhymeLine(input);
+            var rhymeLine = BuildRhymeLine(line);
             token = string.IsNullOrWhiteSpace(rhymeLine.highlightToken)
                 ? input : rhymeLine.highlightToken;
         }
+        if (string.IsNullOrWhiteSpace(token)) return line;
         var position = line.LastIndexOf(token,
             System.StringComparison.OrdinalIgnoreCase);
         if (position < 0) return line;
@@ -1702,6 +2227,55 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
+    private static Rect FirstChapterContextTextRect(Rect panel, bool hasHeader)
+    {
+        return new Rect(panel.x + 14f, panel.y + (hasHeader ? 22f : 2f),
+            panel.width - 28f, panel.height - (hasHeader ? 28f : 4f));
+    }
+
+    private GUIStyle FirstChapterContextTextStyle(Rect rect, string text,
+        TextAnchor alignment)
+    {
+        var style = BuilderStyle(15, alignment, true);
+        style.richText = true;
+        style.padding = new RectOffset(0, 0, 0, 0);
+        var content = new GUIContent(text);
+        var singleLine = new GUIContent((text ?? "").Replace('\n', ' ').Replace('\r', ' '));
+        // Wrap at the normal reading size first. Only shrink if the full
+        // caption needs more than two lines or exceeds the physical screen.
+        // Round each measured line box up: wrapped text includes fractional
+        // leading, and CJK fallback fonts are taller than style.lineHeight.
+        while (style.fontSize > 8 && style.CalcHeight(content, rect.width) >
+               Mathf.Min(rect.height, Mathf.Ceil(style.CalcSize(singleLine).y) * 2f))
+            style.fontSize--;
+        return style;
+    }
+
+    private static Vector2 FirstChapterPreviousEndingAnchor(Rect textRect,
+        string text, string ending, GUIStyle style)
+    {
+        var content = new GUIContent(text);
+        var end = style.GetCursorPixelPosition(textRect, content, text.Length);
+        var endingWidth = style.CalcSize(new GUIContent(ending)).x;
+        return new Vector2(Mathf.Clamp(end.x - endingWidth * .5f,
+            textRect.x + 4f, textRect.xMax - 4f), textRect.yMax + 3f);
+    }
+
+    private static Rect FirstChapterStarterScreenRect()
+        => LyricPlateRect(50f, 383f, 580f, 56f);
+
+    private static Rect FirstChapterEndingComparisonRow(Rect well,
+        bool statusRow)
+    {
+        var content = new Rect(well.x + 8f, well.y + 2f,
+            well.width - 16f, well.height - 4f);
+        var firstHeight = Mathf.Floor(content.height * .52f);
+        return statusRow
+            ? new Rect(content.x, content.y + firstHeight, content.width,
+                content.height - firstHeight)
+            : new Rect(content.x, content.y, content.width, firstHeight);
+    }
+
     private void DrawFirstChapterFillStream()
     {
         var template = CurrentFirstChapterLyricTemplate();
@@ -1711,6 +2285,7 @@ public sealed partial class ShowMeTheRapDemo
 
         var settingFirstRhyme = lyricBuilderLineIndex == 0;
         var producerContinuationMode = UsesThemeWordContinuationLyrics();
+        var freeStoryMode = UsesFreeStoryPlanLyrics();
         var producerSeedLine = settingFirstRhyme && producerContinuationMode;
         var producerCueLine = producerContinuationMode &&
                               lyricBuilderLineIndex > 0 &&
@@ -1731,11 +2306,7 @@ public sealed partial class ShowMeTheRapDemo
                         "TYPE AN END WORD — LINE 01 WILL APPEAR HERE")
                 : generatedFirstLine)
             : CompletedLyricLineText(lyricBuilderLineIndex - 1);
-        var cleanPreviousLine = CleanRhymeText(previousLine);
-        var previousEnding = ContainsCjk(cleanPreviousLine)
-            ? cleanPreviousLine.Substring(Mathf.Max(0,
-                cleanPreviousLine.Length - 2))
-            : CleanEnglishLastWord(cleanPreviousLine);
+        var previousEnding = LyricEndingText(previousLine);
         var targetRhymeKey = FirstChapterExpectedRhymeKey(
             lyricBuilderLineIndex);
 
@@ -1746,7 +2317,7 @@ public sealed partial class ShowMeTheRapDemo
         previousHeaderStyle.padding = new RectOffset(0, 0, 0, 0);
         previousHeaderStyle.fontStyle = FontStyle.Bold;
         DrawPinnedLabel(new Rect(previousRect.x + 14f, previousRect.y + 4f,
-                180f, 22f), settingFirstRhyme
+                180f, 18f), settingFirstRhyme
                 ? producerSeedLine
                     ? SettingsText("主题确认", "THEME LOCKED")
                     : SettingsText("已选句头", "SELECTED STARTER")
@@ -1754,10 +2325,6 @@ public sealed partial class ShowMeTheRapDemo
             previousHeaderStyle,
             lyricConsolePurpleBright);
         var previousDisplay = previousLine;
-        var previousStyle = BuilderStyle(15, TextAnchor.MiddleCenter, false);
-        previousStyle.padding = new RectOffset(0, 0, 0, 0);
-        previousStyle.alignment = TextAnchor.MiddleCenter;
-        previousStyle.richText = true;
         if (!settingFirstRhyme)
         {
             var previousLineIndex = lyricBuilderLineIndex - 1;
@@ -1777,22 +2344,15 @@ public sealed partial class ShowMeTheRapDemo
                     previousDisplay.Substring(endingPosition +
                                               previousEnding.Length);
         }
-        DrawPinnedLabel(new Rect(previousRect.x + 14f, previousRect.y + 26f,
-                previousRect.width - 28f, 25f), previousDisplay,
+        var previousTextRect = FirstChapterContextTextRect(previousRect, true);
+        var previousStyle = FirstChapterContextTextStyle(previousTextRect,
+            previousDisplay, TextAnchor.MiddleCenter);
+        DrawPinnedLabel(previousTextRect, previousDisplay,
             previousStyle, new Color(.95f, .92f, .96f));
 
-        // Locate the visible centre of the final word inside the centred
-        // previous-line label. The rhyme cable must grow from that word—not
-        // from the separate LAST ENDING readout on the right.
-        var previousTextWidth = previousStyle.CalcSize(
-            new GUIContent(cleanPreviousLine)).x;
-        var previousEndingWidth = previousStyle.CalcSize(
-            new GUIContent(previousEnding)).x;
-        var previousEndingAnchorX = Mathf.Clamp(
-            previousRect.center.x + previousTextWidth * .5f -
-            previousEndingWidth * .5f,
-            previousRect.x + 32f, previousRect.xMax - 32f);
-        var previousEndingAnchorY = previousRect.y + 52f;
+        // Follow the final wrapped line and route below both text rows.
+        var previousEndingAnchor = FirstChapterPreviousEndingAnchor(
+            previousTextRect, previousDisplay, previousEnding, previousStyle);
 
         var endingChip = LyricPlateRect(645f, 299f, 188f, 108f);
         DrawLyricBakedScreenContent(endingChip, lyricConsolePurple);
@@ -1814,13 +2374,9 @@ public sealed partial class ShowMeTheRapDemo
                     : SettingsText("上一韵脚", "LAST ENDING"),
             endingHeaderStyle,
             lyricConsolePurpleBright);
-        var endingStyle = BuilderStyle(11, TextAnchor.MiddleCenter, false);
-        endingStyle.wordWrap = false;
-        endingStyle.clipping = TextClipping.Clip;
-        endingStyle.padding = new RectOffset(0, 0, 0, 0);
-        DrawPinnedLabel(new Rect(endingChip.x + 9f, endingChip.y + 28f,
-                endingChip.width - 18f, 24f),
-            producerContinuationMode
+        var endingLabelRect = new Rect(endingChip.x + 9f, endingChip.y + 28f,
+            endingChip.width - 18f, 24f);
+        var endingLabel = producerContinuationMode
                 ? (string.IsNullOrWhiteSpace(ThemeContinuationSeedWord())
                     ? SettingsText("等待输入", "WAITING")
                     : ThemeContinuationSeedWord())
@@ -1828,12 +2384,19 @@ public sealed partial class ShowMeTheRapDemo
                     ? (string.IsNullOrWhiteSpace(currentDraftInput)
                         ? SettingsText("等待输入", "WAITING")
                         : currentDraftInput)
-                    : previousEnding,
-            endingStyle, new Color(.86f, .75f, 1f));
+                    : previousEnding;
+        DrawPinnedLabel(endingLabelRect, endingLabel,
+            LyricEndingLabelStyle(endingLabelRect, endingLabel, 11),
+            new Color(.86f, .75f, 1f));
 
-        var templateRect = LyricPlateRect(50f, 383f, 580f, 45f);
+        var templateRect = FirstChapterStarterScreenRect();
         DrawLyricBakedScreenContent(templateRect, lyricConsolePurple);
-        var templateText = settingFirstRhyme
+        var templateText = freeStoryMode && lyricBuilderLineIndex < 3
+            ? settingFirstRhyme
+                ? SettingsText("确认主题，先确定画面、展开、转折和收尾",
+                    "SET THE THEME TO PLAN IMAGE, DEVELOPMENT, TURN AND ENDING")
+                : CurrentFreeLyricStoryPlan()?.Preview(lyricBuilderLineIndex, UsesEnglishContent()) ?? ""
+            : settingFirstRhyme
             ? producerSeedLine
                 ? SettingsText("输入一个词，确认这段 Verse 的主题",
                     "ENTER ONE WORD TO SET THIS VERSE'S THEME")
@@ -1847,10 +2410,10 @@ public sealed partial class ShowMeTheRapDemo
                 ? template.sentenceStart + SettingsText("  ______", "  ______")
             : SettingsText("最后一句，用你自己的话收尾。",
                 "LAST LINE—END IT IN YOUR OWN WORDS.");
-        var templateStyle = BuilderStyle(15, TextAnchor.MiddleLeft, false);
-        templateStyle.padding = new RectOffset(0, 0, 0, 0);
-        DrawPinnedLabel(new Rect(templateRect.x + 14f, templateRect.y + 2f,
-                templateRect.width - 28f, templateRect.height - 4f), templateText,
+        var templateTextRect = FirstChapterContextTextRect(templateRect, false);
+        var templateStyle = FirstChapterContextTextStyle(templateTextRect,
+            templateText, TextAnchor.MiddleLeft);
+        DrawPinnedLabel(templateTextRect, templateText,
             templateStyle, new Color(.89f, .82f, 1f));
 
         var inputPanel = LyricPlateRect(50f, 443f, 580f, 287f);
@@ -1861,7 +2424,9 @@ public sealed partial class ShowMeTheRapDemo
         // lower strokes of characters such as “最” and “句”.
         DrawPinnedLabel(new Rect(inputPanel.x + 14f, inputPanel.y + 3f,
                 inputPanel.width - 28f, 28f),
-            template.blankType == "full_line"
+            freeStoryMode && !settingFirstRhyme && lyricBuilderLineIndex < 3
+                ? SettingsText("填写关键落点 · 一个词或短语", "FILL THE KEY MOMENT · WORD OR PHRASE")
+            : template.blankType == "full_line"
                 ? SettingsText("你的最后一句", "YOUR LAST LINE")
                 : settingFirstRhyme
                     ? producerSeedLine
@@ -1883,8 +2448,8 @@ public sealed partial class ShowMeTheRapDemo
         var inputFocused = GUI.GetNameOfFocusedControl() ==
                            "FIRST_CHAPTER_LYRIC_INPUT";
         DrawFirstChapterInputWell(inputWell, inputFocused, false);
-        DrawFirstChapterRhymeConnector(previousEndingAnchorX,
-            previousEndingAnchorY, inputWell,
+        DrawFirstChapterRhymeConnector(previousEndingAnchor.x,
+            previousEndingAnchor.y, inputWell,
             !settingFirstRhyme && !string.IsNullOrWhiteSpace(previousEnding));
 
         var inputRect = new Rect(inputWell.x + 8f, inputWell.y + 7f,
@@ -1914,8 +2479,8 @@ public sealed partial class ShowMeTheRapDemo
         var inputEventCharacter = Event.current.character;
         var previous = firstChapterTemplateInputs[lyricBuilderLineIndex] ?? "";
         var updated = template.blankType == "full_line"
-            ? GUI.TextArea(inputRect, previous, 72, inputStyle)
-            : GUI.TextField(inputRect, previous, 24, inputStyle);
+            ? GUI.TextArea(inputRect, previous, 100, inputStyle)
+            : GUI.TextField(inputRect, previous, 50, inputStyle);
         updated = updated.Replace('\r', ' ').Replace('\n', ' ');
         if (!string.Equals(previous, updated))
         {
@@ -1940,33 +2505,23 @@ public sealed partial class ShowMeTheRapDemo
         DrawReactiveInputFx("FIRST_CHAPTER_LYRIC_INPUT", inputRect,
             inputStyle, previous, updated, inputEventType,
             inputEventCharacter, beatIce, liveHit);
-        if (lyricLiveRhymeSoundLine != lyricBuilderLineIndex)
-        {
-            lyricLiveRhymeSoundLine = lyricBuilderLineIndex;
-            lyricLiveRhymeSoundHit = false;
-        }
-        if (liveHit && !lyricLiveRhymeSoundHit)
-        {
-            lyricLiveRhymeSoundHit = true;
-            lyricRhymePopupText = "RHYME +5";
-            lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
-            PlayLyricRhymeHitSfx(Mathf.Max(1, lyricRhymeChain + 1));
-        }
-        else if (!liveHit)
-            lyricLiveRhymeSoundHit = false;
+        // Typing only previews the rhyme match. The score popup and reward
+        // sound belong to RegisterConfirmedLineRhyme after submission.
         var typedValue = (firstChapterTemplateInputs[lyricBuilderLineIndex] ??
                           "").Trim();
-        var typedEnding = producerContinuationMode &&
+        var rhymeSource = freeStoryMode && !settingFirstRhyme && typedValue.Length > 0
+            ? BuildFirstChapterTemplateLine(lyricBuilderLineIndex) : typedValue;
+        var typedEnding = !freeStoryMode && producerContinuationMode &&
                           lyricBuilderLineIndex < 3
-            ? typedValue : ContainsCjk(typedValue)
-            ? typedValue.Substring(Mathf.Max(0, typedValue.Length - 2))
-            : CleanEnglishLastWord(typedValue);
+            ? typedValue : LyricEndingText(rhymeSource);
         inputFocused = GUI.GetNameOfFocusedControl() ==
                        "FIRST_CHAPTER_LYRIC_INPUT";
         DrawFirstChapterInputWellAccent(inputWell, inputFocused, liveHit);
         if (string.IsNullOrWhiteSpace(typedValue))
         {
-            var placeholder = fullLineInput
+            var placeholder = freeStoryMode && !settingFirstRhyme && !fullLineInput
+                ? SettingsText("写下你的动作、感受或决定……", "YOUR ACTION, FEELING OR DECISION...")
+                : fullLineInput
                 ? SettingsText("在这里写下最后一句……",
                     "WRITE YOUR LAST LINE HERE...")
                 : settingFirstRhyme
@@ -1994,36 +2549,39 @@ public sealed partial class ShowMeTheRapDemo
         // background before its live labels; the previous order painted the
         // well over the text. Keep the editor height identical on every line
         // so the full-line TextArea cannot push this strip downward.
-        var endingWell = LyricPlateRect(50f, 671f, 580f, 45f);
+        var endingWell = LyricPlateRect(50f, 671f, 580f, 59f);
         DrawLyricBakedScreenContent(endingWell, lyricConsolePurple);
-        var endingCompareY = inputWell.yMax + 6f;
-        var compareLabelStyle = BuilderStyle(13,
-            TextAnchor.MiddleCenter, false);
+        var compareRow = FirstChapterEndingComparisonRow(endingWell, false);
+        var statusRow = FirstChapterEndingComparisonRow(endingWell, true);
         var compareHalfWidth = inputWell.width * .32f;
-        DrawPinnedLabel(new Rect(inputWell.x + 8f, endingCompareY,
-                compareHalfWidth, 23f), settingFirstRhyme
+        var previousCompareRect = new Rect(inputWell.x + 8f, compareRow.y,
+            compareHalfWidth, compareRow.height);
+        var previousCompareText = settingFirstRhyme
                 ? producerSeedLine
                     ? SettingsText("确认主题", "SET THEME")
                     : SettingsText("生成第一句", "BUILD LINE 01")
-                : producerCueLine
-                    ? previousEnding
-                    : previousEnding,
-            compareLabelStyle, new Color(.91f, .50f, .72f));
-        DrawPinnedLabel(new Rect(inputWell.center.x - 23f, endingCompareY,
-                46f, 23f), "↔", BuilderStyle(16,
-                TextAnchor.MiddleCenter, false),
+                : previousEnding;
+        DrawPinnedLabel(previousCompareRect, previousCompareText,
+            LyricEndingLabelStyle(previousCompareRect, previousCompareText, 13),
+            new Color(.91f, .50f, .72f));
+        var compareArrowRect = new Rect(inputWell.center.x - 23f,
+            compareRow.y, 46f, compareRow.height);
+        DrawPinnedLabel(compareArrowRect, "↔",
+            LyricEndingLabelStyle(compareArrowRect, "↔", 16),
             new Color(1f, .46f, .72f));
-        DrawPinnedLabel(new Rect(inputWell.xMax - compareHalfWidth - 8f,
-                endingCompareY, compareHalfWidth, 23f),
-            string.IsNullOrWhiteSpace(typedEnding) ? "—" : typedEnding,
-            compareLabelStyle,
+        var typedCompareRect = new Rect(inputWell.xMax - compareHalfWidth - 8f,
+            compareRow.y, compareHalfWidth, compareRow.height);
+        var typedCompareText = string.IsNullOrWhiteSpace(typedEnding) ? "—" : typedEnding;
+        DrawPinnedLabel(typedCompareRect, typedCompareText,
+            LyricEndingLabelStyle(typedCompareRect, typedCompareText, 13),
             liveHit ? new Color(1f, .64f, .82f)
                 : new Color(.78f, .55f, .70f));
         if (!settingFirstRhyme || !producerSeedLine)
-            DrawPinnedLabel(new Rect(inputWell.x + 8f,
-                    endingCompareY + 22f, inputWell.width - 16f, 22f),
-                settingFirstRhyme
+        {
+            var comparisonStatus = settingFirstRhyme
                     ? SettingsText("设定后续韵脚", "SETS THE RHYME TARGET")
+                    : freeStoryMode && !endingRhymeHit
+                        ? SettingsText("先把意思说清，押韵是加分", "MEANING FIRST · RHYME IS A BONUS")
                     : producerCueLine
                         ? endingRhymeHit
                             ? SettingsText("尾音接上", "ENDING CONNECTS")
@@ -2031,13 +2589,14 @@ public sealed partial class ShowMeTheRapDemo
                                 "FILL THE FINAL WORD")
                         : endingRhymeHit
                             ? SettingsText("尾音接上", "ENDING CONNECTS")
-                            : SettingsText("等待押韵", "WAITING FOR RHYME"),
-                BuilderStyle(12, TextAnchor.MiddleCenter, false),
+                            : SettingsText("等待押韵", "WAITING FOR RHYME");
+            DrawPinnedLabel(statusRow, comparisonStatus,
+                LyricEndingLabelStyle(statusRow, comparisonStatus, 12),
                 liveHit ? new Color(1f, .58f, .78f)
                     : new Color(.58f, .45f, .56f));
-        // This circular hardware readout needs one consistent compact pixel
-        // face. The generic builder body style made RHYME +5 too wide and mixed
-        // several unrelated weights inside a very small instrument.
+        }
+        // Keep the live hardware readout compact and score-free; points are
+        // awarded and announced only after the player submits the line.
         var rhymeHeaderStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             fontSize = 10,
@@ -2062,7 +2621,7 @@ public sealed partial class ShowMeTheRapDemo
         var rhymeScoreText = settingFirstRhyme
             ? producerSeedLine ? SettingsText("主题已定", "THEME SET")
                 : SettingsText("设定韵脚", "SET RHYME")
-            : endingRhymeHit ? "RHYME  +5"
+            : endingRhymeHit ? SettingsText("尾音接上", "RHYME MATCH")
                 : SettingsText("等待尾音", "WAITING");
         while (rhymeScoreStyle.fontSize > 8 &&
                rhymeScoreStyle.CalcSize(new GUIContent(rhymeScoreText)).x >
@@ -2304,6 +2863,15 @@ public sealed partial class ShowMeTheRapDemo
                 if (level != RhymeLevel.None)
                     text = HighlightFirstChapterTemplateInput(
                         lineIndex, text, level);
+            }
+            else if (UsesFreeStoryPlanLyrics() && lineIndex > 0 &&
+                     !string.IsNullOrWhiteSpace(firstChapterAiOpeningLine))
+            {
+                var draft = (firstChapterTemplateInputs[lineIndex] ?? "").Trim();
+                var plan = CurrentFreeLyricStoryPlan();
+                text = plan == null ? "—" : draft.Length > 0
+                    ? plan.Compose(lineIndex, draft, UsesEnglishContent())
+                    : plan.Preview(lineIndex, UsesEnglishContent());
             }
             else if (active)
                 text = lineIndex == 0

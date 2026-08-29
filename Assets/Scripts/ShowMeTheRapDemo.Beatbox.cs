@@ -184,6 +184,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         status = SettingsText(
             "● 正在录制鼓点",
             "● RECORDING DRUMS");
+        CompleteBeatRecordingGuide();
     }
 
     private void StopBeatboxRecording()
@@ -222,6 +223,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             $"{beatboxExtractedHitCount} CELLS · " +
             $"{Mathf.RoundToInt(beatboxExtractionAccuracy * 100f)}% STABLE · " +
             result.grooveStyle);
+        CompleteBeatStopRecordingGuide();
     }
 
     private void UpdateBeatPad()
@@ -345,6 +347,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         SetArrangementResponse("MELODY RECORDING", "● LISTENING",
             "1 DEEP  →  5 AIRY", 0);
         status = SettingsText("● 正在录制旋律", "● RECORDING MELODY");
+        CompleteBeatMelodyRecordingGuide();
     }
 
     private void StopMelodyPadRecording()
@@ -390,6 +393,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         status = SettingsText(
             $"旋律已写入 16 格 · 录到 {melodyPadEvents.Count} 个音",
             $"MELODY WRITTEN TO 16 STEPS · {melodyPadEvents.Count} NOTES RECORDED");
+        CompleteBeatMelodyStopRecordingGuide();
     }
 
     private void ClearRecordedMelodyTrack()
@@ -418,8 +422,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         melodyPadHandledFrame[pitch] = Time.frameCount;
 
+        AcknowledgeBeatKeyboardGuide();
         TriggerBeatMelodyCutIn(pitch);
         PlayMelodyPadOneShot(pitch);
+        CompleteBeatMelodyGuide();
         melodyFeedbackPitch = pitch;
         melodyNoteFlashUntil = Time.unscaledTime + .16f;
         melodyPadInputLevel = .42f + pitch * .13f;
@@ -628,6 +634,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         beatPadHandledFrame[track] = Time.frameCount;
 
+        AcknowledgeBeatKeyboardGuide();
         beatBossLastTrack = track;
         TriggerBeatDrumCutIn(track);
         PlayOneShot(track);
@@ -2682,6 +2689,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private string BuildOpeningBeatGuidance()
     {
+        if (EmoRapBeatTaskActive)
+            return "EMO RAP // " + EmoRapBrief;
         return Loc("beat.boss.opening_guidance");
     }
 
@@ -2727,7 +2736,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawBeatBossPortrait(portraitImage);
         GUI.color = recordingActive ? beatRose : beatIce;
         GUI.Label(new Rect(portrait.x + 8f, portrait.y + 2f,
-            portrait.width - 16f, 18f), "BOSS // LIVE",
+            portrait.width - 16f, 18f), SettingsText("老板 // 在线", "BOSS // LIVE"),
             beatHardwareSmallLabelStyle);
 
         GUI.color = new Color(.92f, .88f, .95f);
@@ -2875,7 +2884,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = new Color(.045f, .030f, .065f, 1f);
         GUI.DrawTexture(destination, whiteTexture);
         GUI.color = beatIce;
-        GUI.Label(destination, "BOSS", phoneNavStyle);
+        GUI.Label(destination, SettingsText("老板", "BOSS"), phoneNavStyle);
         GUI.color = Color.white;
     }
 
@@ -2967,7 +2976,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(drawn, label, glyphStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        return UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
     private void ChangeBeatBpm(int delta)
@@ -3024,12 +3033,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         QueueBeatBossReaction(request);
     }
 
+    private static Rect BeatDrumRecordButtonRect()
+        => BeatPlateRect(206f, 780f, 168f, 116f);
+
     private void DrawBeatPadButton()
     {
         // The physical RECORD DRUMS key is baked into BeatHardwarePlateBaked.
         // Runtime drawing is limited to interaction/recording feedback so the
         // control remains part of the machine instead of looking like an overlay.
-        var rect = BeatPlateRect(206f, 780f, 168f, 116f);
+        var rect = BeatDrumRecordButtonRect();
         var face = BeatPlateRect(218f, 790f, 144f, 94f);
         var hovered = GUI.enabled && rect.Contains(Event.current.mousePosition);
         var pressed = hovered && Event.current.type == EventType.MouseDown &&
@@ -3079,7 +3091,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
 
         if (hovered) UseHandCursor(rect);
-        if (GUI.Button(rect, new GUIContent("", SettingsText(
+        if (UiButton(rect, new GUIContent("", SettingsText(
                 beatboxMode ? "停止录制并写入 16 格" : "录制键盘鼓点并写入 16 格",
                 beatboxMode ? "Stop and write to 16 steps" : "Record drums to 16 steps")),
                 GUIStyle.none))

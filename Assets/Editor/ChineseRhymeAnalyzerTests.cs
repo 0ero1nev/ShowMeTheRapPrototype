@@ -54,6 +54,28 @@ public sealed class ChineseRhymeAnalyzerTests
     }
 
     [Test]
+    public void RetroflexApicalIDoesNotRhymeWithOrdinaryI()
+    {
+        var result = analyzer.Compare("当时我们的故事", "我又回到这里",
+            new RhymeConfig());
+
+        Assert.AreEqual(RhymeType.None, result.Type);
+        StringAssert.EndsWith("IR", result.RhymeUnit1);
+        StringAssert.EndsWith("I", result.RhymeUnit2);
+    }
+
+    [Test]
+    public void RetroflexApicalIStillRhymesWithItself()
+    {
+        var result = analyzer.Compare("当时我们的故事", "后来成了往事",
+            new RhymeConfig());
+
+        Assert.AreEqual(RhymeType.Perfect, result.Type);
+        StringAssert.EndsWith("IR", result.RhymeUnit1);
+        StringAssert.EndsWith("IR", result.RhymeUnit2);
+    }
+
+    [Test]
     public void ExistingRapSlantPairRemainsNear()
     {
         var result = analyzer.Compare("灭", "面", new RhymeConfig());

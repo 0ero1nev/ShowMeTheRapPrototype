@@ -16,8 +16,6 @@ public sealed partial class ShowMeTheRapDemo
     private float lyricRhymeBonusPopupUntil;
     private Vector2 lyricRhymePopupAnchor;
     private bool lyricRhymePopupAnchorValid;
-    private int lyricLiveRhymeSoundLine = -1;
-    private bool lyricLiveRhymeSoundHit;
     private bool lyricRhymeBonusReviewSfxPlayed;
     private float lyricRhymeBonusReviewStartedAt = -1f;
     private string lyricRhymePopupText = "RHYME +5";
@@ -434,8 +432,6 @@ public sealed partial class ShowMeTheRapDemo
         lyricRhymeBonusPopupUntil = 0f;
         lyricRhymePopupAnchor = Vector2.zero;
         lyricRhymePopupAnchorValid = false;
-        lyricLiveRhymeSoundLine = -1;
-        lyricLiveRhymeSoundHit = false;
         lyricRhymeBonusReviewSfxPlayed = false;
         lyricRhymeBonusReviewStartedAt = -1f;
         lyricRhymePopupText = "RHYME +5";
@@ -538,6 +534,7 @@ public sealed partial class ShowMeTheRapDemo
             lyricRhymePopupText = "RHYME +5";
             lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
             lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
+            PlayLyricRhymeHitSfx();
             return;
         }
         if (lineIndex <= 0 || lineIndex >= lyricBuilderLines.Length ||
@@ -569,8 +566,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         var level = lineIndex >= 0 && lineIndex < lyricAdjacentRhymeLevels.Length
             ? lyricAdjacentRhymeLevels[lineIndex] : RhymeLevel.None;
-        if (UsesFirstChapterGuidedLyrics())
-            return level;
+        // A detected link belongs to both endings. This also lets the first
+        // generated line show the rhyme that the following line answered.
         if (lineIndex + 1 < lyricAdjacentRhymeLevels.Length &&
             lyricAdjacentRhymeLevels[lineIndex + 1] > level)
             level = lyricAdjacentRhymeLevels[lineIndex + 1];
@@ -582,6 +579,20 @@ public sealed partial class ShowMeTheRapDemo
         if (lineIndex < 0 || lineIndex >= firstChapterTemplateInputs.Length)
             return "";
         var input = (firstChapterTemplateInputs[lineIndex] ?? "").Trim();
+        // Theme-word continuation generates a complete opening sentence. Its
+        // visible final word is the rhyme source; the seed can appear earlier
+        // in the sentence and may have a completely different sound.
+        if (lineIndex == 0 && UsesThemeWordContinuationLyrics() &&
+            lyricBuilderLines[lineIndex].confirmed)
+            return FirstChapterRhymeKeyFromText(
+                CompletedLyricLineText(lineIndex));
+        if (UsesFreeStoryPlanLyrics())
+        {
+            // Lines 2–3 can contain a middle blank. Compare the
+            // completed line's real ending, not the seed or the inserted word.
+            if (input.Length == 0) return "";
+            return FirstChapterRhymeKeyFromText(BuildFirstChapterTemplateLine(lineIndex));
+        }
         // Authored jobs choose line 01 from a card, so that line deliberately
         // has no typed input. Use the confirmed card text as its rhyme source;
         // otherwise line 02 would compare against an empty target and a clear
@@ -599,8 +610,8 @@ public sealed partial class ShowMeTheRapDemo
     private string FirstChapterExpectedRhymeKey(int lineIndex)
     {
         if (lineIndex <= 0 || lineIndex >= lyricBuilderLines.Length) return "";
-        // Every line follows the ending immediately before it. Free sessions
-        // use the player's typed ending; authored jobs use the confirmed
+        // Only rhyme feedback compares the preceding ending; it does not
+        // generate story text. Authored jobs use the confirmed
         // opening card for line 01.
         return FirstChapterInputRhymeKey(lineIndex - 1);
     }
@@ -634,31 +645,15 @@ public sealed partial class ShowMeTheRapDemo
     {
         left = left.Trim().ToUpperInvariant();
         right = right.Trim().ToUpperInvariant();
-        // Modern rap delivery commonly lets nearby vowel/nasal pockets land
-        // as a slant rhyme: 灭(mie) / 面(mian), the corresponding üe / üan
-        // pair, and 晚(uan) / 想(iang). Keep this list deliberately narrow so
-        // broad families such as ENG and ONG do not become false positives.
-        // The a-vowel front/back nasal pair is also fused (方 fang / 安 an):
-        // an/ian/uan/üan rhyme loosely with ang/iang/uang, while en/eng and
-        // in/ing stay distinct.
+        // Only keep explicitly reviewed slant pairs. Front-nasal and
+        // back-nasal finals must not be fused as whole groups: doing that made
+        // 梦想 (iang) incorrectly match 高点 (ian).
         return left == "IE" && right == "IAN" ||
                left == "IAN" && right == "IE" ||
                left == "VE" && right == "VAN" ||
                left == "VAN" && right == "VE" ||
                left == "UAN" && right == "IANG" ||
-               left == "IANG" && right == "UAN" ||
-               IsANasalFrontBackPair(left, right);
-    }
-
-    private static bool IsANasalFrontBackPair(string left, string right)
-    {
-        var leftBack = left == "ANG" || left == "IANG" || left == "UANG";
-        var rightBack = right == "ANG" || right == "IANG" || right == "UANG";
-        var leftFront = left == "AN" || left == "IAN" || left == "UAN" ||
-                        left == "VAN";
-        var rightFront = right == "AN" || right == "IAN" || right == "UAN" ||
-                         right == "VAN";
-        return (leftBack && rightFront) || (leftFront && rightBack);
+               left == "IANG" && right == "UAN";
     }
 
     private void SetLyricRhymePopupAnchor(Vector2 localCardCenter)
@@ -768,18 +763,16 @@ public sealed partial class ShowMeTheRapDemo
         var line = CompletedLyricLineText(previousLine);
         var clean = CleanRhymeText(line);
         if (string.IsNullOrEmpty(clean)) return;
-        string ending;
+        var ending = LyricEndingText(line);
         string key;
-        if (ContainsCjk(clean))
+        if (LanguageDetector.DetectEndingLanguage(line) == RhymeLanguage.Chinese)
         {
-            ending = clean.Substring(Mathf.Max(0, clean.Length - 2));
             key = UsesFirstChapterGuidedLyrics()
                 ? FirstChapterRhymeKeyFromText(clean)
                 : ChineseRhymeKey(clean).ToUpperInvariant();
         }
         else
         {
-            ending = CleanEnglishLastWord(clean);
             key = GetEnglishRhymeKey(ending).ToUpperInvariant();
         }
         DrawIntegratedLyricScreen(rect, beatIce);
@@ -1100,6 +1093,27 @@ public sealed partial class ShowMeTheRapDemo
             ? RhymeLevel.Weak : RhymeLevel.None;
     }
 
+    private static string LyricEndingText(string line)
+    {
+        // Keep English word boundaries until the final word is extracted.
+        // CleanRhymeText removes spaces and would turn a whole line into one word.
+        var language = LanguageDetector.DetectEndingLanguage(line);
+        return TextNormalizer.ExtractEnding(line, language,
+            language == RhymeLanguage.Chinese ? 2 : 1);
+    }
+
+    private GUIStyle LyricEndingLabelStyle(Rect rect, string text, int fontSize)
+    {
+        var style = BuilderStyle(fontSize, TextAnchor.MiddleCenter, false);
+        style.padding = new RectOffset(0, 0, 0, 0);
+        var content = new GUIContent(text);
+        while (style.fontSize > 8 &&
+               (style.CalcSize(content).x > rect.width ||
+                style.CalcSize(content).y > rect.height))
+            style.fontSize--;
+        return style;
+    }
+
     private static string CleanEnglishLastWord(string value)
     {
         var word = LastLyricWord(value ?? "").ToLowerInvariant();
@@ -1185,7 +1199,12 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (string.IsNullOrEmpty(value)) return "";
         var last = value[value.Length - 1];
-        if ("字子事始失时志日".IndexOf(last) >= 0) return "i";
+        if ("事始失时志日诗是只知之直职制治至支纸指质织".IndexOf(last) >= 0)
+            return "ir";
+        if ("字子词次思四死私司丝似此辞刺".IndexOf(last) >= 0)
+            return "iz";
+        if ("里理力立离丽利地低提题米你起气记己几比期西喜习".IndexOf(last) >= 0)
+            return "i";
         if ("去局续路住出书".IndexOf(last) >= 0) return "u";
         if ("着色了的歌河".IndexOf(last) >= 0) return "e";
         if ("在来败开白麦海爱".IndexOf(last) >= 0) return "ai";
@@ -1248,7 +1267,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         else
         {
-            suffix = GetEnglishRhymeKey(CleanEnglishLastWord(cleanEnding));
+            suffix = GetEnglishRhymeKey(CleanEnglishLastWord(ending));
         }
         if (string.IsNullOrEmpty(suffix)) return line;
         var position = line.LastIndexOf(suffix,

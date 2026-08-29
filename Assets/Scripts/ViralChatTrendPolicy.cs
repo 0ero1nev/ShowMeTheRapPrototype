@@ -22,6 +22,20 @@ public static class ViralChatTrendPolicy
         return roll < .50f;
     }
 
+    public static bool ShouldUseMixedCardClue(float roll,
+        int clueStreak, int ambientStreak)
+    {
+        if (clueStreak == 0 && ambientStreak == 0) return false;
+        if (clueStreak >= 2) return false;
+        if (ambientStreak >= 2) return true;
+        return ShouldUseExactCardClue(roll);
+    }
+
+    public static bool ShouldUseRareCardClue(float roll, bool alreadyUsed)
+    {
+        return !alreadyUsed && roll < .08f;
+    }
+
     public static ViralPreMomentChatMix SelectMix(float roll)
     {
         if (roll < .88f) return ViralPreMomentChatMix.Trend;

@@ -154,6 +154,8 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref lyricPhraseRushCardTexture,
             "UI/LyricPhraseRushCard");
         LoadTextureIfMissing(ref recordHardwarePlateTexture,
+            "UI/RecordHardwarePlateV4");
+        LoadTextureIfMissing(ref recordHardwarePlateTexture,
             "UI/RecordHardwarePlateV3");
         LoadTextureIfMissing(ref recordHardwarePlateTexture,
             "UI/RecordHardwarePlateV2");
@@ -535,6 +537,7 @@ public sealed partial class ShowMeTheRapDemo
         EnsureViralPlayerVisualResources();
         EnsureFeyaHalfBodyVisualResource();
         EnsureBeatHardwarePlateVisualResource();
+        EnsureRecordHardwarePlateVisualResource();
         EnsureViralInfluencerVisualResource();
         if (BundledVisualResourcesReady() ||
             Time.unscaledTime < nextBundledVisualResourceRetryAt)
@@ -542,6 +545,18 @@ public sealed partial class ShowMeTheRapDemo
 
         nextBundledVisualResourceRetryAt = Time.unscaledTime + 1f;
         LoadBundledVisualResources();
+    }
+
+    private void EnsureRecordHardwarePlateVisualResource()
+    {
+        const string plateName = "RecordHardwarePlateV4";
+        if (recordHardwarePlateTexture != null &&
+            recordHardwarePlateTexture.name == plateName)
+            return;
+        // Hot reload preserves the previous background reference, including
+        // its baked RETAKE key. Upgrade it independently of the null check.
+        var currentPlate = LoadBundledTexture("UI/" + plateName);
+        if (currentPlate != null) recordHardwarePlateTexture = currentPlate;
     }
 
     private void EnsureBeatHardwarePlateVisualResource()

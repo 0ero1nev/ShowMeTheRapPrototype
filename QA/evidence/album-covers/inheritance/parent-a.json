@@ -1,0 +1,133 @@
+{
+    "version": 1,
+    "seed": 541,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "BOTTOM_SUBJECT",
+    "palette": "green",
+    "title": "STILL ALIVE",
+    "printedTitle": "STILL ALIVE",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "boom_bap",
+        "mood": "underground",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 10.0,
+        "values": [
+            "boom_bap",
+            "underground",
+            "city_night",
+            "slow",
+            "minor",
+            "medium",
+            "task"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "night_city",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "angel",
+            "category": "subject",
+            "text": "",
+            "x": 0.23657755553722382,
+            "y": 0.38974347710609438,
+            "width": 0.44414985179901125,
+            "height": 0.5773947834968567,
+            "rotation": -1.9372954368591309,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "lighter",
+            "category": "object",
+            "text": "",
+            "x": 0.7861940860748291,
+            "y": 0.43650949001312258,
+            "width": 0.26643356680870058,
+            "height": 0.2869284749031067,
+            "rotation": 0.4955873489379883,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "boombox",
+            "category": "object",
+            "text": "",
+            "x": 0.750300407409668,
+            "y": 0.4716239273548126,
+            "width": 0.2589688003063202,
+            "height": 0.2788894772529602,
+            "rotation": 1.9186980724334717,
+            "opacity": 1.0,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_waveform",
+            "category": "graphic",
+            "text": "",
+            "x": 0.049599047750234607,
+            "y": 0.049156639724969867,
+            "width": 0.9012057781219482,
+            "height": 0.9012057781219482,
+            "rotation": 0.9859097003936768,
+            "opacity": 0.29999998211860659,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "STILL ALIVE",
+            "x": 0.07999999821186066,
+            "y": 0.07999999821186066,
+            "width": 0.800000011920929,
+            "height": 0.15000000596046449,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#DBE8BA"
+        },
+        {
+            "assetId": "texture_dust",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.05999999865889549,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "noise",
+            "strength": 0.10000000149011612
+        },
+        {
+            "id": "color_tint",
+            "strength": 0.10000000149011612
+        }
+    ],
+    "inheritedFrom": []
+}

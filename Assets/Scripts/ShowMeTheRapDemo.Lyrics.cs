@@ -146,7 +146,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = beatIce;
         GUI.Label(addLineRect, "+ ADD LINE", phoneNavStyle);
         GUI.color = Color.white;
-        if (GUI.Button(addLineRect,
+        if (UiButton(addLineRect,
                 new GUIContent("", Loc("lyrics.tooltip.add_line")),
                 GUIStyle.none))
         {
@@ -511,7 +511,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        return UiButton(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
     private bool DrawLyricHotspot(Rect rect, string tooltip)
@@ -524,7 +524,7 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = Color.white;
             UseHandCursor(rect);
         }
-        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        return UiButton(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
 }

@@ -1,0 +1,90 @@
+{
+  "result": "Passed",
+  "total": "544",
+  "passed": "544",
+  "failed": "0",
+  "skipped": "0",
+  "duration": "5.0747494",
+  "fixtures": [
+    {
+      "name": "AlbumCoverGeneratorTests",
+      "passed": "15",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "EmoBoyRequestTests",
+      "passed": "350",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "EnglishReleaseReviewPolicyTests",
+      "passed": "36",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixAlchemyPolicyTests",
+      "passed": "10",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixCompletionAudioTests",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixSourcePagingTests",
+      "passed": "39",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseAudienceCommentPolicyTests",
+      "passed": "17",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseDesktopIntroTests",
+      "passed": "8",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseDesktopLayoutTests",
+      "passed": "20",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleasePresentationFlowTests",
+      "passed": "14",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "ReleaseVocalEvidenceTests",
+      "passed": "24",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "TaskReleaseGateTests",
+      "passed": "7",
+      "failed": "0",
+      "skipped": "0"
+    }
+  ],
+  "testedSourcesMatch": true,
+  "sourceHashes": {
+    "Assets/Scripts/MixingAlchemyModels.cs": "139c71477cb4105e121289d0f9b550b29da2c9b91329a091a0ab63d4b73588d0",
+    "Assets/Scripts/ShowMeTheRapDemo.Release.cs": "b8df07ada07a8770da36a485724dc2982cd89465ac81e192ca1d500ae878cc87",
+    "Assets/Scripts/ShowMeTheRapDemo.ReleaseDesktop.cs": "2b58243a86dbf6e2c49fd1c14421cd33e9600b06474130b98c3317a8acf50f30",
+    "Assets/Scripts/ShowMeTheRapDemo.MixingAlchemy.cs": "505d482d492b59dcd5a1daa5bc466286659c539521cbf18be625518a8921e046",
+    "Assets/Editor/ReleasePresentationFlowTests.cs": "9d66d2be5b39156d86b6acf3d586a54b54c8e96534d9bbbc1c27b39d1b5ad67f"
+  }
+}

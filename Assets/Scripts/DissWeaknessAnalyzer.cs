@@ -383,6 +383,63 @@ public static class DissWeaknessAnalyzer
         return result;
     }
 
+    public static void ApplySemanticJudgement(DissVerseAnalysis analysis,
+        DissOpponentWeaknessProfile profile, int lineIndex,
+        string weaknessId, float semanticScore, bool hit,
+        bool creativeBonus, float confidence, string reason)
+    {
+        if (analysis == null || profile == null || lineIndex < 0 ||
+            lineIndex >= analysis.lines.Count)
+            return;
+
+        var line = analysis.lines[lineIndex];
+        var judgedConfidence = Mathf.Clamp01(confidence);
+        var judgedScore = Mathf.Clamp01(semanticScore);
+
+        // Once the semantic judge is confident that a line does not attack a
+        // weakness, its meaning wins over coincidental keyword overlap.
+        if (!hit)
+        {
+            if (judgedConfidence < .68f) return;
+            line.matchedWeaknessId = string.Empty;
+            line.semanticScore = judgedScore;
+            line.hit = false;
+            line.creativeBonus = false;
+            line.confidence = judgedConfidence;
+            line.reason = string.IsNullOrWhiteSpace(reason)
+                ? "Semantic judge found no weakness attack in the line."
+                : reason.Trim();
+            return;
+        }
+
+        DissWeakness weakness = null;
+        for (var index = 0; index < profile.weaknesses.Length; index++)
+            if (string.Equals(profile.weaknesses[index].id, weaknessId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                weakness = profile.weaknesses[index];
+                break;
+            }
+
+        // A categorical, confident semantic hit may use entirely different
+        // wording. Do not require any core or attack keyword to be present.
+        if (weakness == null ||
+            judgedScore < .55f && judgedConfidence < .72f)
+            return;
+
+        line.matchedWeaknessId = weakness.id;
+        line.semanticScore = judgedScore;
+        line.hit = true;
+        line.creativeBonus = creativeBonus || line.keywordScore < .58f;
+        line.confidence = Mathf.Max(judgedConfidence, judgedScore);
+        line.reason = string.IsNullOrWhiteSpace(reason)
+            ? weakness.semanticMeaningEN : reason.Trim();
+        for (var index = 0; index < line.candidates.Count; index++)
+            if (string.Equals(line.candidates[index].weaknessId, weakness.id,
+                    StringComparison.OrdinalIgnoreCase))
+                line.candidates[index].semanticScore = judgedScore;
+    }
+
     private static RawScore Score(string line, DissWeakness weakness)
     {
         var score = new RawScore { weakness = weakness };
@@ -480,10 +537,20 @@ public static class DissWeaknessAnalyzer
 
     private static bool HasWordBoundaries(string source, int start, int length)
     {
-        var before = start == 0 || !char.IsLetterOrDigit(source[start - 1]);
+        // CJK characters may sit directly beside an English rap term, as in
+        // "偷flow" or "flow是抄的". They delimit the English token rather than
+        // extending it; only ASCII letters and digits can do that here.
+        var before = start == 0 ||
+                     !IsAsciiLetterOrDigit(source[start - 1]);
         var end = start + length;
-        var after = end >= source.Length || !char.IsLetterOrDigit(source[end]);
+        var after = end >= source.Length ||
+                    !IsAsciiLetterOrDigit(source[end]);
         return before && after;
+    }
+
+    private static bool IsAsciiLetterOrDigit(char value)
+    {
+        return value <= 127 && char.IsLetterOrDigit(value);
     }
 
     private static bool MatchesExample(string line, string[] examples)

@@ -29,6 +29,11 @@ public static class BossLyricsAnalyzer
             "rap", "beat", "flow", "trap", "hip", "hop", "dj", "mc",
             "real", "love", "live", "crew", "name", "go", "no", "we"
         };
+    private static readonly HashSet<string> EnglishContractionSuffixes =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ll", "re", "ve", "d", "m", "s", "t"
+        };
 
     private static readonly Dictionary<string, string[]> ThemeTerms =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
@@ -204,6 +209,10 @@ public static class BossLyricsAnalyzer
             foreach (Match match in LatinToken.Matches(lines[line]))
             {
                 var token = match.Value;
+                // The short-token regex sees the suffix in "you'll" as a
+                // separate "ll" match. Do not mistake a valid English
+                // contraction for repeated-letter placeholder input.
+                if (IsEnglishContractionSuffix(lines[line], match)) continue;
                 // Short repeated-letter input such as "uu", "aaa" or
                 // "xxxx" is almost always a placeholder/key mash. In an
                 // English guided line the authored fragment used to inherit
@@ -664,6 +673,16 @@ public static class BossLyricsAnalyzer
                 char.ToLowerInvariant(token[index]) != first)
                 return false;
         return char.IsLetter(token[0]);
+    }
+
+    private static bool IsEnglishContractionSuffix(string source, Match match)
+    {
+        if (string.IsNullOrEmpty(source) || match == null || match.Index < 2)
+            return false;
+        var separator = source[match.Index - 1];
+        if (separator != '\'' && separator != '\u2019') return false;
+        if (!char.IsLetter(source[match.Index - 2])) return false;
+        return EnglishContractionSuffixes.Contains(match.Value);
     }
 
     private static void AddUnique(List<string> values, string value)

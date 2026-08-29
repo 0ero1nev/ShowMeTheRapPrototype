@@ -1,0 +1,20 @@
+Still Right Here — vocal production brief
+
+STATUS: Prepared lyrics and original melody/rhythm only. No ACE Studio vocal audio has been synthesized or exported yet.
+
+140 BPM | 4/4 | A minor | 16 bars | 27.43 seconds
+Male, youthful, slightly nasal, intimate bedroom recording feeling.
+Sad but pretending to be okay. Emotional but restrained melodic rap.
+Use a half-time emo trap groove; leave space after each phrase.
+The guitar and punchy 808 references describe an imagined backing track only.
+DELIVERABLE: one dry solo vocal; no guitar, drums, 808, harmony, delay, or reverb.
+
+Import Still_Right_Here_140BPM.musicxml into ACE Studio (MIDI is a backup).
+Verify project tempo is 140 BPM after import.
+Load a suitable licensed English male voice from the available library.
+Check multisyllabic pronunciation: O-kay, may-be, be-fore, min-utes, sto-ry, do-ing, al-ways.
+Keep consonants conversational and crisp; sustain the ends of years / here / more / before / story / me / fine / mind.
+The phrase “Okay, maybe” should sound like a small, embarrassed admission.
+Avoid aggressive belting, large vibrato, or a theatrical crying sound.
+Do not add simulated room hiss; the intimacy should come from the vocal delivery.
+Save the ACE project, render, audition all eight lines, and export a dry WAV.

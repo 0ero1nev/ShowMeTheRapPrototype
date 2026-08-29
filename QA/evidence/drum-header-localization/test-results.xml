@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="18" result="Passed" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.1294206">
+  <test-suite type="TestSuite" id="1000" name="ContactNamesLocalizationTest" fullname="ContactNamesLocalizationTest" runstate="Runnable" testcasecount="472" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.129421" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1514" name="Assembly-CSharp-Editor.dll" fullname="/private/tmp/contact-names-unity-20260828/Library/ScriptAssemblies/Assembly-CSharp-Editor.dll" runstate="Runnable" testcasecount="472" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.119874" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="40448" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestFixture" id="1001" name="BeatKeyboardGuideTests" fullname="BeatKeyboardGuideTests" classname="BeatKeyboardGuideTests" runstate="Runnable" testcasecount="137" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.095105" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="ParameterizedMethod" id="1005" name="DrumHeaderNamesFollowLanguageSwitchWithoutReload" fullname="BeatKeyboardGuideTests.DrumHeaderNamesFollowLanguageSwitchWithoutReload" classname="BeatKeyboardGuideTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.083043" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1002" name="DrumHeaderNamesFollowLanguageSwitchWithoutReload(0,&quot;底鼓&quot;,&quot;KICK&quot;)" fullname="BeatKeyboardGuideTests.DrumHeaderNamesFollowLanguageSwitchWithoutReload(0,&quot;底鼓&quot;,&quot;KICK&quot;)" methodname="DrumHeaderNamesFollowLanguageSwitchWithoutReload" classname="BeatKeyboardGuideTests" runstate="Runnable" seed="1758012797" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.069883" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1003" name="DrumHeaderNamesFollowLanguageSwitchWithoutReload(1,&quot;军鼓&quot;,&quot;SNARE&quot;)" fullname="BeatKeyboardGuideTests.DrumHeaderNamesFollowLanguageSwitchWithoutReload(1,&quot;军鼓&quot;,&quot;SNARE&quot;)" methodname="DrumHeaderNamesFollowLanguageSwitchWithoutReload" classname="BeatKeyboardGuideTests" runstate="Runnable" seed="621747498" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000966" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1004" name="DrumHeaderNamesFollowLanguageSwitchWithoutReload(2,&quot;踩镲&quot;,&quot;HI-HAT&quot;)" fullname="BeatKeyboardGuideTests.DrumHeaderNamesFollowLanguageSwitchWithoutReload(2,&quot;踩镲&quot;,&quot;HI-HAT&quot;)" methodname="DrumHeaderNamesFollowLanguageSwitchWithoutReload" classname="BeatKeyboardGuideTests" runstate="Runnable" seed="943477526" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000744" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+      </test-suite>
+      <test-suite type="TestFixture" id="1438" name="EnglishStoryLocalizationTests" fullname="EnglishStoryLocalizationTests" classname="EnglishStoryLocalizationTests" runstate="Runnable" testcasecount="15" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.009442" total="15" passed="15" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-case id="1451" name="ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" fullname="EnglishStoryLocalizationTests.ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" methodname="ChapterOneEnglishStoryLinesArePresentAndContainNoChineseFallback" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="916662421" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.002968" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-suite type="ParameterizedMethod" id="1450" name="ContactNamesUseTheApprovedChineseAndEnglishNames" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" testcasecount="11" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.002885" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-case id="1439" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;boss&quot;,&quot;老板 // UNDERGO&quot;,&quot;BOSS // UNDERGO&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;boss&quot;,&quot;老板 // UNDERGO&quot;,&quot;BOSS // UNDERGO&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="241002384" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000418" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1440" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;moon&quot;,&quot;DJ 老麦&quot;,&quot;DJ MIKE&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;moon&quot;,&quot;DJ 老麦&quot;,&quot;DJ MIKE&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="897608666" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000073" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1441" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;blockfm&quot;,&quot;街区电台&quot;,&quot;BLOCK FM&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;blockfm&quot;,&quot;街区电台&quot;,&quot;BLOCK FM&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="803427143" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000061" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1442" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;vanta&quot;,&quot;黑墨&quot;,&quot;VANTA&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;vanta&quot;,&quot;黑墨&quot;,&quot;VANTA&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="170327420" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000055" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1443" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;listener&quot;,&quot;@凌晨两点在线&quot;,&quot;@LASTSEEN_2AM&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;listener&quot;,&quot;@凌晨两点在线&quot;,&quot;@LASTSEEN_2AM&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1200833698" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000054" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1444" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;unknown&quot;,&quot;陌生号码&quot;,&quot;UNKNOWN&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;unknown&quot;,&quot;陌生号码&quot;,&quot;UNKNOWN&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1242703743" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000058" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1445" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;feya&quot;,&quot;菲娅&quot;,&quot;FEYA&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;feya&quot;,&quot;菲娅&quot;,&quot;FEYA&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1934081497" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000060" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1446" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;challenge&quot;,&quot;热榜小子&quot;,&quot;KID VIRAL&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;challenge&quot;,&quot;热榜小子&quot;,&quot;KID VIRAL&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1308235466" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000058" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1447" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;emo&quot;,&quot;心碎到永久&quot;,&quot;xXemo4everXx&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;emo&quot;,&quot;心碎到永久&quot;,&quot;xXemo4everXx&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="560374738" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000055" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1448" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;producer&quot;,&quot;@808档案室&quot;,&quot;@808ARCHIVE&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;producer&quot;,&quot;@808档案室&quot;,&quot;@808ARCHIVE&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="865834344" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000059" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+          <test-case id="1449" name="ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;radio&quot;,&quot;@负一层电台&quot;,&quot;@B1MENT RADIO&quot;)" fullname="EnglishStoryLocalizationTests.ContactNamesUseTheApprovedChineseAndEnglishNames(&quot;radio&quot;,&quot;@负一层电台&quot;,&quot;@B1MENT RADIO&quot;)" methodname="ContactNamesUseTheApprovedChineseAndEnglishNames" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1830747189" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000058" asserts="0">
+            <properties>
+              <property name="retryIteration" value="0" />
+              <property name="repeatIteration" value="0" />
+            </properties>
+          </test-case>
+        </test-suite>
+        <test-case id="1454" name="FeyaArrivalEnglishDialogueHasAllExpectedStages" fullname="EnglishStoryLocalizationTests.FeyaArrivalEnglishDialogueHasAllExpectedStages" methodname="FeyaArrivalEnglishDialogueHasAllExpectedStages" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="930348248" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000386" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1452" name="OpeningFlowHasDedicatedTranslationsForEveryUiLanguage" fullname="EnglishStoryLocalizationTests.OpeningFlowHasDedicatedTranslationsForEveryUiLanguage" methodname="OpeningFlowHasDedicatedTranslationsForEveryUiLanguage" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="1720883655" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000701" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+        </test-case>
+        <test-case id="1453" name="Track05EnglishReviewsMatchTheirProductionFailure" fullname="EnglishStoryLocalizationTests.Track05EnglishReviewsMatchTheirProductionFailure" methodname="Track05EnglishReviewsMatchTheirProductionFailure" classname="EnglishStoryLocalizationTests" runstate="Runnable" seed="509146723" result="Passed" start-time="2026-08-28 05:34:35Z" end-time="2026-08-28 05:34:35Z" duration="0.000521" asserts="0">
+          <properties>
+            <property name="retryIteration" value="0" />
+            <property name="repeatIteration" value="0" />
+          </properties>
+          <output><![CDATA[Saving results to: /tmp/drum-header-localization-results.xml
+]]></output>
+        </test-case>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

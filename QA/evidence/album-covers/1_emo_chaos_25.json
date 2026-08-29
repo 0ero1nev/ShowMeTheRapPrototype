@@ -1,0 +1,112 @@
+{
+    "version": 1,
+    "seed": 678,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "MINIMAL_CENTER",
+    "palette": "purple",
+    "title": "LONELY",
+    "printedTitle": "LONELY",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "emo",
+        "mood": "lonely",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 25.0,
+        "values": [
+            "emo",
+            "lonely",
+            "slow",
+            "minor",
+            "underground",
+            "city_night",
+            "medium",
+            "free"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "subway",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "crow",
+            "category": "subject",
+            "text": "",
+            "x": 0.36569640040397646,
+            "y": 0.34500449895858767,
+            "width": 0.3099614083766937,
+            "height": 0.41024303436279299,
+            "rotation": 7.372317314147949,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "chain_fence",
+            "category": "object",
+            "text": "",
+            "x": 0.7827408313751221,
+            "y": 0.6702613830566406,
+            "width": 0.14480076730251313,
+            "height": 0.16707782447338105,
+            "rotation": -1.8542814254760743,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_window_frame",
+            "category": "graphic",
+            "text": "",
+            "x": 0.08436834812164307,
+            "y": 0.1277061253786087,
+            "width": 0.7439411282539368,
+            "height": 0.7439411282539368,
+            "rotation": -4.408506393432617,
+            "opacity": 0.35999998450279238,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "texture_scanlines",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.09000000357627869,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "noise",
+            "strength": 0.20000000298023225
+        },
+        {
+            "id": "color_tint",
+            "strength": 0.20000000298023225
+        },
+        {
+            "id": "posterize",
+            "strength": 0.20000000298023225
+        }
+    ],
+    "inheritedFrom": []
+}

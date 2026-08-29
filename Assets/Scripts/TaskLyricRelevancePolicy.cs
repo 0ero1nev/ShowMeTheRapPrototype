@@ -46,10 +46,10 @@ public static class TaskLyricRelevancePolicy
         },
         new[]
         {
-            new[] { "两手空空", "一无所有", "empty hands", "got nothing" },
+            new[] { "两手空空", "一无所有", "普通日子", "不甘平凡", "empty hands", "got nothing", "ordinary life", "ordinary days" },
             new[] { "以后", "未来", "future", "someday", "one day" },
             new[] { "拥有", "have it", "everything i choose" },
-            new[] { "证明", "prove", "build the truth" },
+            new[] { "证明", "活出个样子", "出人头地", "prove", "make something of myself", "build the truth" },
             new[] { "名字", "name" }, new[] { "舞台", "stage" },
             new[] { "目标", "奖章", "goal", "success" },
             new[] { "地下室", "basement" }, new[] { "远方", "beyond" }
@@ -114,6 +114,34 @@ public static class TaskLyricRelevancePolicy
         }
     };
 
+    private static readonly string[] ChineseDevelopmentHints =
+    {
+        "写清厂牌现在怎样，以及为什么还能继续活下去",
+        "补进一个具体地点、旧物或当年发生的事",
+        "再写清你想抵达哪里，以及准备怎样证明自己",
+        "写清谁离开了、留下了什么，以及你怎样面对",
+        "说明留白怎样服务人声、鼓或旋律",
+        "补出你瞒着家人的处境，以及这句安慰背后的原因",
+        "把外卖订单、迟到或挽回关系的动作写具体",
+        "补出便利店停电时发生的具体动作或画面",
+        "把闹钟、赖床和迟到之间的过程写出来",
+        "写清二十元预算怎样被你包装成一次炫耀"
+    };
+
+    private static readonly string[] EnglishDevelopmentHints =
+    {
+        "say what state the label is in and why it can keep going",
+        "add one concrete place, object, or event from that time",
+        "name where you want to arrive and how you plan to prove yourself",
+        "show who left, what remained, and how you face it",
+        "show how the open space serves the vocal, drums, or melody",
+        "show what you are hiding from your family and why you reassure them",
+        "make the order, delay, or attempt to repair the relationship concrete",
+        "show a specific action or image during the convenience-store blackout",
+        "connect the alarm, sleeping in, and being late through a real sequence",
+        "show how the twenty-yuan budget becomes a flex"
+    };
+
     public static int Score(int taskIndex, string performedLyrics)
     {
         if (taskIndex < 0 || taskIndex >= RequiredPhrases.Length ||
@@ -127,6 +155,81 @@ public static class TaskLyricRelevancePolicy
             if (MatchesAny(normalized, groups[index]))
                 score += 12;
         return Math.Min(100, score);
+    }
+
+    /// <summary>
+    /// Turns the same evidence used for scoring into a producer note. The note
+    /// quotes the performed transcript instead of treating a numeric band as a
+    /// listening observation.
+    /// </summary>
+    public static string BuildProducerFeedback(int taskIndex,
+        string performedLyrics, bool english)
+    {
+        if (!TryAnalyze(taskIndex, performedLyrics, english,
+                out var required, out var requiredMatched,
+                out var cues, out var excerpt, out var score))
+            return "";
+
+        var quote = Quote(excerpt, english);
+        var hint = english ? EnglishDevelopmentHints[taskIndex] :
+            ChineseDevelopmentHints[taskIndex];
+        if (score >= 60)
+        {
+            var evidence = JoinEvidence(cues, english, 2);
+            return english
+                ? $"{quote} answers the brief, and {evidence} gives the theme concrete direction."
+                : $"{quote}回应了任务主题，{evidence}也让表达有了具体方向。";
+        }
+        if (requiredMatched)
+        {
+            var evidence = JoinEvidence(cues, english, 1);
+            return cues.Length > 0
+                ? english
+                    ? $"{quote} says the required phrase, but only {evidence} develops it; {hint}."
+                    : $"{quote}把任务词唱出来了，但目前只有{evidence}在继续展开；{hint}。"
+                : english
+                    ? $"{quote} says the required phrase, but the rest does not develop it; {hint}."
+                    : $"{quote}把任务词唱出来了，但后面还没有继续展开；{hint}。";
+        }
+        if (cues.Length > 0)
+        {
+            var evidence = JoinEvidence(cues, english, 1);
+            return english
+                ? $"{quote} touches {evidence}, but the required phrase {Quote(required, true)} never reaches the recording; {hint}."
+                : $"{quote}碰到了{evidence}，但任务词{Quote(required, false)}还没有落进成品；{hint}。";
+        }
+        return english
+            ? $"I heard {quote}, but not the required phrase {Quote(required, true)}; {hint}."
+            : $"我听到的是{quote}，但没有听到任务词{Quote(required, false)}；{hint}。";
+    }
+
+    public static string BuildAudienceFeedback(int taskIndex,
+        string performedLyrics, bool english)
+    {
+        if (!TryAnalyze(taskIndex, performedLyrics, english,
+                out var required, out var requiredMatched,
+                out var cues, out var excerpt, out var score))
+            return "";
+
+        var quote = Quote(excerpt, english);
+        if (score >= 60)
+        {
+            var evidence = JoinEvidence(cues, english, 2);
+            return english
+                ? $"{quote} catches the brief, and {evidence} keeps it from being just a slogan."
+                : $"{quote}接住了任务主题，{evidence}让它不只是一句口号。";
+        }
+        if (requiredMatched)
+            return english
+                ? $"{quote} has the required phrase, but it still needs one concrete action or image to become a verse."
+                : $"{quote}有任务词，但还差一个具体动作或画面，才能真正变成一段Verse。";
+        if (cues.Length > 0)
+            return english
+                ? $"{quote} points toward the brief, but I never hear {Quote(required, true)} land."
+                : $"{quote}已经靠近主题，但任务词{Quote(required, false)}始终没有落下来。";
+        return english
+            ? $"{quote} is the line I heard; I still cannot connect it to {Quote(required, true)}."
+            : $"我听到的是{quote}，但它和任务词{Quote(required, false)}还没有建立联系。";
     }
 
     /// <summary>
@@ -159,6 +262,120 @@ public static class TaskLyricRelevancePolicy
         }
         return false;
     }
+
+    private static bool TryAnalyze(int taskIndex, string performedLyrics,
+        bool english, out string required, out bool requiredMatched,
+        out string[] cues, out string excerpt, out int score)
+    {
+        required = "";
+        requiredMatched = false;
+        cues = Array.Empty<string>();
+        excerpt = "";
+        score = 0;
+        if (taskIndex < 0 || taskIndex >= RequiredPhrases.Length ||
+            string.IsNullOrWhiteSpace(performedLyrics))
+            return false;
+
+        required = RequiredPhrases[taskIndex][english &&
+            RequiredPhrases[taskIndex].Length > 1 ? 1 : 0];
+        var normalized = Normalize(performedLyrics);
+        var requiredVariant = FindMatch(normalized, RequiredPhrases[taskIndex]);
+        requiredMatched = !string.IsNullOrWhiteSpace(requiredVariant);
+        var matchedCues = new string[CueGroups[taskIndex].Length];
+        var matchedCount = 0;
+        foreach (var group in CueGroups[taskIndex])
+        {
+            var match = FindMatch(normalized, group);
+            if (string.IsNullOrWhiteSpace(match)) continue;
+            matchedCues[matchedCount++] = match;
+        }
+        cues = new string[matchedCount];
+        Array.Copy(matchedCues, cues, matchedCount);
+        score = (requiredMatched ? 40 : 0) + matchedCount * 12;
+        score = Math.Min(100, score);
+        var anchor = requiredMatched ? requiredVariant :
+            matchedCount > 0 ? cues[0] : "";
+        excerpt = EvidenceExcerpt(performedLyrics, anchor, english);
+        return !string.IsNullOrWhiteSpace(excerpt);
+    }
+
+    private static string FindMatch(string normalizedLyrics, string[] variants)
+    {
+        for (var index = 0; index < variants.Length; index++)
+        {
+            var cue = Normalize(variants[index]);
+            if (cue.Length > 0 && normalizedLyrics.IndexOf(
+                    cue, StringComparison.OrdinalIgnoreCase) >= 0)
+                return variants[index];
+        }
+        return "";
+    }
+
+    private static string EvidenceExcerpt(string lyrics, string anchor,
+        bool english)
+    {
+        var separators = english
+            ? new[] { '\r', '\n', '.', '!', '?', ',', ';' }
+            : new[] { '\r', '\n', '。', '！', '？', '，', '；', ' ' };
+        var pieces = lyrics.Split(separators,
+            StringSplitOptions.RemoveEmptyEntries);
+        var normalizedAnchor = Normalize(anchor);
+        string fallback = "";
+        foreach (var piece in pieces)
+        {
+            var trimmed = CollapseWhitespace(piece);
+            if (trimmed.Length == 0) continue;
+            if (fallback.Length == 0) fallback = trimmed;
+            if (normalizedAnchor.Length > 0 && Normalize(trimmed).IndexOf(
+                    normalizedAnchor, StringComparison.OrdinalIgnoreCase) >= 0)
+                return LimitExcerpt(trimmed, english);
+        }
+        return LimitExcerpt(fallback, english);
+    }
+
+    private static string CollapseWhitespace(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var result = new char[value.Length];
+        var length = 0;
+        var previousWasSpace = true;
+        foreach (var character in value.Trim())
+        {
+            if (char.IsWhiteSpace(character))
+            {
+                if (!previousWasSpace) result[length++] = ' ';
+                previousWasSpace = true;
+            }
+            else
+            {
+                result[length++] = character;
+                previousWasSpace = false;
+            }
+        }
+        if (length > 0 && result[length - 1] == ' ') length--;
+        return new string(result, 0, length);
+    }
+
+    private static string LimitExcerpt(string excerpt, bool english)
+    {
+        var maximum = english ? 72 : 24;
+        if (excerpt.Length <= maximum) return excerpt;
+        return excerpt.Substring(0, maximum).Trim() + "…";
+    }
+
+    private static string JoinEvidence(string[] cues, bool english,
+        int maximum)
+    {
+        var count = Math.Min(maximum, cues.Length);
+        if (count <= 0) return english ? "the surrounding bars" : "后面的表达";
+        if (count == 1) return Quote(cues[0], english);
+        return english
+            ? $"{Quote(cues[0], true)} and {Quote(cues[1], true)}"
+            : $"{Quote(cues[0], false)}和{Quote(cues[1], false)}";
+    }
+
+    private static string Quote(string value, bool english)
+        => english ? $"\"{value}\"" : $"“{value}”";
 
     private static string Normalize(string value)
     {

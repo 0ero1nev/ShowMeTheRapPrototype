@@ -1,0 +1,152 @@
+{
+    "version": 1,
+    "seed": 1251,
+    "size": 512,
+    "catalogVersion": "underground-atlas-v1",
+    "composition": "MINIMAL_CENTER",
+    "palette": "purple",
+    "title": "REMIX",
+    "printedTitle": "REMIX",
+    "pngFile": "",
+    "published": false,
+    "tags": {
+        "genre": "boom_bap",
+        "mood": "underground",
+        "theme": "underground",
+        "energy": "medium",
+        "visual": "city_night",
+        "chaos": 45.0,
+        "values": [
+            "boom_bap",
+            "underground",
+            "city_night",
+            "slow",
+            "minor",
+            "medium",
+            "task"
+        ]
+    },
+    "layers": [
+        {
+            "assetId": "subway",
+            "category": "background",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "microphone_hand",
+            "category": "subject",
+            "text": "",
+            "x": 0.3663879632949829,
+            "y": 0.335049569606781,
+            "width": 0.30943262577056887,
+            "height": 0.4095431864261627,
+            "rotation": 5.3862762451171879,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "pizza",
+            "category": "object",
+            "text": "",
+            "x": 0.6926159858703613,
+            "y": 0.707791268825531,
+            "width": 0.13757123053073884,
+            "height": 0.15873605012893678,
+            "rotation": 10.310995101928711,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "heart",
+            "category": "symbol",
+            "text": "",
+            "x": 0.5742657780647278,
+            "y": 0.3359149098396301,
+            "width": 0.14282694458961488,
+            "height": 0.15381363034248353,
+            "rotation": -9.913259506225586,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "cross",
+            "category": "symbol",
+            "text": "",
+            "x": 0.37859079241752627,
+            "y": 0.4617287814617157,
+            "width": 0.14403341710567475,
+            "height": 0.15511290729045869,
+            "rotation": -8.175928115844727,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "graphic_spiral",
+            "category": "graphic",
+            "text": "",
+            "x": 0.12237977981567383,
+            "y": 0.10071107000112534,
+            "width": 0.7790636420249939,
+            "height": 0.7790636420249939,
+            "rotation": 10.881502151489258,
+            "opacity": 0.4399999976158142,
+            "flip": true,
+            "tint": "#FFFFFF"
+        },
+        {
+            "assetId": "",
+            "category": "text",
+            "text": "REMIX",
+            "x": 0.11999999731779099,
+            "y": 0.07999999821186066,
+            "width": 0.7599999904632568,
+            "height": 0.12999999523162843,
+            "rotation": 0.0,
+            "opacity": 1.0,
+            "flip": false,
+            "tint": "#ECD9FC"
+        },
+        {
+            "assetId": "texture_scanlines",
+            "category": "texture",
+            "text": "",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 1.0,
+            "height": 1.0,
+            "rotation": 0.0,
+            "opacity": 0.11999999731779099,
+            "flip": false,
+            "tint": "#FFFFFF"
+        }
+    ],
+    "effects": [
+        {
+            "id": "noise",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "scanline",
+            "strength": 0.30000001192092898
+        },
+        {
+            "id": "jpeg",
+            "strength": 0.30000001192092898
+        }
+    ],
+    "inheritedFrom": [
+        "678"
+    ]
+}

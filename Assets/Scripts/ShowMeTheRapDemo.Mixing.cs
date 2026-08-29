@@ -57,7 +57,7 @@ public sealed partial class ShowMeTheRapDemo
         if (DrawMixPlateButton(submitRect,
                 new Rect(1117f, 783f, 432f, 132f), beatRose, !working))
         {
-            GenerateRelease();
+            if (!GenerateRelease()) return;
             stage = Stage.Release;
             status = Loc("mix.status.released");
             BeginReleaseComments();
@@ -357,7 +357,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
         return interactive &&
-               GUI.Button(rect, GUIContent.none, GUIStyle.none);
+               UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
     private void ToggleMixPreview()

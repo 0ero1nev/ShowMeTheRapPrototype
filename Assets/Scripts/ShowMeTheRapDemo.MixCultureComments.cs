@@ -21,6 +21,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool currentReleaseHasSignatureSound;
     private bool currentReleaseMissingEstablishedSignature;
     private int currentReleaseSignatureExposure;
+    private bool currentReleaseOverblown808;
 
     private static readonly string[] LightChaosCommentsEnglish =
     {
@@ -173,6 +174,7 @@ public sealed partial class ShowMeTheRapDemo
         currentReleaseHasSignatureSound = false;
         currentReleaseMissingEstablishedSignature = false;
         currentReleaseSignatureExposure = 0;
+        currentReleaseOverblown808 = IsOverblown808Release(mix);
         if (mix == null || mix.type != MusicFileType.FullMix) return;
 
         currentReleaseMixChaos = Mathf.Clamp(mix.chaos, 0f, 100f);
@@ -211,6 +213,23 @@ public sealed partial class ShowMeTheRapDemo
         if (signatureSoundExposureCount >= SignatureSoundEstablishedAt)
             signatureSoundEstablished = true;
         currentReleaseSignatureExposure = signatureSoundExposureCount;
+    }
+
+    private bool IsOverblown808Release(MusicFileData mix)
+    {
+        if (mix == null) return false;
+        var denseCurrentPattern = !string.IsNullOrWhiteSpace(
+                                      currentBeatMusicFileId) &&
+                                  string.Equals(mix.id, currentBeatMusicFileId,
+                                      StringComparison.OrdinalIgnoreCase) &&
+                                  bassTrackUnlocked &&
+                                  CountReleasePatternHits(4) >= 8;
+        if (denseCurrentPattern) return true;
+
+        var bassDominance = MixGeneticsSystem.Dominance(mix.genes, "808");
+        return bassDominance >= 16f &&
+               (mix.energy >= 82f || mix.aggression >= 80f ||
+                mix.chaos >= MediumMixChaosThreshold);
     }
 
     private static string FindSignatureSoundCandidate(MusicFileData mix)
@@ -266,6 +285,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private void AddMixCultureReleaseComments()
     {
+        if (currentReleaseOverblown808)
+            AddOverblown808Comments();
+
         if (currentReleaseMixChaos >= LightMixChaosThreshold)
             AddMixCultureComment(PickChaosComment(), 90);
 
@@ -297,6 +319,49 @@ public sealed partial class ShowMeTheRapDemo
                 MultiGenerationCommentsChinese,
                 MultiGenerationCommentsEnglish);
         AddMixCultureComment(comment, 93);
+    }
+
+    private void AddOverblown808Comments()
+    {
+        var comments = UsesEnglishContent()
+            ? new System.Collections.Generic.List<string>
+            {
+                "808",
+                "808????",
+                "BRO",
+                "turn it down",
+                "MY SPEAKERS",
+                "my headphones exploded",
+                "the neighbors heard it too",
+                "turn that shit DOWN",
+                "808 louder than the song",
+                "my desk is moving",
+                "bass boosted ass beat",
+                "earthquake update"
+            }
+            : new System.Collections.Generic.List<string>
+            {
+                "808",
+                "808？？？？",
+                "哥们",
+                "小点小点",
+                "我的音箱",
+                "耳机炸了",
+                "邻居也听见了",
+                "快把它调小",
+                "808 比整首歌都响",
+                "我的桌子在动",
+                "这 Beat 的低音开到爆了",
+                "地震更新"
+            };
+        const int commentsPerRelease = 3;
+        for (var index = 0; index < commentsPerRelease; index++)
+        {
+            if (liveComments.Count >= releaseCommentTarget) return;
+            var choice = UnityEngine.Random.Range(0, comments.Count);
+            AddMixCultureComment(comments[choice], 100 + index);
+            comments.RemoveAt(choice);
+        }
     }
 
     private string PickChaosComment()

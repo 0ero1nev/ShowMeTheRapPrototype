@@ -1,0 +1,54 @@
+{
+  "result": "Passed",
+  "total": "403",
+  "passed": "403",
+  "failed": "0",
+  "skipped": "0",
+  "start-time": "2026-08-28 16:29:23Z",
+  "end-time": "2026-08-28 16:29:30Z",
+  "duration": "6.8418939",
+  "fixtures": [
+    {
+      "name": "AlbumCoverGeneratorTests",
+      "passed": "15",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "BeatProductionScoringPolicyTests",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "EmoBoyRequestTests",
+      "passed": "350",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MelodyAttributePolicyTests",
+      "passed": "10",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixAlchemyPolicyTests",
+      "passed": "10",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MixCompletionAudioTests",
+      "passed": "4",
+      "failed": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "MusicFileProvenancePolicyTests",
+      "passed": "10",
+      "failed": "0",
+      "skipped": "0"
+    }
+  ]
+}

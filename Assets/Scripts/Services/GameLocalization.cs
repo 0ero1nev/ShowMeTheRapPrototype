@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 public enum GameUiLanguage
 {
@@ -31,7 +32,8 @@ public static partial class GameLocalization
             { "title.settings", new Entry("设置", "SETTINGS") },
             { "title.no_save", new Entry("暂无可继续的存档", "NO CAREER SAVE FOUND") },
             { "title.confirm.heading", new Entry("开始新游戏？", "START A NEW GAME?") },
-            { "title.confirm.body", new Entry("当前生涯进度将被清除，设置不会改变。", "CURRENT CAREER PROGRESS WILL BE ERASED. SETTINGS WILL STAY.") },
+            { "title.confirm.body", new Entry("生涯进度、全部作品与自定义采样将永久删除，不保留备份。设置保留。", "CAREER, ALL PROJECT FILES AND CUSTOM SAMPLES WILL BE DELETED. NO BACKUP. SETTINGS STAY.") },
+            { "title.reset.failed", new Entry("旧数据未能完全清除，新游戏尚未开始。请检查文件权限后重试。", "RESET FAILED. NEW GAME HAS NOT STARTED. CHECK FILE PERMISSIONS AND RETRY.") },
             { "title.confirm.cancel", new Entry("取消", "CANCEL") },
             { "title.confirm.start", new Entry("确认开始", "START NEW GAME") },
             { "app.header.incoming_call", new Entry("UNDERGO 唱片 · 03:17 AM // 来电", "UNDERGO RECORDS · 03:17 AM // INCOMING CALL") },
@@ -64,6 +66,7 @@ public static partial class GameLocalization
             { "phone.contact.view_job", new Entry("查看委托 // {0}  →", "VIEW JOB // {0}  →") },
             { "phone.contact.new", new Entry("新联系人", "NEW CONTACT") },
             { "phone.contact.new_message", new Entry("新消息", "NEW MESSAGE") },
+            { "phone.chat.new_conversation", new Entry("稍后 · 新对话", "LATER · NEW CONVERSATION") },
             { "phone.contact.new_song", new Entry("新歌 // {0}  →", "NEW SONG // {0}  →") },
             { "phone.contact.popup.job", new Entry("有个新任务，聊聊？", "GOT A NEW JOB. LET'S TALK.") },
             { "phone.contact.start_making", new Entry("进入制作  >", "START MAKING  >") },
@@ -124,7 +127,7 @@ public static partial class GameLocalization
             { "studio.microphone.dialogue.name", new Entry("旧麦克风", "OLD MICROPHONE") },
             { "studio.microphone.dialogue.text", new Entry("一支旧得不太行的麦克风。\n旋钮有杂音，线也接触不良。\n但它还能录下我们证明自己的一首歌。", "A MICROPHONE THAT HAS SEEN BETTER DAYS.\nTHE KNOB CRACKLES AND THE CABLE BARELY CONNECTS.\nBUT IT CAN STILL RECORD THE SONG THAT PROVES WE BELONG HERE.") },
 
-            { "contact.boss.name", new Entry("BOSS // UNDERGO", "BOSS // UNDERGO") },
+            { "contact.boss.name", new Entry("老板 // UNDERGO", "BOSS // UNDERGO") },
             { "contact.boss.role", new Entry("厂牌老板", "LABEL BOSS") },
             { "contact.boss.description", new Entry("预算不稳定，语气一直很稳定。", "The budget changes constantly. His tone never does.") },
             { "contact.boss.last", new Entry("就告诉大家这个地方还活着吧。", "Then tell everyone this place is still alive.") },
@@ -133,7 +136,7 @@ public static partial class GameLocalization
             { "contact.boss.chat.1", new Entry("如果想重新开始，", "If you really want to start over,") },
             { "contact.boss.chat.2", new Entry("就告诉大家这个地方还活着吧。", "tell everyone this place is still alive.") },
 
-            { "contact.moon.name", new Entry("DJ MIKE // 地下 DJ", "DJ MIKE // UNDERGROUND DJ") },
+            { "contact.moon.name", new Entry("DJ 老麦", "DJ MIKE") },
             { "contact.moon.role", new Entry("地下 DJ", "UNDERGROUND DJ") },
             { "contact.moon.description", new Entry("以前常在 UNDERGO 办地下活动。还记得这里被遗忘前的样子。", "Used to throw underground nights at UNDERGO. He remembers the place before everyone forgot it.") },
             { "contact.moon.last", new Entry("我这里有个机会。讲讲那个地方。", "I have an opportunity. Tell the story of that place.") },
@@ -143,7 +146,7 @@ public static partial class GameLocalization
             { "contact.moon.chat.2", new Entry("以前在那里办过地下活动。这个地方以前有很多故事，但已经没人记得了。", "I used to throw underground nights there. That place had stories, but nobody remembers them now.") },
             { "contact.moon.chat.3", new Entry("我这里有个机会。做一首歌，讲讲那个地方。让新人知道它以前发生过什么。", "I have an opportunity. Make a track about that place. Let the new kids know what happened there.") },
 
-            { "contact.blockfm.name", new Entry("BLOCK FM // 街区电台", "BLOCK FM // STREET RADIO") },
+            { "contact.blockfm.name", new Entry("街区电台", "BLOCK FM") },
             { "contact.blockfm.role", new Entry("街区电台", "STREET RADIO") },
             { "contact.blockfm.description", new Entry("只收街头题材。节目播出后可能剪掉你最好的一句。", "Only takes street records. May cut your best bar before broadcast.") },
             { "contact.blockfm.last", new Entry("节目组要一段真东西。能播的那种真。", "The show wants something real. Broadcast-safe real.") },
@@ -153,7 +156,7 @@ public static partial class GameLocalization
             { "contact.blockfm.chat.2", new Entry("能播出的那种真。脏字我们会消音，没气势救不了。", "Real enough to air. We can censor words, but we cannot censor weakness.") },
             { "contact.blockfm.chat.3", new Entry("Beat 到现场才给。别提前把最好的一句发朋友圈。", "You get the beat on site. Do not post your best bar before the show.") },
 
-            { "contact.vanta.name", new Entry("VANTA // 网络制作人", "VANTA // ONLINE PRODUCER") },
+            { "contact.vanta.name", new Entry("黑墨", "VANTA") },
             { "contact.vanta.role", new Entry("网络制作人", "ONLINE PRODUCER") },
             { "contact.vanta.description", new Entry("只通过网络联系。头像三年没换，报价每周都换。", "Online only. Same avatar for three years; new rate every week.") },
             { "contact.vanta.last", new Entry("我发了个 Beat。报价在文件名里，密码另算。", "Sent a beat. The rate is in the filename. Password costs extra.") },
@@ -163,7 +166,7 @@ public static partial class GameLocalization
             { "contact.vanta.chat.2", new Entry("报价在文件名里，密码另算。", "The rate is in the filename. Password costs extra.") },
             { "contact.vanta.chat.3", new Entry("别问我在哪。延迟低就算见过面。", "Do not ask where I am. Low latency counts as meeting in person.") },
 
-            { "contact.listener.name", new Entry("@LASTSEEN_2AM // 听众", "@LASTSEEN_2AM // LISTENER") },
+            { "contact.listener.name", new Entry("@凌晨两点在线", "@LASTSEEN_2AM") },
             { "contact.listener.role", new Entry("普通听众", "LISTENER") },
             { "contact.listener.description", new Entry("第一次主动找到 UNDERGO 的普通听众。想把一段没有删干净的回忆写成歌。", "The first ordinary listener to contact UNDERGO, carrying a memory they never fully deleted.") },
             { "contact.listener.last", new Entry("你们接受点歌吗？", "You guys take requests?") },
@@ -173,16 +176,16 @@ public static partial class GameLocalization
             { "contact.listener.chat.2", new Entry("人已经走了，但生活里到处还是她。", "Someone's gone, but somehow they're still everywhere.") },
             { "contact.listener.chat.3", new Entry("能做吗？", "Can you do it?") },
 
-            { "contact.unknown.name", new Entry("UNKNOWN", "UNKNOWN") },
+            { "contact.unknown.name", new Entry("陌生号码", "UNKNOWN") },
             { "contact.unknown.role", new Entry("号码隐藏 // 语气没变", "NUMBER HIDDEN // SAME OLD TONE") },
             { "contact.unknown.description", new Entry("号码藏得住，熟悉的挑刺方式藏不住。", "The number is hidden. The familiar nitpicking is not.") },
             { "contact.unknown.last", new Entry("你又开始发歌了？", "YOU'RE PUTTING MUSIC OUT AGAIN?") },
             { "contact.unknown.time", new Entry("刚刚", "JUST NOW") },
             { "contact.unknown.popup_tag", new Entry("陌生号码发来消息", "MESSAGE FROM UNKNOWN") },
-            { "contact.feya.name", new Entry("FEYA", "FEYA") },
+            { "contact.feya.name", new Entry("菲娅", "FEYA") },
             { "contact.feya.role", new Entry("制作人 // BEAT / MELODY", "PRODUCER // BEAT / MELODY") },
             { "contact.feya.description", new Entry("以前和你一起做过音乐。听得认真，挑得也认真。", "She used to make music with you. She listens closely and critiques just as closely.") },
-            { "contact.feya.popup_tag", new Entry("Feya 发来消息", "MESSAGE FROM FEYA") },
+            { "contact.feya.popup_tag", new Entry("菲娅发来消息", "MESSAGE FROM FEYA") },
             { "contact.unknown.opening.0", new Entry("你又开始发歌了？", "You're putting music out again?") },
             { "contact.unknown.opening.1", new Entry("嗯。", "Yeah.") },
             { "contact.unknown.opening.2", new Entry("听了。", "Heard it.") },
@@ -294,7 +297,10 @@ public static partial class GameLocalization
             { "story.internet_epilogue.line.18", new Entry("【解锁新区域：互联网】", "[ NEW DISTRICT UNLOCKED: INTERNET ]") },
             { "story.internet_epilogue.map_unlocked", new Entry("新区域已解锁 · 点击互联网区域进入", "NEW DISTRICT UNLOCKED · CLICK INTERNET TO ENTER") },
             { "story.internet_epilogue.complete", new Entry("第一章完成 · 互联网区域已解锁", "CHAPTER ONE COMPLETE · INTERNET DISTRICT UNLOCKED") },
-            { "contact.challenge.name", new Entry("KID VIRAL", "KID VIRAL") },
+            { "contact.emo.name", new Entry("心碎到永久", "xXemo4everXx") },
+            { "contact.producer.name", new Entry("@808档案室", "@808ARCHIVE") },
+            { "contact.radio.name", new Entry("@负一层电台", "@B1MENT RADIO") },
+            { "contact.challenge.name", new Entry("热榜小子", "KID VIRAL") },
             { "contact.challenge.role", new Entry("短视频创作者 // 本地热榜常客", "VIDEO CREATOR // LOCAL TREND REGULAR") },
             { "contact.challenge.description", new Entry("总能在一首歌变火之前先闻到它。", "ALWAYS SMELLS A TREND BEFORE IT BLOWS UP.") },
             { "contact.challenge.time", new Entry("刚刚", "JUST NOW") },
@@ -317,7 +323,7 @@ public static partial class GameLocalization
             { "story.internet_studio_intro.line.12", new Entry("以后你可以更专业地难听。", "Now you can sound bad more professionally.") },
             { "story.internet_studio_intro.line.13", new Entry("行。", "Fine.") },
             { "story.internet_studio_intro.line.14", new Entry("至少现在看起来像个真的厂牌了。", "At least it looks like a real label now.") },
-            { "contact.unknown.typing", new Entry("UNKNOWN 正在输入……", "UNKNOWN IS TYPING...") },
+            { "contact.unknown.typing", new Entry("陌生号码正在输入……", "UNKNOWN IS TYPING...") },
             { "contact.unknown.done", new Entry("对话停在这里。", "THE CONVERSATION STOPS HERE.") },
 
             { "contact.diss.name", new Entry("地下 DISS 战", "UNDERGROUND DISS") },
@@ -373,15 +379,15 @@ public static partial class GameLocalization
             { "diss.opponent.static.generic", new Entry("你查出我的弱点，以为自己很懂，\n我只看你一眼，就知道该往哪儿捅。", "You found three of my flaws, thought you cracked the code,\nI only need one weakness to know where to go.") },
 
             { "career.event.time", new Entry("刚刚", "JUST NOW") },
-            { "career.event.freestyle.pinned", new Entry("置顶事件 · @B1MENT_RADIO", "PINNED EVENT · @B1MENT_RADIO") },
+            { "career.event.freestyle.pinned", new Entry("置顶事件 · @负一层电台", "PINNED EVENT · @B1MENT_RADIO") },
             { "career.event.freestyle.title", new Entry("今晚 Freestyle，来吗？", "FREESTYLE TONIGHT. YOU IN?") },
             { "career.event.freestyle.open", new Entry("查看 >", "OPEN >") },
-            { "career.event.freestyle.sender", new Entry("@B1MENT_RADIO", "@B1MENT_RADIO") },
+            { "career.event.freestyle.sender", new Entry("@负一层电台", "@B1MENT_RADIO") },
             { "career.event.freestyle.body", new Entry("晚上电台直播临时少人。\n\n听过你最近的东西，觉得你很合适。\n\n现场 Freestyle 挑战。\n\n有空就来。", "TONIGHT'S RADIO LIVESTREAM IS SHORT-HANDED.\n\nHEARD YOUR RECENT STUFF. THINK YOU'RE A GREAT FIT.\n\nLIVE FREESTYLE CHALLENGE.\n\nCOME THROUGH IF YOU'RE FREE.") },
             { "career.event.freestyle.reward", new Entry("¥80 // 街头声望 // 现场录音", "¥80 // STREET CRED // LIVE RECORDING") },
             { "career.event.freestyle.decline", new Entry("没空", "CAN'T MAKE IT") },
             { "career.event.freestyle.accept", new Entry("我来 >", "I'M IN >") },
-            { "career.event.freestyle.opened", new Entry("已打开 B1MENT RADIO 对话", "B1MENT RADIO CONVERSATION OPENED") },
+            { "career.event.freestyle.opened", new Entry("已打开负一层电台对话", "B1MENT RADIO CONVERSATION OPENED") },
             { "career.event.diss.title", new Entry("DISS 战：对面先发了一段", "DISS BATTLE: THEY DROPPED FIRST") },
             { "career.event.diss.sender", new Entry("未知号码（头像戴头巾）", "UNKNOWN NUMBER (MASKED AVATAR)") },
             { "career.event.diss.body", new Entry("有人在新歌里用了十一秒评价你的发型，并宣布你不敢回应。厂牌老板已经把链接转发了八次。", "SOMEONE SPENT ELEVEN SECONDS OF A NEW TRACK TALKING ABOUT YOUR HAIR AND SAID YOU WOULD NOT RESPOND. THE BOSS HAS FORWARDED THE LINK EIGHT TIMES.") },
@@ -392,9 +398,9 @@ public static partial class GameLocalization
             { "career.event.audition.body", new Entry("网络 Freestyle 节目缺一位选手。导演说看中了你的临场能力，财务说看中了通告费。", "AN ONLINE FREESTYLE SHOW NEEDS A LAST-MINUTE CONTESTANT. THE DIRECTOR LIKES YOUR IMPROVISATION. ACCOUNTING LIKES THE APPEARANCE FEE.") },
             { "career.event.audition.reward", new Entry("可能获得：¥260 / 大量曝光 / 被做成表情包", "POSSIBLE REWARD: ¥260 / MAJOR EXPOSURE / BECOMING A MEME") },
             { "career.event.producer.title", new Entry("制作人合作：指定 Beat", "PRODUCER COLLAB: ASSIGNED BEAT") },
-            { "career.event.producer.sender", new Entry("@808ARCHIVE · 本地制作人", "@808ARCHIVE · LOCAL PRODUCER") },
+            { "career.event.producer.sender", new Entry("@808档案室 · 本地制作人", "@808ARCHIVE · LOCAL PRODUCER") },
             { "career.event.producer.body", new Entry("我听了你的发行。人声有点危险，幸好我这里有个 Beat 能看住它。下一首只能用 Basement Chrome，做到 B 级以上我就把合作费也结给你。", "HEARD YOUR RELEASE. THE VOCALS ARE A LITTLE DANGEROUS. LUCKILY I HAVE A BEAT THAT CAN KEEP THEM IN LINE. USE BASEMENT CHROME AND HIT B OR HIGHER FOR THE COLLAB FEE.") },
-            { "career.event.producer.reward", new Entry("合作条件：锁定 Basement Chrome\nB 级以上：合作费 ¥120 / 粉丝 +12", "COLLAB RULE: BASEMENT CHROME IS LOCKED\nGRADE B OR HIGHER: ¥120 / FANS +12") },
+            { "career.event.producer.reward", new Entry("合作条件：成品包含 Basement Chrome（可二次混音）\nB 级以上：合作费 ¥120 / 粉丝 +12", "COLLAB RULE: INCLUDE BASEMENT CHROME (REMIXES ALLOWED)\nGRADE B OR HIGHER: ¥120 / FANS +12") },
             { "career.event.decline", new Entry("婉拒", "DECLINE") },
             { "career.event.accept", new Entry("参加 >", "ACCEPT >") },
             { "career.event.footer", new Entry("活动会改变现金、粉丝或厂牌声誉", "EVENTS MAY CHANGE CASH, FANS, OR LABEL REPUTATION") },
@@ -402,10 +408,10 @@ public static partial class GameLocalization
             { "career.event.report.closed", new Entry("活动结束 · 新的创作委托已进入收件箱", "EVENT COMPLETE · A NEW CREATIVE JOB IS IN YOUR INBOX") },
             { "career.event.freestyle.declined_result", new Entry("你拒绝了邀请。\n\n财务把“档期冲突”翻译成了“他当时在睡觉”。\n\n没有损失，也没有人记住这一天。", "YOU DECLINED THE INVITE.\n\nACCOUNTING TRANSLATED ‘SCHEDULING CONFLICT’ AS ‘THEY WERE ASLEEP.’\n\nNOTHING LOST. NOBODY REMEMBERS THIS DAY.") },
             { "career.event.diss.declined_result", new Entry("你决定保持沉默。\n\n对方宣布自己获胜，评论区宣布双方都输了。\n\n粉丝 -2　厂牌尊严 +0", "YOU DECIDED TO STAY SILENT.\n\nTHEY DECLARED VICTORY. THE COMMENTS DECLARED THAT BOTH SIDES LOST.\n\nFANS -2  LABEL DIGNITY +0") },
-            { "career.event.producer.declined_result", new Entry("你拒绝了制作人的 Beat。\n\n@808ARCHIVE 回复了一个“收到”，然后把文件名改成了“给别人”。\n\n没有损失。", "YOU TURNED DOWN THE PRODUCER'S BEAT.\n\n@808ARCHIVE REPLIED ‘GOT IT,’ THEN RENAMED THE FILE ‘FOR SOMEONE ELSE.’\n\nNOTHING LOST.") },
+            { "career.event.producer.declined_result", new Entry("你拒绝了制作人的 Beat。\n\n@808档案室回复了一个“收到”，然后把文件名改成了“给别人”。\n\n没有损失。", "YOU TURNED DOWN THE PRODUCER'S BEAT.\n\n@808ARCHIVE REPLIED ‘GOT IT,’ THEN RENAMED THE FILE ‘FOR SOMEONE ELSE.’\n\nNOTHING LOST.") },
             { "career.event.audition.declined_result", new Entry("你拒绝了邀请。\n\n节目组回复“了解”，然后在群里问还有谁能马上到。\n\n没有损失。", "YOU DECLINED THE INVITE.\n\nTHE CREW REPLIED ‘UNDERSTOOD,’ THEN ASKED THE GROUP CHAT WHO COULD ARRIVE IMMEDIATELY.\n\nNOTHING LOST.") },
             { "career.event.status.declined", new Entry("活动已婉拒 · 经纪人正在编造档期冲突", "EVENT DECLINED · MANAGEMENT IS INVENTING A SCHEDULING CONFLICT") },
-            { "career.event.producer.accepted_result", new Entry("FEAT RULE // 合作规则\n\n本次 Beat 已由制作人提供，无法更换。\n你只负责完成自己的 Verse。", "FEAT RULE // COLLAB RULES\n\nTHE PRODUCER PROVIDED THE BEAT. IT CANNOT BE CHANGED.\nYOU ONLY NEED TO COMPLETE YOUR VERSE.") },
+            { "career.event.producer.accepted_result", new Entry("FEAT RULE // 合作规则\n\n任务 Beat 已加入 BEAT 素材库，可自由制作和二次混音。\n提交的成品必须包含这条 Beat，否则无法提交任务。", "FEAT RULE // COLLAB RULES\n\nTHE TASK BEAT IS IN YOUR BEAT LIBRARY. CREATE AND REMIX FREELY.\nTHE SUBMITTED MASTER MUST INCLUDE IT OR TASK SUBMISSION IS BLOCKED.") },
             { "career.event.producer.accepted_status", new Entry("FEAT 已接受 · 查看合作规则", "FEAT ACCEPTED · REVIEW THE COLLAB RULE") },
             { "career.event.freestyle.legacy_result", new Entry("模糊录像意外传播。\n\n现金 +¥80　粉丝 +7　厂牌生命 +3", "THE BLURRY RECORDING SPREAD BY ACCIDENT.\n\nCASH +¥80  FANS +7  LABEL HEALTH +3") },
             { "career.event.diss.won_result", new Entry("你的回应在二十四小时内完成。\n\n对方说“不回应了”，随后连续发了六条动态。\n\n粉丝 +16　厂牌生命 +5", "YOUR RESPONSE LANDED WITHIN TWENTY-FOUR HOURS.\n\nTHEY SAID ‘NO MORE RESPONSES,’ THEN POSTED SIX UPDATES.\n\nFANS +16  LABEL HEALTH +5") },
@@ -438,8 +444,8 @@ public static partial class GameLocalization
             { "freestyle.ui.title", new Entry("FREESTYLE // 即兴挑战", "FREESTYLE // RADIO CHALLENGE") },
             { "freestyle.ui.on_air", new Entry("ON AIR 98.7", "ON AIR 98.7") },
             { "freestyle.ui.invite_title", new Entry("FREESTYLE INVITE", "FREESTYLE INVITE") },
-            { "freestyle.ui.host_name", new Entry("B1MENT RADIO // 主持人 LIVE", "B1MENT RADIO // HOST LIVE") },
-            { "freestyle.ui.host_welcome", new Entry("欢迎来到 B1MENT RADIO。{0}，准备好了我们就开始吧。", "WELCOME TO B1MENT RADIO. {0}, WHEN YOU'RE READY, LET'S GET STARTED.") },
+            { "freestyle.ui.host_name", new Entry("负一层电台 // 主持人 LIVE", "B1MENT RADIO // HOST LIVE") },
+            { "freestyle.ui.host_welcome", new Entry("欢迎来到负一层电台。{0}，准备好了我们就开始吧。", "WELCOME TO B1MENT RADIO. {0}, WHEN YOU'RE READY, LET'S GET STARTED.") },
             { "freestyle.ui.rules", new Entry("4 WORDS\n4 BARS\nONE TAKE\n\n每个随机词有 {0:0} 秒。\n锁定后不能修改。\n四句完成后一次录完。", "4 WORDS\n4 BARS\nONE TAKE\n\n{0:0} SECONDS FOR EACH WORD.\nLOCKED BARS CANNOT BE EDITED.\nRECORD ALL FOUR IN ONE TAKE.") },
             { "freestyle.ui.rules_note", new Entry("重点不是把词塞进去。\n要让它成为一句成立的 Bar。", "DO NOT JUST INSERT THE WORD.\nTURN IT INTO A BAR THAT WORKS.") },
             { "freestyle.ui.rules_heading", new Entry("{0:0} 秒 / 词 · 4 词 / 4 句", "{0:0} SEC / WORD · 4 WORDS / 4 BARS") },
@@ -518,13 +524,16 @@ public static partial class GameLocalization
             { "beat.status.play", new Entry("PLAY · 听一遍鼓点和旋律是否贴合", "PLAY · CHECK HOW THE DRUMS AND MELODY FIT") },
             { "beat.status.pause", new Entry("PAUSE · 当前节奏已经保留", "PAUSE · CURRENT PATTERN SAVED") },
             { "beat.status.to_lyrics", new Entry("不用押韵。写日记、背菜单、乱说都可以。", "RHYMES ARE OPTIONAL. WRITE A DIARY, READ A MENU, OR SAY ANYTHING.") },
+            { "beat.drum.kick", new Entry("底鼓", "KICK") },
+            { "beat.drum.snare", new Entry("军鼓", "SNARE") },
+            { "beat.drum.hihat", new Entry("踩镲", "HI-HAT") },
             { "beat.control.back", new Entry("返回", "BACK") },
             { "beat.control.record_drums", new Entry("录制\n鼓点", "RECORD\nDRUMS") },
-            { "beat.control.stop_drums", new Entry("停止\n鼓点", "STOP\nDRUMS") },
+            { "beat.control.stop_drums", new Entry("结束\n录音", "STOP\nDRUMS") },
             { "beat.control.play", new Entry("播放", "PLAY") },
             { "beat.control.pause", new Entry("暂停", "PAUSE") },
             { "beat.control.record_melody", new Entry("录制旋律", "RECORD MELODY") },
-            { "beat.control.stop_melody", new Entry("停止旋律", "STOP MELODY") },
+            { "beat.control.stop_melody", new Entry("停止录制", "STOP MELODY") },
             { "beat.control.kit", new Entry("鼓组", "KIT") },
             { "beat.control.melody", new Entry("旋律", "MELODY") },
             { "beat.control.finish", new Entry("完成", "FINISH") },
@@ -535,6 +544,23 @@ public static partial class GameLocalization
             { "beat.control.record", new Entry("录音", "RECORD") },
             { "beat.hint.drum_keys", new Entry("J / K / L = 鼓组", "J / K / L = DRUMS") },
             { "beat.hint.melody_keys", new Entry("1–5 = 旋律键盘", "1–5 = MELODY KEYS") },
+            { "beat.guide.heading", new Entry("点击键盘，找到你的节奏", "TRY THE KEYS. FIND YOUR GROOVE.") },
+            { "beat.guide.drums", new Entry("找到鼓点", "FIND YOUR DRUMS") },
+            { "beat.guide.melody", new Entry("找到旋律", "FIND YOUR MELODY") },
+            { "beat.guide.dismiss", new Entry("点击任意位置继续 · 也可以直接按键试听", "CLICK ANYWHERE TO CONTINUE · OR PLAY A KEY TO TRY IT") },
+            { "beat.guide.record_heading", new Entry("录制鼓点", "RECORD YOUR DRUMS") },
+            { "beat.guide.record_instruction", new Entry("找到鼓点后点击录音进行录制", "Once you find your groove, click RECORD DRUMS to record it.") },
+            { "beat.guide.stop_heading", new Entry("结束录音", "FINISH YOUR RECORDING") },
+            { "beat.guide.find_melody", new Entry("点击键盘 1–5，找到旋律", "PRESS 1–5 TO FIND YOUR MELODY") },
+            { "beat.guide.melody_record_heading", new Entry("录制旋律", "RECORD MELODY") },
+            { "beat.guide.melody_record_instruction", new Entry("点击「录制旋律」开始录制", "Click RECORD MELODY to start recording.") },
+            { "beat.guide.melody_stop_heading", new Entry("停止录制", "FINISH YOUR MELODY") },
+            { "beat.guide.sound_heading", new Entry("KIT / MELODY · 音色切换", "KIT / MELODY · CHANGE SOUNDS") },
+            { "beat.guide.sound_instruction", new Entry("点击可以切换鼓点和 MELODY 音色", "Click KIT or MELODY to change\nyour drum or melody sound.") },
+            { "beat.guide.sample_heading", new Entry("采样声音", "SAMPLE YOUR OWN SOUND") },
+            { "beat.guide.sample_instruction", new Entry("点击可以采样自己喜欢的声音", "Click to sample a sound you like.") },
+            { "beat.guide.melody_stop_instruction", new Entry("录制完成后点击停止录制，\n旋律会转化到面板", "Click STOP MELODY when done.\nYour melody moves to the panel.") },
+            { "beat.guide.stop_instruction", new Entry("录制完成后点击结束，\n鼓点会转化到面板", "When you're done, click STOP DRUMS.\nYour drums will fill the pattern grid.") },
             { "beat.melody_dna.title", new Entry("旋律 DNA", "MELODY DNA") },
             { "beat.melody_dna.direction.street", new Entry("街头", "STREET") },
             { "beat.melody_dna.direction.emotional", new Entry("情绪向", "EMOTIONAL") },
@@ -550,6 +576,11 @@ public static partial class GameLocalization
             { "beat.timeline.volume", new Entry("音量", "VOLUME") },
             { "beat.timeline.beat", new Entry("拍{0}", "BEAT {0}") },
             { "beat.timeline.marker", new Entry("第 {0} 拍 · 第 {1} 小格", "BEAT {0} · STEP {1}") },
+            { "beat.pitch.airy.label", new Entry("5 高", "5 AIRY") },
+            { "beat.pitch.bright.label", new Entry("4 次高", "4 BRIGHT") },
+            { "beat.pitch.steady.label", new Entry("3 标准", "3 STEADY") },
+            { "beat.pitch.dark.label", new Entry("2 次低", "2 DARK") },
+            { "beat.pitch.deep.label", new Entry("1 低", "1 DEEP") },
             { "beat.pitch.airy", new Entry("AIRY｜最高、最轻。GROOVE -5 · EMOTION +15 · CATCHY +5", "AIRY | HIGHEST AND LIGHTEST. GROOVE -5 · EMOTION +15 · CATCHY +5") },
             { "beat.pitch.bright", new Entry("BRIGHT｜偏高、清晰。GROOVE ±0 · EMOTION +5 · CATCHY +10", "BRIGHT | HIGH AND CLEAR. GROOVE ±0 · EMOTION +5 · CATCHY +10") },
             { "beat.pitch.steady", new Entry("STEADY｜位于中间。GROOVE +15 · EMOTION -5 · CATCHY +5", "STEADY | THE SAFE MIDDLE. GROOVE +15 · EMOTION -5 · CATCHY +5") },
@@ -574,7 +605,7 @@ public static partial class GameLocalization
             { "record.status.get_ready", new Entry("GET READY // 倒数结束后从第一拍开始", "GET READY // START ON THE FIRST BEAT") },
             { "record.status.recording", new Entry("REC {0:0.0}s / 60.0s // STOP 可随时保存", "REC {0:0.0}s / 60.0s // PRESS STOP ANY TIME") },
             { "record.status.take_analyzing", new Entry("TAKE READY {0:0.0}s // 正在识别完整唱词", "TAKE READY {0:0.0}s // ANALYZING FULL TRANSCRIPT") },
-            { "record.status.take_ready", new Entry("TAKE READY {0:0.0}s // 可试听、重录或保存", "TAKE READY {0:0.0}s // PREVIEW, RETAKE, OR SAVE") },
+            { "record.status.take_ready", new Entry("TAKE READY {0:0.0}s // 试听 / 保存 / 按 RECORD 重录", "TAKE READY {0:0.0}s // PREVIEW / SAVE / RECORD AGAIN") },
             { "record.status.score", new Entry("演唱分 {0:000} // 关键词 +{1} // 押韵 {2}×5 = +{3}", "PERFORMANCE {0:000} // KEYWORDS +{1} // RHYMES {2}×5 = +{3}") },
             { "record.status.guide_idle", new Entry("最多录 60 秒 // 可随时 STOP // 唱出来更好", "UP TO 60 SECONDS // STOP ANY TIME // PERFORM IT YOUR WAY") },
             { "record.status.freestyle_idle", new Entry("最多录 60 秒 // 可随时 STOP // 戴耳机识别更准", "UP TO 60 SECONDS // STOP ANY TIME // HEADPHONES IMPROVE TRANSCRIPTION") },
@@ -583,6 +614,14 @@ public static partial class GameLocalization
             { "record.transcript.waiting", new Entry("LISTENING // 等待清晰人声……", "LISTENING // WAITING FOR A CLEAR VOICE...") },
             { "record.transcript.freestyle", new Entry("FREESTYLE MODE // 开麦后唱词会显示在这里", "FREESTYLE MODE // YOUR WORDS APPEAR HERE WHEN THE MIC OPENS") },
             { "record.headphones", new Entry("建议佩戴耳机，可获得更好的录音效果", "HEADPHONES RECOMMENDED FOR A CLEANER RECORDING") },
+            { "record.control.back", new Entry("返回", "BACK") },
+            { "record.control.play_beat", new Entry("播放\n伴奏", "PLAY\nBEAT") },
+            { "record.control.record", new Entry("录音", "RECORD") },
+            { "record.control.stop", new Entry("停止", "STOP") },
+            { "record.control.cancel", new Entry("取消", "CANCEL") },
+            { "record.control.retake", new Entry("重录", "RETAKE") },
+            { "record.control.quiet_mode", new Entry("静音\n模式", "QUIET\nMODE") },
+            { "record.control.save_take", new Entry("保存\n录音", "SAVE\nTAKE") },
 
             { "mix.status.released", new Entry("虚拟发行完成：没有任何录音离开你的电脑", "VIRTUAL RELEASE COMPLETE · NO RECORDING LEFT YOUR COMPUTER") },
             { "mix.transcript.empty", new Entry("没有识别出清晰唱词\n\n{0}", "NO CLEAR TRANSCRIPT DETECTED\n\n{0}") },
@@ -595,8 +634,20 @@ public static partial class GameLocalization
             { "mix.progress.final", new Entry("正在提交最后的处理结果……", "COMMITTING FINAL PROCESSING...") },
             { "mix.progress.done_tuned", new Entry("处理完成 ✓　AUTO TUNE ✓　{0:0.00} SEC", "PROCESSING COMPLETE ✓  AUTO TUNE ✓  {0:0.00} SEC") },
             { "mix.progress.done_raw", new Entry("处理完成 ✓　原始人声保留 ✓　{0:0.00} SEC", "PROCESSING COMPLETE ✓  RAW VOCAL KEPT ✓  {0:0.00} SEC") },
+            { "mix.name.this_should_not_work", new Entry("这居然能行", "this_should_not_work") },
+            { "mix.name.accidental_banger", new Entry("意外神曲", "accidental_banger") },
+            { "mix.name.do_not_upload", new Entry("千万别上传", "DO_NOT_UPLOAD") },
+            { "mix.name.what_happened", new Entry("发生了什么", "what_happened") },
+            { "mix.name.untitled_disaster", new Entry("未命名灾难", "untitled_disaster") },
+            { "mix.name.internet_mix_07", new Entry("网络混音_07", "internet_mix_07") },
+            { "mix.name.final_final_real", new Entry("最终最终真的", "final_final_REAL") },
+            { "mix.name.why_is_it_louder", new Entry("为什么更响了", "why_is_it_louder") },
+            { "mix.name.nightshift_mix", new Entry("夜班混音", "nightshift_mix") },
+            { "mix.name.final_mix", new Entry("最终混音", "final_mix") },
+            { "mix.name.demo_03", new Entry("小样_03", "demo_03") },
             { "release.online", new Entry("在线 {0}", "ONLINE {0}") },
             { "release.replies", new Entry("回复 {0}/{1}", "REPLIES {0}/{1}") },
+            { "release.thread", new Entry("帖子 #{0:0000}", "THREAD #{0:0000}") },
             { "release.pinned_boss", new Entry("置顶  厂牌老板 // UNDERGO", "PINNED  LABEL BOSS // UNDERGO") },
             { "release.just_now", new Entry("刚刚  ·  综合 {0}/100", "JUST NOW  ·  OVERALL {0}/100") },
             { "release.comment_timestamp", new Entry("刚刚 · #{0:00}", "JUST NOW · #{0:00}") },
@@ -634,6 +685,22 @@ public static partial class GameLocalization
     private static readonly Dictionary<string, string> sourcePairKeys =
         BuildSourcePairKeys();
 
+    private static readonly Dictionary<string, string> generatedMixNameKeys =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "this_should_not_work", "mix.name.this_should_not_work" },
+            { "accidental_banger", "mix.name.accidental_banger" },
+            { "DO_NOT_UPLOAD", "mix.name.do_not_upload" },
+            { "what_happened", "mix.name.what_happened" },
+            { "untitled_disaster", "mix.name.untitled_disaster" },
+            { "internet_mix_07", "mix.name.internet_mix_07" },
+            { "final_final_REAL", "mix.name.final_final_real" },
+            { "why_is_it_louder", "mix.name.why_is_it_louder" },
+            { "nightshift_mix", "mix.name.nightshift_mix" },
+            { "final_mix", "mix.name.final_mix" },
+            { "demo_03", "mix.name.demo_03" }
+        };
+
     private static Dictionary<string, string> BuildSourcePairKeys()
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -658,6 +725,18 @@ public static partial class GameLocalization
     public static string Format(GameUiLanguage language, string key, params object[] args)
     {
         return string.Format(Get(language, key), args);
+    }
+
+    public static string LocalizeGeneratedMixFileName(GameUiLanguage language,
+        string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || language == GameUiLanguage.English)
+            return fileName;
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        string key;
+        if (!generatedMixNameKeys.TryGetValue(stem, out key)) return fileName;
+        var extension = Path.GetExtension(fileName);
+        return Get(language, key) + (string.IsNullOrEmpty(extension) ? ".wav" : extension);
     }
 
     public static string GetLegacy(GameUiLanguage language, string chinese,

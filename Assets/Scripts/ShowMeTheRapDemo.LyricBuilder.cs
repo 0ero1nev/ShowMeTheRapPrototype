@@ -413,9 +413,23 @@ public sealed partial class ShowMeTheRapDemo
 
     private SongThemeData BuildFreeSessionLyricMode()
     {
-        return BuildThemeContinuationLyricMode(
+        var mode = BuildThemeContinuationLyricMode(
             "free_session",
             "FREE SESSION // OPEN VERSE");
+        mode.description = SettingsText("输入主题，先确定故事路线；第二、三句填关键落点，最后一句整句自由写。",
+            "SET A THEME AND STORY ROUTE; FILL LINES 2–3, THEN WRITE THE WHOLE LAST LINE.");
+        var direction = mode.directions[0];
+        direction.id = "story_plan";
+        direction.displayName = SettingsText("四句故事", "FOUR-LINE STORY");
+        direction.description = mode.description;
+        direction.verses = new[]
+        {
+            BuildFirstChapterVerse("image", "建立画面", 0, new LyricPhrase[0]),
+            BuildFirstChapterVerse("development", "回忆或小动作", 1, new LyricPhrase[0]),
+            BuildFirstChapterVerse("turn", "改变走向", 1, new LyricPhrase[0]),
+            BuildFirstChapterVerse("ending", "整句自由收尾", 2, new LyricPhrase[0])
+        };
+        return mode;
     }
 
     private SongThemeData BuildProducerFeatLyricMode()
@@ -1067,7 +1081,15 @@ public sealed partial class ShowMeTheRapDemo
 
         if (UsesFirstChapterGuidedLyrics())
         {
-            var stageLabels = lyricBuilderThemeBriefIndex == 0
+            var stageLabels = UsesFreeStoryPlanLyrics()
+                ? new[]
+                {
+                    SettingsText("01 画面", "01 IMAGE"),
+                    SettingsText("02 展开", "02 DEVELOP"),
+                    SettingsText("03 转折", "03 TURN"),
+                    SettingsText("04 收尾", "04 ENDING")
+                }
+                : lyricBuilderThemeBriefIndex == 0
                 ? new[]
                 {
                     SettingsText("01 地点", "01 PLACE"),
@@ -1089,9 +1111,18 @@ public sealed partial class ShowMeTheRapDemo
                         210f, 158f, 44f)
                     : LyricPlateRect(415f + index * 143f,
                         211f, 130f, 38f);
-                DrawIntegratedLyricDirectionTab(stageRect,
-                    stageLabels[index], index == lyricBuilderLineIndex,
-                    false, FirstChapterLineGoal(index));
+                var locked = index > 0 &&
+                             !lyricBuilderLines[index - 1].confirmed;
+                var tooltip = locked
+                    ? SettingsText("先确认上一句，再进入这一步",
+                        "CONFIRM THE PREVIOUS LINE TO UNLOCK THIS STEP")
+                    : FirstChapterLineGoal(index) +
+                      SettingsText("\n点击修改这句",
+                          "\nCLICK TO EDIT THIS LINE");
+                if (DrawIntegratedLyricDirectionTab(stageRect,
+                        stageLabels[index], index == lyricBuilderLineIndex,
+                        locked, tooltip))
+                    SelectLyricBuilderLine(index);
             }
             GUI.color = Color.white;
             return;
@@ -1355,7 +1386,7 @@ public sealed partial class ShowMeTheRapDemo
             if (hovered) UseHandCursor(rect);
             var studioPreviousEnabled = GUI.enabled;
             GUI.enabled = studioPreviousEnabled && !locked;
-            var studioClicked = GUI.Button(rect,
+            var studioClicked = UiButton(rect,
                 new GUIContent("", tooltip), GUIStyle.none);
             GUI.enabled = studioPreviousEnabled;
             GUI.color = Color.white;
@@ -1383,7 +1414,7 @@ public sealed partial class ShowMeTheRapDemo
         if (hovered) UseHandCursor(rect);
         var previousEnabled = GUI.enabled;
         GUI.enabled = previousEnabled && !locked;
-        var clicked = GUI.Button(rect, new GUIContent("", tooltip),
+        var clicked = UiButton(rect, new GUIContent("", tooltip),
             GUIStyle.none);
         GUI.enabled = previousEnabled;
         GUI.color = Color.white;
@@ -1528,7 +1559,7 @@ public sealed partial class ShowMeTheRapDemo
                 new Color(.86f, .46f, .68f));
             UseHandCursor(rect);
             GUI.color = Color.white;
-            return GUI.Button(rect,
+            return UiButton(rect,
                 new GUIContent("", LocalizedLyricTag(phrase.tag)),
                 GUIStyle.none);
         }
@@ -1572,7 +1603,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         UseHandCursor(rect);
         GUI.color = Color.white;
-        return GUI.Button(rect, new GUIContent("", LocalizedLyricTag(phrase.tag)),
+        return UiButton(rect, new GUIContent("", LocalizedLyricTag(phrase.tag)),
             GUIStyle.none);
     }
 
@@ -1897,7 +1928,7 @@ public sealed partial class ShowMeTheRapDemo
                     : new Color(.35f, .32f, .38f));
             if (!enabled) return false;
             UseHandCursor(rect);
-            return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+            return UiButton(rect, new GUIContent("", tooltip), GUIStyle.none);
         }
         var face = new Rect(rect.x + 10f + offset, rect.y + 10f + offset,
             rect.width - 20f, rect.height - 22f);
@@ -1932,7 +1963,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
         if (!enabled) return false;
         UseHandCursor(rect);
-        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        return UiButton(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
     private void EnsureLyricRushState()
@@ -2389,7 +2420,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
         if (!enabled) return false;
         UseHandCursor(rect);
-        return GUI.Button(rect, new GUIContent("", tooltip), GUIStyle.none);
+        return UiButton(rect, new GUIContent("", tooltip), GUIStyle.none);
     }
 
     private GUIStyle BuilderStyle(int fontSize, TextAnchor alignment, bool wordWrap)
@@ -2435,6 +2466,26 @@ public sealed partial class ShowMeTheRapDemo
         ResetLyricRushState();
         status = SettingsText("歌词方向 // ", "LYRIC DIRECTION // ") +
                  CurrentLyricDirection().displayName;
+    }
+
+    private void SelectLyricBuilderLine(int index)
+    {
+        index = Mathf.Clamp(index, 0, lyricBuilderLines.Length - 1);
+        if (index == lyricBuilderLineIndex) return;
+
+        // Leaving line 01 while its generated opening is still pending must
+        // cancel that request. Otherwise the global pending flag would keep
+        // the editor controls in their loading state on the newly selected
+        // line until the request eventually times out.
+        if (lyricBuilderLineIndex == 0 && firstChapterAiOpeningPending)
+            InvalidateFirstChapterAiOpening();
+
+        lyricBuilderLineIndex = index;
+        ResetCurrentRhymeDiscovery();
+        ResetLyricRushState();
+        status = SettingsText("正在修改第 ", "EDITING LINE ") +
+                 (index + 1).ToString("00") +
+                 SettingsText(" 句", "");
     }
 
     private void SelectLyricPhrase(int phraseType, int phraseIndex)
@@ -2910,10 +2961,14 @@ public sealed partial class ShowMeTheRapDemo
     {
         var rawLines = RawLyricBuilderLines();
         var writingContextEnglish = UsesThemeWordContinuationLyrics()
-            ? "The player's first word is the theme. Preserve that theme word and the logical continuation from each line into the next. "
+            ? UsesFreeStoryPlanLyrics()
+                ? "Keep the planned image/development/turn/ending and one speaker. Preserve the player's filled phrases exactly. Do not echo preceding end words or add references to writing lyrics. "
+                : "The player's first word is the theme. Preserve that theme word and the logical continuation from each line into the next. "
             : "Theme: " + stillAliveLyricTheme.title + ". ";
         var writingContextChinese = UsesThemeWordContinuationLyrics()
-            ? "玩家输入的第一个词就是主题。保留主题词，并保持每一句对上一句的逻辑续写。"
+            ? UsesFreeStoryPlanLyrics()
+                ? "保留既定的画面、展开、转折、收尾，保持同一个人在说话。玩家填写的关键短语必须原样保留，不要捡上一句尾词续写，不要谈论写歌词这件事。"
+                : "玩家输入的第一个词就是主题。保留主题词，并保持每一句对上一句的逻辑续写。"
             : "主题：" + stillAliveLyricTheme.title + "。";
         var prompt = UsesEnglishContent()
             ? "/no_think\n" +
@@ -3700,7 +3755,10 @@ public sealed partial class ShowMeTheRapDemo
                 : SettingsText("我不敢说每一句都听懂了，但这里面有别人写不出来的东西。大家可能会记住。",
                     "I cannot say I understood every line, but nobody else would have written this. People may remember it.")
             : UsesFirstChapterGuidedLyrics()
-                ? UsesThemeWordContinuationLyrics()
+                ? UsesFreeStoryPlanLyrics()
+                    ? SettingsText("四句有了画面、转折和最后的决定。把这个人的口气唱出来。",
+                        "THE SCENE, TURN AND FINAL DECISION ARE SET. SING IT IN THIS PERSON'S VOICE.")
+                    : UsesThemeWordContinuationLyrics()
                     ? SettingsText(
                         "四句围绕你定下的主题词，一句接一句走到收尾。逻辑接住了，可以录。",
                         "ALL FOUR LINES STAY WITH THE THEME WORD YOU SET AND MOVE ONE LINE AT A TIME. THE LOGIC HELD. READY TO RECORD.")

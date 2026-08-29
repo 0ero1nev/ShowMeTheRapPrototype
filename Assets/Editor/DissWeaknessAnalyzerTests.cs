@@ -120,6 +120,74 @@ public sealed class DissWeaknessAnalyzerTests
         Assert.AreEqual("vanta_stolen_flow", analysis.matchedWeaknessId);
     }
 
+    [TestCase("偷flow也敢叫原创")]
+    [TestCase("你这flow全是偷来的")]
+    [TestCase("flow是从别人嘴里抄的")]
+    public void FlowBesideChineseCharactersStillHitsStolenFlow(string line)
+    {
+        var profile = DissWeaknessCatalog.GetProfile(1);
+        var analysis = DissWeaknessAnalyzer.AnalyzeLine(line, profile);
+        Assert.IsTrue(analysis.hit, line);
+        Assert.AreEqual("vanta_stolen_flow", analysis.matchedWeaknessId, line);
+    }
+
+    [Test]
+    public void FlowInsideALongerEnglishWordDoesNotMatch()
+    {
+        var profile = DissWeaknessCatalog.GetProfile(1);
+        var analysis = DissWeaknessAnalyzer.AnalyzeLine(
+            "你的 flower 是偷来的", profile);
+        Assert.IsFalse(analysis.hit);
+    }
+
+    [Test]
+    public void SemanticMeaningCanHitWithoutAnyRequiredKeywords()
+    {
+        const string line = "地下 Demo 换了件外套，就成了你的招牌";
+        var profile = DissWeaknessCatalog.GetProfile(1);
+        var analysis = DissWeaknessAnalyzer.Analyze(line, 1);
+        Assert.IsFalse(analysis.lines[0].hit,
+            "The keyword fallback should not pretend to understand the metaphor.");
+
+        DissWeaknessAnalyzer.ApplySemanticJudgement(analysis, profile, 0,
+            "vanta_stolen_flow", .82f, true, true, .86f,
+            "The metaphor accuses her of repackaging an underground demo.");
+        analysis.RebuildHits();
+
+        Assert.IsTrue(analysis.WeaknessHit("vanta_stolen_flow"));
+        Assert.IsTrue(analysis.lines[0].creativeBonus);
+    }
+
+    [Test]
+    public void ConfidentSemanticMeaningOverridesLiteralKeywordOverlap()
+    {
+        var profile = DissWeaknessCatalog.GetProfile(1);
+        var analysis = DissWeaknessAnalyzer.Analyze(
+            "你的 Flow 没有偷任何人的", 1);
+        Assert.IsTrue(analysis.lines[0].hit);
+
+        DissWeaknessAnalyzer.ApplySemanticJudgement(analysis, profile, 0,
+            "", .08f, false, false, .91f,
+            "The line denies theft instead of attacking the opponent.");
+        analysis.RebuildHits();
+
+        Assert.IsFalse(analysis.lines[0].hit);
+        Assert.AreEqual(0, analysis.HitCount);
+    }
+
+    [Test]
+    public void LowConfidenceSemanticMissKeepsOfflineFallback()
+    {
+        var profile = DissWeaknessCatalog.GetProfile(1);
+        var analysis = DissWeaknessAnalyzer.Analyze("你的 Flow 是偷来的", 1);
+
+        DissWeaknessAnalyzer.ApplySemanticJudgement(analysis, profile, 0,
+            "", .42f, false, false, .40f, "Unsure");
+        analysis.RebuildHits();
+
+        Assert.IsTrue(analysis.WeaknessHit("vanta_stolen_flow"));
+    }
+
     [Test]
     public void VerseCanHitAllThreeOpponentWeaknessesOnce()
     {

@@ -46,10 +46,7 @@ public static class AudioMixProcessor
             pitches[index] = anchor ? 1f : VariationPitch(analysis, random);
             pans[index] = anchor || analysis.archetype == MixArchetype.Clean
                 ? 0f : Mathf.Lerp(-.72f, .72f, (float)random.NextDouble());
-            var inheritedInfluence = analysis.inputInfluences.Count > index
-                ? analysis.inputInfluences[index] : 1f;
-            gains[index] = BaseGain(files[index]?.type ?? MusicFileType.Sample) *
-                           inheritedInfluence;
+            gains[index] = InputGain(files[index], analysis, index);
         }
 
         var hasStutter = analysis.effects.Contains("STUTTER") ||
@@ -111,6 +108,10 @@ public static class AudioMixProcessor
         var values = new[] { .75f, .84f, 1f, 1.19f, 1.34f };
         return values[random.Next(values.Length)];
     }
+
+    public static float InputGain(MusicFileData file, MixAnalysisResult analysis, int index)
+        => BaseGain(file?.type ?? MusicFileType.Sample) *
+            (analysis.inputInfluences.Count > index ? analysis.inputInfluences[index] : 1f);
 
     private static float BaseGain(MusicFileType type)
     {

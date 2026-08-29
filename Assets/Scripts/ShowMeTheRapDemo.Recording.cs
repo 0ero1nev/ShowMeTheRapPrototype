@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -54,15 +55,22 @@ public sealed partial class ShowMeTheRapDemo
             phoneNavStyle);
         GUI.color = Color.white;
 
+        var showingRecordedTranscript = !isRecording && !isArmingRecording &&
+                                        vocalClip != null &&
+                                        !string.IsNullOrWhiteSpace(transcribedLyrics);
         GUI.color = beatLavender;
         GUI.Label(RecordPlateRect(230f, 167f, 440f, 36f),
-            !isRecording && flowRhymeFinalized &&
-            !string.IsNullOrWhiteSpace(transcribedLyrics)
-                ? SettingsText("AI 识别 // 绿：关键词　紫：押韵",
-                    "AI RESULT // GREEN: KEY · PURPLE: RHYME")
-                : transcriptionUsesLyricGuide
-                ? "LYRICS // FOLLOW THE LINE"
-                : "FREESTYLE // LIVE TRANSCRIPT",
+            showingRecordedTranscript
+                ? SettingsText("录制后的识别结果", "RECORDED TRANSCRIPT")
+                : !isRecording && !isArmingRecording && vocalClip != null &&
+                  isTranscribing
+                    ? SettingsText("正在识别录音……", "ANALYZING RECORDING...")
+                    : !isRecording && !isArmingRecording && vocalClip != null
+                        ? SettingsText("录制后的识别结果", "RECORDED TRANSCRIPT")
+                    : transcriptionUsesLyricGuide
+                        ? SettingsText("歌词提示 // 按自己的方式演唱",
+                            "LYRIC GUIDE // PERFORM IT YOUR WAY")
+                        : "FREESTYLE // LIVE TRANSCRIPT",
             phoneNavStyle);
         GUI.Label(RecordPlateRect(925f, 167f, 190f, 36f),
             isArmingRecording
@@ -71,8 +79,8 @@ public sealed partial class ShowMeTheRapDemo
             phoneNavStyle);
         GUI.color = Color.white;
 
-        // Lyric CRT: keep the guide visible during recording; confirmed words and
-        // rhyme/keyword hits are layered through the existing rich-text markup.
+        // The guide is a stable reading aid. Recognition replaces it only
+        // after a take; no live color is used as evidence of lyric accuracy.
         HandleTranscriptViewportScroll(
             RecordPlateRect(86f, 218f, 665f, 405f));
         var recordLyricRows = BuildRecordLyricRows();
@@ -110,7 +118,7 @@ public sealed partial class ShowMeTheRapDemo
                         : LocFormat("record.status.recording", elapsed) +
                           transcriptRangeSuffix
                     : vocalClip != null
-                        ? !transcriptionUsesLyricGuide && isTranscribing
+                        ? isTranscribing
                             ? LocFormat("record.status.take_analyzing", vocalClip.length)
                             : !string.IsNullOrWhiteSpace(transcribedLyrics)
                                 ? LocFormat("record.status.score", flowScore,
@@ -165,21 +173,26 @@ public sealed partial class ShowMeTheRapDemo
                 autoToneEnabled ? "关闭 AUTO TUNE" : "开启 AUTO TUNE"))
             ToggleAutoTone();
 
-        // Bottom physical controls.
+        DrawRecordingControls(pageEnabled);
+        DrawLowVoiceWarningOverlay();
+    }
+
+    private void DrawRecordingControls(bool pageEnabled)
+    {
+        // RECORD starts both the first take and subsequent takes.
         var backRect = RecordPlateRect(255f, 735f, 155f, 175f);
         var playRect = RecordPlateRect(450f, 735f, 185f, 175f);
         var recordRect = RecordPlateRect(675f, 710f, 290f, 205f);
-        var retakeRect = RecordPlateRect(1005f, 735f, 175f, 175f);
         var quietRect = RecordPlateRect(1207f, 735f, 190f, 175f);
         var mixRect = RecordPlateRect(1418f, 735f, 182f, 175f);
 
         GUI.enabled = pageEnabled && !isArmingRecording;
-        if (DrawRecordPlateButton(backRect, "BACK", beatLavender, true))
+        if (DrawRecordPlateButton(backRect, Loc("record.control.back"), beatLavender, true))
             NavigateBack();
 
         var previewing = vocalSource.isPlaying || beatSource.isPlaying;
         if (DrawRecordPlateButton(playRect,
-                previewing ? "STOP" : vocalClip != null ? "PLAY\nBEAT" : "PLAY\nBEAT",
+                previewing ? Loc("record.control.stop") : Loc("record.control.play_beat"),
                 beatIce, true))
         {
             if (previewing) StopTakePreview();
@@ -195,8 +208,8 @@ public sealed partial class ShowMeTheRapDemo
         tutorialTakePreviewRect = TutorialContentRect(playRect);
 
         var recordButtonLabel = isArmingRecording
-            ? "CANCEL"
-            : isRecording ? "STOP" : "RECORD";
+            ? Loc("record.control.cancel")
+            : isRecording ? Loc("record.control.stop") : Loc("record.control.record");
         if (DrawRecordPlateButton(recordRect,
                 recordButtonLabel, beatRose, true, true))
         {
@@ -206,22 +219,17 @@ public sealed partial class ShowMeTheRapDemo
         if (vocalClip == null)
             tutorialRecordStartRect = TutorialContentRect(recordRect);
 
-        if (DrawRecordPlateButton(retakeRect, "RETAKE", beatLavender,
-                vocalClip != null && !isRecording, false,
-                RecordPlateRect(1025f, 748f, 116f, 112f)))
-            StartRecording();
         // Quiet Mode is not part of the current playable feature set. Keep
         // the baked hardware key visible, but render it disabled and do not
         // attach an action until the mode is actually implemented for release.
-        DrawRecordPlateButton(quietRect, "QUIET\nMODE", beatLavender,
+        DrawRecordPlateButton(quietRect, Loc("record.control.quiet_mode"), beatLavender,
             false, false, RecordPlateRect(1231f, 748f, 115f, 112f));
-        if (DrawRecordPlateButton(mixRect, "SAVE\nTAKE", beatRose,
-                vocalClip != null && !isRecording, false,
-                RecordPlateRect(1432f, 748f, 137f, 112f)))
+        if (DrawRecordPlateButton(mixRect, Loc("record.control.save_take"), beatRose,
+                vocalClip != null && !isRecording && !isPreparingRecordedTake,
+                false, RecordPlateRect(1432f, 748f, 137f, 112f)))
             SaveCurrentVocalTake();
         tutorialTakeUseRect = TutorialContentRect(mixRect);
         GUI.enabled = pageEnabled;
-        DrawLowVoiceWarningOverlay();
     }
 
     private void DrawRecordingBackingSelector(bool pageEnabled)
@@ -237,7 +245,7 @@ public sealed partial class ShowMeTheRapDemo
         var bpm = CurrentRecordingBackingBpm();
         var selectorEnabled = pageEnabled && !isRecording &&
                               !isArmingRecording &&
-                              !producerCollabActive && !dissBattleOpen;
+                              !dissBattleOpen;
         var previousHovered = selectorEnabled &&
                               previous.Contains(Event.current.mousePosition);
         var nextHovered = selectorEnabled &&
@@ -319,11 +327,11 @@ public sealed partial class ShowMeTheRapDemo
             UseHandCursor(previous);
             UseHandCursor(next);
         }
-        if (GUI.Button(previous, new GUIContent("",
+        if (UiButton(previous, new GUIContent("",
                 SettingsText("上一首伴奏", "PREVIOUS BACKING")),
                 GUIStyle.none))
             CycleRecordingBacking(-1);
-        if (GUI.Button(next, new GUIContent("",
+        if (UiButton(next, new GUIContent("",
                 SettingsText("下一首伴奏", "NEXT BACKING")),
                 GUIStyle.none))
             CycleRecordingBacking(1);
@@ -463,33 +471,13 @@ public sealed partial class ShowMeTheRapDemo
         // can show four rows at once, so longer player-written verses scroll
         // through the same viewport instead of being collapsed into row four.
         if (transcriptionUsesLyricGuide && !string.IsNullOrWhiteSpace(lyrics) &&
-            (isRecording || isArmingRecording || isTranscribing ||
-             string.IsNullOrWhiteSpace(transcribedLyrics)))
+            (isRecording || isArmingRecording || vocalClip == null))
         {
             var guideLines = SplitLyricEditorLines(lyrics);
             transcriptViewportTotalRows = guideLines.Length;
             var maximumStart = Mathf.Max(0, guideLines.Length - 4);
-            if (isRecording && transcriptViewportFollowsLatest)
-            {
-                var totalCharacters = Mathf.Max(1, CompactLyricText(lyrics).Length);
-                var currentCharacter = Mathf.RoundToInt(
-                    guidedLyricProgress * totalCharacters);
-                var traversed = 0;
-                var currentLine = 0;
-                for (var index = 0; index < guideLines.Length; index++)
-                {
-                    traversed += CompactLyricText(guideLines[index]).Length;
-                    currentLine = index;
-                    if (traversed >= currentCharacter) break;
-                }
-                transcriptViewportStart = Mathf.Clamp(
-                    currentLine - 2, 0, maximumStart);
-            }
-            else
-            {
-                transcriptViewportStart = Mathf.Clamp(
-                    transcriptViewportStart, 0, maximumStart);
-            }
+            transcriptViewportStart = Mathf.Clamp(
+                transcriptViewportStart, 0, maximumStart);
             return BuildGuidedLyricRows();
         }
 
@@ -510,7 +498,7 @@ public sealed partial class ShowMeTheRapDemo
                 transcriptViewportStart = maximumStart;
             transcriptViewportStart = Mathf.Clamp(
                 transcriptViewportStart, 0, maximumStart);
-            var markedRows = new string[4];
+            var displayRows = new string[4];
             var transcriptSearchCursor = 0;
             for (var skipped = 0;
                  skipped < transcriptViewportStart && skipped < allRows.Count;
@@ -523,7 +511,7 @@ public sealed partial class ShowMeTheRapDemo
                     ? transcriptSearchCursor
                     : skippedStart) + skippedRow.Length;
             }
-            for (var index = 0; index < markedRows.Length; index++)
+            for (var index = 0; index < displayRows.Length; index++)
             {
                 var sourceIndex = transcriptViewportStart + index;
                 var row = sourceIndex < allRows.Count
@@ -534,39 +522,37 @@ public sealed partial class ShowMeTheRapDemo
                     : transcript.IndexOf(row, transcriptSearchCursor,
                         StringComparison.Ordinal);
                 if (rowStart < 0) rowStart = transcriptSearchCursor;
-                var confirmedInRow = isRecording &&
-                                     !transcriptionUsesLyricGuide
-                    ? Mathf.Clamp(liveConfirmedTranscript.Length - rowStart,
-                        0, row != null ? row.Length : 0)
-                    : -1;
-                markedRows[index] = string.IsNullOrWhiteSpace(row)
+                displayRows[index] = string.IsNullOrWhiteSpace(row)
                     ? ""
-                    : BuildLiveTranscriptMarkup(row, confirmedInRow);
+                    : EscapeRichText(row);
                 transcriptSearchCursor = rowStart + (row != null ? row.Length : 0);
             }
             if (isRecording)
             {
-                for (var index = markedRows.Length - 1; index >= 0; index--)
+                for (var index = displayRows.Length - 1; index >= 0; index--)
                 {
-                    if (string.IsNullOrWhiteSpace(markedRows[index])) continue;
+                    if (string.IsNullOrWhiteSpace(displayRows[index])) continue;
                     if (Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0)
-                        markedRows[index] += " <color=#66E0F0>▋</color>";
+                        displayRows[index] += " ▋";
                     break;
                 }
             }
-            return markedRows;
+            return displayRows;
         }
 
         var emptyRows = new string[4];
         transcriptViewportStart = 0;
         transcriptViewportTotalRows = 0;
         emptyRows[0] = vocalClip != null && isTranscribing
-            ? $"<color=#66E0F0>{Loc("record.transcript.analyzing")}</color>"
+            ? Loc("record.transcript.analyzing")
+            : vocalClip != null
+                ? SettingsText("未识别到清晰歌词 · 可按 RECORD 重录",
+                    "NO CLEAR LYRICS RECOGNIZED · PRESS RECORD TO TRY AGAIN")
             : isRecording
                 ? liveTranscriptionBusy
-                    ? $"<color=#66E0F0>{Loc("record.transcript.listening")}</color>"
-                    : $"<color=#777180>{Loc("record.transcript.waiting")}</color>"
-                : $"<color=#777180>{Loc("record.transcript.freestyle")}</color>";
+                    ? Loc("record.transcript.listening")
+                    : Loc("record.transcript.waiting")
+                : Loc("record.transcript.freestyle");
         return emptyRows;
     }
 
@@ -1000,7 +986,7 @@ public sealed partial class ShowMeTheRapDemo
             : new Color(.30f, .28f, .34f);
         // The visible glyphs in the pixel font sit below its metric centre,
         // and these hardware faces are slightly above their outer modules.
-        // Use separate optical lifts for the large RECORD key and the five
+        // Use separate optical lifts for the large RECORD key and the four
         // standard keys so their captions sit in the illuminated inner faces.
         var labelLift = primary ? 8f : 17f;
         var labelRect = labelFaceOverride.width > 0f
@@ -1020,7 +1006,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(labelRect, label, labelStyle);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
-        var clicked = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        var clicked = UiButton(rect, GUIContent.none, GUIStyle.none);
         GUI.enabled = wasEnabled;
         return clicked;
     }
@@ -1188,6 +1174,8 @@ public sealed partial class ShowMeTheRapDemo
         if (isRecording || isArmingRecording)
             return;
 
+        isPreparingRecordedTake = false;
+
         // Stop any preview immediately on RECORD. The chosen backing restarts
         // from bar one after the countdown while the microphone remains the
         // only source written into the vocal clip.
@@ -1203,6 +1191,10 @@ public sealed partial class ShowMeTheRapDemo
         // On macOS both CoreAudio startup and terminating an ASR process can
         // briefly occupy the main thread, so the button event itself must stay light.
         isArmingRecording = true;
+        // RECORD immediately restores the authored guide. Keep the old
+        // transcript stored until the replacement take actually begins.
+        transcriptViewportStart = 0;
+        transcriptViewportFollowsLatest = true;
         recordButtonPressedTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
         countInBeat = 0;
         status = microphoneInputReady
@@ -1365,44 +1357,82 @@ public sealed partial class ShowMeTheRapDemo
         {
             CreateFallbackVocal();
             status = SettingsText(
-                "麦克风没有返回有效声音 · 模拟 Take 已就绪，可试听、重录或保存",
-                "NO VALID MIC AUDIO · SIMULATED TAKE READY TO PREVIEW, RETAKE, OR SAVE");
+                "麦克风没有返回有效声音 · 可试听或保存模拟 Take，按 RECORD 重录",
+                "NO VALID MIC AUDIO · PREVIEW / SAVE SIMULATED TAKE, OR PRESS RECORD AGAIN");
             return;
         }
-        vocalClip = TrimCircularClipRange(microphoneInputClip, recordingStartSample, position);
-        if (vocalClip == null)
-        {
-            CreateFallbackVocal();
-            status = SettingsText(
-                "录音缓冲区读取失败 · 模拟 Take 已就绪，可试听、重录或保存",
-                "BUFFER READ FAILED · SIMULATED TAKE READY TO PREVIEW, RETAKE, OR SAVE");
-            return;
-        }
-        SuppressRecordedBeatLeak(vocalClip, recordingGateThreshold);
-        vocalIsFallback = false;
-        quietModeTake = false;
-        autoToneClip = null;
-        FinalizeVocalPerformanceScores();
-        status = SettingsText("Take录制完成 · 正在本地计算 FLOW SCORE",
-            "TAKE RECORDED · CALCULATING FLOW SCORE LOCALLY");
+        status = SettingsText("Take录制完成 · 正在整理录音",
+            "TAKE RECORDED · PREPARING AUDIO");
         transcriptionStatus = SettingsText("正在分析关键词与押韵……",
             "ANALYZING KEYWORDS AND RHYMES...");
         flowScoreFeedback = SettingsText("正在本地识别歌词并计算加分……",
             "TRANSCRIBING LOCALLY AND CALCULATING BONUSES...");
         var scoreGeneration = ++transcriptionGeneration;
+        isTranscribing = true;
+        isPreparingRecordedTake = true;
         // The take remains local to the recording page until SAVE TAKE is
         // pressed. If it is saved while transcription is still running, the
         // save action attaches the new file id so later results can sync.
         transcribingVocalMusicFileId = "";
+        StartCoroutine(FinalizeRecordedTakeRoutine(position, scoreGeneration));
+    }
+
+    private IEnumerator FinalizeRecordedTakeRoutine(int recordingEndSample,
+        int generation)
+    {
+        // Let STOP repaint before any full-clip work. Each expensive pass gets
+        // its own frame so a 60-second take cannot freeze the controls in one
+        // large main-thread spike.
+        yield return null;
+        if (generation != transcriptionGeneration) yield break;
+
+        var phaseStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        vocalClip = TrimCircularClipRange(microphoneInputClip,
+            recordingStartSample, recordingEndSample);
+        LogRecordingLatency("STOP copy microphone take", phaseStartedAt, 18d);
+        if (vocalClip == null)
+        {
+            CreateFallbackVocal();
+            status = SettingsText(
+                "录音缓冲区读取失败 · 可试听或保存模拟 Take，按 RECORD 重录",
+                "BUFFER READ FAILED · PREVIEW / SAVE SIMULATED TAKE, OR PRESS RECORD AGAIN");
+            isTranscribing = false;
+            isPreparingRecordedTake = false;
+            yield break;
+        }
+
+        yield return null;
+        if (generation != transcriptionGeneration) yield break;
+        phaseStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        SuppressRecordedBeatLeak(vocalClip, recordingGateThreshold);
+        LogRecordingLatency("STOP suppress backing leak", phaseStartedAt, 18d);
+        vocalIsFallback = false;
+        quietModeTake = false;
+        autoToneClip = null;
+
+        yield return null;
+        if (generation != transcriptionGeneration) yield break;
+        phaseStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        var takeKind = AnalyzeVocalTake(out var rms, out var activeRatio);
+        FinalizeVocalPerformanceScores(takeKind, rms, activeRatio);
+        LogRecordingLatency("STOP analyze vocal take", phaseStartedAt, 18d);
+        isPreparingRecordedTake = false;
+        status = SettingsText("Take录制完成 · 正在本地识别完整歌词",
+            "TAKE RECORDED · TRANSCRIBING FULL LYRICS LOCALLY");
+
+        yield return null;
+        if (generation != transcriptionGeneration) yield break;
         if (dissBattleOpen && dissBattlePhase == 0)
-            StartCoroutine(TranscribeDissVocalRoutine(scoreGeneration));
+            yield return StartCoroutine(TranscribeDissVocalRoutine(generation));
         else
-            StartCoroutine(TranscribeVocalRoutine(scoreGeneration));
+            yield return StartCoroutine(TranscribeVocalRoutine(generation,
+                takeKind));
     }
 
     private void SaveCurrentVocalTake()
     {
-        if (vocalClip == null || isRecording || isArmingRecording) return;
+        if (vocalClip == null || isRecording || isArmingRecording ||
+            isPreparingRecordedTake) return;
         CaptureCurrentVocalMusicFile();
         transcribingVocalMusicFileId = currentVocalMusicFileId;
         FinishVocalDocumentSave();
@@ -1795,7 +1825,8 @@ public sealed partial class ShowMeTheRapDemo
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l {WhisperLanguageCode()} -t 8 -bo 1 -bs 1 -sns -nth 0.45 " +
+                            $"-l {WhisperLanguageCode()} -t {OfflineRecognitionThreadCount()} " +
+                            $"-bo 1 -bs 1 -sns -nth 0.45 " +
                             BuildWhisperPromptArgument(false) +
                             $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
@@ -2278,19 +2309,7 @@ public sealed partial class ShowMeTheRapDemo
     private string[] BuildGuidedLyricRows()
     {
         var lines = SplitLyricEditorLines(lyrics);
-        var totalCharacters = Mathf.Max(1, CompactLyricText(lyrics).Length);
-        var estimatedCutoff = Mathf.Clamp(
-            Mathf.RoundToInt(guidedLyricProgress * totalCharacters), 0, totalCharacters);
-        var confirmedCutoff = Mathf.Clamp(
-            Mathf.RoundToInt(guidedConfirmedProgress * totalCharacters), 0, estimatedCutoff);
-        var meaningfulIndex = 0;
         var rows = new string[4];
-        var rhymeEndings = CurrentTaskRhymeEndings();
-        for (var skippedLine = 0;
-             skippedLine < transcriptViewportStart &&
-             skippedLine < lines.Length;
-             skippedLine++)
-            meaningfulIndex += CompactLyricText(lines[skippedLine]).Length;
         for (var visibleLine = 0; visibleLine < rows.Length; visibleLine++)
         {
             var lineIndex = transcriptViewportStart + visibleLine;
@@ -2300,49 +2319,7 @@ public sealed partial class ShowMeTheRapDemo
                 continue;
             }
             var line = lines[lineIndex] ?? "";
-            var keywordToken = MatchedKeywordToken(line, CurrentKeyword());
-            var keywordStart = string.IsNullOrWhiteSpace(keywordToken)
-                ? -1
-                : line.IndexOf(keywordToken, StringComparison.OrdinalIgnoreCase);
-            var rhymeToken = rhymeEndings.Length > 0
-                ? rhymeEndings[lineIndex % rhymeEndings.Length]
-                : "";
-            var cleanLine = line.Trim()
-                .TrimEnd('，', '。', '！', '？', '!', '?', ',', '.');
-            var rhymeStart = !string.IsNullOrWhiteSpace(rhymeToken) &&
-                             cleanLine.EndsWith(rhymeToken, StringComparison.Ordinal)
-                ? line.LastIndexOf(rhymeToken, StringComparison.Ordinal)
-                : -1;
-
-            var builder = new StringBuilder();
-            for (var characterIndex = 0;
-                 characterIndex < line.Length;
-                 characterIndex++)
-            {
-                var character = line[characterIndex];
-                var meaningful = char.IsLetterOrDigit(character);
-                var keywordCharacter = keywordStart >= 0 &&
-                                       characterIndex >= keywordStart &&
-                                       characterIndex < keywordStart + keywordToken.Length;
-                var rhymeCharacter = rhymeStart >= 0 &&
-                                     characterIndex >= rhymeStart &&
-                                     characterIndex < rhymeStart + rhymeToken.Length;
-                var color = rhymeCharacter
-                    ? "#EF4A86"
-                    : keywordCharacter
-                        ? "#78DCEC"
-                        : !isRecording && vocalClip == null
-                            ? "#E8E1D8"
-                            : meaningfulIndex < confirmedCutoff
-                                ? "#78DCEC"
-                                : meaningfulIndex < estimatedCutoff
-                                    ? "#F4F0FA"
-                                    : "#5E5869";
-                builder.Append("<color=").Append(color).Append(">")
-                    .Append(EscapeRichText(character.ToString())).Append("</color>");
-                if (meaningful) meaningfulIndex++;
-            }
-            rows[visibleLine] = builder.ToString();
+            rows[visibleLine] = EscapeRichText(line);
         }
         return rows;
     }
@@ -2868,6 +2845,8 @@ public sealed partial class ShowMeTheRapDemo
             case "o": case "e": case "uo": return "O";
             case "ie": case "ve": return "IE";
             case "i": case "v": case "er": return "I";
+            case "ir": return "IR";
+            case "iz": return "IZ";
             case "u": return "U";
             case "ai": case "uai": return "AI";
             case "ei": case "uei": return "EI";
@@ -2983,8 +2962,15 @@ public sealed partial class ShowMeTheRapDemo
 
     private IEnumerator TranscribeVocalRoutine(int generation)
     {
-        isTranscribing = true;
         var takeKind = AnalyzeVocalTake(out _, out _);
+        yield return StartCoroutine(TranscribeVocalRoutine(generation,
+            takeKind));
+    }
+
+    private IEnumerator TranscribeVocalRoutine(int generation,
+        VocalTakeKind takeKind)
+    {
+        isTranscribing = true;
         if (!quietModeTake && !vocalIsFallback &&
             !HasVerifiedVocalEvidence(false))
         {
@@ -3026,9 +3012,12 @@ public sealed partial class ShowMeTheRapDemo
         var token = DateTime.UtcNow.Ticks.ToString();
         var wavPath = Path.Combine(workDirectory, $"take-{token}.wav");
         var outputPrefix = Path.Combine(workDirectory, $"take-{token}-transcript");
+        float[] wavSamples;
+        var wavChannels = vocalClip.channels;
+        var wavSampleRate = vocalClip.frequency;
         try
         {
-            WavAudioFile.Write(vocalClip, wavPath);
+            wavSamples = WavAudioFile.CopySamples(vocalClip);
         }
         catch (Exception exception)
         {
@@ -3040,23 +3029,53 @@ public sealed partial class ShowMeTheRapDemo
             yield break;
         }
 
+        // PCM conversion plus disk I/O are plain managed work and can run off
+        // the render thread. Only AudioClip.GetData above touches Unity.
+        Task wavWriteTask;
+        try
+        {
+            wavWriteTask = Task.Run(() => WavAudioFile.WriteSamples(wavSamples,
+                wavChannels, wavSampleRate, wavPath));
+        }
+        catch (Exception exception)
+        {
+            transcriptionStatus = SettingsText($"人声导出失败：{exception.Message}",
+                $"VOCAL EXPORT FAILED: {exception.Message}");
+            flowScoreFeedback = RecognitionFallbackFeedback("人声分析失败",
+                "VOCAL ANALYSIS FAILED");
+            isTranscribing = false;
+            yield break;
+        }
+        while (!wavWriteTask.IsCompleted && generation == transcriptionGeneration)
+            yield return null;
+        if (generation != transcriptionGeneration)
+        {
+            isTranscribing = false;
+            yield break;
+        }
+        if (wavWriteTask.IsFaulted)
+        {
+            var message = wavWriteTask.Exception?.GetBaseException().Message ??
+                          "unknown write error";
+            transcriptionStatus = SettingsText($"人声导出失败：{message}",
+                $"VOCAL EXPORT FAILED: {message}");
+            flowScoreFeedback = RecognitionFallbackFeedback("人声分析失败",
+                "VOCAL ANALYSIS FAILED");
+            isTranscribing = false;
+            yield break;
+        }
+
         var highAccuracySucceeded = false;
         var highAccuracyTranscript = "";
-        yield return StartCoroutine(TranscribeWithPersistentQwenRoutine(
-            wavPath,
-            generation,
-            false,
-            (succeeded, transcript) =>
-            {
-                highAccuracySucceeded = succeeded;
-                highAccuracyTranscript = transcript;
-            }));
-        if (!highAccuracySucceeded && generation == transcriptionGeneration)
+        // Never queue a final request behind the last live slice. Use the
+        // warmed Qwen model only when it is ready and idle; otherwise switch
+        // immediately to the lightweight compatibility recognizer.
+        if (QwenLiveServerCanAcceptFinalRequest())
         {
-            yield return StartCoroutine(TranscribeWithQwenRoutine(
+            yield return StartCoroutine(TranscribeWithPersistentQwenRoutine(
                 wavPath,
-                outputPrefix + "-qwen.json",
                 generation,
+                false,
                 (succeeded, transcript) =>
                 {
                     highAccuracySucceeded = succeeded;
@@ -3073,9 +3092,26 @@ public sealed partial class ShowMeTheRapDemo
             transcribedLyrics = CleanTranscript(highAccuracyTranscript);
 
         var whisperExecutable = ResolveWhisperCliPath();
-        var whisperModel = ResolveFinalWhisperModel();
+        var whisperModel = ResolveLiveWhisperModel();
         var canUseCompatibilityRecognition =
             !string.IsNullOrWhiteSpace(whisperExecutable) && File.Exists(whisperModel);
+        if (string.IsNullOrWhiteSpace(transcribedLyrics) &&
+            !canUseCompatibilityRecognition &&
+            generation == transcriptionGeneration)
+        {
+            // Machines without whisper still get the older one-shot Qwen
+            // fallback. Do not cold-start it before a ready lightweight model.
+            yield return StartCoroutine(TranscribeWithQwenRoutine(
+                wavPath, outputPrefix + "-qwen.json", generation,
+                (succeeded, transcript) =>
+                {
+                    highAccuracySucceeded = succeeded;
+                    highAccuracyTranscript = transcript;
+                }));
+            if (highAccuracySucceeded &&
+                IsUsefulTranscriptForCurrentTake(highAccuracyTranscript, false))
+                transcribedLyrics = CleanTranscript(highAccuracyTranscript);
+        }
         if (string.IsNullOrWhiteSpace(transcribedLyrics) && !canUseCompatibilityRecognition)
         {
             if (!string.IsNullOrWhiteSpace(liveTranscript))
@@ -3125,7 +3161,8 @@ public sealed partial class ShowMeTheRapDemo
             {
                 FileName = whisperExecutable,
                 Arguments = $"-ng -m {QuoteProcessArgument(whisperModel)} -f {QuoteProcessArgument(wavPath)} " +
-                            $"-l {WhisperLanguageCode()} -t 8 -bo 5 -bs 5 -sns -nth 0.45 " +
+                            $"-l {WhisperLanguageCode()} -t {OfflineRecognitionThreadCount()} " +
+                            $"-bo 2 -bs 2 -sns -nth 0.45 " +
                             BuildWhisperPromptArgument(true) +
                             $"-otxt -of {QuoteProcessArgument(outputPrefix)} -np -nt",
                 UseShellExecute = false,
@@ -3146,7 +3183,7 @@ public sealed partial class ShowMeTheRapDemo
 
         var startedAt = Time.realtimeSinceStartup;
         while (ProcessIsRunning(process) &&
-               Time.realtimeSinceStartup - startedAt < 150f &&
+               Time.realtimeSinceStartup - startedAt < 60f &&
                generation == transcriptionGeneration)
             yield return null;
 
@@ -3197,6 +3234,11 @@ public sealed partial class ShowMeTheRapDemo
         isTranscribing = false;
         process.Dispose();
         if (finalWhisperProcess == process) finalWhisperProcess = null;
+    }
+
+    private static int OfflineRecognitionThreadCount()
+    {
+        return Mathf.Clamp(SystemInfo.processorCount / 2, 2, 4);
     }
 
     private IEnumerator TranscribeWithQwenRoutine(
@@ -3303,6 +3345,7 @@ public sealed partial class ShowMeTheRapDemo
         finalWhisperProcess = null;
         TerminateProcessInBackground(process);
         isTranscribing = false;
+        isPreparingRecordedTake = false;
     }
 
     private static void TerminateProcessInBackground(System.Diagnostics.Process process)

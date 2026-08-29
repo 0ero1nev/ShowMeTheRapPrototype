@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 14;
+    private const int CareerSaveVersion = 15;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
 #if UNITY_EDITOR
@@ -24,6 +24,16 @@ public sealed partial class ShowMeTheRapDemo
         public int beatIndex;
         public int selectedPublisher = -1;
         public bool firstSongTutorialComplete;
+        public bool firstSongProductionGuideDismissed;
+        public int firstSongProductionGuideStep;
+        public bool beatKeyboardGuideDismissed;
+        public bool beatRecordingGuideCompleted;
+        public bool beatStopRecordingGuideCompleted;
+        public bool beatMelodyGuideCompleted;
+        public bool beatMelodyRecordingGuideCompleted;
+        public bool beatMelodyStopRecordingGuideCompleted;
+        public bool beatSoundGuideCompleted;
+        public bool beatSampleGuideCompleted;
         public bool taskUnread;
         public bool contactsUnread;
         public bool studioTaskAccepted;
@@ -33,6 +43,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool internetChallengeContactUnlocked;
         public bool internetChallengeContactUnread;
         public ViralChallengeRecord viralChallengeRecord;
+        public EmoBoyRequestState emoBoyRequest;
 
         public int cash;
         public int fans;
@@ -183,7 +194,7 @@ public sealed partial class ShowMeTheRapDemo
 #if UNITY_EDITOR
     private void MarkCareerHotReloadPending()
     {
-        if (!Application.isPlaying) return;
+        if (!Application.isPlaying || suppressCareerSaveForTitleReload) return;
         // Capture the live dialogue/reveal checkpoint before Unity destroys
         // the old managed instance. OnDestroy deliberately skips saves during
         // compilation, so this callback is the last reliable pre-reload hook.
@@ -203,7 +214,7 @@ public sealed partial class ShowMeTheRapDemo
         // Wait until Unity has rebound scene objects and AudioSources to the
         // freshly loaded assembly, then restore non-serialized archive data.
         yield return null;
-        if (!Application.isPlaying) yield break;
+        if (!Application.isPlaying || suppressCareerSaveForTitleReload) yield break;
         TryLoadCareerProgress();
         ReloadFirstChapterMusicLibraryAfterHotReload();
     }
@@ -223,7 +234,7 @@ public sealed partial class ShowMeTheRapDemo
     private static string CareerSavePath()
     {
         return Path.Combine(Application.persistentDataPath,
-            "undergo_career_v1.json");
+            CareerResetStorage.CareerFileName);
     }
 
     private static string CareerSaveBackupPath()
@@ -233,7 +244,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private static string CareerArchiveAudioDirectory()
     {
-        return Path.Combine(Application.persistentDataPath, "archive_audio");
+        return Path.Combine(Application.persistentDataPath, CareerResetStorage.ArchiveDirectoryName);
     }
 
     private static string CareerArchiveAudioPath(int task, string stem)
@@ -245,7 +256,8 @@ public sealed partial class ShowMeTheRapDemo
     private void PersistTaskArchiveAudio(int task, AudioClip beat,
         AudioClip vocal)
     {
-        if (task < 0 || task >= completedTaskBeatClips.Length) return;
+        if (suppressCareerSaveForTitleReload || task < 0 ||
+            task >= completedTaskBeatClips.Length) return;
         try
         {
             Directory.CreateDirectory(CareerArchiveAudioDirectory());
@@ -324,7 +336,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private void SaveCareerProgress()
     {
-        if (showingPrologue || string.IsNullOrWhiteSpace(playerId)) return;
+        if (suppressCareerSaveForTitleReload || showingPrologue ||
+            string.IsNullOrWhiteSpace(playerId)) return;
         var data = BuildCareerSaveData();
         var path = CareerSavePath();
         var existing = ReadCareerSave(path);
@@ -375,6 +388,16 @@ public sealed partial class ShowMeTheRapDemo
             beatIndex = beatIndex,
             selectedPublisher = selectedPublisher,
             firstSongTutorialComplete = firstSongTutorialComplete,
+            firstSongProductionGuideDismissed = firstSongProductionGuideDismissed,
+            firstSongProductionGuideStep = firstSongProductionGuideStep,
+            beatKeyboardGuideDismissed = beatKeyboardGuideDismissed,
+            beatRecordingGuideCompleted = beatRecordingGuideCompleted,
+            beatStopRecordingGuideCompleted = beatStopRecordingGuideCompleted,
+            beatMelodyGuideCompleted = beatMelodyGuideCompleted,
+            beatMelodyRecordingGuideCompleted = beatMelodyRecordingGuideCompleted,
+            beatMelodyStopRecordingGuideCompleted = beatMelodyStopRecordingGuideCompleted,
+            beatSoundGuideCompleted = beatSoundGuideCompleted,
+            beatSampleGuideCompleted = beatSampleGuideCompleted,
             taskUnread = taskUnread,
             contactsUnread = contactsUnread,
             studioTaskAccepted = studioTaskAccepted,
@@ -383,6 +406,7 @@ public sealed partial class ShowMeTheRapDemo
             internetStudioIntroSeen = internetStudioIntroSeen,
             internetChallengeContactUnlocked = internetChallengeContactUnlocked,
             internetChallengeContactUnread = internetChallengeContactUnread,
+            emoBoyRequest = emoBoyRequest.Clone(),
             viralChallengeRecord = viralChallengeRecord == null
                 ? new ViralChallengeRecord()
                 : viralChallengeRecord.Clone(),
@@ -579,17 +603,34 @@ public sealed partial class ShowMeTheRapDemo
         viralChallengeRecord = data.viralChallengeRecord == null
             ? new ViralChallengeRecord()
             : data.viralChallengeRecord.Clone();
+        emoBoyRequest = data.emoBoyRequest == null
+            ? new EmoBoyRequestState() : data.emoBoyRequest.Clone();
+        emoBoyRequest.Normalize(!string.IsNullOrEmpty(viralChallengeRecord.challengeType),
+            viralChallengeRecord.peakViewers, viralChallengeRecord.challengeType);
+        emoBoyNextRevealAt = Time.unscaledTime + .62f;
         freeSessionMode = false;
         beatWorkspaceNeedsFreshStart = true;
         selectedPublisher = data.selectedPublisher;
         briefIndex = Mathf.Clamp(data.briefIndex, 0, briefs.Length - 1);
         beatIndex = Mathf.Clamp(data.beatIndex, 0, beatNames.Length - 1);
         firstSongTutorialComplete = data.firstSongTutorialComplete;
+        firstSongProductionGuideDismissed = data.firstSongProductionGuideDismissed;
+        firstSongProductionGuideStep = Mathf.Clamp(data.firstSongProductionGuideStep, 0, 1);
+        firstSongGuidePointerCaptured = false;
+        beatKeyboardGuideDismissed = data.beatKeyboardGuideDismissed;
+        beatRecordingGuideCompleted = data.beatRecordingGuideCompleted;
+        beatStopRecordingGuideCompleted = data.beatStopRecordingGuideCompleted;
+        beatMelodyGuideCompleted = data.beatMelodyGuideCompleted;
+        beatMelodyRecordingGuideCompleted = data.beatMelodyRecordingGuideCompleted;
+        beatMelodyStopRecordingGuideCompleted = data.beatMelodyStopRecordingGuideCompleted;
+        beatSoundGuideCompleted = data.beatSoundGuideCompleted;
+        beatSampleGuideCompleted = data.beatSampleGuideCompleted;
+        beatKeyboardGuidePointerCaptured = false;
         tutorialRunActive = false;
         taskUnread = data.taskUnread;
         contactsUnread = data.contactsUnread;
         studioTaskAccepted = data.studioTaskAccepted;
-        if (internetChallengeContactUnread)
+        if (internetChallengeContactUnread || emoBoyRequest.unread)
         {
             taskUnread = true;
             contactsUnread = true;
@@ -950,6 +991,35 @@ public sealed partial class ShowMeTheRapDemo
 
         var track05Complete = completedTasks.Length > 4 && completedTasks[4];
         var chapterEndingComplete = storyFlags.producerArrivalComplete;
+        var dreamComplete = completedTasks.Length > 2 && completedTasks[2];
+
+        // A completed downstream DREAM release proves FEAT already happened,
+        // even if an older snapshot dropped its transient checkpoint. In the
+        // opposite direction, discard any DREAM conversation/selection that
+        // was exposed by the former post-release +1 brief bug.
+        if (dreamComplete && !producerFeatStoryComplete)
+            producerFeatStoryComplete = true;
+        if (!producerFeatStoryComplete && !dreamComplete)
+        {
+            var hasDreamDialogueChoice = false;
+            for (var index = 0; index < dreamDialogueChoices.Length; index++)
+                hasDreamDialogueChoice |= dreamDialogueChoices[index] >= 0;
+            if (ChapterOneStoryPolicy.ShouldClearPrematureDreamState(
+                    producerFeatStoryComplete, dreamComplete, briefIndex,
+                    dreamDialogueStep,
+                    dreamDialogueRevealCount, hasDreamDialogueChoice))
+            {
+                dreamDialogueStep = 0;
+                dreamDialogueRevealCount = 0;
+                dreamDialogueNextRevealAt = 0f;
+                for (var index = 0; index < dreamDialogueChoices.Length; index++)
+                    dreamDialogueChoices[index] = -1;
+                if (!producerCollabActive)
+                    briefIndex = ChapterOneStoryPolicy.BriefIndexForStep(
+                        ChapterOneStoryPolicy.NextStep(
+                            CurrentChapterOneStoryProgress()));
+            }
+        }
 
         // These downstream checkpoints are authoritative evidence that the
         // corresponding UNKNOWN conversations were already completed.  They
@@ -1022,9 +1092,7 @@ public sealed partial class ShowMeTheRapDemo
                 careerEventIndex = -1;
                 careerEventResult = "";
             }
-            taskUnread = listenerContactNew || dissContactNew ||
-                         producerContactUnread || anonymousContactUnread ||
-                         freestyleContactUnread;
+            taskUnread = AnyPhoneMessageUnread();
             contactsUnread = taskUnread;
         }
 
