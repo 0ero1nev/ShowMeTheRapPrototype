@@ -30,7 +30,9 @@ public sealed class ChaosReactionGenerator
     public ReleaseReactionProfile Generate(string releaseId,
         ChaosAudioFeatureData features, int baseCommentCount, bool english,
         ReleaseMemoryData previous, int seed,
-        ChaosGenerationOptions options = null)
+        ChaosGenerationOptions options = null,
+        ISet<string> recentCommentTemplateIds = null,
+        ISet<string> recentCommentTexts = null)
     {
         features ??= new ChaosAudioFeatureData();
         features.Normalize();
@@ -69,7 +71,8 @@ public sealed class ChaosReactionGenerator
         profile.viralPhrase = ViralPhrase(profile, features, random);
         profile.comments = new ChaosCommentGenerator(config,
             CommentTemplateDatabase.Load(english), english).Generate(profile,
-            features, previous, baseCommentCount, random);
+            features, previous, baseCommentCount, random,
+            recentCommentTemplateIds, recentCommentTexts);
         profile.coverData = new ChaosCoverGenerator(coverTemplates).Generate(
             profile.coverMode, profile.theme, random);
         return profile;

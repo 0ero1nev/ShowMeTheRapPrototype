@@ -2,6 +2,8 @@ using System;
 
 public sealed class ChaosReactionManager
 {
+    public const float MinimumSpecializedReactionChaos = 35f;
+
     private static ChaosReactionManager instance;
     public static ChaosReactionManager Instance => instance ??=
         new ChaosReactionManager(ChaosReactionConfigLoader.Load());
@@ -34,7 +36,8 @@ public sealed class ChaosReactionManager
                                  "|" + DateTime.UtcNow.Ticks);
         var previous = Memory.PreviousRelease();
         var profile = generator.Generate(releaseId, audioFeatureData,
-            baseCommentCount, english, previous, seed, options);
+            baseCommentCount, english, previous, seed, options,
+            Memory.RecentCommentTemplateIds(), Memory.RecentCommentTexts());
         Memory.Record(profile, audioFeatureData, releaseOrder);
         return profile;
     }
@@ -47,7 +50,8 @@ public sealed class ChaosReactionManager
         options.useFixedSeed = true;
         options.fixedSeed = seed;
         return generator.Generate(releaseId, audioFeatureData,
-            baseCommentCount, english, Memory.PreviousRelease(), seed, options);
+            baseCommentCount, english, Memory.PreviousRelease(), seed, options,
+            Memory.RecentCommentTemplateIds(), Memory.RecentCommentTexts());
     }
 
     public ChaosLevel CalculateChaosLevel(float chaos) =>
@@ -58,4 +62,7 @@ public sealed class ChaosReactionManager
         Memory.GetRecentMemeRelease();
     public bool HasCultRelease() => Memory.HasCultRelease();
     public ReleaseMemoryData GetCultRelease() => Memory.GetCultRelease();
+
+    public static bool ShouldUseSpecializedReaction(float chaos) =>
+        !float.IsNaN(chaos) && chaos >= MinimumSpecializedReactionChaos;
 }

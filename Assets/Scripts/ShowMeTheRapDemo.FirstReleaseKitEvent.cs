@@ -8,8 +8,13 @@ public sealed partial class ShowMeTheRapDemo
     private float firstReleaseKitEventPhaseAt;
     private int firstReleaseKitDialogueLastVisibleCount;
     private bool firstReleaseKitDialogueRevealed;
+    private int firstReleaseVerdictTier = -1;
+    private int firstReleaseVerdictStep;
+    private bool firstReleaseVerdictComplete;
+    private int firstReleaseTaskReward = -1;
     private bool oldSchoolKitCleanBlingPlayed;
-    private bool oldSchoolDrumKitUnlocked;
+    private bool sampleSoundMachineUnlocked;
+    private bool oldSchoolDrumKitUnlocked = true;
     private bool oldSchoolDrumKitEquipped;
     private int beatIndexBeforeBackboard = -1;
     private bool djMikeContactUnlocked;
@@ -75,7 +80,7 @@ public sealed partial class ShowMeTheRapDemo
         if (BackboardBeatArrangementLocked)
             return "BACKBOARD BEAT";
         return oldSchoolDrumKitEquipped
-            ? "OLD SCHOOL" : SettingsText("初始鼓组", "STARTER KIT");
+            ? "OLD SCHOOL" : SettingsText("BOOM BAP 鼓组", "BOOM BAP KIT");
     }
 
     private bool BackboardBeatOwned =>
@@ -143,8 +148,8 @@ public sealed partial class ShowMeTheRapDemo
                 return;
             }
             status = SettingsText(
-                "OLD SCHOOL KIT 尚未解锁 · 完成第一首歌后留意地下室里的旧箱子",
-                "OLD SCHOOL KIT LOCKED · FINISH THE FIRST SONG AND CHECK THE OLD CRATE");
+                "OLD SCHOOL KIT 当前不可用",
+                "OLD SCHOOL KIT IS CURRENTLY UNAVAILABLE");
             PlayReleaseSfx(releaseTickClip, .72f, .38f);
             return;
         }
@@ -179,21 +184,17 @@ public sealed partial class ShowMeTheRapDemo
             $"DRUM KIT: {ActiveDrumKitName()} · PATTERN UNCHANGED");
     }
 
-    private void UnlockAndEquipOldSchoolKit()
+    private void UnlockSampleSoundMachine()
     {
-        oldSchoolDrumKitUnlocked = true;
-        oldSchoolDrumKitEquipped = true;
-        if (oldSchoolKick == null || oldSchoolSnare == null || oldSchoolHat == null)
-            LoadOldSchoolDrumKitSounds();
-        padPreviewStyle = -1;
-        if (beatSource != null && beatClips != null &&
-            beatIndex >= 0 && beatIndex < beatClips.Length)
-            RebuildBeat(playImmediately: false);
+        sampleSoundMachineUnlocked = true;
+        // The sampler tutorial belongs to the reward, not the first-song Beat
+        // lesson. Always queue it when the machine actually comes online.
+        beatSampleGuideCompleted = false;
     }
 
     private bool TryBeginFirstReleaseKitEvent()
     {
-        if (!firstReleaseKitEventPending || oldSchoolDrumKitUnlocked)
+        if (!firstReleaseKitEventPending || sampleSoundMachineUnlocked)
             return false;
         // Normally the release timeline has already stopped the song. Keep a
         // defensive stop here for skipped presentations and restored saves.
@@ -202,6 +203,21 @@ public sealed partial class ShowMeTheRapDemo
         firstReleaseKitEventActive = true;
         firstReleaseKitEventPhase = 0;
         firstReleaseKitEventPhaseAt = Time.unscaledTime;
+        firstReleaseVerdictStep = 0;
+        firstReleaseVerdictComplete = false;
+        if (firstReleaseVerdictTier < 0)
+        {
+            var master = SelectedReleaseMusicFile();
+            firstReleaseVerdictTier =
+                ChapterOnePresentationPolicy.FirstReleaseVerdict(
+                    master?.evaluationResult?.taskScore ?? 0,
+                    master?.mixQuality ?? 0f,
+                    ReleaseBeatScore());
+        }
+        if (firstReleaseTaskReward < 0)
+            firstReleaseTaskReward =
+                ChapterOnePresentationPolicy.FirstReleaseReward(
+                    firstReleaseVerdictTier);
         oldSchoolKitCleanBlingPlayed = false;
         ResetFirstReleaseKitDialogueReveal();
         PlayReleaseSfx(releaseRevealClip, .78f, .82f);
@@ -210,11 +226,21 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ContinueAfterReleaseResult(bool returnToStudio)
     {
-        if (TryBeginFirstReleaseKitEvent()) return;
+        // The first release no longer branches into a separate full-screen
+        // verdict/kit ending. Convert any already-armed runtime state into the
+        // phone exchange, then use the same return path as every other job.
         if (firstReleaseKitEventActive)
         {
-            AdvanceFirstReleaseKitEvent();
-            return;
+            firstReleaseKitEventActive = false;
+            firstReleaseKitEventPending = false;
+            if (!FirstReleasePhoneReviewExists())
+                PrepareFirstReleasePhoneReview();
+        }
+        else if (firstReleaseKitEventPending)
+        {
+            firstReleaseKitEventPending = false;
+            if (!FirstReleasePhoneReviewExists())
+                PrepareFirstReleasePhoneReview();
         }
         if (ChapterOneStoryPolicy.ShouldCommitCareerCheckpointAfterRelease(
                 returnToStudio, freeSessionMode, producerCollabReleased))
@@ -226,6 +252,27 @@ public sealed partial class ShowMeTheRapDemo
     private void AdvanceFirstReleaseKitEvent()
     {
         if (!firstReleaseKitEventActive) return;
+        if (!firstReleaseVerdictComplete)
+        {
+            var dialogueCount = FirstReleaseVerdictDialogueCount();
+            if (firstReleaseVerdictStep < dialogueCount)
+            {
+                firstReleaseVerdictStep++;
+                firstReleaseKitEventPhaseAt = Time.unscaledTime;
+                ResetFirstReleaseKitDialogueReveal();
+                PlayReleaseSfx(releaseTickClip, .90f, .54f);
+                return;
+            }
+
+            // The result card is the bridge into the separate sampler
+            // discovery scene. The contract is already archived and paid.
+            firstReleaseVerdictComplete = true;
+            firstReleaseKitEventPhase = 0;
+            firstReleaseKitEventPhaseAt = Time.unscaledTime;
+            ResetFirstReleaseKitDialogueReveal();
+            PlayReleaseSfx(releaseRevealClip, .78f, .82f);
+            return;
+        }
         if (Time.unscaledTime - firstReleaseKitEventPhaseAt <
             FirstReleaseKitPhaseLockDuration())
             return;
@@ -238,7 +285,7 @@ public sealed partial class ShowMeTheRapDemo
             if (firstReleaseKitEventPhase ==
                 ChapterOnePresentationPolicy.OldSchoolKitFinalPhase)
             {
-                UnlockAndEquipOldSchoolKit();
+                UnlockSampleSoundMachine();
             }
             else
             {
@@ -251,8 +298,8 @@ public sealed partial class ShowMeTheRapDemo
         firstReleaseKitEventActive = false;
         ReturnToStudioAfterRelease();
         UnlockDjMikeContact();
-        status = SettingsText("获得 OLD SCHOOL KIT · 已自动装备",
-            "OLD SCHOOL KIT UNLOCKED · EQUIPPED");
+        status = SettingsText("采样音色机器已启用 · BEAT 页面已解锁采样声音",
+            "SAMPLER MACHINE ONLINE · SAMPLE SOUND UNLOCKED IN BEAT MAKER");
         SaveCareerProgress();
     }
 
@@ -266,8 +313,236 @@ public sealed partial class ShowMeTheRapDemo
         ShowPhoneMessagePopup(1);
     }
 
+    private int FirstReleaseVerdictDialogueCount()
+    {
+        if (firstReleaseVerdictTier ==
+            ChapterOnePresentationPolicy.FirstReleaseExcellent)
+            return 10;
+        return 6;
+    }
+
+    private bool FirstReleaseVerdictLineIsPlayer(int step)
+    {
+        return firstReleaseVerdictTier ==
+               ChapterOnePresentationPolicy.FirstReleaseExcellent &&
+               step == 1;
+    }
+
+    private string FirstReleaseVerdictDialogue(int step)
+    {
+        if (firstReleaseVerdictTier ==
+            ChapterOnePresentationPolicy.FirstReleaseDirectionMissed)
+        {
+            switch (step)
+            {
+                case 0: return SettingsText("我听完了。", "I LISTENED TO THE WHOLE THING.");
+                case 1: return SettingsText("有一些不错的想法。", "THERE ARE SOME GOOD IDEAS HERE.");
+                case 2: return SettingsText("但是这不是我们现在需要的声音。", "BUT THIS ISN'T THE SOUND WE NEED RIGHT NOW.");
+                case 3: return SettingsText("我想找回的是以前的感觉。", "I'M TRYING TO FIND THE OLD FEELING AGAIN.");
+                case 4: return SettingsText("不是追赶现在流行的东西。", "NOT CHASE WHATEVER IS POPULAR NOW.");
+                default: return SettingsText("不过，至少这里重新有声音了。", "STILL, AT LEAST THIS PLACE HAS SOUND IN IT AGAIN.");
+            }
+        }
+
+        if (firstReleaseVerdictTier ==
+            ChapterOnePresentationPolicy.FirstReleaseExcellent)
+        {
+            switch (step)
+            {
+                case 0: return "……";
+                case 1: return SettingsText("怎么了？", "WHAT IS IT?");
+                case 2: return SettingsText("我只是重新听了一遍。", "I JUST LISTENED TO IT AGAIN.");
+                case 3: return SettingsText("说实话。", "HONESTLY.");
+                case 4: return SettingsText("我没想到第一首歌会是这样。", "I DIDN'T EXPECT THE FIRST TRACK TO SOUND LIKE THIS.");
+                case 5: return SettingsText("鼓点很有感觉。", "THE DRUMS FEEL RIGHT.");
+                case 6: return SettingsText("采样选择也很准确。", "THE SAMPLE CHOICE IS RIGHT ON TARGET.");
+                case 7: return SettingsText("它听起来不像是在模仿过去。", "IT DOESN'T SOUND LIKE IT'S COPYING THE PAST.");
+                case 8: return SettingsText("它像是真的属于这里。", "IT SOUNDS LIKE IT ACTUALLY BELONGS HERE.");
+                default: return SettingsText("干得不错。", "GOOD WORK.");
+            }
+        }
+
+        switch (step)
+        {
+            case 0: return SettingsText("我听完了。", "I LISTENED TO THE WHOLE THING.");
+            case 1: return SettingsText("这就是我想听到的东西。", "THIS IS WHAT I WANTED TO HEAR.");
+            case 2: return SettingsText(
+                "老派的鼓。\n有味道的采样。\n还有一点属于自己的感觉。",
+                "OLD-SCHOOL DRUMS.\nA SAMPLE WITH CHARACTER.\nAND SOMETHING OF YOUR OWN.");
+            case 3: return SettingsText("可能还不完美。", "MAYBE IT ISN'T PERFECT YET.");
+            case 4: return SettingsText("但它证明了一件事。", "BUT IT PROVES ONE THING.");
+            default: return SettingsText("这里还活着。", "THIS PLACE IS STILL ALIVE.");
+        }
+    }
+
+    private string FirstReleaseVerdictEvaluation()
+    {
+        if (firstReleaseVerdictTier ==
+            ChapterOnePresentationPolicy.FirstReleaseExcellent)
+            return SettingsText("优秀", "EXCELLENT");
+        if (firstReleaseVerdictTier ==
+            ChapterOnePresentationPolicy.FirstReleaseCompleted)
+            return SettingsText("完成", "COMPLETE");
+        return SettingsText("方向偏离", "OFF DIRECTION");
+    }
+
+    private void DrawFirstReleaseVerdict()
+    {
+        var plate = ReleasePlateLocalRect();
+        GUI.color = Color.white;
+        if (releaseForumPlateTexture != null)
+            GUI.DrawTexture(plate, releaseForumPlateTexture,
+                ScaleMode.StretchToFill);
+        else
+        {
+            GUI.color = new Color(.009f, .010f, .022f);
+            GUI.DrawTexture(plate, whiteTexture);
+        }
+
+        var screen = ReleasePlateRect(130f, 94f, 1310f, 738f);
+        GUI.color = new Color(.002f, .006f, .012f, .96f);
+        GUI.DrawTexture(screen, whiteTexture);
+        GUI.color = beatIce;
+        GUI.Label(ReleasePlateRect(165f, 108f, 900f, 45f),
+            "STILL ALIVE // FINAL REVIEW", releaseHeaderStyle);
+
+        var dialogueCount = FirstReleaseVerdictDialogueCount();
+        if (firstReleaseVerdictStep >= dialogueCount)
+        {
+            var result = ReleasePlateRect(425f, 205f, 720f, 435f);
+            DrawReleaseEventPanel(result, firstReleaseVerdictTier ==
+                ChapterOnePresentationPolicy.FirstReleaseDirectionMissed
+                    ? beatRose : acid);
+            var resultHeading = new GUIStyle(releaseHeaderStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 30
+            };
+            var resultBody = new GUIStyle(releaseCommentStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 24,
+                fontStyle = FontStyle.Bold
+            };
+            GUI.color = Color.white;
+            GUI.Label(FirstReleaseVerdictResultRect(result,
+                    30f, 34f, 660f, 70f),
+                SettingsText("任务完成", "TASK COMPLETE"), resultHeading);
+            GUI.color = new Color(.76f, .80f, .88f);
+            GUI.Label(FirstReleaseVerdictResultRect(result,
+                    50f, 125f, 620f, 45f),
+                SettingsText("评价：", "RATING:"), resultBody);
+            GUI.color = firstReleaseVerdictTier ==
+                        ChapterOnePresentationPolicy.FirstReleaseDirectionMissed
+                ? beatRose : acid;
+            GUI.Label(FirstReleaseVerdictResultRect(result,
+                    50f, 170f, 620f, 55f),
+                FirstReleaseVerdictEvaluation(), resultBody);
+            GUI.color = new Color(.76f, .80f, .88f);
+            GUI.Label(FirstReleaseVerdictResultRect(result,
+                    50f, 245f, 620f, 42f),
+                SettingsText("奖励：", "REWARD:"), resultBody);
+            GUI.color = acid;
+            GUI.Label(FirstReleaseVerdictResultRect(result,
+                    50f, 287f, 620f, 60f),
+                $"${firstReleaseTaskReward}", resultHeading);
+            GUI.color = Color.white;
+            var next = FirstReleaseVerdictResultRect(result,
+                230f, 368f, 260f, 48f);
+            GUI.Label(next, SettingsText("继续  >", "CONTINUE  >"),
+                releaseButtonStyle);
+            tutorialReleaseFinishRect = TutorialContentRect(result);
+            if (UiButton(result, GUIContent.none, GUIStyle.none))
+                AdvanceFirstReleaseKitEvent();
+            if (result.Contains(Event.current.mousePosition))
+                UseHandCursor(result);
+            GUI.color = Color.white;
+            return;
+        }
+
+        var playerLine = FirstReleaseVerdictLineIsPlayer(
+            firstReleaseVerdictStep);
+        // Use the same compact bottom-docked dialogue strip as the sampler
+        // reveal that follows this review.
+        var dialogue = FirstReleaseVerdictDialoguePanelRect();
+        DrawReleaseEventPanel(dialogue, playerLine ? beatIce : beatLavender);
+        var fullDialogue = FirstReleaseVerdictDialogue(
+            firstReleaseVerdictStep);
+        if (playerLine)
+        {
+            GUI.color = beatIce;
+            GUI.Label(ReleasePlateRect(320f, 657f, 315f, 27f),
+                SettingsText("玩家 // 回复", "PLAYER // REPLY"),
+                releaseSmallStyle);
+            var reply = ReleasePlateRect(320f, 692f, 795f, 78f);
+            GUI.color = Color.white;
+            GUI.Label(reply, ">  " + fullDialogue, releaseButtonStyle);
+            tutorialReleaseFinishRect = TutorialContentRect(reply);
+            if (UiButton(reply, GUIContent.none, GUIStyle.none))
+                AdvanceFirstReleaseKitEvent();
+            if (reply.Contains(Event.current.mousePosition))
+                UseHandCursor(reply);
+        }
+        else
+        {
+            DrawBeatBossPortrait(ReleasePlateRect(
+                185f, 661f, 112f, 112f));
+            GUI.color = beatLavender;
+            GUI.Label(ReleasePlateRect(320f, 657f, 315f, 27f),
+                SettingsText("老板 // UNDERGO",
+                "BOSS // UNDERGO"), releaseSmallStyle);
+            var elapsed = Mathf.Max(0f,
+                Time.unscaledTime - firstReleaseKitEventPhaseAt);
+            var visibleCount = firstReleaseKitDialogueRevealed
+                ? fullDialogue.Length
+                : Mathf.Clamp(Mathf.FloorToInt(elapsed * 18f),
+                    0, fullDialogue.Length);
+            var complete = visibleCount >= fullDialogue.Length;
+            GUI.color = new Color(.84f, .90f, .96f);
+            GUI.Label(ReleasePlateRect(320f, 692f, 795f, 78f),
+                fullDialogue.Substring(0, visibleCount),
+                new GUIStyle(releaseCommentStyle)
+                    { wordWrap = true, fontSize = 15 });
+            GUI.color = Color.white;
+            GUI.Label(ReleasePlateRect(1150f, 721f, 205f, 52f),
+                SettingsText("继续  >", "CONTINUE  >"),
+                releaseButtonStyle);
+            tutorialReleaseFinishRect = TutorialContentRect(dialogue);
+            if (UiButton(dialogue, GUIContent.none, GUIStyle.none))
+            {
+                if (!complete)
+                {
+                    firstReleaseKitDialogueRevealed = true;
+                    firstReleaseKitDialogueLastVisibleCount =
+                        fullDialogue.Length;
+                }
+                else
+                    AdvanceFirstReleaseKitEvent();
+            }
+            if (dialogue.Contains(Event.current.mousePosition))
+                UseHandCursor(dialogue);
+        }
+
+        GUI.color = new Color(.48f, .54f, .62f);
+        GUI.Label(ReleasePlateRect(1190f, 735f, 180f, 30f),
+            $"{firstReleaseVerdictStep + 1:00} / {dialogueCount:00}",
+            releaseSmallStyle);
+        GUI.color = Color.white;
+    }
+
+    private static Rect FirstReleaseVerdictDialoguePanelRect()
+    {
+        return ReleasePlateRect(165f, 645f, 1215f, 155f);
+    }
+
     private void DrawFirstReleaseKitEvent()
     {
+        if (!firstReleaseVerdictComplete)
+        {
+            DrawFirstReleaseVerdict();
+            return;
+        }
+
         var plate = ReleasePlateLocalRect();
         GUI.color = Color.white;
         if (releaseForumPlateTexture != null)
@@ -368,7 +643,13 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (!firstReleaseKitEventActive) return;
 
-        var dialogue = FirstReleaseKitDialogue();
+        var dialogue = firstReleaseVerdictComplete
+            ? FirstReleaseKitDialogue()
+            : firstReleaseVerdictStep < FirstReleaseVerdictDialogueCount() &&
+              !FirstReleaseVerdictLineIsPlayer(firstReleaseVerdictStep)
+                ? FirstReleaseVerdictDialogue(firstReleaseVerdictStep)
+                : "";
+        if (string.IsNullOrEmpty(dialogue)) return;
         var elapsed = Mathf.Max(0f,
             Time.unscaledTime - firstReleaseKitEventPhaseAt);
         var visibleCount = firstReleaseKitDialogueRevealed
@@ -394,20 +675,20 @@ public sealed partial class ShowMeTheRapDemo
                     "WAIT. THAT CRATE OVER THERE... I ALMOST FORGOT ABOUT IT.");
             case 2:
                 return SettingsText(
-                    "以前这里最火的时候，大家都用它做 Beat。后来人走光了，它就在这儿吃灰。",
-                    "WHEN THIS PLACE WAS ALIVE, EVERYBODY MADE BEATS ON IT. THEN EVERYONE LEFT, AND IT JUST SAT HERE EATING DUST.");
+                    "以前这里最火的时候，大家会把任何声音录进去，再把它变成旋律。后来人走光了，它就在这儿吃灰。",
+                    "WHEN THIS PLACE WAS ALIVE, PEOPLE RECORDED ANY SOUND INTO THIS THING AND TURNED IT INTO MELODY. THEN EVERYONE LEFT, AND IT SAT HERE EATING DUST.");
             case 3:
                 return SettingsText(
                     "把盖子打开。轻点——这灰比你刚才的鼓点还厚。",
                     "OPEN THE LID. EASY—THAT DUST IS THICKER THAN YOUR LAST BEAT.");
             case 4:
                 return SettingsText(
-                    "居然还能亮。敲一下……对，就是这个声音。",
-                    "IT STILL LIGHTS UP. HIT IT ONCE... YEAH. THAT'S THE SOUND.");
+                    "居然还能亮。对着它录一下……好，音色进去了。",
+                    "IT STILL LIGHTS UP. RECORD SOMETHING INTO IT... GOOD. THE SOUND'S IN.");
             default:
                 return SettingsText(
-                    "拿去吧。OLD SCHOOL KIT。别再让它吃灰了。",
-                    "TAKE IT. OLD SCHOOL KIT. DON'T LET IT GATHER DUST AGAIN.");
+                    "拿去吧。采样音色机器。以后任何声音都能变成你的乐器。",
+                    "TAKE IT. THE SAMPLER MACHINE. NOW ANY SOUND CAN BECOME YOUR INSTRUMENT.");
         }
     }
 
@@ -429,6 +710,18 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
+    private static Rect FirstReleaseVerdictResultRect(Rect panel,
+        float sourceX, float sourceY, float sourceWidth, float sourceHeight)
+    {
+        const float sourcePanelWidth = 720f;
+        const float sourcePanelHeight = 435f;
+        return new Rect(
+            panel.x + sourceX / sourcePanelWidth * panel.width,
+            panel.y + sourceY / sourcePanelHeight * panel.height,
+            sourceWidth / sourcePanelWidth * panel.width,
+            sourceHeight / sourcePanelHeight * panel.height);
+    }
+
     private void DrawOldDrumMachineReveal(Rect rect)
     {
         // This artwork sits inside the release console already. A second
@@ -440,7 +733,8 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = beatRose;
         GUI.Label(new Rect(rect.x + 18f, rect.y + 10f,
                 rect.width - 36f, 28f),
-            SettingsText("发现物件 // 旧鼓机", "OBJECT FOUND // OLD DRUM MACHINE"),
+            SettingsText("发现物件 // 采样音色机器",
+                "OBJECT FOUND // SAMPLER MACHINE"),
             releaseSmallStyle);
         if (oldSchoolKitRevealFramesTexture != null)
         {
@@ -485,7 +779,8 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(rect.x + 18f, rect.yMax - 34f,
                 rect.width - 36f, 26f),
             firstReleaseKitEventPhase >= 5
-                ? "OLD SCHOOL KIT // ONLINE"
+                ? SettingsText("采样音色机器 // ONLINE",
+                    "SAMPLER MACHINE // ONLINE")
                 : SettingsText("地下室角落 // 旧器材箱",
                     "BASEMENT CORNER // OLD GEAR CRATE"),
             releaseSmallStyle);

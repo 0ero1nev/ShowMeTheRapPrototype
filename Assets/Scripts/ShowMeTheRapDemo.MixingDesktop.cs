@@ -12,7 +12,7 @@ public sealed partial class ShowMeTheRapDemo
     private Rect mixDesktopTrashDropScreenRect;
     private string mixDesktopPendingDeleteId = "";
     private readonly List<MusicFileData> mixDesktopFiles = new List<MusicFileData>();
-    private readonly Texture2D[] mixDesktopIcons = new Texture2D[5];
+    private readonly Texture2D[] mixDesktopIcons = new Texture2D[7];
     private readonly float[] mixDesktopWaveSamples = new float[256];
     private GUIStyle mixDesktopTextStyle;
     private GUIStyle mixDesktopSmallStyle;
@@ -31,12 +31,22 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Rect MixDesktopSlotRect(int index)
     {
-        return MixDesktopRect(1035f, 226f + index * 61f, 350f, 48f);
+        return MixDesktopRect(995f, 226f + index * 61f, 400f, 48f);
     }
 
     private static Rect MixDesktopTrashRect()
     {
         return MixDesktopRect(29, 675, 143, 109);
+    }
+
+    private static Rect MixDesktopInsertEffectDropRect()
+    {
+        return MixDesktopRect(257f, 650f, 220f, 55f);
+    }
+
+    private static Rect MixDesktopInsertEffectTimelineRect()
+    {
+        return MixDesktopRect(497f, 650f, 476f, 55f);
     }
 
     private static Rect MixDesktopFileRect(int index)
@@ -54,7 +64,21 @@ public sealed partial class ShowMeTheRapDemo
     {
         // FullMix is enum value 6; icon/filter order must not cast the enum.
         return type == MusicFileType.Beat ? 0 : type == MusicFileType.Vocal ? 1 :
-            type == MusicFileType.FullMix ? 2 : -1;
+            type == MusicFileType.FullMix ? 2 : type == MusicFileType.SFX ? 3 : -1;
+    }
+
+    private static int MixDesktopFileIcon(MusicFileType type)
+    {
+        // Replacement effects reuse the vocal glyph until a dedicated bitmap
+        // joins the desktop icon pack. Filtering still has its own category.
+        return type == MusicFileType.SFX ? 1 : MixDesktopFileCategory(type);
+    }
+
+    private static int MixDesktopFileCategoryForFile(MusicFileData file)
+    {
+        if (file == null) return -1;
+        return IsReplacementVocalizerFile(file) ? 4 :
+            MixDesktopFileCategory(file.type);
     }
 
     private void EnsureMixDesktopStyles()
@@ -76,7 +100,8 @@ public sealed partial class ShowMeTheRapDemo
         mixDesktopSmallStyle.normal.textColor = new Color(.31f, .25f, .37f);
         mixDesktopHeadingStyle.normal.textColor = MixDesktopInk;
         mixDesktopWhiteStyle.normal.textColor = new Color(.96f, .92f, 1f);
-        var paths = new[] { "beat", "vocal", "song", "folder", "trash" };
+        var paths = new[]
+            { "beat", "vocal", "song", "folder", "trash", "sfx", "effects" };
         for (var i = 0; i < paths.Length; i++)
             if (mixDesktopIcons[i] == null)
                 mixDesktopIcons[i] = LoadBundledTexture("UI/MixingDesktop/" + paths[i]);
@@ -101,6 +126,8 @@ public sealed partial class ShowMeTheRapDemo
             // including after a window resize or the first frame on this page.
             for (var i = 0; i < 5; i++)
                 mixAlchemySlotDropScreenRects[i] = GuiRectToScreenRect(MixDesktopSlotRect(i));
+            mixAlchemyInsertEffectDropScreenRect =
+                GuiRectToScreenRect(MixDesktopInsertEffectDropRect());
             mixDesktopTrashDropScreenRect = GuiRectToScreenRect(MixDesktopTrashRect());
             DrawMixDesktopBackground();
             if (DrawMixDesktopChrome(canInteract)) return;
@@ -109,6 +136,7 @@ public sealed partial class ShowMeTheRapDemo
             DrawMixDesktopFiles(canEdit);
             DrawMixDesktopSlots(canEdit);
             DrawMixDesktopControl(canEdit);
+            DrawMixDesktopInsertEffect(canEdit);
             DrawMixDesktopPreview(canInteract);
             DrawMixDesktopDragGhost();
             DrawMixDesktopDeleteConfirmation();
@@ -186,8 +214,8 @@ public sealed partial class ShowMeTheRapDemo
         MixDesktopFill(MixDesktopRect(220, 83, 1200, 40), MixDesktopEdge);
         MixDesktopLabel(MixDesktopRect(234, 84, 730, 35),
             "MIXING ALCHEMY.EXE", mixDesktopWhiteStyle);
-        MixDesktopPanel(MixDesktopRect(236, 170, 760, 392), MixDesktopPaper, MixDesktopEdge);
-        MixDesktopPanel(MixDesktopRect(1016, 170, 390, 392),
+        MixDesktopPanel(MixDesktopRect(236, 170, 720, 392), MixDesktopPaper, MixDesktopEdge);
+        MixDesktopPanel(MixDesktopRect(976, 170, 430, 392),
             new Color(.735f, .69f, .80f), MixDesktopEdge);
         MixDesktopPanel(MixDesktopRect(236, 582, 760, 166),
             new Color(.815f, .75f, .835f), beatRose);
@@ -200,7 +228,9 @@ public sealed partial class ShowMeTheRapDemo
     private bool DrawMixDesktopChrome(bool canInteract)
     {
         var category = mixDesktopFilter < 0 ? "ALL" :
-            mixDesktopFilter == 0 ? "BEATS" : mixDesktopFilter == 1 ? "VOCALS" : "SONGS";
+            mixDesktopFilter == 0 ? "BEATS" : mixDesktopFilter == 1 ? "VOCALS" :
+            mixDesktopFilter == 2 ? "SONGS" : mixDesktopFilter == 3 ? "SFX" :
+            "EFFECTS";
         MixDesktopLabel(MixDesktopRect(237, 132, 1010, 26),
             "C:\\RAPORDIE\\PROJECTS\\" + category + "\\", mixDesktopSmallStyle);
         var close = MixDesktopButton(MixDesktopRect(1335, 88, 74, 29),
@@ -237,14 +267,21 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawMixDesktopFolders(bool canEdit)
     {
         var labels = new[] { SettingsText("伴奏", "BEATS"),
-            SettingsText("人声", "VOCALS"), SettingsText("成品", "SONGS") };
-        for (var i = 0; i < 3; i++)
+            SettingsText("人声", "VOCALS"), SettingsText("成品", "SONGS"),
+            SettingsText("音效", "SFX"), SettingsText("效果器", "EFFECTS") };
+        for (var i = 0; i < labels.Length; i++)
         {
             var hit = MixDesktopRect(29, 79 + i * 112, 139, 107);
             if (mixDesktopFilter == i)
                 MixDesktopPanel(hit, new Color(.39f, .27f, .50f), beatLavender);
-            DrawMixDesktopIcon(MixDesktopRect(43, 84 + i * 112, 72, 72), 3);
-            DrawMixDesktopIcon(MixDesktopRect(86, 120 + i * 112, 30, 30), i);
+            if (i < 3)
+            {
+                DrawMixDesktopIcon(MixDesktopRect(43, 84 + i * 112, 72, 72), 3);
+                DrawMixDesktopIcon(MixDesktopRect(86, 120 + i * 112, 30, 30), i);
+            }
+            else
+                DrawMixDesktopIcon(MixDesktopRect(43, 84 + i * 112, 72, 72),
+                    i == 3 ? 5 : 6);
             MixDesktopLabel(MixDesktopRect(40, 151 + i * 112, 122, 27),
                 labels[i], mixDesktopWhiteStyle);
             if (canEdit && hit.Contains(Event.current.mousePosition)) UseHandCursor(hit);
@@ -258,7 +295,7 @@ public sealed partial class ShowMeTheRapDemo
         var trash = MixDesktopTrashRect();
         var hovered = canEdit && mixAlchemyDragging &&
                       trash.Contains(Event.current.mousePosition);
-        var protectedFile = IsProtectedStoreMixerBeat(FindMusicFile(mixAlchemyDragFileId));
+        var protectedFile = IsProtectedStoreMixerFile(FindMusicFile(mixAlchemyDragFileId));
         if (hovered)
             MixDesktopPanel(trash, new Color(.39f, .20f, .40f), protectedFile ? beatLavender : beatRose);
         DrawMixDesktopIcon(MixDesktopRect(43, 677, 72, 72), 4);
@@ -284,10 +321,10 @@ public sealed partial class ShowMeTheRapDemo
             return true;
         var file = FindMusicFile(fileId);
         if (file == null) return true;
-        if (IsProtectedStoreMixerBeat(file))
+        if (IsProtectedStoreMixerFile(file))
         {
-            status = SettingsText("商店和任务 Beat 受保护，不能删除",
-                "STORE AND TASK BEATS ARE PROTECTED");
+            status = SettingsText("商店效果器、商店和任务 Beat 受保护，不能删除",
+                "STORE EFFECTS, STORE BEATS AND TASK BEATS ARE PROTECTED");
             return true;
         }
         mixDesktopPendingDeleteId = file.id;
@@ -299,7 +336,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         var file = FindMusicFile(mixDesktopPendingDeleteId);
         mixDesktopPendingDeleteId = "";
-        if (!confirmed || file == null || IsProtectedStoreMixerBeat(file) || mixAlchemyRendering)
+        if (!confirmed || file == null || IsProtectedStoreMixerFile(file) || mixAlchemyRendering)
             return;
         DeleteMusicLibraryFile(file);
         CollectMixDesktopFiles(); // Clamp the last page after its final file is deleted.
@@ -349,7 +386,8 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawMixDesktopIcon(Rect rect, int icon)
     {
         GUI.color = Color.white;
-        var texture = mixDesktopIcons[Mathf.Clamp(icon, 0, 4)];
+        var texture = mixDesktopIcons[Mathf.Clamp(icon, 0,
+            mixDesktopIcons.Length - 1)];
         if (texture != null) GUI.DrawTexture(rect, texture, ScaleMode.ScaleToFit, true);
     }
 
@@ -359,8 +397,9 @@ public sealed partial class ShowMeTheRapDemo
         for (var i = firstChapterMusicLibrary.Count - 1; i >= 0; i--)
         {
             var file = firstChapterMusicLibrary[i];
-            if (MusicFileRecordIsVisible(file) && MixDesktopFileCategory(file.type) >= 0 &&
-                (mixDesktopFilter < 0 || MixDesktopFileCategory(file.type) == mixDesktopFilter))
+            var category = MixDesktopFileCategoryForFile(file);
+            if (MusicFileRecordIsVisible(file) && category >= 0 &&
+                (mixDesktopFilter < 0 || category == mixDesktopFilter))
                 mixDesktopFiles.Add(file);
         }
         mixDesktopPage = Mathf.Clamp(mixDesktopPage, 0,
@@ -380,7 +419,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             var file = mixDesktopFiles[first + i];
             var rect = MixDesktopFileRect(i);
-            var selected = mixAlchemySlotIds.Contains(file.id);
+            var selected = mixAlchemySlotIds.Contains(file.id) ||
+                           mixAlchemyInsertEffectId == file.id;
             var playing = MixDesktopFilePlaying(file);
             if (selected || playing)
                 MixDesktopPanel(rect, new Color(.80f, .76f, .87f), MusicFileAccent(file.type));
@@ -416,7 +456,7 @@ public sealed partial class ShowMeTheRapDemo
         MixDesktopLabel(MixDesktopRect(392, 516, 430, 32),
             SettingsText($"{mixDesktopPage + 1}/{pages} 页 · 拖入槽位混音 / 垃圾桶删除",
                 $"{mixDesktopPage + 1}/{pages} · DRAG TO MIX / TRASH TO DELETE"), mixDesktopSmallStyle);
-        if (MixDesktopButton(MixDesktopRect(861, 515, 116, 35),
+        if (MixDesktopButton(MixDesktopRect(821, 515, 116, 35),
                 SettingsText("下一页 ›", "NEXT ›"), canEdit && mixDesktopPage + 1 < pages, MixDesktopSilver))
         {
             CancelMixDesktopDrag();
@@ -442,15 +482,24 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawMixDesktopSlots(bool canEdit)
     {
-        MixDesktopLabel(MixDesktopRect(1035, 181, 265, 31),
+        MixDesktopLabel(MixDesktopRect(995, 181, 295, 31),
             SettingsText($"混音槽位  {CurrentAlchemyInputs().Count}/5",
                 $"MIX SLOTS  {CurrentAlchemyInputs().Count}/5"), mixDesktopTextStyle);
-        if (MixDesktopButton(MixDesktopRect(1311, 183, 74, 28),
-                SettingsText("清空", "CLEAR"), canEdit && CurrentAlchemyInputs().Count > 0,
+        if (MixDesktopButton(MixDesktopRect(1314, 183, 74, 28),
+                SettingsText("清空", "CLEAR"), canEdit &&
+                (CurrentAlchemyInputs().Count > 0 ||
+                 !string.IsNullOrEmpty(mixAlchemyInsertEffectId)),
                 MixDesktopSilver, SettingsText("清空槽位，不删除文件", "CLEAR SLOTS; KEEP ALL FILES")))
         {
             CancelMixDesktopDrag();
-            for (var i = 0; i < 5; i++) mixAlchemySlotIds[i] = "";
+            for (var i = 0; i < 5; i++)
+            {
+                mixAlchemySlotIds[i] = "";
+                mixAlchemySlotVolumes[i] = 1f;
+                mixAlchemySlotBpms[i] = 0f;
+            }
+            mixAlchemyInsertEffectId = "";
+            mixAlchemyInsertEffectTimeNormalized = .5f;
             mixAlchemyResult = null;
             StopAlchemySourcePreview();
             if (vocalSource != null) vocalSource.Stop();
@@ -464,54 +513,391 @@ public sealed partial class ShowMeTheRapDemo
                 new Color(.85f, .815f, .895f), hovered ? beatIce :
                 file == null ? new Color(.47f, .40f, .55f) : MusicFileAccent(file.type));
             var y = 226 + i * 61;
-            MixDesktopLabel(MixDesktopRect(1047, y + 9, 30, 28), $"{i + 1:00}", mixDesktopSmallStyle);
+            MixDesktopLabel(MixDesktopRect(1007, y + 9, 30, 28), $"{i + 1:00}", mixDesktopSmallStyle);
             if (file == null)
             {
-                MixDesktopLabel(MixDesktopRect(1098, y + 8, 256, 29),
+                MixDesktopLabel(MixDesktopRect(1058, y + 8, 296, 29),
                     hovered ? SettingsText("松开以装入", "DROP HERE") :
                     SettingsText("[ 空槽位 ]", "[ EMPTY ]"), mixDesktopTextStyle);
                 continue;
             }
-            DrawMusicFileDesktopIcon(MixDesktopRect(1080, y + 3, 43, 43), file);
-            var nameRect = MixDesktopRect(1128, y + 3, 211, 24);
+            DrawMusicFileDesktopIcon(MixDesktopRect(1040, y + 3, 43, 43), file);
+            var nameRect = MixDesktopRect(1088, y + 3, 260, 24);
             MixDesktopLabel(nameRect, MixDesktopShortName(file.displayName, nameRect.width,
                 mixDesktopSmallStyle), mixDesktopSmallStyle, file.displayName);
-            MixDesktopLabel(MixDesktopRect(1128, y + 25, 211, 20),
-                MusicFileDescriptor(file), mixDesktopSmallStyle);
+            var adjustableBpm = CanAdjustMixSlotBpm(file);
+            MixDesktopLabel(MixDesktopRect(1088, y + 25,
+                    adjustableBpm ? 50 : 92, 20),
+                adjustableBpm
+                    ? file.type == MusicFileType.Vocal ? "VOCAL" : "BEAT"
+                    : MusicFileDescriptor(file),
+                mixDesktopSmallStyle);
             var oldEnabled = GUI.enabled;
             GUI.enabled = canEdit;
-            var hit = MixDesktopRect(1036, y + 1, 304, 46);
+            var hit = MixDesktopRect(996, y + 1,
+                adjustableBpm ? 138 : 188, 46);
             if (canEdit && hit.Contains(Event.current.mousePosition)) UseHandCursor(hit);
             HandleAlchemySourceCardInput(hit, file);
+            if (adjustableBpm)
+            {
+                var previousBpm = mixAlchemySlotBpms[i] > 0f
+                    ? mixAlchemySlotBpms[i] : DefaultMixSlotBpm(file);
+                mixAlchemySlotBpms[i] = DrawMixDesktopSlotBpm(
+                    MixDesktopRect(1143, y + 23, 105, 23), previousBpm,
+                    MusicFileAccent(file.type), canEdit, i);
+                if (!Mathf.Approximately(previousBpm, mixAlchemySlotBpms[i]))
+                {
+                    mixAlchemyResult = null;
+                    var tempoType = file.type == MusicFileType.Vocal
+                        ? SettingsText("人声", "VOCAL")
+                        : SettingsText("节拍", "BEAT");
+                    if (vocalSource != null && vocalSource.isPlaying &&
+                        mixAlchemyPreviewFileId == file.id)
+                        vocalSource.pitch = mixAlchemySlotBpms[i] / file.bpm;
+                    status = SettingsText(
+                        $"槽位 {i + 1:00} · {tempoType} 调整为 {mixAlchemySlotBpms[i]:0} BPM",
+                        $"SLOT {i + 1:00} · {tempoType} SET TO {mixAlchemySlotBpms[i]:0} BPM");
+                }
+            }
+            var previousVolume = mixAlchemySlotVolumes[i];
+            mixAlchemySlotVolumes[i] = DrawMixDesktopSlotVolume(
+                MixDesktopRect(adjustableBpm ? 1254 : 1174, y + 23,
+                    adjustableBpm ? 98 : 172, 23), previousVolume,
+                MusicFileAccent(file.type), canEdit, i);
             GUI.enabled = oldEnabled;
-            if (MixDesktopButton(MixDesktopRect(1348, y + 8, 29, 31), "×", canEdit,
+            if (!Mathf.Approximately(previousVolume,
+                    mixAlchemySlotVolumes[i]))
+            {
+                mixAlchemyResult = null;
+                if (vocalSource != null && vocalSource.isPlaying &&
+                    mixAlchemyPreviewFileId == file.id)
+                    vocalSource.volume = .88f * mixAlchemySlotVolumes[i];
+            }
+            if (MixDesktopButton(MixDesktopRect(1358, y + 8, 29, 31), "×", canEdit,
                     MixDesktopSilver, SettingsText("移出槽位", "REMOVE FROM SLOT")))
             {
                 mixAlchemySlotIds[i] = "";
+                mixAlchemySlotVolumes[i] = 1f;
+                mixAlchemySlotBpms[i] = 0f;
                 mixAlchemyResult = null;
                 PlayAlchemyClick(.86f);
             }
         }
     }
 
+    private float DrawMixDesktopSlotVolume(Rect rect, float value,
+        Color accent, bool enabled, int slot)
+    {
+        value = Mathf.Clamp01(value);
+        var hovered = enabled && rect.Contains(Event.current.mousePosition);
+        var controlId = GUIUtility.GetControlID(
+            "MixDesktopSlotVolume".GetHashCode() + slot, FocusType.Passive,
+            rect);
+        var inputRect = new Rect(rect.x + 21f, rect.y, rect.width - 56f,
+            rect.height);
+        var inputEvent = Event.current.GetTypeForControl(controlId);
+        if (enabled && inputEvent == EventType.MouseDown &&
+            Event.current.button == 0 && inputRect.Contains(Event.current.mousePosition))
+        {
+            GUIUtility.hotControl = controlId;
+            value = Mathf.InverseLerp(inputRect.x, inputRect.xMax,
+                Event.current.mousePosition.x);
+            Event.current.Use();
+        }
+        else if (enabled && inputEvent == EventType.MouseDrag &&
+                 GUIUtility.hotControl == controlId)
+        {
+            value = Mathf.InverseLerp(inputRect.x, inputRect.xMax,
+                Event.current.mousePosition.x);
+            Event.current.Use();
+        }
+        else if (inputEvent == EventType.MouseUp &&
+                 GUIUtility.hotControl == controlId)
+        {
+            GUIUtility.hotControl = 0;
+            Event.current.Use();
+        }
+
+        var labelColor = mixDesktopSmallStyle.normal.textColor;
+        var labelAlignment = mixDesktopSmallStyle.alignment;
+        mixDesktopSmallStyle.normal.textColor = enabled
+            ? new Color(.30f, .22f, .36f) : new Color(.47f, .42f, .51f);
+        mixDesktopSmallStyle.alignment = TextAnchor.MiddleLeft;
+        MixDesktopLabel(new Rect(rect.x, rect.y, 20f, rect.height), "VOL",
+            mixDesktopSmallStyle);
+
+        var track = new Rect(inputRect.x, rect.center.y - 3f,
+            inputRect.width, 6f);
+        if (hovered || GUIUtility.hotControl == controlId)
+            MixDesktopFill(new Rect(track.x - 2f, track.y - 2f,
+                track.width + 4f, track.height + 4f),
+                new Color(accent.r, accent.g, accent.b, .20f));
+        MixDesktopPanel(track, new Color(.20f, .13f, .25f),
+            new Color(.43f, .32f, .49f));
+        var fillWidth = Mathf.Max(2f, (track.width - 2f) * value);
+        MixDesktopFill(new Rect(track.x + 1f, track.y + 1f, fillWidth,
+            track.height - 2f), enabled ? accent : new Color(.48f, .43f, .52f));
+
+        var knobX = Mathf.Lerp(track.x, track.xMax, value);
+        var knob = new Rect(knobX - 4.5f, rect.center.y - 7f, 9f, 14f);
+        MixDesktopFill(new Rect(knob.x + 1.5f, knob.y + 2f,
+            knob.width, knob.height), new Color(.17f, .10f, .22f, .45f));
+        MixDesktopPanel(knob,
+            enabled ? Color.Lerp(Color.white, accent, .13f) : MixDesktopSilver,
+            hovered || GUIUtility.hotControl == controlId ? accent : MixDesktopEdge);
+        MixDesktopFill(new Rect(knob.x + 2f, knob.y + 2f,
+            knob.width - 4f, 1.5f), new Color(1f, 1f, 1f, .78f));
+
+        var valueRect = new Rect(rect.xMax - 32f, rect.y + 1f, 32f,
+            rect.height - 2f);
+        MixDesktopPanel(valueRect, new Color(.75f, .70f, .81f),
+            new Color(.49f, .39f, .57f));
+        mixDesktopSmallStyle.alignment = TextAnchor.MiddleCenter;
+        mixDesktopSmallStyle.normal.textColor = MixDesktopInk;
+        MixDesktopLabel(valueRect, $"{Mathf.RoundToInt(value * 100f)}%",
+            mixDesktopSmallStyle);
+        mixDesktopSmallStyle.alignment = labelAlignment;
+        mixDesktopSmallStyle.normal.textColor = labelColor;
+        if (hovered) UseHandCursor(rect);
+        return value;
+    }
+
+    private float DrawMixDesktopSlotBpm(Rect rect, float value,
+        Color accent, bool enabled, int slot)
+    {
+        value = ClampMixSlotBpm(value);
+        var track = new Rect(rect.x + 22f, rect.center.y - 3f,
+            rect.width - 55f, 6f);
+        var controlId = GUIUtility.GetControlID(
+            "MixDesktopSlotBpm".GetHashCode() + slot, FocusType.Passive,
+            rect);
+        var inputEvent = Event.current.GetTypeForControl(controlId);
+        if (enabled && inputEvent == EventType.MouseDown &&
+            Event.current.button == 0 && track.Contains(Event.current.mousePosition))
+        {
+            GUIUtility.hotControl = controlId;
+            value = MixDesktopBpmAtPointer(track, Event.current.mousePosition.x);
+            Event.current.Use();
+        }
+        else if (enabled && inputEvent == EventType.MouseDrag &&
+                 GUIUtility.hotControl == controlId)
+        {
+            value = MixDesktopBpmAtPointer(track, Event.current.mousePosition.x);
+            Event.current.Use();
+        }
+        else if (inputEvent == EventType.MouseUp &&
+                 GUIUtility.hotControl == controlId)
+        {
+            GUIUtility.hotControl = 0;
+            Event.current.Use();
+        }
+        else if (enabled && inputEvent == EventType.ScrollWheel &&
+                 rect.Contains(Event.current.mousePosition))
+        {
+            value = ClampMixSlotBpm(value - Mathf.Sign(Event.current.delta.y));
+            Event.current.Use();
+        }
+
+        var oldColor = mixDesktopSmallStyle.normal.textColor;
+        var oldAlignment = mixDesktopSmallStyle.alignment;
+        mixDesktopSmallStyle.normal.textColor = enabled
+            ? new Color(.30f, .22f, .36f) : new Color(.47f, .42f, .51f);
+        mixDesktopSmallStyle.alignment = TextAnchor.MiddleLeft;
+        MixDesktopLabel(new Rect(rect.x, rect.y, 21f, rect.height), "BPM",
+            mixDesktopSmallStyle);
+        MixDesktopPanel(track, new Color(.20f, .13f, .25f),
+            new Color(.43f, .32f, .49f));
+        var normalized = Mathf.InverseLerp(60f, 200f, value);
+        var knobX = Mathf.Lerp(track.x, track.xMax, normalized);
+        var knob = new Rect(knobX - 3.5f, rect.center.y - 6f, 7f, 12f);
+        MixDesktopPanel(knob,
+            enabled ? Color.Lerp(Color.white, accent, .18f) : MixDesktopSilver,
+            GUIUtility.hotControl == controlId ? accent : MixDesktopEdge);
+
+        var valueRect = new Rect(rect.xMax - 28f, rect.y + 1f, 28f,
+            rect.height - 2f);
+        MixDesktopPanel(valueRect, new Color(.75f, .70f, .81f),
+            new Color(.49f, .39f, .57f));
+        mixDesktopSmallStyle.alignment = TextAnchor.MiddleCenter;
+        mixDesktopSmallStyle.normal.textColor = MixDesktopInk;
+        MixDesktopLabel(valueRect, $"{value:0}", mixDesktopSmallStyle);
+        mixDesktopSmallStyle.alignment = oldAlignment;
+        mixDesktopSmallStyle.normal.textColor = oldColor;
+        if (enabled && rect.Contains(Event.current.mousePosition))
+            UseHandCursor(rect);
+        return value;
+    }
+
+    private static float MixDesktopBpmAtPointer(Rect track, float pointerX)
+    {
+        return ClampMixSlotBpm(Mathf.Lerp(60f, 200f,
+            Mathf.InverseLerp(track.x, track.xMax, pointerX)));
+    }
+
+    private void DrawMixDesktopInsertEffect(bool canEdit)
+    {
+        var effect = FindMusicFile(mixAlchemyInsertEffectId);
+        var duration = MixAlchemyLongestInputSeconds();
+        var drop = MixDesktopInsertEffectDropRect();
+        var timeline = MixDesktopInsertEffectTimelineRect();
+        var dropHovered = mixAlchemyDragging &&
+                          drop.Contains(Event.current.mousePosition);
+
+        MixDesktopPanel(drop,
+            dropHovered ? new Color(.85f, .82f, .94f) :
+            new Color(.85f, .815f, .895f),
+            dropHovered ? acid : effect == null
+                ? new Color(.47f, .40f, .55f) : MusicFileAccent(effect.type));
+        if (effect == null)
+        {
+            MixDesktopLabel(MixDesktopRect(271f, 664f, 190f, 27f),
+                dropHovered ? SettingsText("松开以装入", "DROP EFFECT HERE") :
+                SettingsText("[ 放入音效 ]", "[ DROP SFX ]"),
+                mixDesktopTextStyle);
+        }
+        else
+        {
+            DrawMusicFileDesktopIcon(MixDesktopRect(263f, 655f, 44f, 44f),
+                effect);
+            var effectName = MixDesktopRect(313f, 655f, 126f, 23f);
+            MixDesktopLabel(effectName, MixDesktopShortName(effect.displayName,
+                effectName.width, mixDesktopSmallStyle), mixDesktopSmallStyle,
+                effect.displayName);
+            MixDesktopLabel(MixDesktopRect(313f, 680f, 126f, 19f),
+                SettingsText("单次播放", "ONE SHOT"), mixDesktopSmallStyle);
+            if (MixDesktopButton(MixDesktopRect(442f, 662f, 27f, 31f), "×",
+                    canEdit, MixDesktopSilver,
+                    SettingsText("移除插入音效", "REMOVE INSERT EFFECT")))
+            {
+                mixAlchemyInsertEffectId = "";
+                mixAlchemyResult = null;
+                PlayAlchemyClick(.86f);
+            }
+        }
+
+        MixDesktopPanel(timeline, new Color(.16f, .10f, .22f),
+            effect == null ? new Color(.42f, .35f, .50f) : acid);
+        for (var tick = 0; tick <= 8; tick++)
+        {
+            var x = timeline.x + timeline.width * tick / 8f;
+            MixDesktopFill(new Rect(x, timeline.y + timeline.height -
+                (tick % 2 == 0 ? 13f : 8f), 1f,
+                tick % 2 == 0 ? 13f : 8f), new Color(.68f, .62f, .75f));
+        }
+        var markerX = Mathf.Clamp(timeline.x + timeline.width *
+            mixAlchemyInsertEffectTimeNormalized,
+            timeline.x + 2f, timeline.xMax - 2f);
+        MixDesktopFill(new Rect(markerX - 2f, timeline.y + 20f, 4f,
+            timeline.height - 23f), effect == null ? MixDesktopSilver : acid);
+        var insertSeconds = duration * mixAlchemyInsertEffectTimeNormalized;
+        var oldAlignment = mixDesktopWhiteStyle.alignment;
+        MixDesktopLabel(new Rect(timeline.x + 9f, timeline.y + 22f,
+                70f, 18f), "0:00", mixDesktopWhiteStyle);
+        mixDesktopWhiteStyle.alignment = TextAnchor.MiddleRight;
+        MixDesktopLabel(new Rect(timeline.xMax - 79f, timeline.y + 22f,
+                70f, 18f),
+            duration > 0f ? StoreDesktopTime(duration) : "--:--",
+            mixDesktopWhiteStyle);
+        mixDesktopWhiteStyle.alignment = TextAnchor.MiddleCenter;
+        var oldMarkerColor = mixDesktopWhiteStyle.normal.textColor;
+        mixDesktopWhiteStyle.normal.textColor = effect == null
+            ? MixDesktopSilver : acid;
+        var markerLabelX = Mathf.Clamp(markerX - 62f,
+            timeline.x + 4f, timeline.xMax - 128f);
+        MixDesktopLabel(new Rect(markerLabelX, timeline.y + 2f,
+                124f, 18f),
+            duration > 0f
+                ? $"INSERT {StoreDesktopTime(insertSeconds)}"
+                : SettingsText("等待素材", "WAITING"),
+            mixDesktopWhiteStyle);
+        mixDesktopWhiteStyle.normal.textColor = oldMarkerColor;
+        mixDesktopWhiteStyle.alignment = oldAlignment;
+
+        if (canEdit && effect != null && duration > 0f &&
+            timeline.Contains(Event.current.mousePosition))
+        {
+            UseHandCursor(timeline);
+            if (Event.current.type == EventType.MouseDown &&
+                Event.current.button == 0)
+            {
+                mixAlchemyInsertEffectTimeNormalized = Mathf.Clamp01(
+                    (Event.current.mousePosition.x - timeline.x) /
+                    timeline.width);
+                mixAlchemyResult = null;
+                PlayAlchemyClick(1.08f);
+                Event.current.Use();
+            }
+        }
+    }
+
+    private float MixAlchemyLongestInputSeconds()
+    {
+        var duration = 0f;
+        var inputs = CurrentAlchemyInputs();
+        for (var index = 0; index < inputs.Count; index++)
+        {
+            EnsureMusicFileClip(inputs[index]);
+            if (inputs[index]?.clip != null)
+                duration = Mathf.Max(duration, inputs[index].clip.length);
+        }
+        return Mathf.Min(60f, duration);
+    }
+
     private void DrawMixDesktopControl(bool canEdit)
     {
         var inputs = CurrentAlchemyInputs();
-        MixDesktopLabel(MixDesktopRect(257, 599, 693, 31),
+        MixDesktopLabel(MixDesktopRect(257, 594, 420, 31),
             SettingsText($"已装入 {inputs.Count}/5 个文件", $"LOADED {inputs.Count}/5 FILES"),
             mixDesktopHeadingStyle);
-        MixDesktopLabel(MixDesktopRect(257, 635, 700, 25),
-            SettingsText("拖入右侧槽位；至少 2 个文件即可混音。",
-                "DRAG FILES INTO THE SLOTS. 2+ FILES UNLOCK MIXING."), mixDesktopSmallStyle);
-        MixDesktopLabel(MixDesktopRect(257, 660, 700, 22),
-            SettingsText("保留原素材，生成新作品。", "KEEP THE ORIGINALS. CREATE A NEW MIX."),
+        MixDesktopLabel(MixDesktopRect(257, 624, 420, 23),
+            SettingsText("1 条 Beat/Vocal + 插入音效即可混音 · 点击时间轴定位",
+                "1 BEAT/VOCAL + INSERT SFX CAN MIX · CLICK TIMELINE"),
             mixDesktopSmallStyle);
-        var ready = canEdit && inputs.Count >= 2;
-        if (MixDesktopButton(MixDesktopRect(257, 690, 716, 42),
+        // Keep Hyper Vocal in the header strip. Insert FX is drawn after this
+        // method and owns y=650..705, so controls placed there are obscured.
+        MixDesktopLabel(MixDesktopRect(610, 594, 92, 22),
+            SettingsText("童声变声", "KID VOICE"), mixDesktopSmallStyle);
+        if (MixDesktopButton(MixDesktopRect(704, 591, 58, 26),
+                hyperVocalEnabled ? SettingsText("开启", "ON") :
+                SettingsText("关闭", "OFF"), canEdit,
+                hyperVocalEnabled ? acid : new Color(.60f, .53f, .67f)))
+        {
+            hyperVocalEnabled = !hyperVocalEnabled;
+            mixAlchemyResult = null;
+            PlayAlchemyClick(hyperVocalEnabled ? 1.12f : .92f);
+        }
+        DrawMixDesktopHyperControl("修音", "AUTO", 770f,
+            ref hyperVocalTune, canEdit);
+        DrawMixDesktopHyperControl("童声", "CHILD", 820f,
+            ref hyperVocalVoice, canEdit);
+        DrawMixDesktopHyperControl("破音", "DRIVE", 870f,
+            ref hyperVocalCrush, canEdit);
+        DrawMixDesktopHyperControl("加宽", "WIDE", 920f,
+            ref hyperVocalWidth, canEdit);
+        var ready = canEdit && MixAlchemyInputsMeetMinimum(inputs,
+            FindMusicFile(mixAlchemyInsertEffectId));
+        if (MixDesktopButton(MixDesktopRect(785, 712, 188, 30),
                 mixAlchemyRendering ? SettingsText("正在混音…", "MIXING…") :
                 SettingsText("开始混音", "START MIXING"), ready,
                 ready ? acid : new Color(.60f, .53f, .67f)))
             BeginMixAlchemyRender(inputs);
+    }
+
+    private void DrawMixDesktopHyperControl(string chineseLabel,
+        string englishLabel, float x, ref float value, bool canEdit)
+    {
+        MixDesktopLabel(MixDesktopRect(x, 589, 47, 15),
+            SettingsText(chineseLabel, englishLabel),
+            mixDesktopSmallStyle);
+        var oldValue = value;
+        var oldEnabled = GUI.enabled;
+        GUI.enabled = canEdit;
+        value = GUI.HorizontalSlider(MixDesktopRect(x, 607, 43, 15),
+            value, 0f, 1f);
+        GUI.enabled = oldEnabled;
+        MixDesktopLabel(MixDesktopRect(x, 624, 47, 16),
+            $"{Mathf.RoundToInt(value * 100f)}%", mixDesktopSmallStyle);
+        if (!Mathf.Approximately(oldValue, value)) mixAlchemyResult = null;
     }
 
     private void DrawMixDesktopPreview(bool canInteract)
@@ -553,7 +939,9 @@ public sealed partial class ShowMeTheRapDemo
                 mixAlchemyRendering ? Mathf.Abs(Mathf.Sin(i * 1.7f + Time.unscaledTime * 9f)) :
                 .15f + (i * 17 % 47) / 100f;
             var height = 8f + level * 49f;
-            MixDesktopFill(MixDesktopRect(1039 + i * 14, 711 - height, 6, height),
+            var pillOffset = PillWaveformVisualOffset(i);
+            MixDesktopFill(MixDesktopRect(1039 + i * 14 + pillOffset.x,
+                    711 - height + pillOffset.y, 6, height),
                 playing || mixAlchemyRendering ? acid : new Color(.32f, .42f, .16f));
         }
         var previewFile = FindMusicFile(mixAlchemyPreviewFileId);
@@ -580,7 +968,7 @@ public sealed partial class ShowMeTheRapDemo
             mixDesktopSmallStyle), mixDesktopSmallStyle);
         MixDesktopLabel(new Rect(label.x, rect.y + 24, 145, 19),
             mixDesktopTrashDropScreenRect.Contains(mixAlchemyDragPointerScreen)
-                ? IsProtectedStoreMixerBeat(file) ? SettingsText("受保护，不能删除", "PROTECTED FILE") :
+                ? IsProtectedStoreMixerFile(file) ? SettingsText("受保护，不能删除", "PROTECTED FILE") :
                     SettingsText("松开后确认删除", "DROP TO CONFIRM DELETE")
                 : SettingsText("拖入槽位 / 垃圾桶", "DROP INTO SLOT / TRASH"), mixDesktopSmallStyle);
     }

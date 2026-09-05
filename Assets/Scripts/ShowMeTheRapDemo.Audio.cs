@@ -10,6 +10,13 @@ using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private struct CustomMelodyGridNote
+    {
+        public int startStep;
+        public int pitchLane;
+        public float playbackLengthSteps;
+    }
+
     private bool editorAudioFallbackReported;
     private AudioClip backboardBeatClip;
 
@@ -62,6 +69,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private AudioClip LoadBeatClip(int index, bool rebuildProcedural)
     {
+        if (beatClips == null || beatClips.Length != beatNames.Length)
+            beatClips = new AudioClip[beatNames.Length];
         if (index == BackboardBeatIndex)
         {
             // Backboard Beat is a mastered instrumental, not a procedural
@@ -120,7 +129,10 @@ public sealed partial class ShowMeTheRapDemo
             "bass_hard_c", "bass_voxy_c", "bass_trance_c", "bass_hard_c",
             "bass_voxy_c", "bass_hard_c", "bass_trance_c"
         });
-        electricPianoWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/epiano");
+        jazzPianoWave = LoadMonoSample(
+            "Audio/Instruments/IrisKeys/JazzPianoEbmaj");
+        electricPianoWave = LoadMonoSample(
+            "Audio/Instruments/IrisKeys/ElectricPianoEbmaj");
         acousticGuitarWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/aguitar");
         uprightPianoSamples = LoadSampleBank("Audio/Instruments/VCSLKnightPiano",
             new[] { "Cs3", "Ds3", "F3", "G3", "A3" });
@@ -687,6 +699,7 @@ public sealed partial class ShowMeTheRapDemo
     private void CreateFallbackVocal()
     {
         CancelLiveTranscription(true);
+        ShowRecordedTranscriptFirstPage();
         quietModeTake = false;
         const int rate = 44100;
         const float duration = 5.5f;
@@ -984,10 +997,6 @@ public sealed partial class ShowMeTheRapDemo
 
         var semitones = safeMelodyDegrees[pitchLane];
         var note = melodyRoots[style] * Mathf.Pow(2f, semitones / 12f);
-        // The original label synth used the raw style roots (often 73-110 Hz),
-        // while sample-based instruments were already mapped one octave up.
-        // Keep it in the audible lead register so kick/808 energy cannot mask it.
-        if (melodyInstrument == 0) note *= 2f;
         if (melodyInstrument == OiiaCatMelodyInstrument)
         {
             if (oiiaCatWave == null || oiiaCatWave.Length < 2)
@@ -1039,21 +1048,16 @@ public sealed partial class ShowMeTheRapDemo
                    Mathf.Sin(2f * Mathf.PI * note * 1.007f * phaseTime) * .30f +
                    Mathf.Sin(2f * Mathf.PI * note * 2f * phaseTime) * .18f;
 
-        if (melodyInstrument == 1)
+        if (melodyInstrument == 0 || melodyInstrument == 1)
         {
             var pianoNote = note < 130f ? note * 2f : note;
-            if (HasSampleBank(uprightPianoSamples))
+            var pianoSample = melodyInstrument == 0
+                ? jazzPianoWave
+                : electricPianoWave;
+            if (pianoSample != null && pianoSample.Length > 1)
             {
-                var pianoBody = ReadPitchedInstrumentSample(
-                    uprightPianoSamples, uprightPianoSampleFrequencies,
-                    pianoNote, melodyAgeSeconds);
-                var pianoBrightness = ReadPitchedInstrumentSample(
-                    uprightPianoSamples, uprightPianoSampleFrequencies,
-                    pianoNote * 2f, melodyAgeSeconds) * .13f;
-                var feltAttack = Mathf.Sin(2f * Mathf.PI * pianoNote * 5f *
-                                           melodyAgeSeconds) *
-                                 Mathf.Exp(-melodyAgeSeconds * 38f) * .08f;
-                lead = pianoBody * .94f + pianoBrightness + feltAttack;
+                lead = ReadPitchedCustomMelodySample(pianoSample,
+                    IrisKeysSampleRoot, pianoNote, melodyAgeSeconds);
                 var noteDuration = melodyNoteLength *
                                    (60f / beatBpms[style] / 4f);
                 melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 70f) *
@@ -1139,17 +1143,19 @@ public sealed partial class ShowMeTheRapDemo
             : 0f;
         var melodyGain = style == 3 ? .085f : style == 5 ? .075f : .105f;
         var instrumentGain = melodyInstrument == 0 ? 1.42f :
-            melodyInstrument == 1 ? 1.34f :
+            melodyInstrument == 1 ? 1.38f :
             melodyInstrument == 3 ? 1.46f :
             melodyInstrument >= CustomMelodyInstrumentStart ? 1.28f : 1f;
-        var sharedLayerGain = melodyInstrument == 0 ? 1f :
+        var sharedLayerGain = melodyInstrument == 0 ? .08f :
+            melodyInstrument == 1 ? .08f :
             melodyInstrument == 3 ? .12f :
             melodyInstrument >= CustomMelodyInstrumentStart ? .08f : .34f;
         var voice = (lead * instrumentGain +
                      (chord + echo) * sharedLayerGain) *
                     melodyEnvelope * melodyGain;
 
-        if (melodyInstrument != 1 && melodyInstrument != 3 &&
+        if (melodyInstrument != 0 && melodyInstrument != 1 &&
+            melodyInstrument != 3 &&
             melodyInstrument < CustomMelodyInstrumentStart)
         {
             var bassFrequency = note / (style == 4 ? 2f : 4f);
@@ -1172,6 +1178,9 @@ public sealed partial class ShowMeTheRapDemo
         var activeSnare = ActiveSnareSample(style);
         var activeHat = ActiveHatSample(style);
         var activeAccent = StyleSample(styleAccents, style, null);
+        var customMelodyNotes = BuildCustomMelodyGridNotes(
+            style, sequence, secondsPerBeat / 4f);
+        var renderCustomMelody = customMelodyNotes != null;
         for (var i = 0; i < samples.Length; i++)
         {
             var t = i / (float)rate;
@@ -1308,14 +1317,44 @@ public sealed partial class ShowMeTheRapDemo
                     Mathf.Max(.01f, secondsPerBeat / 4f));
                 melodyNoteLength = Mathf.Max(melodyNoteLength, sampleSteps);
             }
+            else if ((melodyInstrument == 0 || melodyInstrument == 1) &&
+                     ((melodyInstrument == 0 && jazzPianoWave != null) ||
+                      (melodyInstrument == 1 && electricPianoWave != null)))
+            {
+                var pianoSample = melodyInstrument == 0
+                    ? jazzPianoWave
+                    : electricPianoWave;
+                var semitones = safeMelodyDegrees[activePitchLane];
+                var targetFrequency = melodyRoots[style] *
+                                      Mathf.Pow(2f, semitones / 12f);
+                if (targetFrequency < 130f) targetFrequency *= 2f;
+                var playbackRate = targetFrequency / IrisKeysSampleRoot;
+                var sampleSeconds = pianoSample.Length /
+                                    (MicrophoneSampleRate *
+                                     Mathf.Max(.08f, playbackRate));
+                var sampleSteps = Mathf.CeilToInt(sampleSeconds /
+                    Mathf.Max(.01f, secondsPerBeat / 4f));
+                melodyNoteLength = Mathf.Max(melodyNoteLength, sampleSteps);
+            }
             var melodyAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
-            value += RenderPrimaryMelodySample(style, activePitchLane,
-                melodyAgeSteps, melodyNoteLength, melodyAgeSeconds);
+            var customMelodyActive = false;
+            if (renderCustomMelody)
+            {
+                value += RenderCustomMelodyGridSamples(style, step, stepPhase,
+                    secondsPerBeat / 4f, customMelodyNotes,
+                    out customMelodyActive);
+            }
+            else
+            {
+                value += RenderPrimaryMelodySample(style, activePitchLane,
+                    melodyAgeSteps, melodyNoteLength, melodyAgeSeconds);
+            }
 
             // Preserve additional notes placed on the same timeline step.
-            // The original synth voice remains the loud primary note; extra
-            // lanes become quieter chord tones instead of being discarded.
-            if (melodyTriggerStep >= 0 && melodyTriggerStep < 16)
+            // The primary voice remains loud; extra lanes become quieter chord
+            // tones instead of being discarded.
+            if (!renderCustomMelody &&
+                melodyTriggerStep >= 0 && melodyTriggerStep < 16)
             {
                 for (var pitchLane = 0; pitchLane < 5; pitchLane++)
                 {
@@ -1326,7 +1365,6 @@ public sealed partial class ShowMeTheRapDemo
                     var semitones = safeMelodyDegrees[pitchLane];
                     var laneNote = melodyRoots[style] *
                                    Mathf.Pow(2f, semitones / 12f);
-                    if (melodyInstrument == 0) laneNote *= 2f;
                     var laneAgeSeconds = melodyAgeSteps * secondsPerBeat / 4f;
                     var laneEnvelope = Mathf.Clamp01(laneAgeSeconds * 16f) *
                                        Mathf.Clamp01((laneLength - melodyAgeSteps) * 3f);
@@ -1340,7 +1378,9 @@ public sealed partial class ShowMeTheRapDemo
             // melody note is active. This preserves punch without masking notes.
             var melodyBus = (value - trackStart) * trackVolumes[3] * 3.2f;
             melodyBus /= 1f + Mathf.Abs(melodyBus) * .48f;
-            var melodyActive = melodyAgeSteps < melodyNoteLength;
+            var melodyActive = renderCustomMelody
+                ? customMelodyActive
+                : melodyAgeSteps < melodyNoteLength;
             var melodyControl = Mathf.Clamp01(trackVolumes[3] / 1.8f);
             var drumDuck = melodyActive
                 ? Mathf.Lerp(1f, .84f, melodyControl)
@@ -1386,6 +1426,91 @@ public sealed partial class ShowMeTheRapDemo
             bassTrackUnlocked, activeKick != null && kit808 != null &&
             (style == 0 || style == 2 || style == 3 || style == 5)));
         return clip;
+    }
+
+    private List<CustomMelodyGridNote> BuildCustomMelodyGridNotes(
+        int style, bool[,] sequence, float secondsPerStep)
+    {
+        var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
+        if (customSlot < 0 || customSlot >= CustomMelodySlotCount ||
+            customMelodySamples[customSlot] == null ||
+            customMelodySamples[customSlot].Length < 2)
+            return null;
+
+        var notes = new List<CustomMelodyGridNote>();
+        for (var start = 0; start < 16; start++)
+        {
+            var foundLane = false;
+            for (var pitch = 0; pitch < 5; pitch++)
+            {
+                var authoredLength = melodyLaneLengths[pitch, start];
+                if (authoredLength <= 0) continue;
+                foundLane = true;
+                notes.Add(new CustomMelodyGridNote
+                {
+                    startStep = start,
+                    pitchLane = pitch,
+                    playbackLengthSteps = CustomMelodyPlaybackLengthSteps(
+                        customSlot, style, pitch, secondsPerStep)
+                });
+            }
+
+            // Legacy/procedural patterns can contain a melody trigger without
+            // piano-roll lane data. Preserve it as one sampled note.
+            if (foundLane || !sequence[3, start]) continue;
+            var fallbackPitch = melodyPitches[start] >= 0
+                ? Mathf.Clamp(melodyPitches[start], 0, 4)
+                : 2;
+            notes.Add(new CustomMelodyGridNote
+            {
+                startStep = start,
+                pitchLane = fallbackPitch,
+                playbackLengthSteps = CustomMelodyPlaybackLengthSteps(
+                    customSlot, style, fallbackPitch, secondsPerStep)
+            });
+        }
+        return notes;
+    }
+
+    private float CustomMelodyPlaybackLengthSteps(int customSlot, int style,
+        int pitchLane, float secondsPerStep)
+    {
+        var semitones = safeMelodyDegrees[Mathf.Clamp(pitchLane, 0, 4)];
+        var targetFrequency = melodyRoots[style] *
+                              Mathf.Pow(2f, semitones / 12f) * 2f;
+        var playbackRate = targetFrequency /
+                           Mathf.Max(20f, customMelodySampleRoots[customSlot]);
+        var sampleSeconds = customMelodySamples[customSlot].Length /
+                            (MicrophoneSampleRate *
+                             Mathf.Max(.08f, playbackRate));
+        return Mathf.Max(1,
+            Mathf.CeilToInt(sampleSeconds / Mathf.Max(.01f, secondsPerStep)));
+    }
+
+    private float RenderCustomMelodyGridSamples(int style, int step,
+        float stepPhase, float secondsPerStep,
+        List<CustomMelodyGridNote> notes, out bool active)
+    {
+        active = false;
+        if (notes == null || notes.Count == 0) return 0f;
+        var mixed = 0f;
+        var activeVoices = 0;
+        for (var index = 0; index < notes.Count; index++)
+        {
+            var note = notes[index];
+            var ageSteps = PositiveModulo(step - note.startStep, 16) +
+                           stepPhase;
+            if (ageSteps >= note.playbackLengthSteps) continue;
+            mixed += RenderPrimaryMelodySample(style, note.pitchLane,
+                ageSteps, note.playbackLengthSteps,
+                ageSteps * secondsPerStep);
+            activeVoices++;
+        }
+        active = activeVoices > 0;
+        // Avoid a five-row chord becoming dramatically louder than one note.
+        return activeVoices > 1
+            ? mixed / Mathf.Sqrt(activeVoices)
+            : mixed;
     }
 
     private static float ReadSample(float[] sample, int index)

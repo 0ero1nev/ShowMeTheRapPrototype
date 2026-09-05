@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 20cdd049c27364b749ed6dc5ecd777c2, type: 3}
+  m_Name: midi_small_01
+  m_EditorClassIdentifier: Assembly-CSharp::EquipmentDefinition
+  id: midi_small_01
+  displayName: "\u5C0F\u578B MIDI \u952E\u76D8"
+  category: Midi
+  prefab: {fileID: 5288080903684302197, guid: 8cc8b2cc9fd8a4f79b30783c12f85b79, type: 3}
+  sprite: {fileID: 21300000, guid: 6f289403533a549bd80d0f3dfa1abfde, type: 3}
+  slotType: 2
+  unlockCondition: 
+  price: 0
+  functionalEffects: 
+  visualLevel: 1
+  description: 
+  roomPlacement:
+    authoredDisplaySizePixels: {x: 220, y: 65}
+    contactPointPixels: {x: 110, y: 62}
+    localOffsetPixels: {x: 0, y: 0}
+    displayScale: 0.84
+    sortingOffset: 0
+    invalidPerspective: 0
+    shadowSizePixels: {x: 180, y: 9}
+    shadowOffsetPixels: {x: 0, y: -2}
+    shadowOpacity: 0.5

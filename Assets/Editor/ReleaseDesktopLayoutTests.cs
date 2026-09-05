@@ -129,6 +129,37 @@ public sealed class ReleaseDesktopLayoutTests
     }
 
     [Test]
+    public void LegacyNestedRepliesDoNotAffectTheVisibleCommentWindow()
+    {
+        var style = new GUIStyle
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),
+            fontSize = 14,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            alignment = TextAnchor.UpperLeft
+        };
+        var method = typeof(ShowMeTheRapDemo).GetMethod(
+            "ReleaseDesktopFirstVisibleForLatest",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        var comments = new[] { "first", "second", "third" };
+        var emptyReplies = new[] { "", "", "" };
+        var legacyReplies = new[]
+        {
+            "@one: old nested reply that should be ignored",
+            "@two: another old nested reply that should be ignored",
+            "@three: a final old nested reply that should be ignored"
+        };
+        var withoutReplies = (int)method.Invoke(null,
+            new object[] { comments, emptyReplies, 3, style, 150f });
+        var withLegacyReplies = (int)method.Invoke(null,
+            new object[] { comments, legacyReplies, 3, style, 150f });
+
+        Assert.AreEqual(withoutReplies, withLegacyReplies,
+            "Nested reply data must not change release comment layout.");
+    }
+
+    [Test]
     public void ResultContinueOpensThreadInOneAction()
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -204,7 +235,12 @@ public sealed class ReleaseDesktopLayoutTests
     }
 
     [TestCase(494f)]
-    [TestCase(558f)]
+    [TestCase(548f)]
+    [TestCase(602f)]
+    [TestCase(484f)]
+    [TestCase(527f)]
+    [TestCase(570f)]
+    [TestCase(613f)]
     public void ScoreRowColumnsShareACenterlineWithoutOverlap(float y)
     {
         var row = R(612, y, 805, 31);
@@ -224,8 +260,12 @@ public sealed class ReleaseDesktopLayoutTests
     }
 
     [TestCase("BEAT SCORE")]
+    [TestCase("EXPERIMENTAL")]
+    [TestCase("LYRIC RELEVANCE")]
     [TestCase("OVERALL SCORE")]
     [TestCase("BEAT 评分")]
+    [TestCase("实验性")]
+    [TestCase("歌词相关度")]
     [TestCase("综合评分")]
     public void ScoreRowCaptionsAndNumbersFitTheirColumns(string caption)
     {
@@ -287,6 +327,32 @@ public sealed class ReleaseDesktopLayoutTests
         finally { Object.DestroyImmediate(host); }
     }
 
+    [TestCase(0, "已根据完整识别歌词评定", "限制综合等级")]
+    [TestCase(1, "FULL TRANSCRIPT REVIEWED", "CAPS THE GRADE")]
+    public void TaskRelevanceHintExplainsWholeLyricReviewAndGradeCap(
+        int language, string expectedReview, string expectedConsequence)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(ShowMeTheRapDemo);
+        var host = new GameObject("Task relevance result hint test");
+        host.SetActive(false);
+        var demo = host.AddComponent<ShowMeTheRapDemo>();
+        try
+        {
+            type.GetField("uiLanguageIndex", flags).SetValue(demo, language);
+            type.GetField("gameLanguageIndex", flags).SetValue(demo, language);
+            type.GetField("briefIndex", flags).SetValue(demo, 0);
+            type.GetField("releaseTaskRelevanceScore", flags).SetValue(demo, 12);
+            type.GetField("lyrics", flags).SetValue(demo,
+                language == 0 ? "今天只是天气很好" : "the weather is nice today");
+            var hint = (string)type.GetMethod("ReleaseTaskRelevanceHint", flags)
+                .Invoke(demo, null);
+            StringAssert.Contains(expectedReview, hint);
+            StringAssert.Contains(expectedConsequence, hint);
+        }
+        finally { Object.DestroyImmediate(host); }
+    }
+
     [MenuItem("Tools/Show Me The Rap/Tests/Release Desktop")]
     public static void RunChecks()
     {
@@ -302,8 +368,15 @@ public sealed class ReleaseDesktopLayoutTests
         suite.TitleBarLabelsShareTheTitleBarCenterline();
         suite.SettingsTextCentersDespiteInheritedPhoneLayout();
         suite.ScoreRowColumnsShareACenterlineWithoutOverlap(494f);
-        suite.ScoreRowColumnsShareACenterlineWithoutOverlap(558f);
-        foreach (var caption in new[] { "BEAT SCORE", "OVERALL SCORE", "BEAT 评分", "综合评分" })
+        suite.ScoreRowColumnsShareACenterlineWithoutOverlap(548f);
+        suite.ScoreRowColumnsShareACenterlineWithoutOverlap(602f);
+        suite.ScoreRowColumnsShareACenterlineWithoutOverlap(484f);
+        suite.ScoreRowColumnsShareACenterlineWithoutOverlap(527f);
+        suite.ScoreRowColumnsShareACenterlineWithoutOverlap(570f);
+        suite.ScoreRowColumnsShareACenterlineWithoutOverlap(613f);
+        foreach (var caption in new[]
+                 { "BEAT SCORE", "EXPERIMENTAL", "LYRIC RELEVANCE", "OVERALL SCORE",
+                     "BEAT 评分", "实验性", "歌词相关度", "综合评分" })
             suite.ScoreRowCaptionsAndNumbersFitTheirColumns(caption);
         suite.SwitchingReleaseModesPreservesSongAndRechecksEligibility(false);
         suite.SwitchingReleaseModesPreservesSongAndRechecksEligibility(true);

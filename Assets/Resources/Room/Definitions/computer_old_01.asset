@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 20cdd049c27364b749ed6dc5ecd777c2, type: 3}
+  m_Name: computer_old_01
+  m_EditorClassIdentifier: Assembly-CSharp::EquipmentDefinition
+  id: computer_old_01
+  displayName: "\u65E7\u7535\u8111"
+  category: Computer
+  prefab: {fileID: 7683555345477848761, guid: 10125fe12bcfe4dd9bc8de5afe4361c5, type: 3}
+  sprite: {fileID: 21300000, guid: d5c0b429670aa4782bd5efc29a64410b, type: 3}
+  slotType: 1
+  unlockCondition: 
+  price: 0
+  functionalEffects: 
+  visualLevel: 1
+  description: 
+  roomPlacement:
+    authoredDisplaySizePixels: {x: 230, y: 167}
+    contactPointPixels: {x: 115, y: 161}
+    localOffsetPixels: {x: 0, y: 0}
+    displayScale: 1
+    sortingOffset: 0
+    invalidPerspective: 0
+    shadowSizePixels: {x: 190, y: 10}
+    shadowOffsetPixels: {x: 0, y: -3}
+    shadowOpacity: 0.5

@@ -1,0 +1,221 @@
+using System.Collections.Generic;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+public sealed class StudioHomeRoomTests
+{
+    private const BindingFlags PrivateStatic = BindingFlags.Static |
+                                                BindingFlags.NonPublic;
+    private GameObject host;
+
+    [SetUp]
+    public void SetUp()
+    {
+        host = new GameObject("Studio home room test");
+        host.SetActive(false);
+        host.AddComponent<ShowMeTheRapDemo>();
+    }
+
+    [TearDown]
+    public void TearDown() => Object.DestroyImmediate(host);
+
+    private static T Call<T>(string name, params object[] args) =>
+        (T)typeof(ShowMeTheRapDemo).GetMethod(name, PrivateStatic)
+            .Invoke(null, args);
+
+    [TestCase(0, 1)]
+    [TestCase(1, 1)]
+    [TestCase(3, 1)]
+    [TestCase(4, 2)]
+    [TestCase(7, 3)]
+    public void ShelfPagesHoldThreeCollectibles(int itemCount,
+        int expectedPages)
+    {
+        Assert.AreEqual(expectedPages,
+            Call<int>("StudioShelfPageCount", itemCount));
+    }
+
+    [TestCase(-1, 0, 0)]
+    [TestCase(5, 0, 0)]
+    [TestCase(4, 7, 2)]
+    [TestCase(1, 7, 1)]
+    public void ShelfPageIsClampedWhenCollectionChanges(int requestedPage,
+        int itemCount, int expectedPage)
+    {
+        Assert.AreEqual(expectedPage,
+            Call<int>("StudioShelfClampedPage", requestedPage, itemCount));
+    }
+
+    [TestCase(0, 0)]
+    [TestCase(3, 0)]
+    [TestCase(4, 1)]
+    [TestCase(8, 5)]
+    public void ReleaseCarouselScrollsOneAlbumAtATime(int itemCount,
+        int expectedMaxOffset)
+    {
+        Assert.AreEqual(expectedMaxOffset,
+            Call<int>("StudioReleaseShelfMaxOffset", itemCount));
+    }
+
+    [TestCase(-1, 4, 0)]
+    [TestCase(3, 4, 1)]
+    [TestCase(2, 7, 2)]
+    public void ReleaseCarouselOffsetIsClamped(int requestedOffset,
+        int itemCount, int expectedOffset)
+    {
+        Assert.AreEqual(expectedOffset,
+            Call<int>("StudioReleaseShelfClampedOffset", requestedOffset,
+                itemCount));
+    }
+
+    [Test]
+    public void ReleaseShelfUsesSavedNewestFirstOrder()
+    {
+        var older = ReleasedMix("older");
+        var newest = ReleasedMix("newest");
+        var legacyMiddle = ReleasedMix("legacy-middle");
+        var unreleased = new MusicFileData
+        {
+            id = "draft",
+            type = MusicFileType.FullMix,
+            hasBeenReleased = false
+        };
+        var library = new List<MusicFileData>
+        {
+            older, unreleased, legacyMiddle, newest
+        };
+
+        var result = Call<List<MusicFileData>>(
+            "StudioReleasedSongsNewestFirst", library,
+            new[] { "newest", "older" });
+
+        CollectionAssert.AreEqual(
+            new[] { newest, older, legacyMiddle }, result);
+    }
+
+    [Test]
+    public void RoomReleaseHistoryKeepsNewestUniqueSongFirst()
+    {
+        var roomHost = new GameObject("Release history room");
+        try
+        {
+            var room = roomHost.AddComponent<ModularRoomController>();
+            room.RecordReleasedSong("song-a");
+            room.RecordReleasedSong("song-b");
+            room.RecordReleasedSong("song-a");
+
+            CollectionAssert.AreEqual(new[] { "song-a", "song-b" },
+                room.CurrentState.releasedSongIds);
+        }
+        finally
+        {
+            Object.DestroyImmediate(roomHost);
+        }
+    }
+
+    private static MusicFileData ReleasedMix(string id) =>
+        new MusicFileData
+        {
+            id = id,
+            type = MusicFileType.FullMix,
+            hasBeenReleased = true
+        };
+
+    [Test]
+    public void ShelfCardsRemainInsideTheirBay()
+    {
+        var shelf = Call<Rect>("StudioReleaseShelfRect");
+        for (var slot = 0; slot < 3; slot++)
+        {
+            var card = Call<Rect>("StudioShelfCardRect", shelf, slot);
+            Assert.GreaterOrEqual(card.xMin, shelf.xMin);
+            Assert.LessOrEqual(card.xMax, shelf.xMax);
+            Assert.GreaterOrEqual(card.yMin, shelf.yMin);
+            Assert.LessOrEqual(card.yMax, shelf.yMax);
+        }
+    }
+
+    [Test]
+    public void ShelfBaysAlignWithTheRightHandArtwork()
+    {
+        var releases = Call<Rect>("StudioReleaseShelfRect");
+        var effects = Call<Rect>("StudioEffectShelfRect");
+        var sounds = Call<Rect>("StudioSoundShelfRect");
+
+        Assert.AreEqual(808f, releases.x);
+        Assert.AreEqual(808f, effects.x);
+        Assert.AreEqual(808f, sounds.x);
+        Assert.AreEqual(1169f, releases.xMax);
+        Assert.Less(releases.yMax, effects.yMin);
+        Assert.Less(effects.yMax, sounds.yMin);
+        Assert.LessOrEqual(sounds.yMax, 625f);
+    }
+
+    [Test]
+    public void LampFlickerRemainsBoundedAndActuallyVaries()
+    {
+        var lowest = 1f;
+        var highest = 0f;
+        for (var sample = 0; sample < 1000; sample++)
+        {
+            var intensity = Call<float>("StudioHomeLampIntensity",
+                sample / 50f, 0f);
+            Assert.That(intensity, Is.InRange(0f, 1f));
+            lowest = Mathf.Min(lowest, intensity);
+            highest = Mathf.Max(highest, intensity);
+        }
+
+        Assert.That(lowest, Is.GreaterThanOrEqualTo(.85f));
+        Assert.That(highest, Is.LessThanOrEqualTo(1f));
+        Assert.Greater(highest - lowest, .1f,
+            "The light should breathe gently instead of staying static.");
+    }
+
+    [Test]
+    public void CatHeadUsesExactSourcePixelRect()
+    {
+        var source = Call<Rect>("StudioHomeCatHeadSourcePixelRect");
+        Assert.AreEqual(new Rect(68f, 628f, 108f, 108f), source);
+    }
+
+    [Test]
+    public void CatHeadMapsThroughRenderedBackgroundRect()
+    {
+        var source = new Rect(68f, 628f, 108f, 108f);
+        var rendered = new Rect(20f, 30f, 1180f, 760f);
+        var mapped = Call<Rect>("StudioSourcePixelRectToRenderedRect",
+            source, 1563f, 1006f, rendered);
+
+        Assert.AreEqual(rendered.x + source.x * rendered.width / 1563f,
+            mapped.x, .001f);
+        Assert.AreEqual(rendered.y + source.y * rendered.height / 1006f,
+            mapped.y, .001f);
+        Assert.AreEqual(source.width * rendered.width / 1563f,
+            mapped.width, .001f);
+        Assert.AreEqual(source.height * rendered.height / 1006f,
+            mapped.height, .001f);
+    }
+
+    [Test]
+    public void AspectFitRenderedRectIncludesLetterboxOffset()
+    {
+        var rendered = Call<Rect>("StudioTextureRenderedRect",
+            new Rect(0f, 0f, 200f, 200f), 100f, 50f,
+            ScaleMode.ScaleToFit);
+
+        Assert.AreEqual(new Rect(0f, 50f, 200f, 100f), rendered);
+    }
+
+    [Test]
+    public void RuntimeLampControllerUsesSlowRequestedIntensityRange()
+    {
+        for (var sample = 0; sample < 800; sample++)
+        {
+            var intensity = RoomAnimationController.EvaluateLampIntensity(
+                sample / 40f, 1.73f);
+            Assert.That(intensity, Is.InRange(.85f, 1f));
+        }
+    }
+}

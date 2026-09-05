@@ -67,6 +67,8 @@ public sealed class ReleaseMemoryManager
             becameCult = profile.becameCult,
             memorableElement = profile.memorableElement,
             viralPhrase = profile.viralPhrase,
+            commentTemplateIds = CommentTemplateIds(profile),
+            commentTexts = CommentTexts(profile),
             releaseOrder = releaseOrder
         };
         store.recent.RemoveAll(item => item.releaseId == memory.releaseId);
@@ -87,6 +89,28 @@ public sealed class ReleaseMemoryManager
     public ReleaseMemoryData PreviousRelease() => store.recent == null ||
         store.recent.Count == 0 ? null : store.recent[store.recent.Count - 1];
 
+    public HashSet<string> RecentCommentTemplateIds(int releaseCount = 4)
+    {
+        return RecentCommentValues(releaseCount,
+            item => item.commentTemplateIds);
+    }
+
+    public HashSet<string> RecentCommentTexts(int releaseCount = 4)
+    {
+        return RecentCommentValues(releaseCount, item => item.commentTexts);
+    }
+
+    public void RememberCommentSnapshot(ReleaseReactionProfile profile)
+    {
+        if (profile == null || store.recent == null) return;
+        var memory = store.recent.LastOrDefault(item =>
+            string.Equals(item.releaseId, profile.releaseId,
+                StringComparison.OrdinalIgnoreCase));
+        if (memory == null) return;
+        memory.commentTemplateIds = CommentTemplateIds(profile);
+        memory.commentTexts = CommentTexts(profile);
+    }
+
     public bool HasRecentMemeRelease() => GetRecentMemeRelease() != null;
     public ReleaseMemoryData GetRecentMemeRelease() => store.recent?
         .LastOrDefault(item => item.becameMeme);
@@ -98,6 +122,42 @@ public sealed class ReleaseMemoryManager
     public void Clear()
     {
         store = new ReleaseMemoryStoreData();
+    }
+
+    private HashSet<string> RecentCommentValues(int releaseCount,
+        Func<ReleaseMemoryData, List<string>> select)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (store.recent == null || store.recent.Count == 0) return result;
+        var start = Math.Max(0, store.recent.Count - Math.Max(1, releaseCount));
+        for (var index = start; index < store.recent.Count; index++)
+        {
+            var values = select(store.recent[index]);
+            if (values == null) continue;
+            foreach (var value in values)
+                if (!string.IsNullOrWhiteSpace(value))
+                    result.Add(value.Trim());
+        }
+        return result;
+    }
+
+    private static List<string> CommentTemplateIds(
+        ReleaseReactionProfile profile)
+    {
+        return profile.comments == null ? new List<string>() :
+            profile.comments.Where(comment => comment != null &&
+                    !string.IsNullOrWhiteSpace(comment.templateId))
+                .Select(comment => comment.templateId.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static List<string> CommentTexts(ReleaseReactionProfile profile)
+    {
+        return profile.comments == null ? new List<string>() :
+            profile.comments.Where(comment => comment != null &&
+                    !string.IsNullOrWhiteSpace(comment.text))
+                .Select(comment => comment.text.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static ReleaseMemoryData Better(ReleaseMemoryData current,

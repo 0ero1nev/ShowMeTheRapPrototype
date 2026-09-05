@@ -1,0 +1,23 @@
+fileFormatVersion: 2
+guid: 5c8ce4d86cf14e688864261236aa2e44
+AudioImporter:
+  externalObjects: {}
+  serializedVersion: 7
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 0
+    sampleRateSetting: 0
+    sampleRateOverride: 44100
+    compressionFormat: 1
+    quality: 1
+    conversionMode: 0
+    preloadAudioData: 1
+  platformSettingOverrides: {}
+  forceToMono: 0
+  normalize: 0
+  loadInBackground: 0
+  ambisonic: 0
+  3D: 0
+  userData: Stable vowel extracted from FF_AS_cat_meow_vowel_cycle.wav at 0.6385-0.9585s; measured median pitch 462.3Hz
+  assetBundleName:
+  assetBundleVariant:

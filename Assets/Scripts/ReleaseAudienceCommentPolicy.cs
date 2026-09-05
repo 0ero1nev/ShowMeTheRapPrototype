@@ -12,7 +12,15 @@ public enum ReleaseAudienceCommentPurpose
     VocalReaction,
     EmotionalReaction,
     PreviousSongComparison,
-    RandomNonSequitur
+    HookReaction,
+    MixReaction,
+    WeirdSoundReaction,
+    RandomNonSequitur,
+    LyricInterpretation,
+    SelfProjection,
+    MemorableMoment,
+    CommunityInteraction,
+    ProductionInsight
 }
 
 public enum ReleaseAudienceLengthBand
@@ -22,12 +30,6 @@ public enum ReleaseAudienceLengthBand
     Long
 }
 
-public sealed class ReleaseAudienceSlotPlan
-{
-    public ReleaseAudienceCommentPurpose purpose;
-    public ReleaseAudienceLengthBand lengthBand;
-}
-
 /// <summary>
 /// Deterministic acceptance rules for locally generated release comments.
 /// The model is allowed to write the joke, but it is not allowed to invent
@@ -35,6 +37,75 @@ public sealed class ReleaseAudienceSlotPlan
 /// </summary>
 public static class ReleaseAudienceCommentPolicy
 {
+    public static bool LooksLikeObviousMetaphor(string comment,
+        bool englishMode)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        if (englishMode)
+        {
+            var lower = comment.ToLowerInvariant();
+            return lower.Contains(" like a ") ||
+                   lower.Contains(" like an ") ||
+                   lower.Contains(" as if ") ||
+                   lower.Contains(" sounds like ") ||
+                   lower.Contains(" feels like ") ||
+                   lower.Contains("trying to get through the same door") ||
+                   lower.Contains("moved everyone else's chair") ||
+                   lower.Contains("moved into my head") ||
+                   lower.Contains("missing the same train") ||
+                   lower.Contains("knocking on a door") ||
+                   lower.Contains("opened the door");
+        }
+        return comment.Contains("像一") || comment.Contains("像个") ||
+               comment.Contains("像是") || comment.Contains("好像") ||
+               comment.Contains("仿佛") || comment.Contains("如同") ||
+               comment.Contains("站C位") || comment.Contains("抢同一扇门") ||
+               comment.Contains("没交房租") || comment.Contains("同一班车") ||
+               comment.Contains("推开门") || comment.Contains("敲一扇") ||
+               comment.Contains("松了一口气") ||
+               comment.Contains("挪了") && comment.Contains("椅子");
+    }
+
+    public static bool HasRepeatedStancePrefix(string comment,
+        bool englishMode)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        if (englishMode)
+        {
+            var lower = comment.ToLowerInvariant();
+            var replayMarkers = CountOccurrences(lower, "second listen") +
+                                CountOccurrences(lower, "on replay") +
+                                CountOccurrences(lower, "played it again") +
+                                CountOccurrences(lower, "listen again");
+            return replayMarkers > 1 ||
+                   CountOccurrences(lower, "feels like") > 1 ||
+                   CountOccurrences(lower, "is it just me") > 1;
+        }
+        var replay = CountOccurrences(comment, "第二遍") +
+                     CountOccurrences(comment, "回去再听") +
+                     CountOccurrences(comment, "倒回去") +
+                     CountOccurrences(comment, "又放了一遍") +
+                     CountOccurrences(comment, "再听一次");
+        return replay > 1 || CountOccurrences(comment, "是不是") > 1 ||
+               CountOccurrences(comment, "我反而") > 1 ||
+               CountOccurrences(comment, "感觉") > 1;
+    }
+
+    private static int CountOccurrences(string value, string marker)
+    {
+        var count = 0;
+        var start = 0;
+        while (start < value.Length)
+        {
+            var index = value.IndexOf(marker, start,
+                StringComparison.OrdinalIgnoreCase);
+            if (index < 0) break;
+            count++;
+            start = index + marker.Length;
+        }
+        return count;
+    }
+
     private static readonly string[] ChineseSystemTerms =
     {
         "任务", "简报", "必须词", "关键词", "要求词", "主题匹配",
@@ -90,55 +161,6 @@ public static class ReleaseAudienceCommentPolicy
         "上一首", "上次", "以前", "这次"
     };
 
-    public static List<ReleaseAudienceSlotPlan> BuildPlan(int count,
-        bool lyricEvidenceAllowed, bool memeViral, int seed)
-    {
-        count = Math.Max(0, Math.Min(6, count));
-        var purposes = new List<ReleaseAudienceCommentPurpose>
-        {
-            ReleaseAudienceCommentPurpose.HaterShort,
-            lyricEvidenceAllowed
-                ? ReleaseAudienceCommentPurpose.LyricReaction
-                : ReleaseAudienceCommentPurpose.VocalReaction,
-            memeViral
-                ? ReleaseAudienceCommentPurpose.Meme
-                : ReleaseAudienceCommentPurpose.RandomNonSequitur,
-            ReleaseAudienceCommentPurpose.LoyalFan,
-            ReleaseAudienceCommentPurpose.BeatReaction,
-            ReleaseAudienceCommentPurpose.EmotionalReaction
-        };
-        var random = new Random(seed);
-        Shuffle(purposes, random);
-
-        var result = new List<ReleaseAudienceSlotPlan>();
-        for (var index = 0; index < count; index++)
-            result.Add(new ReleaseAudienceSlotPlan
-            {
-                purpose = purposes[index],
-                lengthBand = LengthBandForPurpose(purposes[index])
-            });
-        return result;
-    }
-
-    private static ReleaseAudienceLengthBand LengthBandForPurpose(
-        ReleaseAudienceCommentPurpose purpose)
-    {
-        switch (purpose)
-        {
-            case ReleaseAudienceCommentPurpose.HaterShort:
-            case ReleaseAudienceCommentPurpose.Meme:
-            case ReleaseAudienceCommentPurpose.RandomNonSequitur:
-            case ReleaseAudienceCommentPurpose.EmotionalReaction:
-                return ReleaseAudienceLengthBand.Short;
-            case ReleaseAudienceCommentPurpose.LyricReaction:
-            case ReleaseAudienceCommentPurpose.BeatReaction:
-            case ReleaseAudienceCommentPurpose.VocalReaction:
-                return ReleaseAudienceLengthBand.Medium;
-            default:
-                return ReleaseAudienceLengthBand.Long;
-        }
-    }
-
     public static bool ContainsSystemLanguage(string comment)
     {
         if (string.IsNullOrWhiteSpace(comment)) return false;
@@ -182,6 +204,35 @@ public static class ReleaseAudienceCommentPolicy
                        !ContainsAny(comment,
                            englishMode ? EnglishBeatTerms : ChineseBeatTerms,
                            true);
+            case ReleaseAudienceCommentPurpose.LyricInterpretation:
+                return lyricEvidenceAllowed && !referencesLyrics &&
+                       ContainsAny(comment, englishMode
+                           ? new[] { "feels like", "sounds like", "means", "about", "not the", "himself" }
+                           : new[] { "感觉", "像在", "说的", "写的", "不是", "自己", "其实" }, true) &&
+                       !ContainsAny(comment,
+                           englishMode ? EnglishBeatTerms : ChineseBeatTerms,
+                           true);
+            case ReleaseAudienceCommentPurpose.SelfProjection:
+                return !referencesLyrics && ContainsAny(comment, englishMode
+                    ? new[] { "I ", "me", "myself", "sometimes", "we " }
+                    : new[] { "我", "自己", "有时候", "我们" }, true);
+            case ReleaseAudienceCommentPurpose.MemorableMoment:
+                return !referencesLyrics && ContainsAny(comment, englishMode
+                    ? new[] { "that moment", "came in", "entrance", "at 0:", "opening", "right there" }
+                    : new[] { "那一下", "一进来", "一出来", "开头", "那一段", "这一段", "0:" }, true);
+            case ReleaseAudienceCommentPurpose.CommunityInteraction:
+                return !referencesLyrics && ContainsAny(comment, englishMode
+                    ? new[] { "anyone else", "just me", "replies", "who else", "come back", "?" }
+                    : new[] { "有人", "我一个人", "评论区", "集合", "谁也", "回来", "吗", "？" }, true);
+            case ReleaseAudienceCommentPurpose.ProductionInsight:
+                return !referencesLyrics &&
+                       (ContainsAny(comment,
+                            englishMode ? EnglishBeatTerms : ChineseBeatTerms,
+                            true) || ContainsAny(comment,
+                            englishMode ? EnglishFlowTerms : ChineseFlowTerms,
+                            true) || ContainsAny(comment,
+                            englishMode ? EnglishMelodyTerms : ChineseMelodyTerms,
+                            true));
             case ReleaseAudienceCommentPurpose.BeatReaction:
                 return !referencesLyrics && ContainsAny(comment,
                     englishMode ? EnglishBeatTerms : ChineseBeatTerms, true);
@@ -200,11 +251,66 @@ public static class ReleaseAudienceCommentPolicy
                 return !referencesLyrics && ContainsAny(comment,
                     englishMode ? EnglishPreviousPurposeTerms :
                         ChinesePreviousPurposeTerms, true);
+            case ReleaseAudienceCommentPurpose.HookReaction:
+                return !referencesLyrics && ContainsAny(comment,
+                    englishMode ? new[] { "hook", "chorus", "loop", "stuck", "head" }
+                        : new[] { "Hook", "hook", "副歌", "循环", "脑子", "记住" }, true);
+            case ReleaseAudienceCommentPurpose.MixReaction:
+                return !referencesLyrics && ContainsAny(comment,
+                    englishMode ? new[] { "mix", "layer", "loud", "compressed", "space", "crowded" }
+                        : new[] { "混音", "层", "响", "压", "空间", "挤", "撞" }, true);
+            case ReleaseAudienceCommentPurpose.WeirdSoundReaction:
+                return !referencesLyrics && ContainsAny(comment,
+                    englishMode ? new[] { "sound", "voice", "vocal", "weird", "noise", "sample" }
+                        : new[] { "声音", "人声", "怪", "动静", "什么鬼", "Sample", "sample" }, true);
             default:
-                // Only the dedicated lyric seat may quote or paraphrase the
-                // recording. This prevents six personas from restating the
-                // same analysis in different usernames.
+                // A non-lyric compatibility check may not smuggle lyric text
+                // into an unrelated subject. Topic-driven lyric perspectives
+                // do not use this legacy purpose validator.
                 return !referencesLyrics;
+        }
+    }
+
+    public static bool IsReactionCompatible(AudienceReactionType reaction,
+        string comment, bool englishMode)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        switch (reaction)
+        {
+            case AudienceReactionType.Confused:
+                return ContainsAny(comment, englishMode
+                    ? new[] { "what", "don't get", "confused", "???", "wait" }
+                    : new[] { "什么", "没懂", "看不懂", "？？", "等等" }, true);
+            case AudienceReactionType.Surprised:
+                return ContainsAny(comment, englishMode
+                    ? new[] { "wait", "whoa", "actually", "suddenly", "where" }
+                    : new[] { "等等", "居然", "突然", "这下", "哪来", "有点",
+                        "那一下", "一进来", "一出来", "抓住", "感觉" }, true);
+            case AudienceReactionType.Impressed:
+                return ContainsAny(comment, englishMode
+                    ? new[] { "hard", "solid", "clean", "good", "something", "works", "bold" }
+                    : new[] { "狠", "稳", "顺", "舒服", "有东西", "可以", "真行", "大胆" }, true);
+            case AudienceReactionType.Laughing:
+                return ContainsAny(comment, englishMode
+                    ? new[] { "lol", "lmao", "bro", "😭", "funny", "joke" }
+                    : new[] { "笑", "哥们", "😭", "绷不住", "节目效果" }, true);
+            case AudienceReactionType.Addicted:
+                return ContainsAny(comment, englishMode
+                    ? new[] { "again", "loop", "stuck", "replay", "listen" }
+                    : new[] { "又听", "循环", "上头", "遍", "脑子", "重播" }, true);
+            case AudienceReactionType.Defensive:
+                return ContainsAny(comment, englishMode
+                    ? EnglishFanPurposeTerms : ChineseFanPurposeTerms, true);
+            case AudienceReactionType.Critical:
+                return ContainsAny(comment, englishMode
+                    ? new[] { "bad", "nah", "why", "needed", "again", "fighting", "miss" }
+                    : new[] { "不好", "不行", "真觉得", "重录", "还差", "打架", "没跟上", "太", "抢" }, true);
+            case AudienceReactionType.Curious:
+                return ContainsAny(comment, englishMode
+                    ? new[] { "what", "who", "how", "where", "need to know", "anyone", "?" }
+                    : new[] { "什么", "谁", "怎么", "哪", "想知道", "有人", "一个人", "吗", "？" }, true);
+            default:
+                return true;
         }
     }
 
@@ -216,6 +322,77 @@ public static class ReleaseAudienceCommentPolicy
             "没录人声", "麦没开", "没开麦", "没听见你", "空拍", "no vocal", "zero vocal",
             "without vocals", "no voice", "empty beat", "forgot to record", "mic wasn't on",
             "was there supposed to be a vocal" })
+            if (text.Contains(phrase)) return true;
+        return false;
+    }
+
+    public static bool RequiresAudibleVocal(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        var text = comment.ToLowerInvariant();
+        foreach (var phrase in new[]
+                 {
+                     "人声被盖", "盖住人声", "人声没位置", "人声没有位置",
+                     "人声得从", "人声和鼓打架", "人声跟鼓打架", "唱得",
+                     "唱法", "唱到", "人声一停", "鼓和人声", "人声形状",
+                     "人声拐", "人声总落", "人声的位置", "人声情绪",
+                     "flow", "delivery", "vocal is buried",
+                     "vocal gets buried", "vocal has no room",
+                     "vocal and drums are fighting", "vocal fights the beat",
+                     "voice is buried", "drums and vocal", "the vocal keeps",
+                     "when the vocal stops", "delivery keeps", "flow keeps"
+                 })
+            if (text.Contains(phrase)) return true;
+        return false;
+    }
+
+    public static bool DescribesBeatInternalCollision(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        var text = comment.ToLowerInvariant();
+        var hasDrum = text.Contains("kick") || text.Contains("snare") ||
+                      text.Contains("鼓") || text.Contains("底鼓") ||
+                      text.Contains("军鼓");
+        var hasOtherBeatLayer = text.Contains("bass") ||
+                                text.Contains("808") ||
+                                text.Contains("低频") ||
+                                text.Contains("sample") ||
+                                text.Contains("采样") ||
+                                text.Contains("伴奏");
+        return hasDrum && hasOtherBeatLayer ||
+               text.Contains("伴奏声部") ||
+               text.Contains("两层伴奏") ||
+               text.Contains("instrumental layer");
+    }
+
+    public static bool ClaimsUnverifiedMissingVocalCause(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        var text = comment.ToLowerInvariant();
+        foreach (var phrase in new[]
+                 {
+                     "忘记录音", "忘了录", "录音没录进去", "麦克风坏",
+                     "麦坏了", "麦没开", "没开麦", "forgot to record",
+                     "forgot the vocal", "mic wasn't on", "mic was not on",
+                     "broken mic", "microphone broke"
+                 })
+            if (text.Contains(phrase)) return true;
+        return false;
+    }
+
+    public static bool ClaimsUnverifiedLayerCollision(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        var text = comment.ToLowerInvariant();
+        foreach (var phrase in new[]
+                 {
+                     "几层声音", "所有声音都", "所有东西挤", "所有东西都挤",
+                     "每条轨", "互相抢空间", "都在抢空间", "一起往前挤",
+                     "several layers", "every layer", "all the sounds",
+                     "everything is crowded", "everything packed together",
+                     "fighting for space", "layers competing",
+                     "every track", "all fighting"
+                 })
             if (text.Contains(phrase)) return true;
         return false;
     }
@@ -271,7 +448,7 @@ public static class ReleaseAudienceCommentPolicy
     private static readonly string[] ChineseLyricTerms =
     {
         "歌词", "唱词", "韵脚", "押韵", "句尾", "句子", "字词", "一行",
-        "两行", "Punchline", "Bar"
+        "两行", "这句", "那句", "Punchline", "Bar"
     };
 
     private static readonly string[] EnglishLyricTerms =
@@ -293,13 +470,14 @@ public static class ReleaseAudienceCommentPolicy
     private static readonly string[] ChineseBeatTerms =
     {
         "Beat", "beat", "鼓", "Kick", "kick", "Snare", "snare", "Hi-Hat",
-        "hi-hat", "808", "低频", "鼓点", "底鼓", "军鼓", "空间"
+        "hi-hat", "808", "低频", "鼓点", "底鼓", "军鼓", "空间", "混音",
+        "层次", "压缩", "Sample", "sample"
     };
 
     private static readonly string[] EnglishBeatTerms =
     {
         "beat", "drum", "kick", "snare", "hi-hat", "808", "low end", "bass",
-        "production", "space"
+        "production", "space", "mix", "layer", "compressed", "sample"
     };
 
     private static readonly string[] ChineseMelodyTerms =
@@ -334,7 +512,8 @@ public static class ReleaseAudienceCommentPolicy
         bool producerBeatRelease)
     {
         if (!HasNaturalShape(comment, englishMode) ||
-            ContainsSystemLanguage(comment))
+            ContainsSystemLanguage(comment) ||
+            HasDanglingSongComparison(comment, englishMode))
             return false;
 
         var safeEvidence = lyricEvidence ?? string.Empty;
@@ -357,6 +536,35 @@ public static class ReleaseAudienceCommentPolicy
 
         return SpecialistStaysInLane(author, comment, englishMode,
             lyricEvidenceAllowed, producerBeatRelease);
+    }
+
+    private static bool HasDanglingSongComparison(string comment,
+        bool englishMode)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        var text = comment.Trim().ToLowerInvariant();
+        if (englishMode)
+        {
+            var englishPointsAtCurrentSong = text.Contains("than this song") ||
+                                             text.Contains("than this one") ||
+                                             text.Contains("still hits harder");
+            if (!englishPointsAtCurrentSong) return false;
+            return !ContainsAny(text, new[]
+            {
+                "last song", "last one", "previous song", "previous one",
+                "earlier song", "older song"
+            }, true);
+        }
+
+        var pointsAtCurrentSong = text.Contains("比这首") ||
+                                  text.StartsWith("还是比", StringComparison.Ordinal) ||
+                                  text.StartsWith("依然比", StringComparison.Ordinal);
+        if (!pointsAtCurrentSong) return false;
+        return !ContainsAny(text, new[]
+        {
+            "上一首", "前一首", "上首", "上次", "以前", "之前",
+            "旧作", "老歌", "《"
+        }, true);
     }
 
     private static bool HasNaturalShape(string comment, bool englishMode)
@@ -609,17 +817,6 @@ public static class ReleaseAudienceCommentPolicy
             }
         }
         return units;
-    }
-
-    private static void Shuffle<T>(List<T> values, Random random)
-    {
-        for (var index = values.Count - 1; index > 0; index--)
-        {
-            var swap = random.Next(index + 1);
-            var value = values[index];
-            values[index] = values[swap];
-            values[swap] = value;
-        }
     }
 
     private static bool ContainsAny(string value, string[] terms,

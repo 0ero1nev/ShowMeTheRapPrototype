@@ -13,7 +13,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private void PrepareChaosReactionRelease(MusicFileData master)
     {
-        if (master == null || master.type != MusicFileType.FullMix) return;
+        if (master == null || master.type != MusicFileType.FullMix ||
+            !ChaosReactionManager.ShouldUseSpecializedReaction(master.chaos))
+            return;
         try
         {
             var manager = ChaosReactionManager.Instance;
@@ -192,20 +194,41 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool TryPopulateChaosReactionComments()
     {
-        var profile = SelectedReleaseMusicFile()?.reactionProfile;
+        var selected = SelectedReleaseMusicFile();
+        if (selected == null ||
+            !ChaosReactionManager.ShouldUseSpecializedReaction(selected.chaos))
+            return false;
+        var profile = selected.reactionProfile;
         if (profile?.comments == null || profile.comments.Count == 0)
             return false;
-        releaseCommentTarget = profile.comments.Count;
-        foreach (var entry in profile.comments)
+        var validComments = profile.comments.Where(entry =>
+            entry != null && !string.IsNullOrWhiteSpace(entry.text)).ToList();
+        if (validComments.Count == 0)
+            return false;
+        // Older immutable snapshots predate template-id persistence. Remember
+        // their visible text when opened so the next release can still avoid
+        // repeating those comments.
+        ChaosReactionManager.Instance.Memory.RememberCommentSnapshot(profile);
+        ChaosReactionManager.Instance.Memory.Save(ChaosReactionMemoryPath());
+        releaseCommentTarget = validComments.Count;
+        TraceReleaseCommentHeader();
+        foreach (var entry in validComments)
         {
             liveCommentAuthors.Add(string.IsNullOrWhiteSpace(entry.username)
                 ? "@offline_user" : entry.username);
             liveCommentPersonas.Add(ChaosCommentPersona(entry.archetype));
-            liveComments.Add(entry.text ?? "");
-            liveCommentReplies.Add(entry.replies == null ? "" : string.Join(
-                "\n↳ ", entry.replies.Select(reply =>
-                    (string.IsNullOrWhiteSpace(reply.username) ? "@reply" : reply.username) +
-                    ": " + reply.text)));
+            liveComments.Add(entry.text.Trim());
+            liveCommentReplies.Add("");
+            var trace = SpecialEventTrace("ChaosReactionSnapshot", "mix",
+                "MusicFileData.reactionProfile.comments");
+            trace.releaseId = CurrentReleaseTraceId();
+            trace.chosenAccount = liveCommentAuthors[liveCommentAuthors.Count - 1];
+            trace.rawTemplate = entry.text.Trim();
+            trace.filledText = entry.text.Trim();
+            trace.finalText = entry.text.Trim();
+            liveCommentTraces.Add(trace);
+            occupiedDiscussionFamilies.Add("mix");
+            LogReleaseCommentTrace(trace, liveComments.Count - 1);
         }
         releaseCommentFirstVisible = 0;
         releaseAiCommentSlots = 0;

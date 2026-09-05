@@ -22,18 +22,19 @@ public static class BuildScript
         BuildPlayer("macOS-Intel", true);
     }
 
+    [MenuItem("Build/Rap Or Die/Windows itch.io Package")]
     public static void BuildWindows()
     {
         var scenes = new[] { "Assets/Scenes/ShowMeTheRapDemo.unity" };
         var projectRoot = Directory.GetParent(Application.dataPath).FullName;
-        var outputDir = Path.Combine(projectRoot, "Builds", "Windows-x64-FullAI");
+        var outputDir = Path.Combine(projectRoot, "Builds", "Windows");
         // A Windows player is a group of sibling files and directories. Clear
         // the previous group first so renamed Unity/Tuanjie binaries or stale
         // managed assemblies cannot leak into the new test package.
         if (Directory.Exists(outputDir))
             Directory.Delete(outputDir, true);
         Directory.CreateDirectory(outputDir);
-        var path = Path.Combine(outputDir, "RapOrDie.exe");
+        var path = Path.Combine(outputDir, "RAP OR DIE.exe");
 
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone,
             ScriptingImplementation.Mono2x);
@@ -43,39 +44,34 @@ public static class BuildScript
             throw new BuildFailedException(
                 $"Windows x64 build failed: {report.summary.result} ({report.summary.totalErrors} errors)");
 
-        BundleWindowsAi(outputDir);
-        File.WriteAllText(Path.Combine(outputDir, "README.txt"),
-            "RapOrDie - Windows x64 private test build\r\n\r\n" +
-            "Double-click RapOrDie.exe to play.\r\n" +
-            "Keep RapOrDie.exe, RapOrDie_Data, MonoBleedingEdge and AI in the same folder.\r\n" +
-            "The first AI comment may take longer while the local model starts.\r\n");
+        RemoveDebugInformationDirectories(outputDir);
+        BundleWindowsRuntime(outputDir);
         Debug.Log($"Windows build complete: {path} ({report.summary.totalSize} bytes)");
     }
 
-    private static void BuildPlayer(string outputFolder, bool intelAi)
+    private static void BuildPlayer(string outputFolder, bool intelRuntime)
     {
         var scenes = new[] { "Assets/Scenes/ShowMeTheRapDemo.unity" };
         var projectRoot = Directory.GetParent(Application.dataPath).FullName;
         var outputDir = Path.Combine(projectRoot, "Builds", outputFolder);
+        if (Directory.Exists(outputDir))
+            Directory.Delete(outputDir, true);
         Directory.CreateDirectory(outputDir);
-        var path = Path.Combine(outputDir, "RapOrDie.app");
-        // BuildPipeline overwrites known files but can leave stale executables
-        // and resources from an older player name. Always produce a clean app.
-        if (Directory.Exists(path))
-            Directory.Delete(path, true);
+        var path = Path.Combine(outputDir, "RAP OR DIE.app");
         var report = BuildPipeline.BuildPlayer(
             scenes, path, BuildTarget.StandaloneOSX, BuildOptions.None);
         if (report.summary.result != BuildResult.Succeeded)
             throw new BuildFailedException(
                 $"macOS build failed: {report.summary.result} ({report.summary.totalErrors} errors)");
-        if (intelAi)
-            BundleIntelAi(path);
+        RemoveDebugInformationDirectories(outputDir);
+        if (intelRuntime)
+            BundleIntelRuntime(path);
         else
-            BundleLocalAi(path);
+            BundleLocalRuntime(path);
         Debug.Log($"Build complete: {path} ({report.summary.totalSize} bytes)");
     }
 
-    private static void BundleIntelAi(string appPath)
+    private static void BundleIntelRuntime(string appPath)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         // The optional Signalsmith plug-in currently ships as ARM64 only.
@@ -86,12 +82,12 @@ public static class BuildScript
         if (File.Exists(armOnlySignalsmith))
             File.Delete(armOnlySignalsmith);
         var resources = Path.Combine(appPath, "Contents", "Resources");
-        var aiRoot = Path.Combine(resources, "AI");
-        if (Directory.Exists(aiRoot))
-            Directory.Delete(aiRoot, true);
-        Directory.CreateDirectory(aiRoot);
+        var runtimeRoot = Path.Combine(resources, "Runtime");
+        if (Directory.Exists(runtimeRoot))
+            Directory.Delete(runtimeRoot, true);
+        Directory.CreateDirectory(runtimeRoot);
 
-        var whisperRoot = Path.Combine(aiRoot, "Whisper");
+        var whisperRoot = Path.Combine(runtimeRoot, "Whisper");
         CopyDirectory(Path.Combine(home, ".rapordie-ai", "whisper-x86_64"),
             whisperRoot);
         var whisperModels = Path.Combine(whisperRoot, "models");
@@ -103,14 +99,14 @@ public static class BuildScript
             Path.Combine(sourceWhisperModels, "ggml-large-v3-turbo.bin"),
             Path.Combine(whisperModels, "ggml-large-v3-turbo.bin"));
 
-        var ollamaRoot = Path.Combine(aiRoot, "Ollama");
+        var ollamaRoot = Path.Combine(runtimeRoot, "Ollama");
         var ollamaModels = Path.Combine(ollamaRoot, "models");
         Directory.CreateDirectory(ollamaModels);
         CopyDirectory("/Applications/Ollama.app/Contents/Resources", ollamaRoot);
         CopyOllamaCommentModel(home, ollamaModels);
 
-        File.WriteAllText(Path.Combine(aiRoot, "THIRD_PARTY_NOTICES.txt"),
-            "RapOrDie private Intel test AI bundle\n\n" +
+        File.WriteAllText(Path.Combine(runtimeRoot, "THIRD_PARTY_NOTICES.txt"),
+            "RapOrDie private Intel test runtime bundle\n\n" +
             "Whisper and whisper.cpp are licensed under the MIT License. https://github.com/ggml-org/whisper.cpp\n" +
             "Qwen2.5-1.5B-Instruct is licensed under Apache License 2.0.\n" +
             "Qwen copyright Alibaba Cloud. https://github.com/QwenLM\n" +
@@ -118,15 +114,15 @@ public static class BuildScript
             "This package is for private testing; complete dependency notices must be audited before public distribution.\n");
     }
 
-    private static void BundleWindowsAi(string outputDir)
+    private static void BundleWindowsRuntime(string outputDir)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var aiRoot = Path.Combine(outputDir, "AI");
-        if (Directory.Exists(aiRoot))
-            Directory.Delete(aiRoot, true);
-        Directory.CreateDirectory(aiRoot);
+        var runtimeRoot = Path.Combine(outputDir, "Runtime");
+        if (Directory.Exists(runtimeRoot))
+            Directory.Delete(runtimeRoot, true);
+        Directory.CreateDirectory(runtimeRoot);
 
-        var whisperRoot = Path.Combine(aiRoot, "Whisper");
+        var whisperRoot = Path.Combine(runtimeRoot, "Whisper");
         CopyDirectory(Path.Combine(home, ".rapordie-ai", "whisper-windows-x86_64"),
             whisperRoot);
         var whisperModels = Path.Combine(whisperRoot, "models");
@@ -138,15 +134,15 @@ public static class BuildScript
             Path.Combine(sourceWhisperModels, "ggml-large-v3-turbo.bin"),
             Path.Combine(whisperModels, "ggml-large-v3-turbo.bin"));
 
-        var ollamaRoot = Path.Combine(aiRoot, "Ollama");
+        var ollamaRoot = Path.Combine(runtimeRoot, "Ollama");
         CopyDirectory(Path.Combine(home, ".rapordie-ai", "ollama-windows-x86_64"),
             ollamaRoot);
         var ollamaModels = Path.Combine(ollamaRoot, "models");
         Directory.CreateDirectory(ollamaModels);
         CopyOllamaCommentModel(home, ollamaModels);
 
-        File.WriteAllText(Path.Combine(aiRoot, "THIRD_PARTY_NOTICES.txt"),
-            "RapOrDie private Windows x64 test AI bundle\r\n\r\n" +
+        File.WriteAllText(Path.Combine(runtimeRoot, "THIRD_PARTY_NOTICES.txt"),
+            "RapOrDie private Windows x64 test runtime bundle\r\n\r\n" +
             "Whisper and whisper.cpp are licensed under the MIT License. https://github.com/ggml-org/whisper.cpp\r\n" +
             "Qwen2.5-1.5B-Instruct is licensed under Apache License 2.0.\r\n" +
             "Qwen copyright Alibaba Cloud. https://github.com/QwenLM\r\n" +
@@ -154,20 +150,20 @@ public static class BuildScript
             "This package is for private testing; complete dependency notices must be audited before public distribution.\r\n");
     }
 
-    private static void BundleLocalAi(string appPath)
+    private static void BundleLocalRuntime(string appPath)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var resources = Path.Combine(appPath, "Contents", "Resources");
-        var aiRoot = Path.Combine(resources, "AI");
-        if (Directory.Exists(aiRoot))
-            Directory.Delete(aiRoot, true);
-        Directory.CreateDirectory(aiRoot);
+        var runtimeRoot = Path.Combine(resources, "Runtime");
+        if (Directory.Exists(runtimeRoot))
+            Directory.Delete(runtimeRoot, true);
+        Directory.CreateDirectory(runtimeRoot);
 
-        var qwenRoot = Path.Combine(aiRoot, "Qwen");
+        var qwenRoot = Path.Combine(runtimeRoot, "Qwen");
         Directory.CreateDirectory(qwenRoot);
         CopyDirectory(
             "/opt/homebrew/Caskroom/miniconda/base/envs/qwen3-asr",
-            Path.Combine(aiRoot, "QwenRuntime"));
+            Path.Combine(runtimeRoot, "QwenRuntime"));
         File.Copy(
             Path.Combine(Application.dataPath, "..", "Tools", "Qwen3ASRExperiment", "qwen3_asr_test.py"),
             Path.Combine(qwenRoot, "qwen3_asr_test.py"), true);
@@ -177,14 +173,14 @@ public static class BuildScript
         CopyDirectory(Path.Combine(qwenCache, "snapshots", revision),
             Path.Combine(qwenRoot, "Qwen3-ASR-0.6B-hf"));
 
-        var ollamaRoot = Path.Combine(aiRoot, "Ollama");
+        var ollamaRoot = Path.Combine(runtimeRoot, "Ollama");
         var ollamaModels = Path.Combine(ollamaRoot, "models");
         Directory.CreateDirectory(ollamaModels);
         CopyDirectory("/Applications/Ollama.app/Contents/Resources", ollamaRoot);
         CopyOllamaCommentModel(home, ollamaModels);
 
-        File.WriteAllText(Path.Combine(aiRoot, "THIRD_PARTY_NOTICES.txt"),
-            "RapOrDie private test AI bundle\n\n" +
+        File.WriteAllText(Path.Combine(runtimeRoot, "THIRD_PARTY_NOTICES.txt"),
+            "RapOrDie private test runtime bundle\n\n" +
             "Qwen3-ASR-0.6B-hf and Qwen2.5-1.5B-Instruct are licensed under Apache License 2.0.\n" +
             "Qwen copyright Alibaba Cloud. https://github.com/QwenLM\n" +
             "Ollama is licensed under the MIT License. https://github.com/ollama/ollama\n" +
@@ -215,15 +211,22 @@ public static class BuildScript
     private static void CopyFileCreatingDirectory(string source, string destination)
     {
         if (!File.Exists(source))
-            throw new BuildFailedException($"Required AI dependency is missing: {source}");
+            throw new BuildFailedException($"Required runtime dependency is missing: {source}");
         Directory.CreateDirectory(Path.GetDirectoryName(destination));
         File.Copy(source, destination, true);
+    }
+
+    private static void RemoveDebugInformationDirectories(string outputDir)
+    {
+        foreach (var directory in Directory.GetDirectories(outputDir,
+                     "*_BurstDebugInformation_DoNotShip", SearchOption.TopDirectoryOnly))
+            Directory.Delete(directory, true);
     }
 
     private static void CopyDirectory(string source, string destination)
     {
         if (!Directory.Exists(source))
-            throw new BuildFailedException($"Required AI directory is missing: {source}");
+            throw new BuildFailedException($"Required runtime directory is missing: {source}");
         Directory.CreateDirectory(destination);
         foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
             Directory.CreateDirectory(directory.Replace(source, destination));

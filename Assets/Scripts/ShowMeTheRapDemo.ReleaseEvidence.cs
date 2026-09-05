@@ -14,11 +14,22 @@ public sealed partial class ShowMeTheRapDemo
         ? ResolveMusicFileLyrics(ReleaseEvidenceMaster, false) : lyrics ?? "";
     private int ReleaseVocalContentMode => ReleaseEvidenceMaster != null
         ? PrimaryVocalTake(EnsureMusicVocalEvidence(ReleaseEvidenceMaster))?.contentMode ?? 0 : vocalContentMode;
-    private int ReleaseLyricScore => ReleaseEvidenceMaster != null
-        ? SavedLyricScore(EnsureMusicVocalEvidence(ReleaseEvidenceMaster), ReleaseLyricDraft)
-        : CurrentLyricDraftScore();
-    private bool ReleaseLyricScoreAvailable => !string.IsNullOrWhiteSpace(ReleaseLyricDraft) ||
-        !string.IsNullOrWhiteSpace(ReleaseTranscript);
+    private bool ReleaseUsesRecognizedLyricsOnly => freeSessionMode ||
+        ReleaseVocalContentMode == 2;
+    private string ReleaseLyricCommentText => ReleaseUsesRecognizedLyricsOnly
+        ? ReleaseTranscript ?? ""
+        : !string.IsNullOrWhiteSpace(ReleaseTranscript)
+            ? ReleaseTranscript : ReleaseLyricDraft ?? "";
+    private int ReleaseLyricScore => ReleaseUsesRecognizedLyricsOnly
+        ? ScoreSavedLyricText(ReleaseTranscript)
+        : ReleaseEvidenceMaster != null
+            ? SavedLyricScore(EnsureMusicVocalEvidence(ReleaseEvidenceMaster),
+                ReleaseLyricDraft)
+            : CurrentLyricDraftScore();
+    private bool ReleaseLyricScoreAvailable => ReleaseUsesRecognizedLyricsOnly
+        ? !string.IsNullOrWhiteSpace(ReleaseTranscript)
+        : !string.IsNullOrWhiteSpace(ReleaseLyricDraft) ||
+          !string.IsNullOrWhiteSpace(ReleaseTranscript);
     private string ReleaseLyricScoreLabel => string.IsNullOrWhiteSpace(ReleaseTranscript)
         ? SettingsText("词作", "WRITING") : SettingsText("歌词", "LYRICS");
 
@@ -59,6 +70,11 @@ public sealed partial class ShowMeTheRapDemo
     private MusicVocalEvidence CaptureVocalEvidence(string sourceId)
     {
         var kind = AnalyzeCurrentVocalTake(out var rms, out var activity);
+        var capturedLyricScore = vocalContentMode == 2
+            ? string.IsNullOrWhiteSpace(transcribedLyrics)
+                ? -1 : ScoreSavedLyricText(transcribedLyrics)
+            : string.IsNullOrWhiteSpace(lyrics)
+                ? -1 : CurrentLyricDraftScore();
         return new MusicVocalEvidence { version = 1, takes = new List<MusicVocalTake> {
             new MusicVocalTake { sourceId = sourceId, kind = ToReleaseVocalEvidence(kind),
                 rms = rms, activeRatio = activity, duration = vocalClip != null ? vocalClip.length : 0,
@@ -69,7 +85,7 @@ public sealed partial class ShowMeTheRapDemo
                 transcript = transcribedLyrics ?? "", draft = lyrics ?? "", contentMode = vocalContentMode,
                 accuracyAvailable = recordingLyricsAccuracyAvailable, accuracy = recordingLyricsAccuracyScore,
                 rhymeHits = flowRhymeHits, rhymeAccuracy = flowRhymeAccuracy,
-                lyricScore = string.IsNullOrWhiteSpace(lyrics) ? -1 : CurrentLyricDraftScore() }
+                lyricScore = capturedLyricScore }
         } };
     }
 
@@ -186,10 +202,23 @@ public sealed partial class ShowMeTheRapDemo
     private bool ReleaseHasMeasuredVocal => ReleaseEvidenceMaster == null ||
         PrimaryVocalTake(EnsureMusicVocalEvidence(ReleaseEvidenceMaster))?.measured == true;
 
+    private VocalProductionScoreData ReleaseAuthoredVocalProduction =>
+        ReleaseEvidenceMaster != null
+            ? EnsureVocalProductionScore(ReleaseEvidenceMaster) : null;
+
+    private bool ReleaseUsesAuthoredVocalScore => !ReleaseHasMeasuredVocal &&
+        ReleaseAuthoredVocalProduction != null &&
+        ReleaseAuthoredVocalProduction.vocalSourceCount > 0;
+
+    private string ReleaseVocalScoreHeading => ReleaseUsesAuthoredVocalScore
+        ? SettingsText("Vocal 素材评分", "VOCAL ASSET QUALITY")
+        : SettingsText("演唱特征评分", "VOCAL PERFORMANCE");
+
     // Audibility and a lyric sheet do not establish rhythm, timing or delivery.
     // The numeric release outcome may still drive distribution/rewards, but
     // cannot be presented as a complete assessment without these measurements.
-    private bool ReleaseOverallGradeAvailable => ReleaseHasMeasuredVocal;
+    private bool ReleaseOverallGradeAvailable => ReleaseHasMeasuredVocal ||
+                                                 ReleaseUsesAuthoredVocalScore;
     private int ReleaseOverallScore => ReleaseOverallGradeAvailable ? rating : -1;
     private string ReleaseOverallGradeNote => ReleaseOverallGradeAvailable ? "" : SettingsText(
         "暂无法评级\n缺少演唱评分记录", "NOT RATED\nVocal scores unavailable");
@@ -204,6 +233,17 @@ public sealed partial class ShowMeTheRapDemo
     private int ReleaseDisplayedVocalScore(int index)
     {
         if (index == 6) return ReleaseLyricScoreAvailable ? ReleaseLyricScore : -1;
+        if (ReleaseUsesAuthoredVocalScore)
+        {
+            var production = ReleaseAuthoredVocalProduction;
+            var authored = new[]
+            {
+                production.rhythm, production.beatFit, production.technical,
+                production.energy, production.pitch, production.content, 0,
+                production.total
+            };
+            return index >= 0 && index < authored.Length ? authored[index] : -1;
+        }
         if (ReleaseEvidenceMaster != null)
         {
             var take = PrimaryVocalTake(EnsureMusicVocalEvidence(ReleaseEvidenceMaster));
@@ -215,6 +255,27 @@ public sealed partial class ShowMeTheRapDemo
         var scores = new[] { recordingRhythmScore, recordingFlowScore, recordingTimingScore,
             recordingEnergyScore, recordingPronunciationScore, recordingEmotionScore, 0, recordingPerformanceScore };
         return scores[index];
+    }
+
+    private string ReleaseVocalMetricLabel(int index)
+    {
+        if (ReleaseUsesAuthoredVocalScore)
+        {
+            var labels = SettingsText(
+                "节奏|Beat适配|技术|能量|音准|有效内容|歌词|Vocal总分",
+                "RHYTHM|BEAT FIT|TECHNICAL|ENERGY|PITCH|CONTENT|LYRICS|VOCAL TOTAL")
+                .Split('|');
+            return index >= 0 && index < labels.Length ? labels[index] : "";
+        }
+        var performanceLabels = new[]
+        {
+            SettingsText("节奏", "RHYTHM"), SettingsText("FLOW", "FLOW"),
+            SettingsText("卡拍", "TIMING"), SettingsText("能量", "ENERGY"),
+            SettingsText("咬字", "PRONUNCIATION"), SettingsText("情绪", "EMOTION"),
+            ReleaseLyricScoreLabel, SettingsText("表现", "PERFORMANCE")
+        };
+        return index >= 0 && index < performanceLabels.Length
+            ? performanceLabels[index] : "";
     }
 
     private string UnknownVocalComment(CommentPersona persona)

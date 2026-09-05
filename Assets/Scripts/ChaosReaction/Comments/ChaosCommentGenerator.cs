@@ -19,7 +19,9 @@ public sealed class ChaosCommentGenerator
 
     public List<CommentEntry> Generate(ReleaseReactionProfile profile,
         ChaosAudioFeatureData features, ReleaseMemoryData previous,
-        int baseCommentCount, ReactionRandomContext random)
+        int baseCommentCount, ReactionRandomContext random,
+        ISet<string> recentTemplateIds = null,
+        ISet<string> recentCommentTexts = null)
     {
         var modifier = config.ForOutcome(profile.outcome);
         var multiplier = modifier?.commentMultiplier ?? 1f;
@@ -45,24 +47,45 @@ public sealed class ChaosCommentGenerator
             var archetype = makeCallback ? CommentArchetype.Callback :
                 PickArchetype(profile, modifier, random);
             var candidates = database.Candidates(archetype, features, profile);
+            if (makeCallback)
+            {
+                candidates = candidates.Where(template =>
+                    CallbackHasRequiredHistory(template, previous)).ToList();
+                if (candidates.Count == 0)
+                {
+                    makeCallback = false;
+                    archetype = PickArchetype(profile, modifier, random);
+                    candidates = database.Candidates(archetype, features,
+                        profile);
+                }
+            }
             if (candidates.Count == 0)
                 candidates = database.Candidates(CommentArchetype.Confused,
                     features, profile);
 
             var preferFeature = featureBudget > 0;
             var preferTheme = themeBudget > 0;
-            var filtered = candidates.Where(template =>
-                !usedTemplates.Contains(template.id) &&
-                (!preferFeature || HasFeatureRequirement(template.requirements)) &&
-                (!preferTheme || HasThemeRequirement(template.requirements))).ToList();
+            var filtered = FilterCandidates(candidates, usedTemplates,
+                recentTemplateIds, recentCommentTexts, preferFeature,
+                preferTheme, true);
             if (filtered.Count == 0 && preferFeature)
-                filtered = candidates.Where(template => !usedTemplates.Contains(template.id) &&
-                    HasFeatureRequirement(template.requirements)).ToList();
+                filtered = FilterCandidates(candidates, usedTemplates,
+                    recentTemplateIds, recentCommentTexts, true, false, true);
             if (filtered.Count == 0 && preferTheme)
-                filtered = candidates.Where(template => !usedTemplates.Contains(template.id) &&
-                    HasThemeRequirement(template.requirements)).ToList();
+                filtered = FilterCandidates(candidates, usedTemplates,
+                    recentTemplateIds, recentCommentTexts, false, true, true);
             if (filtered.Count == 0)
-                filtered = candidates.Where(template => !usedTemplates.Contains(template.id)).ToList();
+                filtered = FilterCandidates(candidates, usedTemplates,
+                    recentTemplateIds, recentCommentTexts, false, false, true);
+            // A recent template may be reused only after the current
+            // archetype has exhausted every fresh compatible alternative.
+            if (filtered.Count == 0)
+                filtered = FilterCandidates(candidates, usedTemplates,
+                    recentTemplateIds, recentCommentTexts, preferFeature,
+                    preferTheme, false);
+            if (filtered.Count == 0)
+                filtered = FilterCandidates(candidates, usedTemplates,
+                    recentTemplateIds, recentCommentTexts, false, false, false);
             if (filtered.Count == 0) filtered = candidates;
 
             var template = PickTemplate(filtered, random);
@@ -76,6 +99,7 @@ public sealed class ChaosCommentGenerator
             var entry = new CommentEntry
             {
                 id = id,
+                templateId = template.id,
                 archetype = archetype,
                 username = Username(index, random),
                 text = Expand(template.text, profile, features, previous, random),
@@ -88,8 +112,50 @@ public sealed class ChaosCommentGenerator
 
         if (level.threadChance > 0f && comments.Count > 0 &&
             random.Chance(level.threadChance))
-            AddThread(comments, profile, features, previous, random);
+            AddThread(comments, profile, features, previous, random,
+                recentTemplateIds, recentCommentTexts);
         return comments;
+    }
+
+    private static List<ChaosCommentTemplate> FilterCandidates(
+        IEnumerable<ChaosCommentTemplate> candidates,
+        ISet<string> usedTemplateIds, ISet<string> recentTemplateIds,
+        ISet<string> recentCommentTexts, bool requireFeature,
+        bool requireTheme, bool avoidRecent)
+    {
+        return candidates.Where(template =>
+            !usedTemplateIds.Contains(template.id) &&
+            (!requireFeature || HasFeatureRequirement(template.requirements)) &&
+            (!requireTheme || HasThemeRequirement(template.requirements)) &&
+            (!avoidRecent || !WasRecentlyUsed(template, recentTemplateIds,
+                recentCommentTexts))).ToList();
+    }
+
+    private static bool WasRecentlyUsed(ChaosCommentTemplate template,
+        ISet<string> recentTemplateIds, ISet<string> recentCommentTexts)
+    {
+        if (template == null) return false;
+        if (recentTemplateIds != null &&
+            recentTemplateIds.Contains(template.id)) return true;
+        if (recentCommentTexts == null || string.IsNullOrWhiteSpace(template.text))
+            return false;
+        var text = template.text.Trim();
+        return recentCommentTexts.Any(recent => string.Equals(
+            recent?.Trim(), text, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool CallbackHasRequiredHistory(
+        ChaosCommentTemplate template, ReleaseMemoryData previous)
+    {
+        if (template == null || previous == null) return false;
+        var text = template.text ?? "";
+        if (text.Contains("{fakeGenre}") &&
+            string.IsNullOrWhiteSpace(previous.fakeGenre)) return false;
+        if (text.Contains("{viralPhrase}") &&
+            string.IsNullOrWhiteSpace(previous.viralPhrase)) return false;
+        if (text.Contains("{previousSong}") &&
+            string.IsNullOrWhiteSpace(previous.displayTitle)) return false;
+        return true;
     }
 
     private CommentArchetype PickArchetype(ReleaseReactionProfile profile,
@@ -129,13 +195,22 @@ public sealed class ChaosCommentGenerator
 
     private void AddThread(List<CommentEntry> comments,
         ReleaseReactionProfile profile, ChaosAudioFeatureData features,
-        ReleaseMemoryData previous, ReactionRandomContext random)
+        ReleaseMemoryData previous, ReactionRandomContext random,
+        ISet<string> recentTemplateIds, ISet<string> recentCommentTexts)
     {
         var templates = database.ThreadCandidates(features, profile);
         if (templates.Count == 0) return;
-        var thread = random.Pick(templates);
+        var fresh = templates.Where(template =>
+            (recentTemplateIds == null ||
+             !recentTemplateIds.Contains("thread:" + template.id)) &&
+            (recentCommentTexts == null ||
+             !recentCommentTexts.Any(text => string.Equals(text?.Trim(),
+                 template.root?.Trim(), StringComparison.OrdinalIgnoreCase))))
+            .ToList();
+        var thread = random.Pick(fresh.Count > 0 ? fresh : templates);
         var rootIndex = random.Range(0, comments.Count);
         var root = comments[rootIndex];
+        root.templateId = "thread:" + thread.id;
         root.text = Expand(thread.root, profile, features, previous, random);
         root.replies.Clear();
         for (var index = 0; index < thread.replies.Count; index++)

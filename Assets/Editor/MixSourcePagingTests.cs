@@ -12,8 +12,8 @@ public sealed class MixSourcePagingTests
         (T)typeof(ShowMeTheRapDemo).GetMethod(name,
             BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, args);
 
-    [TestCase(true, "USE DEFAULT NAME")]
-    [TestCase(true, "使用默认名称")]
+    [TestCase(true, "CANCEL")]
+    [TestCase(true, "取消")]
     [TestCase(false, "CONFIRM NAME")]
     [TestCase(false, "确认名称")]
     public void NamingButtonsShowFullCaptionsWithPadding(bool useDefault, string label)
@@ -48,6 +48,55 @@ public sealed class MixSourcePagingTests
                 Assert.GreaterOrEqual(style.fontSize, 12);
             }
             Assert.AreEqual(18, original.fontSize, "Other buttons must keep their size.");
+        });
+    }
+
+    [Test]
+    public void CancelBeatNameReturnsToBeatMakerWithoutApplyingInput()
+    {
+        WithDemo(demo =>
+        {
+            var file = new MusicFileData
+            {
+                id = "beat_cancel_test",
+                displayName = "beat_01.wav",
+                type = MusicFileType.Beat
+            };
+            Set(demo, "stage", Enum.Parse(typeof(ShowMeTheRapDemo)
+                .GetField("stage", Private).FieldType, "Beat"));
+            Invoke(demo, "BeginMusicFileNaming", file, 1);
+            Assert.AreEqual("beat_01", Get<string>(demo,
+                "pendingMusicFileNameInput"));
+            Set(demo, "pendingMusicFileNameInput", "Discard This Name");
+
+            Invoke(demo, "CancelMusicFileNaming");
+
+            Assert.IsFalse((bool)Invoke(demo, "MusicFileNamingOpen"));
+            Assert.AreEqual("beat_01.wav", file.displayName);
+        });
+    }
+
+    [Test]
+    public void VocalNameCannotCommitBeforeFullTranscriptFinishes()
+    {
+        WithDemo(demo =>
+        {
+            var file = new MusicFileData
+            {
+                id = "vocal_wait_test",
+                displayName = "vocal_04.wav",
+                type = MusicFileType.Vocal
+            };
+            Invoke(demo, "BeginMusicFileNaming", file, 2);
+            Set(demo, "pendingMusicFileNameInput", "heartbreak_take");
+            Set(demo, "isTranscribing", true);
+
+            Invoke(demo, "CommitMusicFileName", false);
+
+            Assert.IsTrue((bool)Invoke(demo, "MusicFileNamingOpen"));
+            Assert.AreEqual("vocal_04.wav", file.displayName);
+            StringAssert.Contains("FULL-TAKE TRANSCRIPT",
+                Get<string>(demo, "status"));
         });
     }
 
@@ -116,10 +165,33 @@ public sealed class MixSourcePagingTests
     [TestCase(MusicFileType.Beat, 0)]
     [TestCase(MusicFileType.Vocal, 1)]
     [TestCase(MusicFileType.FullMix, 2)]
+    [TestCase(MusicFileType.SFX, 3)]
     [TestCase(MusicFileType.Adlib, -1)]
     public void DesktopIconsAndFiltersDoNotDependOnEnumOrdinals(MusicFileType type, int category)
     {
         Assert.AreEqual(category, Call<int>("MixDesktopFileCategory", type));
+    }
+
+    [Test]
+    public void DesktopSeparatesInsertSfxFromReplacementEffects()
+    {
+        var insert = new MusicFileData
+        {
+            id = "store_mixer_beat_12",
+            displayName = "What Ad-lib.wav",
+            type = MusicFileType.SFX
+        };
+        var replacement = new MusicFileData
+        {
+            id = "store_cat_vocalizer",
+            displayName = "Cat Vocalizer.effect",
+            type = MusicFileType.SFX
+        };
+
+        Assert.AreEqual(3,
+            Call<int>("MixDesktopFileCategoryForFile", insert));
+        Assert.AreEqual(4,
+            Call<int>("MixDesktopFileCategoryForFile", replacement));
     }
 
     [Test]

@@ -47,14 +47,52 @@ public sealed class TaskLyricRelevancePolicyTests
     }
 
     [Test]
-    public void MerelyRepeatingTheRequiredPhraseDoesNotEarnB()
+    public void RewrittenStillAliveStudioDraftDoesNotNeedTheLegacyPassword()
+    {
+        const string lyrics =
+            "This basement is still standing\n" +
+            "THE PAINT PEELS OFF THE WALL, but we don't fall\n" +
+            "IT DOES NOT MATTER IF THE SUN RISES TOMORROW, we'll give it our all\n" +
+            "They'll know we were here.";
+
+        Assert.That(TaskLyricRelevancePolicy.Score(0, lyrics),
+            Is.GreaterThanOrEqualTo(60));
+    }
+
+    [Test]
+    public void RewrittenStreetStoryStudioDraftDoesNotNeedTheLegacyPassword()
+    {
+        const string lyrics =
+            "那年地下室 灯光彻夜不灭\n" +
+            "那时候一到半夜，我们就开始写\n" +
+            "有些东西拆掉以后，这里的一切\n" +
+            "可我们从来没变";
+
+        Assert.That(TaskLyricRelevancePolicy.Score(1, lyrics),
+            Is.GreaterThanOrEqualTo(60));
+    }
+
+    [Test]
+    public void CompletedRecordingUsesRecognizedLyricsForTaskScoring()
+    {
+        const string transcript = "The basement is still standing";
+        const string draft = "The label is still alive";
+
+        Assert.That(TaskLyricRelevancePolicy.ScoringText(
+            transcript, draft, true), Is.EqualTo(transcript));
+        Assert.That(TaskLyricRelevancePolicy.ScoringText(
+            transcript, draft, false), Is.EqualTo(transcript));
+    }
+
+    [Test]
+    public void MerelyRepeatingTheCoreIdeaDoesNotEarnB()
     {
         var relevance = TaskLyricRelevancePolicy.Score(0,
             "还活着 还活着 还活着");
 
-        Assert.That(relevance, Is.EqualTo(40));
+        Assert.That(relevance, Is.EqualTo(22));
         Assert.That(TaskLyricRelevancePolicy.ApplyToTaskRating(100, relevance),
-            Is.EqualTo(57));
+            Is.EqualTo(49));
     }
 
     [Test]
@@ -130,5 +168,43 @@ public sealed class TaskLyricRelevancePolicyTests
 
         StringAssert.Contains("key by the door", excerpt);
         StringAssert.DoesNotContain("traces left behind", excerpt);
+    }
+
+    [Test]
+    public void SavedGuidedTakeScoresTheRecognizedPerformanceInsteadOfNotebookText()
+    {
+        const string badTranscript = "要去把 doors 丢。";
+        const string savedDraft =
+            "Your key by the door still waits every night\n" +
+            "I TRIED TO PUT IT AWAY SO MANY TIMES, BUT said goodbye.\n" +
+            "IF I REALLY RUN INTO YOU SOMEDAY, it never feels right.\n" +
+            "said goodbye.";
+
+        var scoringText = TaskLyricRelevancePolicy.ScoringText(
+            badTranscript, savedDraft, true);
+
+        Assert.AreEqual(badTranscript, scoringText);
+        Assert.That(TaskLyricRelevancePolicy.Score(3, scoringText),
+            Is.LessThan(40));
+    }
+
+    [Test]
+    public void StillAliveGuidedChoicesAreJudgedAsACompleteOnBriefVerse()
+    {
+        const string recognizedLyrics =
+            "这个地下室还没有倒下\n" +
+            "我们继续创作\n" +
+            "他们说我们完了\n" +
+            "我们还在";
+
+        Assert.That(TaskLyricRelevancePolicy.Score(0, recognizedLyrics),
+            Is.GreaterThanOrEqualTo(75));
+    }
+
+    [Test]
+    public void OneGenericGoodbyeDoesNotPassTheHeartbreakBrief()
+    {
+        Assert.That(TaskLyricRelevancePolicy.Score(3,
+            "I said goodbye and went to buy noodles"), Is.LessThan(40));
     }
 }

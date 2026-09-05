@@ -15,25 +15,79 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool EmoRapBeatTaskActive => emoBoyRequest.accepted && !emoBoyRequest.beatCompleted;
     private string EmoRapBrief => SettingsText("吉他 / 情绪 / 808 · Emo Rap",
-        "Guitar / Emotional / 808 / Emo Rap");
+        "Guitar / Emotion / 808s · Emo Rap");
+    private string EmoRapNewRequestSummary => SettingsText(
+        "老客户。新阶段。\n", "Returning client. New phase.\n") + EmoRapBrief;
 
-    private EmoBoyBeatReactionTier CurrentEmoBoyBeatReactionTier() =>
-        (EmoBoyBeatReactionTier)Mathf.Clamp(
-            emoBoyRequest.beatReactionTier, 0, 3);
+#if UNITY_EDITOR
+    // Editor-only shortcut for repeatedly testing the chapter-two request.
+    // Internal progression and player builds continue to use the authored
+    // post-stream unlock path.
+    private static readonly bool DebugTriggerReturningClientOnChapterTwoClick = false;
+    private int returningClientDebugPhoneReopenFrame = -1;
 
-    private bool EmoBoyBeatReactionOpeningComplete =>
-        emoBoyRequest.beatCompleted &&
-        emoBoyRequest.beatReactionRevealCount >=
-        EmoBoyBeatReactionDialogue.Opening(
-            CurrentEmoBoyBeatReactionTier()).Length;
+    private bool TryTriggerReturningClientOnChapterTwoClick()
+    {
+        if (!DebugTriggerReturningClientOnChapterTwoClick) return false;
 
-    private bool EmoBoyBeatReactionResponseComplete =>
-        emoBoyRequest.beatCompleted &&
-        emoBoyRequest.beatReactionChoice >= 0 &&
-        emoBoyRequest.beatReactionResponseRevealCount >=
-        EmoBoyBeatReactionDialogue.Response(
-            CurrentEmoBoyBeatReactionTier(),
-            emoBoyRequest.beatReactionChoice).Length;
+        emoBoyRequest = new EmoBoyRequestState { unlocked = true };
+        emoBoyRequest.CaptureStreamContext(
+            viralChallengeRecord != null ? viralChallengeRecord.peakViewers : 0,
+            viralChallengeRecord != null ? viralChallengeRecord.challengeType : "",
+            viralHype);
+
+        // A fresh editor career can enter chapter two through the map shortcut.
+        // Seed a complete, valid chapter-one transcript so the returning-client
+        // exchange still appears as one continuous conversation.
+        heartbreakDialogueStep = 3;
+        for (var step = 0; step < heartbreakDialogueChoices.Length; step++)
+            heartbreakDialogueChoices[step] = 0;
+        heartbreakDialogueRevealCount = HeartbreakResponseLines(2, 0).Count;
+        heartbreakDialogueNextRevealAt = Time.unscaledTime;
+
+        internetStudioIntroSeen = true;
+        internetStudioIntroActive = false;
+        internetStudioActive = false;
+        OpenReturningClientDebugConversation();
+        // The map hotspot is handled late in the IMGUI pass. Reassert the
+        // conversation on the next rendered frame so the map-closing click or
+        // another hub control cannot immediately replace the phone state.
+        returningClientDebugPhoneReopenFrame = Time.frameCount + 1;
+        emoBoyRequest.unread = false;
+        listenerContactNew = false;
+        taskUnread = AnyPhoneMessageUnread();
+        contactsUnread = taskUnread;
+        phoneNotificationWasPending = false;
+        status = SettingsText(
+            "第二章任务调试已触发 · @凌晨两点在线回来了",
+            "CHAPTER TWO REQUEST DEBUG · @OnlineAt2AM IS BACK");
+        Debug.Log("[DEBUG] Returning-client request triggered from chapter two.");
+        return true;
+    }
+
+    private void OpenReturningClientDebugConversation()
+    {
+        phoneOpen = true;
+        phoneAppPage = 4;
+        selectedPublisher = ListenerContactIndex;
+        phoneScroll = new Vector2(0f, 99999f);
+        phoneMessagePopupActive = false;
+        storeOpen = false;
+        notebookOpen = false;
+        microphoneInspectOpen = false;
+        settingsOpen = false;
+        cityMapOpen = false;
+    }
+
+    private void ReopenReturningClientDebugConversationIfReady()
+    {
+        if (returningClientDebugPhoneReopenFrame < 0 ||
+            Time.frameCount < returningClientDebugPhoneReopenFrame) return;
+        returningClientDebugPhoneReopenFrame = -1;
+        OpenReturningClientDebugConversation();
+        Debug.Log("[DEBUG] Returning-client conversation opened on the next frame.");
+    }
+#endif
 
     private void UnlockEmoBoyAfterStream()
     {
@@ -52,13 +106,11 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private string EmoBoyMessagePreview() => emoBoyRequest.beatCompleted
-        ? SettingsText(EmoBoyBeatReactionDialogue.PreviewChinese(
-                CurrentEmoBoyBeatReactionTier()),
-            EmoBoyBeatReactionDialogue.PreviewEnglish(
-                CurrentEmoBoyBeatReactionTier()))
+        ? SettingsText("对对对 · 就是这个", "yes yes yes · that's the one")
         : emoBoyRequest.LatestRevision != null ? SettingsText("改改发我 · EMO RAP", "tweak it and send it back · EMO RAP")
         : emoBoyRequest.accepted ? "EMO RAP · " + EmoRapBrief
-        : SettingsText("刚看了你直播 · 那个beat挺狠的", "saw ur stream earlier · that beat was hard");
+        : SettingsText("刚看了你直播 · 最后那个 beat 挺狠的",
+            "just watched your stream · that last beat went hard");
 
     private void MarkEmoBoyContactRead()
     {
@@ -78,7 +130,7 @@ public sealed partial class ShowMeTheRapDemo
         UpdateEmoBoyDialogueReveal();
         var conversation = BuildEmoBoyConversation();
         DrawPhoneBranchTranscript(phone, contentX, contentWidth, conversation,
-            EmoBoyContactIndex);
+            ListenerContactIndex);
         if (EmoBoyResponsePending())
         {
             DrawPhoneTypingIndicator(new Rect(contentX, phone.y + 489f,
@@ -86,22 +138,11 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
 
-        var beatReactionChoicePending = emoBoyRequest.beatCompleted &&
-            EmoBoyBeatReactionOpeningComplete &&
-            emoBoyRequest.beatReactionChoice < 0;
         var choiceStep = emoBoyRequest.beatCompleted
-            ? EmoBoyBeatReactionResponseComplete &&
-              emoBoyRequest.completionRevealCount >=
-              EmoBoyDialogue.Completion(emoBoyRequest.vocalOffered).Length &&
-              emoBoyRequest.vocalOffered && emoBoyRequest.vocalChoice < 0
-                ? 5 : -1
-            : emoBoyRequest.step < EmoBoyDialogue.ChoiceCount
-                ? emoBoyRequest.step : -1;
+            ? (emoBoyRequest.vocalOffered && emoBoyRequest.vocalChoice < 0 ? 5 : -1)
+            : emoBoyRequest.step < EmoBoyDialogue.ChoiceCount ? emoBoyRequest.step : -1;
         var revision = emoBoyRequest.ActiveRevision;
-        var options = beatReactionChoicePending
-            ? EmoBoyBeatReactionDialogue.Options(
-                CurrentEmoBoyBeatReactionTier())
-            : revision != null && revision.choice < 0
+        var options = revision != null && revision.choice < 0
             ? EmoBoyDialogue.RevisionOptions(revision.review.Reason)
             : EmoBoyDialogue.Options(choiceStep);
         if (options.Length > 0)
@@ -124,7 +165,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private List<DjMikeChatLine> BuildEmoBoyConversation()
     {
-        var result = new List<DjMikeChatLine>();
+        // This is one returning-client thread. Preserve the entire chapter-one
+        // HEARTBREAK exchange above the new chapter-two conversation.
+        var result = BuildHeartbreakConversation();
         AddEmoBoyLines(result, EmoBoyDialogue.Opening(),
             emoBoyRequest.step == 0 ? emoBoyRequest.revealCount : int.MaxValue);
         for (var step = 0; step < emoBoyRequest.step; step++)
@@ -147,21 +190,7 @@ public sealed partial class ShowMeTheRapDemo
         if (!string.IsNullOrEmpty(emoBoyRequest.submittedFileName))
             result.Add(new DjMikeChatLine { mine = true,
                 text = SettingsText("已上传：", "UPLOADED: ") + emoBoyRequest.submittedFileName });
-        var reactionTier = CurrentEmoBoyBeatReactionTier();
-        AddEmoBoyLines(result, EmoBoyBeatReactionDialogue.Opening(reactionTier),
-            emoBoyRequest.beatReactionRevealCount);
-        if (emoBoyRequest.beatReactionChoice < 0) return result;
-        AddEmoBoyLines(result, new[]
-        {
-            EmoBoyBeatReactionDialogue.Options(reactionTier)
-                [emoBoyRequest.beatReactionChoice]
-        }, 1);
-        AddEmoBoyLines(result, EmoBoyBeatReactionDialogue.Response(
-                reactionTier, emoBoyRequest.beatReactionChoice),
-            emoBoyRequest.beatReactionResponseRevealCount);
-        if (!EmoBoyBeatReactionResponseComplete) return result;
-        AddEmoBoyLines(result,
-            EmoBoyDialogue.Completion(emoBoyRequest.vocalOffered),
+        AddEmoBoyLines(result, EmoBoyDialogue.Completion(emoBoyRequest.vocalOffered),
             emoBoyRequest.completionRevealCount);
         if (emoBoyRequest.vocalChoice >= 0)
         {
@@ -184,64 +213,26 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (emoBoyRequest.ActiveRevision != null) return emoBoyRequest.ActiveRevision.CurrentLines();
         if (!emoBoyRequest.beatCompleted) return emoBoyRequest.CurrentLines();
-        var tier = CurrentEmoBoyBeatReactionTier();
-        if (!EmoBoyBeatReactionOpeningComplete)
-            return EmoBoyBeatReactionDialogue.Opening(tier);
-        if (emoBoyRequest.beatReactionChoice >= 0 &&
-            !EmoBoyBeatReactionResponseComplete)
-            return EmoBoyBeatReactionDialogue.Response(tier,
-                emoBoyRequest.beatReactionChoice);
-        if (EmoBoyBeatReactionResponseComplete &&
-            emoBoyRequest.completionRevealCount <
-            EmoBoyDialogue.Completion(emoBoyRequest.vocalOffered).Length)
-            return EmoBoyDialogue.Completion(emoBoyRequest.vocalOffered);
-        return emoBoyRequest.vocalChoice >= 0
-            ? EmoBoyDialogue.Response(5, emoBoyRequest.vocalChoice)
-            : System.Array.Empty<EmoBoyDialogue.Line>();
+        return emoBoyRequest.vocalChoice < 0
+            ? EmoBoyDialogue.Completion(emoBoyRequest.vocalOffered)
+            : EmoBoyDialogue.Response(5, emoBoyRequest.vocalChoice);
     }
 
     private int EmoBoyRevealCount => emoBoyRequest.ActiveRevision != null
         ? emoBoyRequest.ActiveRevision.RevealCount : !emoBoyRequest.beatCompleted
-        ? emoBoyRequest.revealCount : !EmoBoyBeatReactionOpeningComplete
-        ? emoBoyRequest.beatReactionRevealCount
-        : emoBoyRequest.beatReactionChoice >= 0 &&
-          !EmoBoyBeatReactionResponseComplete
-            ? emoBoyRequest.beatReactionResponseRevealCount
-            : EmoBoyBeatReactionResponseComplete &&
-              emoBoyRequest.completionRevealCount <
-              EmoBoyDialogue.Completion(emoBoyRequest.vocalOffered).Length
-                ? emoBoyRequest.completionRevealCount
-                : emoBoyRequest.vocalChoice >= 0
-                    ? emoBoyRequest.vocalRevealCount : 0;
+        ? emoBoyRequest.revealCount : emoBoyRequest.vocalChoice < 0
+        ? emoBoyRequest.completionRevealCount : emoBoyRequest.vocalRevealCount;
 
-    private bool EmoBoyResponsePending()
-    {
-        var lines = CurrentEmoBoyRevealLines();
-        return lines.Length > 0 && EmoBoyRevealCount < lines.Length;
-    }
+    private bool EmoBoyResponsePending() => EmoBoyRevealCount < CurrentEmoBoyRevealLines().Length;
 
     private void SelectEmoBoyReply(int choice)
     {
         if (choice < 0 || choice > 2 || EmoBoyResponsePending()) return;
         if (emoBoyRequest.beatCompleted)
         {
-            if (EmoBoyBeatReactionOpeningComplete &&
-                emoBoyRequest.beatReactionChoice < 0)
-            {
-                emoBoyRequest.beatReactionChoice = choice;
-                emoBoyRequest.beatReactionResponseRevealCount = 0;
-            }
-            else
-            {
-                if (!EmoBoyBeatReactionResponseComplete ||
-                    emoBoyRequest.completionRevealCount <
-                    EmoBoyDialogue.Completion(
-                        emoBoyRequest.vocalOffered).Length ||
-                    !emoBoyRequest.vocalOffered ||
-                    emoBoyRequest.vocalChoice >= 0) return;
-                emoBoyRequest.vocalChoice = choice;
-                emoBoyRequest.vocalRevealCount = 0;
-            }
+            if (!emoBoyRequest.vocalOffered || emoBoyRequest.vocalChoice >= 0) return;
+            emoBoyRequest.vocalChoice = choice;
+            emoBoyRequest.vocalRevealCount = 0;
         }
         else if (emoBoyRequest.ActiveRevision != null)
         {
@@ -267,14 +258,7 @@ public sealed partial class ShowMeTheRapDemo
             else revision.responseRevealCount++;
         }
         else if (!emoBoyRequest.beatCompleted) emoBoyRequest.revealCount++;
-        else if (!EmoBoyBeatReactionOpeningComplete)
-            emoBoyRequest.beatReactionRevealCount++;
-        else if (!EmoBoyBeatReactionResponseComplete)
-            emoBoyRequest.beatReactionResponseRevealCount++;
-        else if (emoBoyRequest.completionRevealCount <
-                 EmoBoyDialogue.Completion(
-                     emoBoyRequest.vocalOffered).Length)
-            emoBoyRequest.completionRevealCount++;
+        else if (emoBoyRequest.vocalChoice < 0) emoBoyRequest.completionRevealCount++;
         else emoBoyRequest.vocalRevealCount++;
         var lines = CurrentEmoBoyRevealLines();
         var next = EmoBoyRevealCount;
@@ -282,9 +266,7 @@ public sealed partial class ShowMeTheRapDemo
         PlayReleaseSfx(releaseTickClip, 1f, .30f);
         if (!EmoBoyResponsePending())
         {
-            if (emoBoyRequest.beatCompleted &&
-                EmoBoyBeatReactionResponseComplete &&
-                emoBoyRequest.vocalChoice >= 0)
+            if (emoBoyRequest.beatCompleted && emoBoyRequest.vocalChoice >= 0)
                 ReceiveEmoBoyVocal();
             SaveCareerProgress();
         }
@@ -333,7 +315,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         var review = emoBoyRequest.beatCompleted ? new EmoRapBeatReview {
             guitar = true, emotion = true, bass = true } : emoBoyRequest.LatestRevision?.review;
-        if (review == null) return EmoRapBrief;
+        if (review == null) return EmoRapNewRequestSummary;
         return SettingsText("吉他", "GUITAR") + (review.guitar ? " ✓" : " ···") + " / " +
             SettingsText("情绪", "EMOTION") + (review.emotion ? " ✓" : " ···") + " / 808" +
             (review.bass ? " ✓" : " ···") +
@@ -479,26 +461,26 @@ public sealed partial class ShowMeTheRapDemo
         }
         var review = EmoRapBeatPolicy.Evaluate(file);
         if (!EmoRapUploadHasAudio(file.clip)) review = new EmoRapBeatReview();
-        var reactionTier = EmoBoyBeatReactionPolicy.Evaluate(file);
-        var completed = EmoBoyBeatReactionPolicy.CanComplete(review,
-            reactionTier);
-        if (completed)
+        if (review.Accepted)
         {
-            if (!emoBoyRequest.CompleteBeat(file.id, file.displayName,
-                    reactionTier)) return false;
+            if (!emoBoyRequest.CompleteBeat(file.id, file.displayName)) return false;
         }
         else if (!emoBoyRequest.RequestRevision(file.id, file.displayName, review)) return false;
         CloseEmoRapUploadPicker();
         phoneScroll = new Vector2(0f, 99999f);
         // Only offer a playable recording. Do not fabricate a vocal from an
         // unrelated sample when the authored asset has not been supplied yet.
-        emoBoyRequest.vocalOffered = completed &&
+        emoBoyRequest.vocalOffered = review.Accepted &&
             Resources.Load<AudioClip>(EmoBoyDialogue.VocalResourcePath) != null;
         emoBoyNextRevealAt = Time.unscaledTime + .62f;
         NotifyEmoBoyMessage();
-        studioToast = completed
-            ? SettingsText("EMO RAP 已交付 · 心碎到永久发来了消息", "EMO RAP DELIVERED · NEW MESSAGE FROM xXemo4everXx")
-            : SettingsText("EmoBoy 听完了 · 看看他的修改意见", "EMOBOY LISTENED · CHECK HIS FEEDBACK");
+        if (review.Accepted)
+            UnlockNovaRadioStory();
+        studioToast = review.Accepted
+            ? SettingsText("EMO RAP 已交付 · 收到两条新消息",
+                "EMO RAP DELIVERED · TWO NEW MESSAGES")
+            : SettingsText("@凌晨两点在线听完了 · 看看他的修改意见",
+                "@OnlineAt2AM LISTENED · CHECK HIS FEEDBACK");
         studioToastUntil = Time.unscaledTime + 3.4f;
         status = studioToast;
         SaveCareerProgress();

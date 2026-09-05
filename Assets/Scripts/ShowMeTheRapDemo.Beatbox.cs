@@ -104,11 +104,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "先听听这首歌要往哪里走。别急着填满，先找到节奏的重心。";
     private int beatBossReactionGeneration;
     private UnityWebRequest beatBossActiveRequest;
-    private string beatBossAiTrace = "AI // IDLE";
+    private string beatBossAiTrace = "BOSS // IDLE";
     private readonly Queue<string> recentBeatBossResponses =
         new Queue<string>();
     private readonly Queue<string> recentBeatBossJokeKeys =
         new Queue<string>();
+    private string beatHeaderBpmInput = "";
+    private int beatHeaderBpmInputBeatIndex = -1;
+    private bool beatHeaderBpmInputFocused;
     private const int RecentBeatBossResponseLimit = 5;
 
     private AudioClip _kickClip;
@@ -240,10 +243,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         HandleBeatPadKey(KeyCode.K, 1);
         HandleBeatPadKey(KeyCode.L, 2);
         // Buttons and knob controls can leave an IMGUI keyboard-control id
-        // behind after the player clicks them.  That focus is not text entry
-        // and must not silence the performance keys.  Only reserve 1-5 while
-        // the player is actively editing one of the numeric volume fields.
-        if (!BeatVolumeInputFocused())
+        // behind after the player clicks them. That focus is not text entry
+        // and must not silence the performance keys. Reserve 1-5 while the
+        // player is editing either a track volume or the header BPM value.
+        if (!BeatNumberInputFocused())
         {
             HandleMelodyPadKey(KeyCode.Alpha1, KeyCode.Keypad1, 0);
             HandleMelodyPadKey(KeyCode.Alpha2, KeyCode.Keypad2, 1);
@@ -307,7 +310,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (track < 0 && pitch < 0) return;
         if (track >= 0)
             TriggerBeatPad(track);
-        else if (!BeatVolumeInputFocused())
+        else if (!BeatNumberInputFocused())
             TriggerMelodyPad(pitch);
         else
             return;
@@ -322,6 +325,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool BeatVolumeInputFocused()
     {
         return beatVolumeInputFocused;
+    }
+
+    private bool BeatNumberInputFocused()
+    {
+        return BeatVolumeInputFocused() || beatHeaderBpmInputFocused;
     }
 
     private void StartMelodyPadRecording()
@@ -567,7 +575,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (melodyPadSource == null)
         {
-            melodyPadSource = gameObject.AddComponent<AudioSource>();
+            melodyPadSource = CreatePillMusicAudioSource(
+                "Music · Melody Preview", PillAudioRole.Instrument);
             melodyPadSource.playOnAwake = false;
         }
         melodyPadSource.enabled = true;
@@ -816,7 +825,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (track < 0 || track > 2) return;
         if (padSource == null)
         {
-            padSource = gameObject.AddComponent<AudioSource>();
+            padSource = CreatePillMusicAudioSource("Music · Pad Preview",
+                PillAudioRole.Instrument);
             padSource.playOnAwake = false;
             padSource.volume = .82f;
         }
@@ -2275,13 +2285,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var generation = ++beatBossReactionGeneration;
         if (!localAiEnabled)
         {
-            beatBossAiTrace = "AI // OFF // TEMPLATE";
+            beatBossAiTrace = "BOSS // LOCAL RESPONSE";
             RememberBeatBossResponse(reaction.fallback, reaction.jokeKey);
-            LogBeatBossResponse("Template", false, "local AI disabled",
+            LogBeatBossResponse("Template", false, "dynamic response disabled",
                 reaction.fallback);
             return;
         }
-        beatBossAiTrace = "AI // QUEUED // " + reaction.source;
+        beatBossAiTrace = "BOSS // QUEUED // " + reaction.source;
         StartCoroutine(GenerateBeatBossReaction(generation, reaction));
     }
 
@@ -2294,8 +2304,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         yield return new WaitForSecondsRealtime(.38f);
         if (generation != beatBossReactionGeneration) yield break;
 
-        beatBossAiTrace = "AI // REQUESTING // " + reaction.source;
-        Debug.Log($"[BEAT BOSS AI REQUEST]\nEndpoint: " +
+        beatBossAiTrace = "BOSS // LISTENING // " + reaction.source;
+        Debug.Log($"[BEAT BOSS DYNAMIC REQUEST]\nEndpoint: " +
                   $"{ResolveOllamaRequestUrl()}\nPrimary: {reaction.primaryFeature}" +
                   $"\nFocus: {reaction.focus}");
         var requestData = new OllamaRequest
@@ -2327,14 +2337,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 {
                     candidate = "";
                 }
-                Debug.Log($"[BEAT BOSS AI CANDIDATE]\nPrimary: " +
+                Debug.Log($"[BEAT BOSS DYNAMIC CANDIDATE]\nPrimary: " +
                           $"{reaction.primaryFeature}\n“{candidate}”");
             }
 
             if (ValidateBeatBossResponse(candidate, reaction,
                     out var rejectReason))
             {
-                beatBossAiTrace = "AI // OLLAMA ACCEPTED // " + reaction.source;
+                beatBossAiTrace = "BOSS // FRESH RESPONSE // " + reaction.source;
                 SetBeatBossFeedback(candidate);
                 RememberBeatBossResponse(candidate, reaction.jokeKey);
                 LogBeatBossResponse("Ollama", true, "", candidate);
@@ -2342,12 +2352,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             else
             {
                 beatBossAiTrace = request.result == UnityWebRequest.Result.Success
-                    ? "AI // OLLAMA REJECTED // TEMPLATE"
-                    : "AI // CONNECTION FAILED // TEMPLATE";
+                    ? "BOSS // CURATED FALLBACK"
+                    : "BOSS // LOCAL FALLBACK";
                 SetBeatBossFeedback(reaction.fallback);
                 RememberBeatBossResponse(reaction.fallback, reaction.jokeKey);
                 if (request.result != UnityWebRequest.Result.Success)
-                    rejectReason = "Ollama request failed: " + request.error;
+                    rejectReason = "Dynamic response request failed: " + request.error;
                 LogBeatBossResponse("Template", false, rejectReason,
                     reaction.fallback);
             }
@@ -2374,7 +2384,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (UsesEnglishContent())
             return "/no_think\n" +
                 "You are the blunt, funny owner of an underground rap label. " +
-                "React like a producer listening in the room, not an AI assistant or score report.\n" +
+                "React like a producer listening in the room, never like a customer-service assistant or score report.\n" +
                 $"EDIT SOURCE: {reaction.source}\n" +
                 $"PLAYER ACTION: {reaction.action}\n" +
                 $"PRIMARY FEATURE: {reaction.primaryFeature}\n" +
@@ -2402,7 +2412,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "Output only the boss response.";
         return "/no_think\n" +
             "你是地下说唱厂牌老板，就坐在玩家旁边听 Beat。像真人制作人随口点评：短、狠、" +
-            "自然，偶尔嘴损。不是AI助手，不是老师，也不是评分报告。\n" +
+            "自然，偶尔嘴损。不要像客服助手、老师或评分报告。\n" +
             $"修改来源：{reaction.source}\n" +
             $"玩家刚做的动作：{reaction.action}\n" +
             $"唯一主要特征：{reaction.primaryFeature}\n" +
@@ -2544,7 +2554,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (BossBeatVoicePolicy.TryFindAiMetaphor(response,
                 out var aiMetaphor))
         {
-            rejectReason = "AI producer metaphor: " + aiMetaphor;
+            rejectReason = "generic producer metaphor: " + aiMetaphor;
             return false;
         }
         var banned = new[]
@@ -2667,7 +2677,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             beatBossActiveRequest = null;
         }
         beatBossReactionGeneration++;
-        beatBossAiTrace = "AI // IDLE";
+        beatBossAiTrace = "BOSS // IDLE";
         beatBossMelodyWaitMentioned = false;
     }
 
@@ -2810,8 +2820,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 alignment = TextAnchor.LowerRight,
                 fontSize = 7
             };
-            GUI.color = beatBossAiTrace.Contains("ACCEPTED") ? acid :
-                beatBossAiTrace.Contains("REQUESTING") ||
+            GUI.color = beatBossAiTrace.Contains("FRESH RESPONSE") ? acid :
+                beatBossAiTrace.Contains("LISTENING") ||
                 beatBossAiTrace.Contains("QUEUED") ? beatIce : beatRose;
             GUI.Label(new Rect(feedback.x + 14f, feedback.yMax - 17f,
                 feedback.width - 28f, 13f), beatBossAiTrace, traceStyle);
@@ -2929,22 +2939,126 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawBeatHeaderBpmControl(Rect rect)
     {
-        var minus = new Rect(rect.x + 10f, rect.y + 23f, 42f, rect.height - 46f);
-        var plus = new Rect(rect.xMax - 52f, rect.y + 23f, 42f, rect.height - 46f);
-        var value = new Rect(minus.xMax + 5f, rect.y + 23f,
-            plus.x - minus.xMax - 10f, rect.height - 40f);
+        const string inputControlName = "BeatHeaderBpmInput";
+        var title = new Rect(rect.x + 15f, rect.y + 8f,
+            rect.width - 30f, 17f);
+        const float buttonSize = 54f;
+        var controlY = rect.y + 43f;
+        var minus = new Rect(rect.x + 15f, controlY, buttonSize, buttonSize);
+        var plus = new Rect(rect.xMax - 15f - buttonSize, controlY,
+            buttonSize, buttonSize);
+        // Keep the emphasized readout taller than the step buttons without
+        // letting its lower edge hang beneath the surrounding control row.
+        var value = new Rect(minus.xMax + 10f, rect.y + 34f,
+            plus.x - minus.xMax - 20f, 76f);
         var wasEnabled = GUI.enabled;
-        GUI.enabled = wasEnabled && !beatboxMode && !melodyPadMode &&
-                      !BackboardBeatArrangementLocked;
+        var interactive = wasEnabled && !beatboxMode && !melodyPadMode &&
+                          !BackboardBeatArrangementLocked;
+
+        GUI.color = beatLavender;
+        var titleStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        GUI.Label(title, SettingsText("速度 // BPM", "TEMPO // BPM"),
+            titleStyle);
+
+        GUI.enabled = interactive;
         if (DrawBeatHeaderStepButton(minus, "-"))
             ChangeBeatBpm(-5);
         if (DrawBeatHeaderStepButton(plus, "+"))
             ChangeBeatBpm(5);
-        GUI.enabled = wasEnabled;
 
-        GUI.color = beatLavender;
-        GUI.Label(value, $"{beatBpms[beatIndex]} BPM", phoneNavStyle);
+        var focused = GUI.GetNameOfFocusedControl() == inputControlName;
+        if (!focused && (!beatHeaderBpmInputFocused ||
+                         beatHeaderBpmInputBeatIndex != beatIndex))
+        {
+            beatHeaderBpmInput = beatBpms[beatIndex].ToString();
+            beatHeaderBpmInputBeatIndex = beatIndex;
+        }
+
+        GUI.color = new Color(.008f, .012f, .025f, .96f);
+        GUI.DrawTexture(value, whiteTexture);
+        GUI.color = focused ? beatIce : new Color(beatLavender.r,
+            beatLavender.g, beatLavender.b, .62f);
+        DrawOutline(value, focused ? 2f : 1f);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b,
+            focused ? .08f : .025f);
+        GUI.DrawTexture(new Rect(value.x + 4f, value.y + 4f,
+            value.width - 8f, value.height - 8f), whiteTexture);
+
+        var inputRect = new Rect(value.x + 7f, value.y + 6f,
+            value.width - 14f, 45f);
+        var suffixRect = new Rect(value.x + 7f, value.y + 49f,
+            value.width - 14f, 20f);
+        var inputStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 27,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0),
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        inputStyle.normal.background = null;
+        inputStyle.hover.background = null;
+        inputStyle.focused.background = null;
+        inputStyle.active.background = null;
+        inputStyle.normal.textColor = beatLavender;
+        inputStyle.hover.textColor = beatIce;
+        inputStyle.focused.textColor = beatIce;
+
         GUI.color = Color.white;
+        GUI.SetNextControlName(inputControlName);
+        var edited = GUI.TextField(inputRect, beatHeaderBpmInput, 3,
+            inputStyle);
+        var digits = "";
+        for (var i = 0; i < edited.Length; i++)
+            if (char.IsDigit(edited[i])) digits += edited[i];
+        beatHeaderBpmInput = digits;
+        GUI.color = focused ? beatIce : beatLavender;
+        GUI.Label(suffixRect, "BPM", new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0)
+        });
+
+        focused = GUI.GetNameOfFocusedControl() == inputControlName;
+        if (int.TryParse(digits, out var enteredBpm) && enteredBpm >= 60 &&
+            enteredBpm <= 200 && enteredBpm != beatBpms[beatIndex])
+            SetBeatBpm(enteredBpm);
+
+        if (focused && Event.current.type == EventType.KeyDown &&
+            (Event.current.keyCode == KeyCode.Return ||
+             Event.current.keyCode == KeyCode.KeypadEnter))
+        {
+            CommitBeatHeaderBpmInput();
+            GUI.FocusControl(null);
+            GUIUtility.keyboardControl = 0;
+            Event.current.Use();
+            focused = false;
+        }
+        else if (beatHeaderBpmInputFocused && !focused)
+        {
+            CommitBeatHeaderBpmInput();
+        }
+        beatHeaderBpmInputFocused = focused;
+        GUI.enabled = wasEnabled;
+        GUI.color = Color.white;
+    }
+
+    private void CommitBeatHeaderBpmInput()
+    {
+        if (int.TryParse(beatHeaderBpmInput, out var enteredBpm))
+            SetBeatBpm(Mathf.Clamp(enteredBpm, 60, 200));
+        beatHeaderBpmInput = beatBpms[beatIndex].ToString();
+        beatHeaderBpmInputBeatIndex = beatIndex;
     }
 
     private bool DrawBeatHeaderStepButton(Rect rect, string label)
@@ -2982,8 +3096,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void ChangeBeatBpm(int delta)
     {
         if (BackboardBeatArrangementLocked) return;
+        SetBeatBpm(Mathf.Clamp(beatBpms[beatIndex] + delta, 60, 200));
+    }
+
+    private void SetBeatBpm(int next)
+    {
+        if (BackboardBeatArrangementLocked) return;
         var previous = beatBpms[beatIndex];
-        var next = Mathf.Clamp(previous + delta, 60, 200);
         if (next == previous) return;
         beatBpms[beatIndex] = next;
         beatPadBpm = next;

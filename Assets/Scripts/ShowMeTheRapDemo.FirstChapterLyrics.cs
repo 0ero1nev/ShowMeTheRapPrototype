@@ -134,8 +134,8 @@ public sealed partial class ShowMeTheRapDemo
         };
 
         var kicker = mode == 0
-            ? SettingsText("任务模式 / TASK MODE", "TASK MODE / 任务模式")
-            : SettingsText("自由模式 / FREE MODE", "FREE MODE / 自由模式");
+            ? SettingsText("任务模式 / TASK MODE", "TASK MODE")
+            : SettingsText("自由模式 / FREE MODE", "FREE MODE");
         GUI.Label(new Rect(rect.x + 42f, rect.y + 15f,
             rect.width - 164f, 28f), kicker, kickerStyle);
         GUI.color = new Color(accent.r, accent.g, accent.b, .42f);
@@ -858,7 +858,7 @@ public sealed partial class ShowMeTheRapDemo
         if (UsesFreeStoryPlanLyrics())
             return SettingsText($"确认“{seed}”，一次确定四句故事",
                 $"CONFIRM “{seed}” TO PLAN ALL FOUR LINES");
-        return SettingsText($"确认后，模型会围绕“{seed}”生成第一句",
+        return SettingsText($"确认后，厂牌写手会围绕“{seed}”写出第一句",
             $"CONFIRM TO WRITE LINE 01 AROUND “{seed}”");
     }
 
@@ -972,15 +972,15 @@ public sealed partial class ShowMeTheRapDemo
             firstChapterAiOpeningLine = accepted
                 ? candidate
                 : GenerateThemeContinuationOpeningFallback(seed);
-            Debug.Log($"[LYRIC OPENING AI] " +
+            Debug.Log($"[LYRIC OPENING DYNAMIC] " +
                       $"{(accepted ? "ACCEPTED" : "FALLBACK")} // " +
                       $"THEME: {seed} // LINE: {firstChapterAiOpeningLine}");
             ConfirmCurrentLyricLine();
             status = accepted
-                ? SettingsText("模型已生成第一句 · 主题词已保留",
-                    "AI OPENING READY · THEME PRESERVED")
-                : SettingsText("模型未返回合格句子 · 已使用安全开场",
-                    "AI OPENING REJECTED · USING SAFE FALLBACK");
+                ? SettingsText("厂牌写手已完成第一句 · 主题词已保留",
+                    "OPENING READY · THEME PRESERVED")
+                : SettingsText("厂牌写手未交出合格句子 · 已使用备用开场",
+                    "OPENING REVISED · USING A VERIFIED FALLBACK");
         }
     }
 

@@ -5,12 +5,14 @@ using System.Collections.Generic;
 // and production systems; no reply changes the assignment or player stats.
 public static class EmoBoyDialogue
 {
-    public const string ContactName = "xXemo4everXx";
+    // Internal class/save names retain "EmoBoy" for compatibility, but this
+    // request is the chapter-one HEARTBREAK listener returning in chapter two.
+    public const string ContactName = "@OnlineAt2AM";
     public const string TaskId = "EmoRapBeatTask";
     public const string VocalFileId = "emo_boy_vocal_final_7";
     public const string VocalFileName = "emo_vocal_final_7.wav";
     public const string VocalResourcePath = "Audio/EmoBoy/emo_vocal_final_7";
-    public const int ChoiceCount = 5;
+    public const int ChoiceCount = 4;
 
     public sealed class Line
     {
@@ -27,20 +29,19 @@ public static class EmoBoyDialogue
 
     public static Line[] Opening() => new[]
     {
-        N("yo", "yo"), N("刚看了你直播", "saw ur stream earlier"),
-        N("那个beat挺狠的", "that beat was hard")
+        N("yo", "yo"), N("刚看了你直播。", "just watched your stream."),
+        N("最后那个 beat 挺狠的。", "that last beat went hard.")
     };
 
     public static Line[] Options(int step)
     {
         switch (step)
         {
-            case 0: return new[] { P("谢了", "appreciate it"), P("哪个beat？", "which beat"), P("还真有人看啊？", "u actually watched that?") };
-            case 1: return new[] { P("想做啥？", "what u need"), P("看情况", "depends"), P("多少钱？", "how much") };
-            case 2: return new[] { P("咋了？", "what happened"), P("女生？", "girl?"), P("懂了", "say less") };
-            case 3: return new[] { P("有点惨", "that's rough"), P("有没有可能她只是爱刷动态", "maybe she just likes stories"), P("你俩谈多久？", "how long were you together") };
-            case 4: return new[] { P("你听起来可不像挺好的", "you don't sound fine"), P("懂了", "got it"), P("这主意听着就不太行", "this is a terrible idea") };
-            case 5: return new[] { P("你这文件怎么叫final_7", "this says final_7"), P("发来吧", "send it"), P("别告诉我还是写她的", "please tell me this isn't about her") };
+            case 0: return new[] { P("你还看我直播？", "you watch my streams now?"), P("哪个 beat？", "which beat?"), P("你最近挺闲啊。", "you got a lot of free time lately.") };
+            case 1: return new[] { P("你又失恋了？", "you get dumped again?"), P("想做啥？", "what are you trying to make?"), P("多少钱？", "how much?") };
+            case 2: return new[] { P("你什么时候开始说 808 了？", "since when do you talk about 808s?"), P("你要自己唱？", "you're gonna sing on it?"), P("怎么突然想做歌了？", "what made you wanna start making music?") };
+            case 3: return new[] { P("你放下了吗？", "have you?"), P("你这要求听起来不像放下了。", "none of this sounds like you've moved on."), P("她会听吗？", "you think she'll hear it?") };
+            case 5: return new[] { P("你这文件怎么叫 final_7？", "why is this called final_7?"), P("发来吧。", "send it."), P("别告诉我还是写她的。", "don't tell me it's still about her.") };
             default: return Array.Empty<Line>();
         }
     }
@@ -53,47 +54,51 @@ public static class EmoBoyDialogue
         switch (step)
         {
             case 0:
-                if (choice == 0) lines.AddRange(new[] { N("必须的", "yeah bro"), N("你也接单做beat吗？", "u make beats for people too?") });
-                else if (choice == 1) lines.AddRange(new[] { N("最后那个", "the one at the end"), N("不知道算啥风格", "idk what it was"), N("但听着挺丧的", "but it sounded sad"), N("我就想要这种", "i need that") });
+                if (choice == 0)
+                    lines.AddRange(new[] { N("看啊。", "yeah."), N("最近一直在看。", "been watching lately.") });
+                else if (choice == 1)
+                    lines.AddRange(new[] { N("最后那个。", "the last one."), N("有点丧的那个。", "the kinda depressing one."), N("我挺喜欢的。", "i liked it.") });
                 else
-                {
-                    lines.AddRange(new[] { N("看了", "yeah"), N("全程都在", "all of it") });
-                    if (streamWasHot || streamPeakViewers >= 1000)
-                        lines.AddRange(new[] { N("你那场都火起来了", "ur stream was popping off"), N("我从开播就蹲着了", "i was there from the start") });
-                    else if (streamPeakViewers >= 10 && streamPeakViewers < 20)
-                        lines.AddRange(new[] { N("直播间不就十来个人吗", "there were like a dozen people"), N("我就是其中一个", "i was one of them") });
-                    else
-                        lines.AddRange(new[] { N("我一直挂在直播间听呢", "i had ur stream on the whole time"), N("最后那个beat我听完才走", "stayed till that last beat finished") });
-                }
-                lines.AddRange(new[] { N("话说", "anyway"), N("你接单吗？", "u taking requests?") });
+                    lines.AddRange(new[] { N("还行。", "kinda."), N("主要晚上睡不着。", "mostly just can't sleep at night."), P("看出来了。", "yeah, i can tell.") });
+                if (streamWasHot || streamPeakViewers >= 1000)
+                    lines.AddRange(new[] { N("你现在直播间人还挺多。", "you actually had a lot of people in there."), N("我从开播就在。", "i was there from the start.") });
+                else if (streamPeakViewers >= 10 && streamPeakViewers < 20)
+                    lines.AddRange(new[] { N("直播间不就十来个人吗。", "there were like ten people in there."), N("我就是其中一个。", "i was one of them.") });
+                else
+                    lines.AddRange(new[] { N("我一直挂着听呢。", "i had the stream on the whole time."), N("最后那个 beat 听完才走。", "stayed till that last beat finished.") });
+                lines.AddRange(new[] { N("话说。", "btw."), N("你现在接 beat 的单吗？", "you taking beat commissions now?") });
                 break;
             case 1:
-                if (choice == 0) lines.Add(N("想做个emo rap", "need an emo rap beat"));
-                else if (choice == 1) lines.AddRange(new[] { N("丧一点的", "something sad"), N("emo rap那种", "emo rap kinda thing") });
-                else lines.AddRange(new[] { N("靠", "damn"), N("这么直接", "straight to business"), N("放心 会给钱", "i'll pay"), N("我想做个emo rap", "need an emo rap beat") });
-                lines.AddRange(new[] { N("想要吉他的", "guitar"), N("808得狠一点", "808s"), N("有点情绪的那种", "something emotional") });
+                if (choice == 0)
+                    lines.AddRange(new[] { N("……", "..."), N("没有。", "no."), N("这次是我自己想做。", "this one's for me.") });
+                else if (choice == 1)
+                    lines.Add(N("emo rap。", "emo rap."));
+                else
+                    lines.AddRange(new[] { N("靠。", "damn."), N("都老客户了。", "i'm a returning customer."), P("所以呢？", "and?"), N("会给。", "i'll pay.") });
+                lines.AddRange(new[] { N("我最近听了不少。", "been listening to a lot of stuff lately."), N("想自己试试。", "kinda wanna try making something myself."), N("要吉他的。", "i want guitar."), N("情绪重一点。", "something emotional."), N("808 得狠。", "and the 808s gotta hit hard.") });
                 break;
             case 2:
-                if (choice == 0) lines.AddRange(new[] { N("说来话长", "it's complicated"), N("她现在不回我消息了", "she doesn't text me anymore") });
-                else if (choice == 1) lines.AddRange(new[] { N("你怎么知道", "how did u know"), P("猜的", "lucky guess"), N("嗯", "yeah"), N("她现在不回我了", "she stopped texting me") });
-                else lines.AddRange(new[] { N("终于", "finally"), N("碰到个不问东问西的了", "someone who doesn't ask questions"), N("她不回我消息了", "she stopped texting me", 1.65f) });
-                lines.Add(N("但我每条动态她都看", "but she still watches all my stories"));
+                if (choice == 0)
+                    lines.AddRange(new[] { N("我最近学了不少好吗。", "i've learned some stuff, alright."), P("看出来了。", "apparently.") });
+                else if (choice == 1)
+                    lines.AddRange(new[] { N("对。", "yeah."), P("你会吗？", "can you?"), N("不会。", "no."), P("行。", "cool.") });
+                else
+                    lines.AddRange(new[] { N("不知道。", "idk."), N("上次那首做完以后就一直在听这些。", "after that song we did, i just kept listening to this kinda stuff."), N("听多了感觉我也能写。", "listened to enough of it that i started thinking i could write too.") });
+                lines.AddRange(new[] { N("反正先给我搞个 beat。", "anyway, just make me a beat first."), N("吉他。", "guitar."), N("情绪。", "emotion."), N("808。", "808s."), N("越听越像我已经放下了越好。", "make it sound like i've moved on.") });
                 break;
             case 3:
-                if (choice == 0) lines.AddRange(new[] { N("谢了兄弟", "thanks bro"), N("这几周确实挺难熬的", "been a rough few weeks") });
-                else if (choice == 1) lines.AddRange(new[] { N("不", "nah"), N("你不懂", "u don't understand"), N("她看得特别快", "she watches them FAST"), P("...", "..."), N("我发出去两分钟她就看了", "like 2 mins after i post"), N("这绝对说明点什么", "that means something") });
-                else lines.AddRange(new[] { N("三个星期", "3 weeks"), P("...", "..."), N("咋了", "what"), P("没事", "nothing"), N("也快一个月了", "almost a month") });
-                lines.AddRange(new[] { N("反正", "anyway"), N("我想要吉他的", "need guitar"), N("情绪重一点", "something emotional"), N("808得狠", "and make the 808 hit"), N("我要让她听出来我现在过得挺好的", "i want her to hear it and know i'm doing fine") });
-                break;
-            case 4:
-                if (choice == 0) lines.Add(N("所以才找你做beat啊", "that's why i need the beat"));
-                else if (choice == 1) lines.Add(N("靠谱", "my guy"));
-                else lines.AddRange(new[] { N("可能吧", "probably"), N("但还是得做", "still doing it") });
+                if (choice == 0)
+                    lines.Add(N("这个不重要。", "that's not important."));
+                else if (choice == 1)
+                    lines.AddRange(new[] { N("音乐是音乐。", "music is music."), N("生活是生活。", "life is life.") });
+                else
+                    lines.AddRange(new[] { N("……", "...", 1.65f), N("应该会吧。", "probably."), P("哦。", "oh."), N("不是给她做的。", "it's not for her.") });
+                lines.AddRange(new[] { N("做不做？", "so you doing it or not?"), P("发要求。", "send the requirements.") });
                 break;
             case 5:
-                if (choice == 0) lines.AddRange(new[] { N("别管", "ignore that"), N("前六个都不算final", "the other 6 weren't final") });
-                else if (choice == 1) lines.Add(N("来了", "bet"));
-                else lines.AddRange(new[] { N("不是", "it's not"), N("这是写放下一个人的", "it's about moving on", 1.65f), N("放下她", "from her", 1.65f) });
+                if (choice == 0) lines.AddRange(new[] { N("别管。", "don't worry about it."), N("前六个都不算 final。", "the first six weren't actually final.") });
+                else if (choice == 1) lines.Add(N("来了。", "sending it."));
+                else lines.AddRange(new[] { N("不是。", "it's not."), N("这是写放下一个人的。", "it's about moving on from someone.", 1.65f), P("哦。", "oh."), N("放下她。", "moving on from her.", 1.65f) });
                 break;
         }
         return lines.ToArray();
@@ -101,11 +106,11 @@ public static class EmoBoyDialogue
 
     public static Line[] Completion(bool offerVocal)
     {
-        var lines = new List<Line>();
+        var lines = new List<Line> { N("卧槽。", "holy shit."), N("对对对。", "yeah yeah yeah."), N("就是这个。", "that's it.") };
         if (offerVocal)
         {
-            lines.Add(N("等我一下", "give me a sec"));
-            lines.Add(N("我录个人声", "lemme record a vocal"));
+            lines.Add(N("等我一下。", "gimme a sec."));
+            lines.Add(N("我录个人声。", "lemme record some vocals."));
             lines.Add(N(VocalFileName, VocalFileName));
         }
         return lines.ToArray();
@@ -116,19 +121,19 @@ public static class EmoBoyDialogue
         switch (reason)
         {
             case EmoRapRevisionReason.Emotion: return new[] {
-                N("听完了", "just listened"), N("这个好像不太对", "this doesn't feel right"),
-                P("哪不对？", "what's off?"), N("不够丧", "not sad enough"),
-                N("我要那种她听了会觉得我过得不太好", "i want her to hear it and think i'm not doing great"),
-                N("但又不能觉得我真的过得不好", "but not think i'm ACTUALLY doing bad"),
-                P("……", "..."), N("你懂我意思吧", "u get me right") };
+                N("听完了。", "listened to it."), N("这个好像不太对。", "something's kinda off."),
+                P("哪不对？", "what's wrong?"), N("不够丧。", "not sad enough."),
+                N("我要那种她听了会觉得我过得不太好。", "i want her to hear it and think i'm not doing great."),
+                N("但又不能觉得我真的过得不好。", "but not like i'm actually doing bad."),
+                P("……", "..."), N("你懂我意思吧？", "you know what i mean?") };
             case EmoRapRevisionReason.Guitar: return new[] {
-                N("感觉快对了", "we're getting there"), N("但吉他呢", "but where's the guitar"),
-                P("一定要有？", "does it need guitar?"), N("必须有", "absolutely"),
-                N("没吉他我怎么让她知道我受过伤", "without guitar how will she know i've been hurt") };
+                N("感觉快对了。", "it's almost there."), N("但吉他呢？", "but where's the guitar?"),
+                P("一定要有？", "you really need guitar?"), N("必须有。", "absolutely."),
+                N("没吉他我怎么让她知道我受过伤。", "how's she supposed to know i've been hurt without guitar?") };
             case EmoRapRevisionReason.Bass: return new[] {
-                N("这个氛围可以", "the vibe is right"), N("但808太客气了", "but the 808 is too polite"),
-                N("再狠点", "make it hit harder"), P("多狠？", "how hard?"),
-                N("狠到她手机震一下以为我给她发消息了", "so hard her phone shakes and she thinks i texted her") };
+                N("这个氛围可以。", "the vibe works."), N("但 808 太客气了。", "but the 808s are way too polite."),
+                N("再狠点。", "make them hit harder."), P("多狠？", "how hard?"),
+                N("狠到她手机震一下以为我给她发消息了。", "hard enough that her phone vibrates and she thinks i texted her.") };
             default: return Array.Empty<Line>();
         }
     }
@@ -137,9 +142,9 @@ public static class EmoBoyDialogue
     {
         switch (reason)
         {
-            case EmoRapRevisionReason.Emotion: return new[] { P("懂了", "got it"), P("完全没懂", "not even slightly"), P("你要求还挺多", "u ask for a lot") };
-            case EmoRapRevisionReason.Guitar: return new[] { P("行 我加", "alright i'll add it"), P("原来吉他还有这功能", "didn't know guitars could do that"), P("你可以买把吉他", "u could buy a guitar") };
-            case EmoRapRevisionReason.Bass: return new[] { P("懂了", "got it"), P("这个标准很具体", "that's very specific"), P("你还是想给她发消息吧", "u still wanna text her huh") };
+            case EmoRapRevisionReason.Emotion: return new[] { P("懂了。", "got it."), P("完全没懂。", "not at all."), P("你要求还挺多。", "you're asking for a lot.") };
+            case EmoRapRevisionReason.Guitar: return new[] { P("行，我加。", "fine, i'll add it."), P("原来吉他还有这功能。", "didn't know guitars could do that."), P("你可以买把吉他。", "you could just buy a guitar.") };
+            case EmoRapRevisionReason.Bass: return new[] { P("懂了。", "got it."), P("这个标准很具体。", "that's weirdly specific."), P("你还是想给她发消息吧。", "you still wanna text her, don't you?") };
             default: return Array.Empty<Line>();
         }
     }
@@ -148,9 +153,9 @@ public static class EmoBoyDialogue
     {
         switch (reason)
         {
-            case EmoRapRevisionReason.Emotion: return new[] { N("反正再emo一点", "anyway make it more emo"), N("改改发我", "tweak it and send it back") };
-            case EmoRapRevisionReason.Guitar: return new[] { N("别贫了 😭", "stop playing 😭"), N("加点吉他再发我", "add some guitar and send it back") };
-            case EmoRapRevisionReason.Bass: return new[] { N("……", "...", 1.65f), N("先改808", "fix the 808 first") };
+            case EmoRapRevisionReason.Emotion: return new[] { N("反正再 emo 一点。", "just make it more emo."), N("改改发我。", "change it and send it back.") };
+            case EmoRapRevisionReason.Guitar: return new[] { N("别贫了 😭", "bro 😭"), N("加点吉他再发我。", "add some guitar and send it back.") };
+            case EmoRapRevisionReason.Bass: return new[] { N("……", "...", 1.65f), N("先改 808。", "just fix the 808s.") };
             default: return Array.Empty<Line>();
         }
     }
@@ -181,9 +186,7 @@ public sealed class EmoBoyRequestState
 {
     public bool unlocked, unread, accepted, beatCompleted;
     public int step, revealCount, completionRevealCount, vocalRevealCount;
-    public int beatReactionTier = -1, beatReactionChoice = -1;
-    public int beatReactionRevealCount, beatReactionResponseRevealCount;
-    public int[] choices = { -1, -1, -1, -1, -1 };
+    public int[] choices = { -1, -1, -1, -1 };
     public string beatFileId = "";
     public string submittedFileName = "";
     public bool vocalOffered, vocalReceived;
@@ -238,20 +241,12 @@ public sealed class EmoBoyRequestState
         return true;
     }
 
-    public bool CompleteBeat(string fileId, string fileName = "",
-        EmoBoyBeatReactionTier reactionTier = EmoBoyBeatReactionTier.Okay)
+    public bool CompleteBeat(string fileId, string fileName = "")
     {
         if (!CanUpload || string.IsNullOrEmpty(fileId)) return false;
         beatFileId = fileId;
         submittedFileName = fileName ?? "";
         beatCompleted = true;
-        beatReactionTier = (int)reactionTier;
-        beatReactionChoice = -1;
-        beatReactionRevealCount = 0;
-        beatReactionResponseRevealCount = 0;
-        completionRevealCount = 0;
-        vocalChoice = -1;
-        vocalRevealCount = 0;
         unread = true;
         return true;
     }
@@ -291,7 +286,7 @@ public sealed class EmoBoyRequestState
         if (streamFinished) CaptureStreamContext(peakViewers, result);
         if (streamFinished && !unlocked) { unlocked = true; unread = true; }
         var previous = choices;
-        choices = new[] { -1, -1, -1, -1, -1 };
+        choices = new[] { -1, -1, -1, -1 };
         var valid = 0;
         while (valid < Math.Min(Math.Max(step, 0), choices.Length) &&
                previous != null && valid < previous.Length &&
@@ -302,46 +297,6 @@ public sealed class EmoBoyRequestState
         revealCount = Math.Max(0, Math.Min(revealCount, CurrentLines().Length));
         completionRevealCount = Math.Max(0, Math.Min(completionRevealCount,
             EmoBoyDialogue.Completion(vocalOffered).Length));
-        var legacyBeatReaction = beatCompleted &&
-                                 (beatReactionTier < 0 || beatReactionTier > 3);
-        if (beatCompleted)
-        {
-            if (legacyBeatReaction)
-                beatReactionTier = (int)EmoBoyBeatReactionTier.Okay;
-            if (beatReactionChoice < -1 || beatReactionChoice > 2)
-                beatReactionChoice = -1;
-            var tier = (EmoBoyBeatReactionTier)beatReactionTier;
-            beatReactionRevealCount = Math.Max(0, Math.Min(
-                beatReactionRevealCount,
-                EmoBoyBeatReactionDialogue.Opening(tier).Length));
-            beatReactionResponseRevealCount = Math.Max(0, Math.Min(
-                beatReactionResponseRevealCount,
-                EmoBoyBeatReactionDialogue.Response(tier,
-                    beatReactionChoice).Length));
-            if (beatReactionChoice < 0)
-                beatReactionResponseRevealCount = 0;
-            else
-                beatReactionRevealCount =
-                    EmoBoyBeatReactionDialogue.Opening(tier).Length;
-            // Completed legacy saves were already beyond the old acceptance
-            // dialogue. Do not insert a new mandatory choice before a vocal
-            // file they may already have received.
-            if (legacyBeatReaction && vocalChoice >= 0)
-            {
-                beatReactionRevealCount =
-                    EmoBoyBeatReactionDialogue.Opening(tier).Length;
-                beatReactionChoice = 0;
-                beatReactionResponseRevealCount =
-                    EmoBoyBeatReactionDialogue.Response(tier, 0).Length;
-            }
-        }
-        else
-        {
-            beatReactionTier = -1;
-            beatReactionChoice = -1;
-            beatReactionRevealCount = 0;
-            beatReactionResponseRevealCount = 0;
-        }
         if (vocalChoice < -1 || vocalChoice > 2) vocalChoice = -1;
         // Existing saves may already have chosen a vocal reply under the old,
         // shorter acceptance dialogue. Keep that completed checkpoint complete.

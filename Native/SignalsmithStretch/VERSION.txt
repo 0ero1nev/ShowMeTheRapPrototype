@@ -1,0 +1,12 @@
+Signalsmith Stretch
+version: 1.3.2
+commit: 57b93f4e9206a089a45387eaa39bdc9f310d3308
+source: https://github.com/Signalsmith-Audio/signalsmith-stretch
+
+Signalsmith Linear
+version: 0.3.1
+commit: 5668673560146a9cfe38c25315071e3fd68c8317
+source: https://github.com/Signalsmith-Audio/linear
+
+Both dependencies are distributed under the MIT License. Their license files
+are retained next to the vendored sources.

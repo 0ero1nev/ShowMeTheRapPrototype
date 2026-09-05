@@ -60,7 +60,7 @@ public sealed partial class ShowMeTheRapDemo
             if (!GenerateRelease()) return;
             stage = Stage.Release;
             status = Loc("mix.status.released");
-            BeginReleaseComments();
+            BeginReleaseCommentsFromCaller();
         }
         if (tutorialRunActive)
             tutorialMixSubmitRect = TutorialContentRect(submitRect);
@@ -226,7 +226,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = beatIce;
         GUI.Label(new Rect(rect.x + inset, rect.y + 8f,
                 rect.width * .58f, headerHeight),
-            "AI VOCAL TRANSCRIPT // LOCAL", releaseHeaderStyle);
+            "LOCAL VOCAL TRANSCRIPT", releaseHeaderStyle);
         GUI.color = new Color(.54f, .57f, .67f);
         GUI.Label(new Rect(rect.x + rect.width * .62f, rect.y + 8f,
                 rect.width * .34f - inset, headerHeight),
@@ -242,7 +242,7 @@ public sealed partial class ShowMeTheRapDemo
         {
             var rows = SplitRecordTranscriptRows(transcribedLyrics);
             transcriptViewportTotalRows = rows.Count;
-            var maximumStart = Mathf.Max(0, rows.Count - 4);
+            var maximumStart = LastTranscriptPageStart(rows.Count);
             if (transcriptViewportFollowsLatest)
                 transcriptViewportStart = maximumStart;
             transcriptViewportStart = Mathf.Clamp(
@@ -259,7 +259,8 @@ public sealed partial class ShowMeTheRapDemo
                     rect.width - inset * 2f, rowHeight);
                 GUI.color = new Color(.40f, .45f, .54f);
                 GUI.Label(new Rect(rowRect.x, rowRect.y, 38f, rowRect.height),
-                    $"{sourceIndex + 1:00}", lyricLineNumberStyle);
+                    sourceIndex < rows.Count ? $"{sourceIndex + 1:00}" : "",
+                    lyricLineNumberStyle);
                 GUI.color = Color.white;
                 GUI.Label(new Rect(rowRect.x + 42f, rowRect.y,
                         rowRect.width - 42f, rowRect.height),
@@ -422,14 +423,14 @@ public sealed partial class ShowMeTheRapDemo
         yield return null;
 
         mixProgress = .22f;
-        beatSource.volume = 0.42f;
+        beatSource.volume = 0.40f;
         var requiresAutoToneRender = autoToneUnlocked && autoToneEnabled &&
                                      vocalClip != null && autoToneClip == null;
         if (requiresAutoToneRender)
             status = Loc("mix.progress.autotune");
         vocalSource.clip = ActiveVocalClip();
         mixProgress = requiresAutoToneRender ? .68f : .58f;
-        vocalSource.volume = 0.92f;
+        vocalSource.volume = 1f;
         vocalSource.pitch = 1f;
         beatSource.time = 0f;
         vocalSource.time = vocalTimingOffset < 0f ? -vocalTimingOffset : 0f;
@@ -455,7 +456,7 @@ public sealed partial class ShowMeTheRapDemo
         if (vocalClip == null) return;
         beatSource.Stop();
         vocalSource.Stop();
-        beatSource.volume = .55f;
+        beatSource.volume = .50f;
         vocalSource.volume = 1f;
         beatSource.time = 0f;
         vocalSource.clip = ActiveVocalClip();

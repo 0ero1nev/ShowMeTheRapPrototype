@@ -116,6 +116,113 @@ public sealed class BeatKeyboardGuideTests
     }
 
     [Test]
+    public void RecordedSampleNamingUsesPlayerNameInMelodySelector()
+    {
+        Call("BeginCustomMelodySampleNaming", 0);
+        Assert.IsTrue(Get<bool>("customMelodySampleNamingOpen"));
+        Assert.AreEqual("MY SAMPLE", Get<string>("customMelodySampleNameInput"));
+        Set("customMelodySampleNameInput", "  Alley   Glass  ");
+
+        Call("CommitCustomMelodySampleName", false);
+
+        Assert.IsFalse(Get<bool>("customMelodySampleNamingOpen"));
+        Assert.AreEqual("Alley Glass", Get<string[]>("melodyInstrumentNames")[6]);
+        Set("melodyInstrument", 6);
+        Assert.AreEqual("Alley Glass", Call("MelodyInstrumentPanelName"));
+    }
+
+    [Test]
+    public void EmptyRecordedSampleNameFallsBackToSafeDefault()
+    {
+        Call("BeginCustomMelodySampleNaming", 0);
+        Set("customMelodySampleNameInput", " \t\n ");
+
+        Call("CommitCustomMelodySampleName", false);
+
+        Assert.AreEqual("MY SAMPLE", Get<string[]>("melodyInstrumentNames")[6]);
+    }
+
+    [Test]
+    public void CancelRecordedSampleNameReturnsToSamplerWithoutApplyingInput()
+    {
+        Set("customMelodyRecorderOpen", true);
+        Call("BeginCustomMelodySampleNaming", 0);
+        Set("customMelodySampleNameInput", "Discard This Name");
+
+        Call("CancelCustomMelodySampleNaming");
+
+        Assert.IsFalse(Get<bool>("customMelodySampleNamingOpen"));
+        Assert.IsTrue(Get<bool>("customMelodyRecorderOpen"));
+        Assert.AreEqual("MY SAMPLE", Get<string[]>("melodyInstrumentNames")[6]);
+    }
+
+    [Test]
+    public void MelodySwitchCyclesThroughUnlockedRecordedSample()
+    {
+        SetStage("Brief");
+        var unlocked = Get<bool[]>("melodyInstrumentUnlocked");
+        unlocked[6] = true;
+        Set("melodyInstrument", 5);
+
+        Call("CycleMelodyInstrument");
+        Assert.AreEqual(6, Get<int>("melodyInstrument"));
+
+        Call("CycleMelodyInstrument");
+        Assert.AreEqual(0, Get<int>("melodyInstrument"));
+    }
+
+    [Test]
+    public void OverlappingRecordedMelodyNotesDoNotCutEarlierSample()
+    {
+        const int sampleRate = 44100;
+        var recorded = new float[sampleRate];
+        for (var index = 22050 - 440; index < 22050 + 440; index++)
+            recorded[index] = Mathf.Sin(2f * Mathf.PI * 440f *
+                                        index / sampleRate) * .82f;
+        Get<float[][]>("customMelodySamples")[0] = recorded;
+        // Style 0, lane 1 target pitch: keep the delayed pulse at 0.5 sec.
+        var root = Get<float[]>("melodyRoots")[0];
+        var semitones = Get<int[]>("safeMelodyDegrees")[1];
+        Get<float[]>("customMelodySampleRoots")[0] =
+            root * Mathf.Pow(2f, semitones / 12f) * 2f;
+        Set("melodyInstrument", 6);
+
+        var pattern = Get<bool[,]>("pattern");
+        Array.Clear(pattern, 0, pattern.Length);
+        pattern[3, 0] = true;
+        pattern[3, 4] = true;
+        var lanes = Get<int[,]>("melodyLaneLengths");
+        Array.Clear(lanes, 0, lanes.Length);
+        lanes[1, 0] = 16;
+        lanes[4, 4] = 12;
+        Get<int[]>("melodyPitches")[0] = 1;
+        Get<int[]>("melodyPitches")[4] = 4;
+        Get<int[]>("melodyLengths")[0] = 16;
+        Get<int[]>("melodyLengths")[4] = 12;
+        var volumes = Get<float[]>("trackVolumes");
+        volumes[0] = volumes[1] = volumes[2] = volumes[4] = 0f;
+        volumes[3] = 1.35f;
+
+        var clip = (AudioClip)Call("CreateBeat", 140, 0, pattern);
+        try
+        {
+            var rendered = new float[clip.samples];
+            Assert.IsTrue(clip.GetData(rendered, 0));
+            var firstVoiceTailPeak = 0f;
+            for (var index = Mathf.RoundToInt(.49f * sampleRate);
+                 index < Mathf.RoundToInt(.51f * sampleRate); index++)
+                firstVoiceTailPeak = Mathf.Max(firstVoiceTailPeak,
+                    Mathf.Abs(rendered[index]));
+            Assert.Greater(firstVoiceTailPeak, .04f,
+                "A later note on another Melody row must not cut the earlier sampled voice.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(clip);
+        }
+    }
+
+    [Test]
     public void FirstBeatVisitShowsHintWithoutRequiringFirstTask()
     {
         Assert.IsTrue(Visible);
@@ -416,6 +523,7 @@ public sealed class BeatKeyboardGuideTests
         Call("AcknowledgeBeatSampleGuide");
         Assert.IsFalse(Get<bool>("beatSampleGuideCompleted"));
         PrepareSoundHint();
+        Set("sampleSoundMachineUnlocked", true);
         Assert.IsFalse(SampleHintVisible);
         Call("AcknowledgeBeatSoundGuide");
         Assert.IsTrue(SampleHintVisible);
@@ -547,15 +655,13 @@ public sealed class BeatKeyboardGuideTests
     }
 
     [Test]
-    public void OlderSaveAfterSoundGuideStillShowsNewSampleHint()
+    public void SampleHintWaitsUntilSamplerMachineIsUnlocked()
     {
-        var save = Call("BuildCareerSaveData");
-        var restored = JsonUtility.FromJson(
-            "{\"version\":15,\"beatSoundGuideCompleted\":true}", save.GetType());
-        Set("beatSampleGuideCompleted", true);
-        Call("ApplyCareerSaveData", restored);
-        SetStage("Beat");
-        Assert.IsFalse(Get<bool>("beatSampleGuideCompleted"));
+        PrepareSoundHint();
+        Set("beatSoundGuideCompleted", true);
+        Set("sampleSoundMachineUnlocked", false);
+        Assert.IsFalse(SampleHintVisible);
+        Call("UnlockSampleSoundMachine");
         Assert.IsTrue(SampleHintVisible);
     }
 
@@ -563,6 +669,7 @@ public sealed class BeatKeyboardGuideTests
     {
         PrepareSoundHint();
         Set("beatSoundGuideCompleted", true);
+        Set("sampleSoundMachineUnlocked", true);
     }
 
     [TestCase(0, 60f, 0f, false)]

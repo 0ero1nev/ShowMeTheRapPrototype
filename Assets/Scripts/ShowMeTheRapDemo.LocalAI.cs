@@ -10,6 +10,8 @@ using UnityEngine.Networking;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private string qwenLiveServerOwnerToken = "";
+
     private static int DetectInitialUiLanguage()
     {
         switch (Application.systemLanguage)
@@ -104,7 +106,7 @@ public sealed partial class ShowMeTheRapDemo
         var env = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_WHISPER_MODELS");
         if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env))
             return env;
-        var bundled = Path.Combine(BundledAiRoot(), "Whisper", "models");
+        var bundled = Path.Combine(BundledRuntimeRoot(), "Whisper", "models");
         if (Directory.Exists(bundled))
             return bundled;
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -162,7 +164,7 @@ public sealed partial class ShowMeTheRapDemo
         var env = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_WHISPER_CLI");
         if (!string.IsNullOrWhiteSpace(env) && File.Exists(env))
             return env;
-        var bundledDirectory = Path.Combine(BundledAiRoot(), "Whisper");
+        var bundledDirectory = Path.Combine(BundledRuntimeRoot(), "Whisper");
         var bundledCandidates = new[]
         {
             Path.Combine(bundledDirectory, "whisper-cli.exe"),
@@ -201,15 +203,15 @@ public sealed partial class ShowMeTheRapDemo
         return "";
     }
 
-    private static string BundledAiRoot()
+    private static string BundledRuntimeRoot()
     {
         var dataParent = Directory.GetParent(Application.dataPath)?.FullName ?? "";
-        return Path.Combine(dataParent, "AI");
+        return Path.Combine(dataParent, "Runtime");
     }
 
     private static string ResolveBundledQwenModel()
     {
-        var path = Path.Combine(BundledAiRoot(), "Qwen", "Qwen3-ASR-0.6B-hf");
+        var path = Path.Combine(BundledRuntimeRoot(), "Qwen", "Qwen3-ASR-0.6B-hf");
         return Directory.Exists(path) ? path : "";
     }
 
@@ -218,7 +220,7 @@ public sealed partial class ShowMeTheRapDemo
         var env = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_QWEN_SCRIPT");
         if (!string.IsNullOrWhiteSpace(env) && File.Exists(env))
             return env;
-        var appBundledPath = Path.Combine(BundledAiRoot(), "Qwen", "qwen3_asr_test.py");
+        var appBundledPath = Path.Combine(BundledRuntimeRoot(), "Qwen", "qwen3_asr_test.py");
         if (File.Exists(appBundledPath)) return appBundledPath;
         // Editor / in-project fallback
         var projectDirectory = Directory.GetParent(Application.dataPath)?.FullName ?? "";
@@ -242,7 +244,7 @@ public sealed partial class ShowMeTheRapDemo
         var overridePath = Environment.GetEnvironmentVariable("SHOW_ME_THE_RAP_QWEN_PYTHON");
         if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
             return overridePath;
-        var bundledPython = Path.Combine(BundledAiRoot(), "QwenRuntime", "bin", "python");
+        var bundledPython = Path.Combine(BundledRuntimeRoot(), "QwenRuntime", "bin", "python");
         if (File.Exists(bundledPython)) return bundledPython;
         var candidates = new[]
         {
@@ -262,6 +264,12 @@ public sealed partial class ShowMeTheRapDemo
     {
         startInfo.EnvironmentVariables["PYTHONNOUSERSITE"] = "1";
         startInfo.EnvironmentVariables["TOKENIZERS_PARALLELISM"] = "false";
+        // A background recognizer must leave enough CPU for Unity's render,
+        // audio and job threads. These also constrain libraries used below
+        // PyTorch, which otherwise commonly claim every performance core.
+        startInfo.EnvironmentVariables["OMP_NUM_THREADS"] = "2";
+        startInfo.EnvironmentVariables["MKL_NUM_THREADS"] = "2";
+        startInfo.EnvironmentVariables["VECLIB_MAXIMUM_THREADS"] = "2";
         var model = ResolveBundledQwenModel();
         if (string.IsNullOrWhiteSpace(model)) return;
         startInfo.EnvironmentVariables["HF_HUB_OFFLINE"] = "1";
@@ -271,7 +279,7 @@ public sealed partial class ShowMeTheRapDemo
     private void StartBundledOllamaServer()
     {
         var executable = ResolveBundledOllamaExecutable();
-        var models = Path.Combine(BundledAiRoot(), "Ollama", "models");
+        var models = Path.Combine(BundledRuntimeRoot(), "Ollama", "models");
         if (!File.Exists(executable) || !Directory.Exists(models)) return;
         try
         {
@@ -303,7 +311,56 @@ public sealed partial class ShowMeTheRapDemo
 
     private static string QwenLiveServerDirectory()
     {
-        return Path.Combine(Application.temporaryCachePath, "undergo-qwen-live-server");
+        // Application.temporaryCachePath is shared by every instance of the
+        // same product. Scope the request queue to this game process so two
+        // copies cannot consume each other's audio or run duplicate inference.
+        var processId = System.Diagnostics.Process.GetCurrentProcess().Id;
+        return Path.Combine(Application.temporaryCachePath,
+            $"undergo-qwen-live-server-{processId}");
+    }
+
+    private static string QwenLiveServerOwnerPath(string serverDirectory)
+    {
+        return Path.Combine(serverDirectory, "owner.token");
+    }
+
+    private static bool QwenOwnerTokenMatches(string serverDirectory,
+        string ownerToken)
+    {
+        if (string.IsNullOrWhiteSpace(ownerToken)) return false;
+        try
+        {
+            var path = QwenLiveServerOwnerPath(serverDirectory);
+            return File.Exists(path) &&
+                   string.Equals(File.ReadAllText(path).Trim(), ownerToken,
+                       StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void InvalidateQwenLiveServerOwner()
+    {
+        var ownerToken = qwenLiveServerOwnerToken;
+        qwenLiveServerOwnerToken = "";
+        if (string.IsNullOrWhiteSpace(ownerToken)) return;
+        var serverDirectory = QwenLiveServerDirectory();
+        if (!QwenOwnerTokenMatches(serverDirectory, ownerToken)) return;
+        try
+        {
+            File.Delete(QwenLiveServerOwnerPath(serverDirectory));
+            var readyPath = Path.Combine(serverDirectory, "ready.json");
+            if (File.Exists(readyPath)) File.Delete(readyPath);
+            var busyPath = Path.Combine(serverDirectory, "busy.json");
+            if (File.Exists(busyPath)) File.Delete(busyPath);
+        }
+        catch
+        {
+            // The worker also watches owner.token and will exit when it can no
+            // longer prove ownership. Cleanup is best effort during shutdown.
+        }
     }
 
     private void StartQwenLiveServer()
@@ -312,13 +369,15 @@ public sealed partial class ShowMeTheRapDemo
         {
             try
             {
-                if (!qwenLiveServerProcess.HasExited)
+                if (!qwenLiveServerProcess.HasExited &&
+                    QwenOwnerTokenMatches(QwenLiveServerDirectory(),
+                        qwenLiveServerOwnerToken))
                     return;
             }
             catch { }
-            try { qwenLiveServerProcess.Dispose(); }
-            catch { }
+            TerminateProcessInBackground(qwenLiveServerProcess);
             qwenLiveServerProcess = null;
+            InvalidateQwenLiveServerOwner();
         }
 
         var python = ResolveQwenPythonExecutable();
@@ -331,10 +390,14 @@ public sealed partial class ShowMeTheRapDemo
 
         var serverDirectory = QwenLiveServerDirectory();
         Directory.CreateDirectory(serverDirectory);
+        var ownerToken = Guid.NewGuid().ToString("N");
+        qwenLiveServerOwnerToken = ownerToken;
         try
         {
             var readyPath = Path.Combine(serverDirectory, "ready.json");
-            if (File.Exists(readyPath))
+            if (File.Exists(readyPath) &&
+                QwenOwnerTokenMatches(QwenLiveServerDirectory(),
+                    qwenLiveServerOwnerToken))
                 File.Delete(readyPath);
             foreach (var stalePath in Directory.GetFiles(serverDirectory, "request-*.json"))
                 File.Delete(stalePath);
@@ -343,17 +406,38 @@ public sealed partial class ShowMeTheRapDemo
             var staleBusyPath = Path.Combine(serverDirectory, "busy.json");
             if (File.Exists(staleBusyPath))
                 File.Delete(staleBusyPath);
+            // Publishing a new token invalidates a worker left behind by an
+            // Editor domain reload before the replacement model starts.
+            File.WriteAllText(QwenLiveServerOwnerPath(serverDirectory),
+                ownerToken);
         }
-        catch { }
+        catch
+        {
+            qwenLiveServerOwnerToken = "";
+            qwenLiveServerStarting = false;
+            return;
+        }
 
         try
         {
             var model = ResolveBundledQwenModel();
+            // PyTorch MPS and Unity Metal share the Apple GPU. Model loading
+            // and generation can stall presentation for seconds even though
+            // Python is a child process, so keep ASR on two background CPU
+            // threads on macOS. CUDA remains available on Windows builds.
+            var deviceArgument =
+                Application.platform == RuntimePlatform.OSXEditor ||
+                Application.platform == RuntimePlatform.OSXPlayer
+                    ? " --device cpu"
+                    : "";
             var startInfo = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = python,
                 Arguments = $"-u {QuoteProcessArgument(script)} --server-dir " +
-                            $"{QuoteProcessArgument(serverDirectory)} --language auto" +
+                            $"{QuoteProcessArgument(serverDirectory)} --language auto " +
+                            $"--owner-token {QuoteProcessArgument(ownerToken)} " +
+                            $"--parent-pid {System.Diagnostics.Process.GetCurrentProcess().Id}" +
+                            deviceArgument +
                             (string.IsNullOrWhiteSpace(model)
                                 ? "" : $" --model {QuoteProcessArgument(model)}"),
                 UseShellExecute = false,
@@ -369,6 +453,7 @@ public sealed partial class ShowMeTheRapDemo
         {
             qwenLiveServerProcess = null;
             qwenLiveServerStarting = false;
+            InvalidateQwenLiveServerOwner();
         }
     }
 
@@ -396,7 +481,19 @@ public sealed partial class ShowMeTheRapDemo
             yield return null;
         }
         if (ReferenceEquals(qwenLiveServerProcess, process))
+        {
             qwenLiveServerStarting = false;
+            try
+            {
+                if (process.HasExited)
+                {
+                    process.Dispose();
+                    qwenLiveServerProcess = null;
+                    InvalidateQwenLiveServerOwner();
+                }
+            }
+            catch { }
+        }
     }
 
     private void StopQwenLiveServer()
@@ -404,12 +501,15 @@ public sealed partial class ShowMeTheRapDemo
         var process = qwenLiveServerProcess;
         qwenLiveServerProcess = null;
         qwenLiveServerStarting = false;
+        InvalidateQwenLiveServerOwner();
         TerminateProcessInBackground(process);
     }
 
     private bool QwenLiveServerIsReady()
     {
         if (qwenLiveServerProcess == null ||
+            !QwenOwnerTokenMatches(QwenLiveServerDirectory(),
+                qwenLiveServerOwnerToken) ||
             !File.Exists(Path.Combine(QwenLiveServerDirectory(), "ready.json")))
             return false;
         try { return !qwenLiveServerProcess.HasExited; }

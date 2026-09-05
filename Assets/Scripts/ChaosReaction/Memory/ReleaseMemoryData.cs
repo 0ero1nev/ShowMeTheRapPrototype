@@ -17,6 +17,8 @@ public sealed class ReleaseMemoryData
     public bool becameCult;
     public string memorableElement;
     public string viralPhrase;
+    public List<string> commentTemplateIds = new List<string>();
+    public List<string> commentTexts = new List<string>();
     public int releaseOrder;
 }
 

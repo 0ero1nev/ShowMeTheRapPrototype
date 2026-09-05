@@ -11,7 +11,9 @@ public enum MusicFileType
     Melody,
     SFX,
     Sample,
-    FullMix
+    FullMix,
+    Instrument,
+    FX
 }
 
 public enum MixArchetype
@@ -78,6 +80,18 @@ public sealed class MusicFileData
     public List<string> tags = new List<string>();
     public int generation;
     public List<AudioGene> genes = new List<AudioGene>();
+    public MusicDNA musicDNA = new MusicDNA();
+    // Vocal DNA is deliberately decomposed so authored store vocals and
+    // player performances travel through the same song-DNA pipeline.
+    public MusicDNA audioDNA = new MusicDNA();
+    public MusicDNA performanceDNA = new MusicDNA();
+    public MusicDNA lyricsDNA = new MusicDNA();
+    public MusicDNA mixDNA = new MusicDNA();
+    public MusicDNA evaluationDNA = new MusicDNA();
+    public List<MixHistoryEvent> mixHistory = new List<MixHistoryEvent>();
+    public SongEvaluationResult evaluationResult;
+    public int psychedelicFxLevel;
+    public List<PsychedelicFxEvent> psychedelicFxEvents = new List<PsychedelicFxEvent>();
     public List<string> parentIds = new List<string>();
     // Render-time ancestry snapshot. Unlike parentIds, this survives removal
     // of an intermediate mix from the user's limited-capacity library.
@@ -91,6 +105,10 @@ public sealed class MusicFileData
     // never inputs to this score; null marks a legacy file that needs lineage
     // backfill before release.
     public BeatProductionScoreData beatProduction;
+    // Offline analysis for authored/library vocals. This is intentionally
+    // separate from MusicVocalEvidence: it describes the supplied audio asset,
+    // never a player's microphone performance.
+    public VocalProductionScoreData vocalProduction;
     // Render-time brief evidence, independent of technical production quality.
     // Null means legacy/unknown; an explicit zero must not acquire seed traits.
     public EmoRapBeatTraits emoRapTraits;
@@ -136,6 +154,9 @@ public sealed class MusicFileData
     }
 
     [NonSerialized] public AudioClip clip;
+    // Transient render control for pitch-sensitive generated material. This
+    // is never persisted and therefore cannot alter legacy library records.
+    [NonSerialized] public bool preserveRenderPitch;
 }
 
 [Serializable]
@@ -165,6 +186,34 @@ public sealed class BeatProductionScoreData
 }
 
 [Serializable]
+public sealed class VocalProductionScoreData
+{
+    public int rhythm;
+    public int technical;
+    public int energy;
+    public int pitch;
+    public int content;
+    public int beatFit;
+    public int total;
+    public int vocalSourceCount;
+
+    public VocalProductionScoreData Clone()
+    {
+        return new VocalProductionScoreData
+        {
+            rhythm = rhythm,
+            technical = technical,
+            energy = energy,
+            pitch = pitch,
+            content = content,
+            beatFit = beatFit,
+            total = total,
+            vocalSourceCount = vocalSourceCount
+        };
+    }
+}
+
+[Serializable]
 public sealed class MusicFileLibraryData
 {
     public List<MusicFileData> files = new List<MusicFileData>();
@@ -187,6 +236,9 @@ public sealed class MixAnalysisResult
     public readonly List<string> dominantGeneIds = new List<string>();
     public readonly List<string> resultTags = new List<string>();
     public readonly List<string> effects = new List<string>();
+    public MusicDNA musicDNA = new MusicDNA();
+    public MusicDNA mixDNA = new MusicDNA();
+    public readonly List<MixHistoryEvent> mixHistory = new List<MixHistoryEvent>();
 }
 
 public sealed class MixRecipeDefinition
@@ -276,8 +328,8 @@ public static class MixAlchemyPolicy
     public static MixAnalysisResult Analyze(
         IReadOnlyList<MusicFileData> files, int variationSeed)
     {
-        if (files == null || files.Count < 2)
-            throw new ArgumentException("Mixer requires at least two files.");
+        if (files == null || files.Count < 1)
+            throw new ArgumentException("Mixer requires at least one file.");
         var genetics = MixGeneticsSystem.Resolve(files);
 
         var beatCount = 0;
@@ -393,6 +445,11 @@ public static class MixAlchemyPolicy
         result.dominantGeneIds.AddRange(genetics.dominantGeneIds);
         BuildRecipe(result, recipe, random, hasInternetTag);
         ApplyGeneRecipe(result);
+        result.musicDNA = MusicDNASystem.Combine(files, genetics.inputInfluences);
+        foreach (var effect in result.effects)
+            result.mixHistory.Add(MusicDNASystem.Effect(effect));
+        result.musicDNA = MusicDNASystem.ApplyMixHistory(result.musicDNA,
+            result.mixHistory, out result.mixDNA);
         result.fileName = BuildFileName(result, random);
         return result;
     }

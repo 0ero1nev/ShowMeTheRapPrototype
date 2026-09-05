@@ -2,14 +2,25 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
+    private const string StoreBackboardBeatMusicFileId =
+        "store_backboard_beat";
+    private const string BuiltInRapVocalMusicFileId = "builtin_rap_vocal";
+    private const string BuiltInRapVocalResource =
+        "Audio/Vocals/rap_vocal";
+    private const string BuiltInRapVocalFileName = "rap_vocal.wav";
     private readonly List<MusicFileData> firstChapterMusicLibrary =
         new List<MusicFileData>();
     private readonly List<string> mixAlchemySlotIds =
         new List<string> { "", "", "", "", "" };
+    private readonly float[] mixAlchemySlotVolumes = { 1f, 1f, 1f, 1f, 1f };
+    // Zero means "use the source file's authored BPM". Values are kept on
+    // mixer slots so tempo experiments never rewrite library metadata.
+    private readonly float[] mixAlchemySlotBpms = { 0f, 0f, 0f, 0f, 0f };
     private bool firstChapterMusicLibraryLoaded;
     private bool mixAlchemySessionPrepared;
     private string currentBeatMusicFileId = "";
@@ -26,12 +37,28 @@ public sealed partial class ShowMeTheRapDemo
     private Vector2 mixAlchemyDragStartScreen;
     private Vector2 mixAlchemyDragPointerScreen;
     private readonly Rect[] mixAlchemySlotDropScreenRects = new Rect[5];
+    private Rect mixAlchemyInsertEffectDropScreenRect;
+    private string mixAlchemyInsertEffectId = "";
+    private float mixAlchemyInsertEffectTimeNormalized = .5f;
     private const float MixAlchemyRenderDuration = 2.4f;
     private bool mixAlchemyRendering;
     private float mixAlchemyRenderStartedAt;
     private int mixAlchemyRenderCue;
     private readonly List<string> mixAlchemyPendingInputIds =
         new List<string>();
+    private readonly List<float> mixAlchemyPendingInputVolumes =
+        new List<float>();
+    private readonly List<float> mixAlchemyPendingInputBpms =
+        new List<float>();
+    private string mixAlchemyPendingInsertEffectId = "";
+    private float mixAlchemyPendingInsertEffectTimeNormalized = .5f;
+    [SerializeField] private float hyperVocalChaosWeight = 30f;
+    private bool hyperVocalEnabled;
+    private float hyperVocalTune = HyperVocalEffect.DefaultTune;
+    private float hyperVocalVoice = HyperVocalEffect.DefaultChild;
+    private float hyperVocalCrush = HyperVocalEffect.DefaultCrush;
+    private float hyperVocalWidth = HyperVocalEffect.DefaultWidth;
+    private Task mixAlchemyResultWriteTask;
     private AudioClip mixAlchemyStartSfxClip;
     private AudioClip mixAlchemyCompleteSfxClip;
     private AudioSource mixAlchemyCompleteSfxSource;
@@ -165,6 +192,8 @@ public sealed partial class ShowMeTheRapDemo
             {
                 PlayAlchemyClick(.86f);
                 mixAlchemySlotIds[slot] = "";
+                mixAlchemySlotVolumes[slot] = 1f;
+                mixAlchemySlotBpms[slot] = 0f;
                 mixAlchemyResult = null;
             }
         }
@@ -490,6 +519,30 @@ public sealed partial class ShowMeTheRapDemo
         var file = FindMusicFile(fileId);
         if (file == null) return;
         if (TryDropMixDesktopFileInTrash(fileId)) return;
+        if (mixAlchemyInsertEffectDropScreenRect.Contains(
+                mixAlchemyDragPointerScreen))
+        {
+            if (IsReplacementVocalizerFile(file))
+            {
+                status = SettingsText(
+                    "替声器需要放入普通混音槽，不能作为单次插入音效",
+                    "VOCALIZERS BELONG IN A MIX SLOT, NOT THE ONE-SHOT LANE");
+                return;
+            }
+            var previous = mixAlchemySlotIds.IndexOf(fileId);
+            if (previous >= 0)
+            {
+                mixAlchemySlotIds[previous] = "";
+                mixAlchemySlotVolumes[previous] = 1f;
+                mixAlchemySlotBpms[previous] = 0f;
+            }
+            mixAlchemyInsertEffectId = fileId;
+            mixAlchemyResult = null;
+            PlayMixDesktopDropSfx(false);
+            status = SettingsText($"已装入插入音效 · {file.displayName}",
+                $"INSERT EFFECT LOADED · {file.displayName}");
+            return;
+        }
         var targetSlot = -1;
         for (var slot = 0; slot < mixAlchemySlotDropScreenRects.Length; slot++)
         {
@@ -506,9 +559,22 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         var previousSlot = mixAlchemySlotIds.IndexOf(fileId);
+        var movedVolume = previousSlot >= 0
+            ? mixAlchemySlotVolumes[previousSlot] : 1f;
+        var movedBpm = previousSlot >= 0
+            ? mixAlchemySlotBpms[previousSlot] : 0f;
         if (previousSlot >= 0 && previousSlot != targetSlot)
+        {
             mixAlchemySlotIds[previousSlot] = "";
+            mixAlchemySlotVolumes[previousSlot] = 1f;
+            mixAlchemySlotBpms[previousSlot] = 0f;
+        }
+        if (mixAlchemyInsertEffectId == fileId)
+            mixAlchemyInsertEffectId = "";
         mixAlchemySlotIds[targetSlot] = fileId;
+        mixAlchemySlotVolumes[targetSlot] = movedVolume;
+        mixAlchemySlotBpms[targetSlot] = movedBpm > 0f
+            ? movedBpm : DefaultMixSlotBpm(file);
         mixAlchemyResult = null;
         PlayMixDesktopDropSfx(false);
         status = SettingsText(
@@ -563,15 +629,16 @@ public sealed partial class ShowMeTheRapDemo
     {
         DrawAlchemyPanel(rect, beatRose);
         var inputs = CurrentAlchemyInputs();
-        var canMix = inputs.Count >= 2;
+        var canMix = MixAlchemyInputsMeetMinimum(inputs,
+            FindMusicFile(mixAlchemyInsertEffectId));
         GUI.Label(new Rect(rect.x + 18f, rect.y + 13f,
                 rect.width - 36f, 24f),
             SettingsText($"已装入 {inputs.Count}/5 个文件",
                 $"{inputs.Count}/5 FILES LOADED"), phoneButtonLabelStyle);
         GUI.Label(new Rect(rect.x + 18f, rect.y + 41f,
                 rect.width - 36f, 35f),
-            SettingsText("装入任意两个或更多文件即可混音。",
-                "LOAD ANY TWO OR MORE FILES TO MIX."),
+            SettingsText("装入两条普通素材，或 1 条 Beat/Vocal + 插入音效。",
+                "LOAD 2 TRACKS, OR 1 BEAT/VOCAL + INSERT SFX."),
             phoneNavStyle);
         var mixButton = new Rect(rect.x + 18f, rect.y + 91f,
             rect.width - 36f, 60f);
@@ -698,7 +765,13 @@ public sealed partial class ShowMeTheRapDemo
         EnsureFirstChapterMusicLibrary();
         if (mixAlchemySessionPrepared) return;
         for (var slot = 0; slot < mixAlchemySlotIds.Count; slot++)
+        {
             mixAlchemySlotIds[slot] = "";
+            mixAlchemySlotVolumes[slot] = 1f;
+            mixAlchemySlotBpms[slot] = 0f;
+        }
+        mixAlchemyInsertEffectId = "";
+        mixAlchemyInsertEffectTimeNormalized = .5f;
         mixAlchemySessionPrepared = true;
         mixAlchemyResult = null;
     }
@@ -744,9 +817,19 @@ public sealed partial class ShowMeTheRapDemo
         existing.aggression = Mathf.Clamp(30f + hits * 2f, 0f, 100f);
         existing.weirdness = melodyInstrument >= 4 ? 68f : 18f;
         existing.tags = new List<string> { "beat", "offline" };
+        if (beatIndex == 1)
+            existing.tags.AddRange(new[] { "boom-bap", "old-school", "90s" });
+        if (oldSchoolDrumKitEquipped)
+            existing.tags.AddRange(new[] { "boom-bap", "old-school", "warm" });
+        if (melodyInstrument == 0)
+            existing.tags.Add("jazz");
+        if (melodyInstrument == 1)
+            existing.tags.Add("electric-piano");
         if (melodyInstrument >= 4) existing.tags.Add("internet");
         existing.genes = new List<AudioGene>();
         MixGeneticsSystem.EnsureSeedGenes(existing);
+        existing.musicDNA = new MusicDNA();
+        MusicDNASystem.EnsureAssetDNA(existing);
         if (BackboardBeatArrangementLocked)
         {
             // BACKBOARD is a complete instrumental whose editable pattern is
@@ -782,7 +865,8 @@ public sealed partial class ShowMeTheRapDemo
             firstChapterMusicLibrary.Add(existing);
         }
         existing.clip = source;
-        existing.bpm = CurrentRecordingBackingBpm();
+        existing.bpm = recordedTakeUsedBacking
+            ? CurrentRecordingBackingBpm() : 0f;
         existing.energy = Mathf.Clamp(Mathf.Max(38f, recordingEnergyScore), 0f, 100f);
         existing.chaos = vocalIsFallback ? 48f : 18f;
         existing.aggression = Mathf.Clamp(35f + flowScore * .55f, 0f, 100f);
@@ -794,9 +878,42 @@ public sealed partial class ShowMeTheRapDemo
         existing.lyricTaskIndex = briefIndex;
         existing.vocalEvidence = CaptureVocalEvidence(existing.id);
         existing.tags = new List<string> { "vocal", "rap" };
+        if (briefIndex <= 1) existing.tags.Add("old-school");
+        if (!vocalIsFallback)
+        {
+            existing.tags.Add("microphone");
+            existing.tags.Add("noise-cleaned-v2");
+        }
         if (vocalIsFallback) existing.tags.Add("weird");
         existing.genes = new List<AudioGene>();
         MixGeneticsSystem.EnsureSeedGenes(existing);
+        var pitchAnalysis = VocalPitchAnalyzer.Analyze(source);
+        var detectedPitches = pitchAnalysis.regions
+            .SelectMany(region => region.pitchCurve)
+            .Where(point => point.hasDetectedPitch && point.detectedPitchHz > 0f)
+            .Select(point => point.detectedPitchHz).ToList();
+        var pitchVariation = 0f;
+        if (detectedPitches.Count >= 2)
+        {
+            var minimumPitch = detectedPitches.Min();
+            var maximumPitch = detectedPitches.Max();
+            pitchVariation = Mathf.Clamp(
+                Mathf.Log(maximumPitch / Mathf.Max(1f, minimumPitch), 2f) * 50f,
+                0f, 100f);
+        }
+        existing.audioDNA = new MusicDNA();
+        existing.audioDNA.Set("tone_darkness", existing.darkness);
+        existing.audioDNA.Set("rawness", vocalIsFallback ? 55f : 90f);
+        existing.audioDNA.Set("clarity", recordingPronunciationScore);
+        existing.audioDNA.Set("emotion", recordingEmotionScore);
+        existing.performanceDNA = LyricsDNAAnalyzer.Performance(
+            recordingTimingScore, recordingEnergyScore, recordingFlowScore,
+            pitchVariation, flowRhymeComplexity);
+        existing.lyricsDNA = LyricsDNAAnalyzer.Analyze(
+            existing.lyricDraft, flowRhymeComplexity).dna;
+        existing.musicDNA = new MusicDNA();
+        MusicDNASystem.EnsureAssetDNA(existing);
+        MusicDNASystem.ComposeVocalDNA(existing);
         WriteMusicFileClip(existing);
         SaveFirstChapterMusicLibrary();
     }
@@ -827,6 +944,18 @@ public sealed partial class ShowMeTheRapDemo
         SaveFirstChapterMusicLibrary();
     }
 
+    private static bool MixAlchemyInputsMeetMinimum(
+        IReadOnlyList<MusicFileData> inputs, MusicFileData insertEffect)
+    {
+        if (inputs == null) return false;
+        if (inputs.Count >= 2) return true;
+        if (inputs.Count != 1 || insertEffect == null ||
+            insertEffect.type != MusicFileType.SFX ||
+            IsReplacementVocalizerFile(insertEffect)) return false;
+        var type = inputs[0]?.type ?? MusicFileType.Sample;
+        return type == MusicFileType.Beat || type == MusicFileType.Vocal;
+    }
+
     private void BeginMixAlchemyRender(List<MusicFileData> inputs)
     {
         if (mixAlchemyRendering || inputs == null) return;
@@ -834,16 +963,46 @@ public sealed partial class ShowMeTheRapDemo
         for (var index = 0; index < inputs.Count; index++)
             EnsureMusicFileClip(inputs[index]);
         inputs.RemoveAll(file => file == null || file.clip == null);
-        if (inputs.Count < 2)
+        var insertEffect = FindMusicFile(mixAlchemyInsertEffectId);
+        EnsureMusicFileClip(insertEffect);
+        if (!MixAlchemyInputsMeetMinimum(inputs, insertEffect) ||
+            inputs.Count == 1 && insertEffect.clip == null)
         {
             PlayAlchemyClick(.72f);
-            status = SettingsText("至少需要两个可读取的音频文件",
-                "AT LEAST TWO READABLE AUDIO FILES ARE REQUIRED");
+            status = SettingsText(
+                "需要两条可读取素材，或 1 条 Beat/Vocal + 可读取的插入音效",
+                "LOAD 2 READABLE TRACKS, OR 1 BEAT/VOCAL + READABLE INSERT SFX");
+            return;
+        }
+        var replacementEffectCount = inputs.Count(IsReplacementVocalizerFile);
+        if (replacementEffectCount > 1)
+        {
+            PlayAlchemyClick(.72f);
+            status = SettingsText("每次混音最多装入一个替声效果器",
+                "LOAD ONLY ONE REPLACEMENT VOCAL EFFECT PER MIX");
+            return;
+        }
+        if (replacementEffectCount > 0 &&
+            !inputs.Any(file => file != null && file.type == MusicFileType.Vocal))
+        {
+            PlayAlchemyClick(.72f);
+            status = SettingsText("CAT VOCALIZER 需要同时装入一条 Vocal",
+                "CAT VOCALIZER REQUIRES A VOCAL FILE IN THE MIX");
             return;
         }
 
         mixAlchemyPendingInputIds.Clear();
         mixAlchemyPendingInputIds.AddRange(inputs.Select(file => file.id));
+        mixAlchemyPendingInputVolumes.Clear();
+        mixAlchemyPendingInputVolumes.AddRange(
+            inputs.Select(AlchemyVolumeForFile));
+        mixAlchemyPendingInputBpms.Clear();
+        mixAlchemyPendingInputBpms.AddRange(
+            inputs.Select(AlchemyBpmForFile));
+        mixAlchemyPendingInsertEffectId = insertEffect != null
+            ? insertEffect.id : "";
+        mixAlchemyPendingInsertEffectTimeNormalized =
+            mixAlchemyInsertEffectTimeNormalized;
         mixAlchemyRendering = true;
         mixAlchemyRenderStartedAt = Time.unscaledTime;
         mixAlchemyRenderCue = 0;
@@ -855,6 +1014,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void UpdateMixAlchemyRenderProcess()
     {
+        ObserveMixAlchemyResultWrite();
         if (!mixAlchemyRendering) return;
         var progress = Mathf.Clamp01((Time.unscaledTime -
             mixAlchemyRenderStartedAt) / MixAlchemyRenderDuration);
@@ -871,8 +1031,16 @@ public sealed partial class ShowMeTheRapDemo
             .Select(FindMusicFile)
             .Where(file => file != null)
             .ToList();
+        var inputVolumes = new List<float>(mixAlchemyPendingInputVolumes);
+        var inputBpms = new List<float>(mixAlchemyPendingInputBpms);
         mixAlchemyPendingInputIds.Clear();
-        RenderMixAlchemyResult(inputs);
+        mixAlchemyPendingInputVolumes.Clear();
+        mixAlchemyPendingInputBpms.Clear();
+        var insertEffect = FindMusicFile(mixAlchemyPendingInsertEffectId);
+        var insertTimeNormalized = mixAlchemyPendingInsertEffectTimeNormalized;
+        mixAlchemyPendingInsertEffectId = "";
+        RenderMixAlchemyResult(inputs, insertEffect, insertTimeNormalized,
+            inputVolumes, inputBpms);
     }
 
     private void PlayAlchemyClick(float pitch)
@@ -1070,30 +1238,109 @@ public sealed partial class ShowMeTheRapDemo
         mixAlchemyRendering = false;
         mixAlchemyRenderCue = 0;
         mixAlchemyPendingInputIds.Clear();
+        mixAlchemyPendingInputVolumes.Clear();
+        mixAlchemyPendingInputBpms.Clear();
+        mixAlchemyPendingInsertEffectId = "";
     }
 
-    private void RenderMixAlchemyResult(List<MusicFileData> inputs)
+    private void RenderMixAlchemyResult(List<MusicFileData> inputs,
+        MusicFileData insertEffect = null, float insertTimeNormalized = .5f,
+        IReadOnlyList<float> inputVolumes = null,
+        IReadOnlyList<float> inputBpms = null)
     {
         StopAlchemySourcePreview();
         for (var index = 0; index < inputs.Count; index++)
             EnsureMusicFileClip(inputs[index]);
         inputs.RemoveAll(file => file == null || file.clip == null);
-        if (inputs.Count < 2)
+        EnsureMusicFileClip(insertEffect);
+        if (!MixAlchemyInputsMeetMinimum(inputs, insertEffect) ||
+            inputs.Count == 1 && insertEffect.clip == null)
         {
-            status = SettingsText("至少需要两个可读取的音频文件",
-                "AT LEAST TWO READABLE AUDIO FILES ARE REQUIRED");
+            status = SettingsText(
+                "需要两条可读取素材，或 1 条 Beat/Vocal + 可读取的插入音效",
+                "LOAD 2 READABLE TRACKS, OR 1 BEAT/VOCAL + READABLE INSERT SFX");
             return;
         }
 
         mixAlchemyVariation++;
         var seed = Environment.TickCount ^ mixAlchemyVariation * 7919;
-        var analysis = MixAlchemyPolicy.Analyze(inputs, seed);
-        var clip = AudioMixProcessor.Render(inputs, analysis, seed);
+        var analysis = AnalyzeMixAtSelectedBpms(inputs, inputBpms, seed);
+        var pillFxLevel = CurrentPillFxLevel();
+        if (hyperVocalEnabled && inputs.Any(file => file != null &&
+            (file.type == MusicFileType.Vocal || file.type == MusicFileType.Adlib)))
+        {
+            analysis.chaos = Mathf.Clamp(analysis.chaos +
+                HyperVocalEffect.ChaosContribution(Mathf.Max(
+                    hyperVocalVoice, hyperVocalCrush),
+                    hyperVocalChaosWeight), 0f, 100f);
+            if (!analysis.effects.Contains("HYPER VOCAL"))
+                analysis.effects.Add("HYPER VOCAL");
+            if (!analysis.resultTags.Contains("hyper-vocal"))
+                analysis.resultTags.Add("hyper-vocal");
+        }
+        ReplacementEffectResult catVocalizerResult;
+        var clip = RenderMixAlchemyAudio(inputs, analysis, seed,
+            hyperVocalEnabled, inputVolumes, hyperVocalTune,
+            hyperVocalVoice, hyperVocalCrush, hyperVocalWidth,
+            out catVocalizerResult, inputBpms);
         if (clip == null)
         {
-            status = SettingsText("离线混音失败 · 请更换素材组合",
-                "OFFLINE MIX FAILED · TRY ANOTHER COMBINATION");
+            status = catVocalizerResult != null
+                ? CatVocalizerFailureStatus(catVocalizerResult.failureReason)
+                : SettingsText("离线混音失败 · 请更换素材组合",
+                    "OFFLINE MIX FAILED · TRY ANOTHER COMBINATION");
             return;
+        }
+        var pillEvents = new List<PsychedelicFxEvent>();
+        if (pillFxLevel > 0)
+        {
+            var treated = PsychedelicFxProcessor.Process(clip, pillFxLevel,
+                seed ^ 0x51A7, out pillEvents);
+            if (treated != null && treated != clip)
+            {
+                DestroyTransientAlchemyClip(clip);
+                clip = treated;
+            }
+            ApplyPillGenesAndTags(analysis, pillFxLevel, pillEvents);
+        }
+        var insertEffectApplied = false;
+        if (insertEffect != null)
+        {
+            EnsureMusicFileClip(insertEffect);
+            var longestInputSeconds = inputs
+                .Where(file => file?.clip != null)
+                .Select(file => file.clip.length)
+                .DefaultIfEmpty(clip.length)
+                .Max();
+            var insertSeconds = Mathf.Clamp01(insertTimeNormalized) *
+                                Mathf.Min(clip.length, longestInputSeconds);
+            var withInsert = AudioMixProcessor.InsertOneShot(clip,
+                insertEffect.clip, insertSeconds, .72f);
+            if (withInsert != null && withInsert != clip)
+            {
+                DestroyTransientAlchemyClip(clip);
+                clip = withInsert;
+                insertEffectApplied = true;
+                if (!analysis.effects.Contains("TIMELINE SFX"))
+                    analysis.effects.Add("TIMELINE SFX");
+                if (!analysis.resultTags.Contains("inserted-sfx"))
+                    analysis.resultTags.Add("inserted-sfx");
+            }
+        }
+        if (catVocalizerResult != null)
+        {
+            var oiia = inputs.Any(IsOiiaVocalizerFile);
+            var dog = inputs.Any(IsDogVocalizerFile);
+            var effectName = oiia ? "OIIA VOCALIZER" :
+                dog ? "DOG VOCALIZER" : "CAT VOCALIZER";
+            var effectTag = oiia ? "oiia-vocalizer" :
+                dog ? "dog-vocalizer" : "cat-vocalizer";
+            if (!analysis.effects.Contains(effectName))
+                analysis.effects.Add(effectName);
+            if (!analysis.resultTags.Contains(effectTag))
+                analysis.resultTags.Add(effectTag);
+            if (!analysis.resultTags.Contains("replacement-vocal"))
+                analysis.resultTags.Add("replacement-vocal");
         }
 
         var id = NewMusicFileId("mix");
@@ -1115,19 +1362,28 @@ public sealed partial class ShowMeTheRapDemo
                 GameLocalization.LocalizeGeneratedMixFileName(
                     CurrentUiLanguage(), analysis.fileName)),
             type = MusicFileType.FullMix,
-            bpm = inputs[analysis.anchorIndex].bpm,
+            bpm = SelectedMixBpm(inputs, inputBpms, analysis.anchorIndex),
+            key = inputs[analysis.anchorIndex].key,
             energy = analysis.energy,
             chaos = analysis.chaos,
             weirdness = analysis.chaos,
             aggression = analysis.energy,
             generation = analysis.generation,
             genes = analysis.genes.Select(gene => gene.Clone()).ToList(),
+            musicDNA = analysis.musicDNA.Clone(),
+            mixDNA = analysis.mixDNA.Clone(),
+            evaluationDNA = new MusicDNA(),
+            mixHistory = analysis.mixHistory.ToList(),
+            psychedelicFxLevel = pillFxLevel,
+            psychedelicFxEvents = pillEvents,
             parentIds = new List<string>(analysis.parentIds),
             sourceFileIds = MusicFileProvenancePolicy.CollectSources(inputs,
                 FindMusicFile),
             mixQuality = analysis.quality,
             mixArchetype = analysis.archetype,
             beatProduction = BuildBeatProductionScore(inputs),
+            vocalProduction = BuildVocalProductionScoreAtSelectedBpms(inputs,
+                inputBpms),
             emoRapTraits = EmoRapBeatPolicy.Inherit(inputs, analysis),
             vocalEvidence = BuildMixedVocalEvidence(inputs),
             tags = new List<string>(analysis.resultTags),
@@ -1136,18 +1392,328 @@ public sealed partial class ShowMeTheRapDemo
             lyricTaskIndex = inheritedTaskIndex,
             clip = clip
         };
-        WriteMusicFileClip(mixAlchemyResult);
+        if (insertEffectApplied &&
+            !mixAlchemyResult.sourceFileIds.Contains(insertEffect.id))
+            mixAlchemyResult.sourceFileIds.Add(insertEffect.id);
         BeginMusicFileNaming(mixAlchemyResult, 3);
+        BeginMixAlchemyResultWrite(mixAlchemyResult);
         PlayMixAlchemyProcessSfx(true);
+    }
+
+    private void BeginMixAlchemyResultWrite(MusicFileData file)
+    {
+        if (suppressCareerSaveForTitleReload || file?.clip == null) return;
+        try
+        {
+            Directory.CreateDirectory(MusicLibraryDirectory());
+            if (string.IsNullOrWhiteSpace(file.audioPath))
+                file.audioPath = Path.Combine(MusicLibraryDirectory(),
+                    $"{file.id}.wav");
+
+            // AudioClip.GetData belongs on Unity's main thread. PCM conversion
+            // and disk I/O do not, and used to block the naming modal here.
+            var samples = WavAudioFile.CopySamples(file.clip);
+            var channels = file.clip.channels;
+            var sampleRate = file.clip.frequency;
+            var path = file.audioPath;
+            mixAlchemyResultWriteTask = Task.Run(() =>
+                WavAudioFile.WriteSamples(samples, channels, sampleRate, path));
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"Music file write failed: {exception.Message}");
+            mixAlchemyResultWriteTask = null;
+        }
+    }
+
+    private void ObserveMixAlchemyResultWrite()
+    {
+        if (mixAlchemyResultWriteTask == null ||
+            !mixAlchemyResultWriteTask.IsCompleted) return;
+        if (mixAlchemyResultWriteTask.IsFaulted)
+        {
+            var message = mixAlchemyResultWriteTask.Exception?
+                .GetBaseException().Message ?? "unknown write error";
+            Debug.LogWarning($"Music file write failed: {message}");
+        }
+        mixAlchemyResultWriteTask = null;
+    }
+
+    private static AudioClip RenderMixAlchemyAudio(
+        IReadOnlyList<MusicFileData> inputs, MixAnalysisResult analysis,
+        int seed, bool hyperEnabled, IReadOnlyList<float> inputVolumes,
+        float hyperTune, float hyperVoice, float hyperCrush, float hyperWidth,
+        out ReplacementEffectResult catVocalizerResult,
+        IReadOnlyList<float> inputBpms = null)
+    {
+        catVocalizerResult = null;
+        if (inputs == null || analysis == null) return null;
+        var effect = inputs.FirstOrDefault(IsReplacementVocalizerFile);
+        if (effect == null)
+            return AudioMixProcessor.Render(inputs, analysis, seed,
+                hyperEnabled, .5f, inputVolumes, hyperTune, hyperVoice,
+                hyperCrush, hyperWidth, inputBpms);
+
+        var target = inputs.FirstOrDefault(file =>
+            file != null && file.type == MusicFileType.Vocal);
+        if (target == null)
+        {
+            catVocalizerResult = new ReplacementEffectResult
+                { failureReason = "VOCAL_TARGET_MISSING" };
+            return null;
+        }
+
+        if (effect.id == StoreOiiaVocalizerMusicFileId)
+        {
+            catVocalizerResult = OIIAVocalizerProcessor.Process(target.clip,
+                Resources.Load<AudioClip>(
+                    "Audio/ReplacementEffects/OIIA/O"),
+                Resources.Load<AudioClip>(
+                    "Audio/ReplacementEffects/OIIA/II"),
+                Resources.Load<AudioClip>(
+                    "Audio/ReplacementEffects/OIIA/A"),
+                new VocalAnalysisSettings
+                {
+                    windowSeconds = .025f,
+                    hopSeconds = .008f,
+                    detectionThreshold = .04f,
+                    minimumRegionSeconds = .04f,
+                    mergeGapSeconds = .025f,
+                    enableRapEventSegmentation = true,
+                    rapMinimumEventSeconds = .08f,
+                    rapMaximumEventSeconds = .30f,
+                    rapFeatureWindowSeconds = .023f,
+                    rapFeatureHopSeconds = .005f,
+                    rapSpectralFluxThreshold = 1.45f,
+                    rapOnsetRiseThreshold = 1.30f,
+                    rapEnergyValleyThreshold = .18f,
+                    rapActivityThresholdScale = .55f,
+                    pitchFrameSizeSamples = 2048,
+                    pitchHopSizeSamples = 256,
+                    yinThreshold = .15f,
+                    minimumPitchConfidence = .80f,
+                    octaveCorrectionToleranceSemitones = 2.5f,
+                    medianSmoothingFrames = 5,
+                    minPitchHz = 70f,
+                    maxPitchHz = 350f,
+                    pitchWindowSeconds = .04f,
+                    pitchHopSeconds = .0075f,
+                    pitchSamplesPerRegion = 32,
+                    maximumPitchPointsPerRegion = 4096
+                }, new OIIAVocalizerSettings
+                {
+                    globalPitchOffsetSemitones = -5f,
+                    melodyFollowAmount = 1.5f,
+                    melodyReadability = .65f,
+                    phraseBasedRendering = true,
+                    useSourceAmplitudeEnvelope = true,
+                    minimumOnsetIntervalSeconds = .12f,
+                    maximumSyllableDurationSeconds = .60f,
+                    continuationValleyThreshold = .82f,
+                    splitSustainTails = true,
+                    minimumPhonemeHoldSeconds = .22f,
+                    maximumPhonemeHoldSeconds = .60f,
+                    minimumPitchShiftSemitones = -18f,
+                    maximumPitchShiftSemitones = 18f,
+                    minimumPlaybackRatio = .5f,
+                    maximumPlaybackRatio = 2f,
+                    minimumPlaybackDurationSeconds = .08f,
+                    maximumPlaybackDurationSeconds = .30f,
+                    phonemeOverlapSeconds = .025f,
+                    protectedAttackSeconds = .035f,
+                    oOriginalReleaseSeconds = .05f,
+                    iOriginalReleaseSeconds = .08f,
+                    aOriginalReleaseSeconds = .08f,
+                    attackBodyCrossfadeSeconds = .015f,
+                    bodyReleaseCrossfadeSeconds = .022f,
+                    minimumTimeStretchRatio = .8f,
+                    maximumTimeStretchRatio = 2.5f,
+                    stablePitchEdgeTrimSeconds = .025f,
+                    attackFadeSeconds = .015f,
+                    releaseSeconds = .04f,
+                    outputGain = 1f,
+                    tailPitchStartRatio = .65f,
+                    tailPitchOffsetClampSemitones = 3f,
+                    pitchCurveFollowAmount = .25f,
+                    pitchCurveOffsetClampSemitones = 2f,
+                    pitchCurveMedianWindow = 5,
+                    pitchCurveSmoothingSeconds = .14f,
+                    pitchCurveIgnoreAttackSeconds = .04f,
+                    pitchCurveIgnoreReleaseSeconds = .03f,
+                    maxPitchChangeSemitonesPerSecond = 8f
+                });
+        }
+        else
+        {
+            catVocalizerResult = ReplacementEffectProcessor.Process(target.clip,
+                effect.clip, new VocalAnalysisSettings
+            {
+                windowSeconds = .025f,
+                hopSeconds = .008f,
+                detectionThreshold = .04f,
+                // Audio-MAD mode needs short syllable-sized regions; a small
+                // real gap starts a fresh meow instead of one long phrase.
+                minimumRegionSeconds = .04f,
+                mergeGapSeconds = .025f,
+                // Keep the established Cat Vocalizer region behaviour intact.
+                // The husky source is intended for the dense built-in rap vocal,
+                // so only Dog Vocalizer opts into onset-driven rap splitting here.
+                enableRapEventSegmentation = IsDogVocalizerFile(effect),
+                rapMinimumEventSeconds = .08f,
+                rapMaximumEventSeconds = .30f,
+                rapFeatureWindowSeconds = .023f,
+                rapFeatureHopSeconds = .005f,
+                rapSpectralFluxThreshold = 1.45f,
+                rapOnsetRiseThreshold = 1.30f,
+                rapEnergyValleyThreshold = .18f,
+                rapActivityThresholdScale = .55f,
+                pitchWindowSeconds = .055f,
+                pitchHopSeconds = .02f,
+                envelopeWindowSeconds = .02f,
+                pitchFrameSizeSamples = 2048,
+                pitchHopSizeSamples = 256,
+                yinThreshold = .15f,
+                minimumPitchConfidence = .80f,
+                octaveCorrectionToleranceSemitones = 2.5f,
+                medianSmoothingFrames = 5,
+                minPitchHz = 70f,
+                maxPitchHz = 800f,
+                pitchSamplesPerRegion = 5,
+                maximumPitchPointsPerRegion = 2048
+            },
+            new ReplacementEffectProcessingSettings
+            {
+                perRegionTrigger = true,
+                matchRegionDuration = false,
+                maximumOneShotSeconds = .30f,
+                useAudioPitchEstimatorStableRegionPitch = true,
+                stablePitchEdgeTrimSeconds = .025f,
+                useRelativeMelodyPitchMapping = true,
+                maximumRelativePitchSemitones = 9f,
+                melodyExaggeration = 1.35f,
+                followPitch = true,
+                // One detected region gets one stable target pitch. Following
+                // the frame curve here would turn the hit back into a synth.
+                followPitchCurve = false,
+                muteUnvoicedPitch = false,
+                followRhythm = true,
+                pitchFollowAmount = 1f,
+                envelopeFollowAmount = 1f,
+                // Each source has a measured reference pitch. Sharing one
+                // value would transpose the two cats by more than an octave.
+                basePitchHz = ReplacementVocalizerBasePitch(effect),
+                outputGain = 1f,
+                originalGain = 0f,
+                useRegionOverallGain = true,
+                regionGainCompensation = 4f,
+                minimumRegionGain = .5f,
+                maximumRegionGain = 1f,
+                followIntensity = false,
+                fadeSeconds = 0f,
+                releaseSeconds = .008f,
+                loopCrossfadeSeconds = 0f,
+                loopReplacement = false,
+                // Relative melody mapping keeps the cat centered on its own
+                // natural pitch while preserving Vocal rises and falls.
+                minimumPitchRatio = .5946036f,
+                maximumPitchRatio = 1.681793f,
+                maximumPitchJumpSemitones = 7f,
+                trimSilenceThreshold = .002f
+                });
+        }
+        if (catVocalizerResult.clip == null ||
+            !catVocalizerResult.replacementApplied)
+        {
+            if (string.IsNullOrWhiteSpace(catVocalizerResult.failureReason))
+                catVocalizerResult.failureReason = "VOCAL_ACTIVITY_MISSING";
+            DestroyTransientAlchemyClip(catVocalizerResult.clip);
+            catVocalizerResult.clip = null;
+            return null;
+        }
+
+        // Keep the original list shape and ordering so the already-computed
+        // anchor and per-input influence indexes remain valid. The Vocal slot
+        // becomes the synthesized meow track, while the effect's source slice
+        // becomes a one-frame silent control input instead of leaking one raw
+        // cat call into the output.
+        var replacementTrack = new MusicFileData
+        {
+            id = target.id,
+            displayName = target.displayName,
+            type = MusicFileType.Vocal,
+            bpm = target.bpm,
+            clip = catVocalizerResult.clip,
+            preserveRenderPitch = true
+        };
+        var controlClip = AudioClip.Create("Cat Vocalizer Control", 1,
+            Mathf.Max(1, target.clip.channels),
+            Mathf.Max(1, target.clip.frequency), false);
+        var silentControl = new MusicFileData
+        {
+            id = effect.id,
+            displayName = effect.displayName,
+            type = MusicFileType.SFX,
+            clip = controlClip
+        };
+        var renderInputs = new List<MusicFileData>(inputs.Count);
+        foreach (var input in inputs)
+            renderInputs.Add(ReferenceEquals(input, target)
+                ? replacementTrack : ReferenceEquals(input, effect)
+                    ? silentControl : input);
+
+        AudioClip output;
+        try
+        {
+            output = AudioMixProcessor.Render(renderInputs, analysis, seed,
+                hyperEnabled, .5f, inputVolumes, hyperTune, hyperVoice,
+                hyperCrush, hyperWidth, inputBpms);
+        }
+        finally
+        {
+            DestroyTransientAlchemyClip(controlClip);
+            DestroyTransientAlchemyClip(catVocalizerResult.clip);
+            catVocalizerResult.clip = null;
+        }
+        return output;
+    }
+
+    private static void DestroyTransientAlchemyClip(AudioClip clip)
+    {
+        if (clip == null) return;
+        if (Application.isPlaying) UnityEngine.Object.Destroy(clip);
+        else UnityEngine.Object.DestroyImmediate(clip);
+    }
+
+    private static float ReplacementVocalizerBasePitch(MusicFileData effect)
+    {
+        if (effect == null) return 680f;
+        if (effect.id == StoreGrumpyCatVocalizerMusicFileId) return 315f;
+        if (effect.id == StoreDogVocalizerMusicFileId) return 440f;
+        return 680f;
+    }
+
+    private string CatVocalizerFailureStatus(string reason)
+    {
+        if (reason == "VOCAL_TARGET_MISSING")
+            return SettingsText("CAT VOCALIZER 需要同时装入一条 Vocal",
+                "CAT VOCALIZER REQUIRES A VOCAL FILE IN THE MIX");
+        if (reason == "VOCAL_ACTIVITY_MISSING")
+            return SettingsText("Vocal 中没有检测到可替换的人声片段",
+                "NO REPLACEABLE VOCAL ACTIVITY WAS DETECTED");
+        return SettingsText("猫叫替声处理失败 · 请检查 Vocal 和效果器素材",
+            "CAT VOCALIZER FAILED · CHECK THE VOCAL AND EFFECT FILES");
     }
 
     private void SaveAlchemyResult()
     {
         if (mixAlchemyResult == null) return;
-        if (FindMusicFile(mixAlchemyResult.id) == null)
+        var firstSave = FindMusicFile(mixAlchemyResult.id) == null;
+        if (firstSave)
             firstChapterMusicLibrary.Add(mixAlchemyResult);
         EnsureMusicFileAlbumCover(mixAlchemyResult);
         SaveFirstChapterMusicLibrary();
+        if (firstSave && mixAlchemyResult.psychedelicFxLevel > 0)
+            CompletePillEffectSession();
         status = SettingsText($"已保存到文件库 · {mixAlchemyResult.displayName}",
             $"SAVED TO LIBRARY · {mixAlchemyResult.displayName}");
         RequireMusicLibraryCapacity(MusicFileType.FullMix);
@@ -1159,8 +1725,13 @@ public sealed partial class ShowMeTheRapDemo
         SaveAlchemyResult();
         var id = mixAlchemyResult.id;
         for (var slot = 0; slot < mixAlchemySlotIds.Count; slot++)
+        {
             mixAlchemySlotIds[slot] = "";
+            mixAlchemySlotVolumes[slot] = 1f;
+            mixAlchemySlotBpms[slot] = 0f;
+        }
         mixAlchemySlotIds[0] = id;
+        mixAlchemySlotBpms[0] = DefaultMixSlotBpm(FindMusicFile(id));
         mixAlchemyResult = null;
         status = SettingsText("新 Mix 已放回槽位 01 · 再加一个素材继续套娃",
             "THE NEW MIX IS IN SLOT 01 · ADD ANOTHER FILE TO KEEP STACKING");
@@ -1276,6 +1847,90 @@ public sealed partial class ShowMeTheRapDemo
         return result;
     }
 
+    private float AlchemyVolumeForFile(MusicFileData file)
+    {
+        if (file == null) return 1f;
+        var slot = mixAlchemySlotIds.IndexOf(file.id);
+        return slot >= 0 ? Mathf.Clamp01(mixAlchemySlotVolumes[slot]) : 1f;
+    }
+
+    private float AlchemyBpmForFile(MusicFileData file)
+    {
+        if (!CanAdjustMixSlotBpm(file))
+            return 0f;
+        var slot = mixAlchemySlotIds.IndexOf(file.id);
+        return slot >= 0 && mixAlchemySlotBpms[slot] > 0f
+            ? ClampMixSlotBpm(mixAlchemySlotBpms[slot])
+            : ClampMixSlotBpm(file.bpm);
+    }
+
+    private static float DefaultMixSlotBpm(MusicFileData file)
+    {
+        return CanAdjustMixSlotBpm(file)
+            ? ClampMixSlotBpm(file.bpm) : 0f;
+    }
+
+    private static bool CanAdjustMixSlotBpm(MusicFileData file)
+    {
+        return file != null && file.bpm > 0f &&
+               (file.type == MusicFileType.Beat ||
+                file.type == MusicFileType.Vocal);
+    }
+
+    private static float ClampMixSlotBpm(float bpm)
+    {
+        return Mathf.Round(Mathf.Clamp(bpm, 60f, 200f));
+    }
+
+    private static float SelectedMixBpm(IReadOnlyList<MusicFileData> inputs,
+        IReadOnlyList<float> inputBpms, int index)
+    {
+        if (inputs == null || index < 0 || index >= inputs.Count) return 0f;
+        var selected = inputBpms != null && index < inputBpms.Count
+            ? inputBpms[index] : 0f;
+        if (selected > 0f) return ClampMixSlotBpm(selected);
+        if (inputs[index] != null && inputs[index].bpm > 0f)
+            return inputs[index].bpm;
+        for (var candidate = 0; candidate < inputs.Count; candidate++)
+        {
+            var candidateBpm = inputBpms != null && candidate < inputBpms.Count
+                ? inputBpms[candidate] : 0f;
+            if (candidateBpm > 0f) return ClampMixSlotBpm(candidateBpm);
+            if (inputs[candidate] != null &&
+                inputs[candidate].type == MusicFileType.Beat &&
+                inputs[candidate].bpm > 0f)
+                return inputs[candidate].bpm;
+        }
+        return 0f;
+    }
+
+    private static MixAnalysisResult AnalyzeMixAtSelectedBpms(
+        IReadOnlyList<MusicFileData> inputs, IReadOnlyList<float> inputBpms,
+        int seed)
+    {
+        if (inputs == null) return MixAlchemyPolicy.Analyze(inputs, seed);
+        var originals = new float[inputs.Count];
+        try
+        {
+            for (var index = 0; index < inputs.Count; index++)
+            {
+                var file = inputs[index];
+                if (file == null) continue;
+                originals[index] = file.bpm;
+                var selected = inputBpms != null && index < inputBpms.Count
+                    ? inputBpms[index] : 0f;
+                if (CanAdjustMixSlotBpm(file) && selected > 0f)
+                    file.bpm = ClampMixSlotBpm(selected);
+            }
+            return MixAlchemyPolicy.Analyze(inputs, seed);
+        }
+        finally
+        {
+            for (var index = 0; index < inputs.Count; index++)
+                if (inputs[index] != null) inputs[index].bpm = originals[index];
+        }
+    }
+
     private void ToggleAlchemySourcePreview(MusicFileData file)
     {
         if (file == null || vocalSource == null) return;
@@ -1299,8 +1954,10 @@ public sealed partial class ShowMeTheRapDemo
         vocalSource.clip = file.clip;
         vocalSource.loop = file.type == MusicFileType.Beat ||
                            file.type == MusicFileType.FullMix;
-        vocalSource.volume = .88f;
-        vocalSource.pitch = 1f;
+        vocalSource.volume = .88f * AlchemyVolumeForFile(file);
+        var selectedBpm = AlchemyBpmForFile(file);
+        vocalSource.pitch = selectedBpm > 0f && file.bpm > 0f
+            ? selectedBpm / file.bpm : 1f;
         vocalSource.time = 0f;
         vocalSource.Play();
         mixAlchemyPreviewFileId = file.id;
@@ -1322,13 +1979,132 @@ public sealed partial class ShowMeTheRapDemo
     private static bool IsStoreMixerBeatIndex(int storeIndex)
     {
         return storeIndex >= StoreMixerBeatStartIndex &&
-               storeIndex < StoreMixerBeatStartIndex + StoreMixerBeatCount;
+               storeIndex < StoreMixerBeatStartIndex + OriginalStoreMixerBeatCount ||
+               storeIndex >= InternetStoreExpansionStartIndex &&
+               storeIndex < InternetStoreExpansionStartIndex +
+                            InternetStoreExpansionCount ||
+               storeIndex >= InternetStoreMelodicExpansionStartIndex &&
+               storeIndex < InternetStoreMelodicExpansionStartIndex +
+                            InternetStoreMelodicExpansionCount ||
+               storeIndex >= InternetStoreSfxExpansionStartIndex &&
+               storeIndex < InternetStoreSfxExpansionStartIndex +
+                            InternetStoreSfxExpansionCount ||
+               storeIndex >= InternetStoreVocalExpansionStartIndex &&
+               storeIndex < InternetStoreVocalExpansionStartIndex +
+                            InternetStoreVocalExpansionCount ||
+               IsJazzHipHopStoreBeatIndex(storeIndex) ||
+               IsFirstChapterVocalStoreIndex(storeIndex) ||
+               storeIndex == FirstChapterWoohSfxStoreIndex;
+    }
+
+    private static bool IsFirstChapterVocalStoreIndex(int storeIndex)
+    {
+        return storeIndex == FirstChapterMaleVocalStoreIndex ||
+               storeIndex == FirstChapterClubVocalStoreIndex;
+    }
+
+    private static bool IsJazzHipHopStoreBeatIndex(int storeIndex)
+    {
+        return storeIndex >= JazzHipHopStoreBeatStartIndex &&
+               storeIndex < JazzHipHopStoreBeatStartIndex +
+                            JazzHipHopStoreBeatCount;
+    }
+
+    private static int StoreMixerBeatSlot(int storeIndex)
+    {
+        if (IsJazzHipHopStoreBeatIndex(storeIndex))
+            return StoreMixerBeatCountBeforeJazz + storeIndex -
+                   JazzHipHopStoreBeatStartIndex;
+        if (storeIndex >= InternetStoreVocalExpansionStartIndex)
+            return OriginalStoreMixerBeatCount + InternetStoreExpansionCount +
+                   InternetStoreMelodicExpansionCount +
+                   InternetStoreSfxExpansionCount + storeIndex -
+                   InternetStoreVocalExpansionStartIndex;
+        if (storeIndex >= InternetStoreSfxExpansionStartIndex)
+            return OriginalStoreMixerBeatCount + InternetStoreExpansionCount +
+                   InternetStoreMelodicExpansionCount + storeIndex -
+                   InternetStoreSfxExpansionStartIndex;
+        if (storeIndex >= InternetStoreMelodicExpansionStartIndex)
+            return OriginalStoreMixerBeatCount + InternetStoreExpansionCount +
+                   storeIndex - InternetStoreMelodicExpansionStartIndex;
+        return storeIndex >= InternetStoreExpansionStartIndex
+            ? OriginalStoreMixerBeatCount + storeIndex -
+              InternetStoreExpansionStartIndex
+            : storeIndex - StoreMixerBeatStartIndex;
+    }
+
+    private static int StoreMixerBeatStoreIndex(int slot)
+    {
+        if (slot >= StoreMixerBeatCountBeforeJazz)
+            return JazzHipHopStoreBeatStartIndex + slot -
+                   StoreMixerBeatCountBeforeJazz;
+        if (slot >= OriginalStoreMixerBeatCount + InternetStoreExpansionCount +
+                    InternetStoreMelodicExpansionCount +
+                    InternetStoreSfxExpansionCount)
+            return InternetStoreVocalExpansionStartIndex + slot -
+                   OriginalStoreMixerBeatCount - InternetStoreExpansionCount -
+                   InternetStoreMelodicExpansionCount -
+                   InternetStoreSfxExpansionCount;
+        if (slot >= OriginalStoreMixerBeatCount + InternetStoreExpansionCount +
+                    InternetStoreMelodicExpansionCount)
+            return InternetStoreSfxExpansionStartIndex + slot -
+                   OriginalStoreMixerBeatCount - InternetStoreExpansionCount -
+                   InternetStoreMelodicExpansionCount;
+        if (slot >= OriginalStoreMixerBeatCount + InternetStoreExpansionCount)
+            return InternetStoreMelodicExpansionStartIndex + slot -
+                   OriginalStoreMixerBeatCount - InternetStoreExpansionCount;
+        return slot >= OriginalStoreMixerBeatCount
+            ? InternetStoreExpansionStartIndex + slot -
+              OriginalStoreMixerBeatCount
+            : StoreMixerBeatStartIndex + slot;
+    }
+
+    private bool StoreMixerBeatContentAvailable(int storeIndex)
+    {
+        if (!IsStoreMixerBeatIndex(storeIndex)) return false;
+        var slot = StoreMixerBeatSlot(storeIndex);
+        if (storeMixerBeatContentAvailability[slot] != 0)
+            return storeMixerBeatContentAvailability[slot] > 0;
+
+        var primary = LoadStoreMixerBeatAsset(storeMixerBeatResources[slot]);
+        var companionPath = StoreMixerBeatCompanionResource(slot);
+        var companion = string.IsNullOrEmpty(companionPath)
+            ? null
+            : LoadStoreMixerBeatAsset(companionPath);
+        var available = primary != null &&
+                        (string.IsNullOrEmpty(companionPath) || companion != null);
+        storeMixerBeatContentAvailability[slot] = (sbyte)(available ? 1 : -1);
+        return available;
+    }
+
+    private bool StoreMixerBeatVisibleInCatalog(int storeIndex)
+    {
+        if (!StoreMixerBeatContentAvailable(storeIndex)) return false;
+        var slot = StoreMixerBeatSlot(storeIndex);
+        var primaryPath = storeMixerBeatResources[slot];
+        var companionPath = StoreMixerBeatCompanionResource(slot) ?? "";
+        var primary = LoadStoreMixerBeatAsset(primaryPath);
+        if (primary == null || primary.length < MinimumStoreMixerBeatCatalogSeconds)
+            return false;
+
+        // Protect the catalog from future aliases as well as the retired
+        // CRATE DROP 09 slot. Two-stem products only count as duplicates when
+        // both their primary and companion resources match.
+        for (var earlier = 0; earlier < slot; earlier++)
+        {
+            if (!string.Equals(storeMixerBeatResources[earlier], primaryPath,
+                    StringComparison.Ordinal)) continue;
+            var earlierCompanion = StoreMixerBeatCompanionResource(earlier) ?? "";
+            if (string.Equals(earlierCompanion, companionPath,
+                    StringComparison.Ordinal)) return false;
+        }
+        return true;
     }
 
     private AudioClip LoadStoreMixerBeatClip(int storeIndex)
     {
-        if (!IsStoreMixerBeatIndex(storeIndex)) return null;
-        var slot = storeIndex - StoreMixerBeatStartIndex;
+        if (!StoreMixerBeatContentAvailable(storeIndex)) return null;
+        var slot = StoreMixerBeatSlot(storeIndex);
         if (storeMixerBeatClips[slot] != null)
             return storeMixerBeatClips[slot];
         var resourcePath = storeMixerBeatResources[slot];
@@ -1355,6 +2131,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private static AudioClip LoadStoreMixerBeatAsset(string resourcePath)
     {
+        if (string.IsNullOrEmpty(resourcePath)) return null;
         var clip = Resources.Load<AudioClip>(resourcePath);
 #if UNITY_EDITOR
         if (clip == null)
@@ -1485,26 +2262,192 @@ public sealed partial class ShowMeTheRapDemo
         if (!IsStoreMixerBeatIndex(storeIndex)) return;
         EnsureFirstChapterMusicLibrary();
         RegisterPurchasedStoreMixerBeatLoaded(storeIndex);
-        RequireMusicLibraryCapacity(MusicFileType.Beat);
+        RequireMusicLibraryCapacity(StoreMixerMusicFileType(storeIndex));
     }
 
-    private bool RegisterPurchasedStoreMixerBeatLoaded(int storeIndex)
+    private void RegisterPurchasedCatVocalizer(int storeIndex)
     {
-        if (!IsStoreMixerBeatIndex(storeIndex)) return false;
-        var slot = storeIndex - StoreMixerBeatStartIndex;
-        var id = $"store_mixer_beat_{slot + 1:00}";
-        var file = FindMusicFile(id);
+        EnsureFirstChapterMusicLibrary();
+        RegisterPurchasedCatVocalizerLoaded(storeIndex);
+    }
+
+    private bool RegisterPurchasedCatVocalizerLoaded(int storeIndex)
+    {
+        var grumpy = storeIndex == StoreGrumpyCatVocalizerIndex;
+        var dog = storeIndex == StoreDogVocalizerIndex;
+        var clip = LoadStoreReplacementVocalizerClip(storeIndex);
+        if (clip == null) return false;
+        var fileId = dog ? StoreDogVocalizerMusicFileId :
+            grumpy ? StoreGrumpyCatVocalizerMusicFileId :
+                StoreCatVocalizerMusicFileId;
+        var file = FindMusicFile(fileId);
         var added = file == null;
         if (file == null)
         {
             file = new MusicFileData
             {
-                id = id,
+                id = fileId,
+                type = MusicFileType.SFX,
+                generation = 0
+            };
+            firstChapterMusicLibrary.Add(file);
+        }
+        file.displayName = dog ? "Dog Vocalizer.effect" : grumpy
+            ? "Grumpy Cat Vocalizer.effect" : "Cat Vocalizer.effect";
+        file.energy = dog ? 78f : grumpy ? 68f : 58f;
+        file.chaos = dog ? 48f : grumpy ? 52f : 42f;
+        file.cuteness = dog ? 64f : grumpy ? 42f : 88f;
+        file.weirdness = dog ? 74f : grumpy ? 78f : 72f;
+        // Public tags stay route-neutral: Cat Vocalizer may still land in a
+        // Clean mix. Meme remains an injected gene instead of forcing the
+        // Internet route merely because the effect was selected.
+        file.tags = new List<string>
+        {
+            dog ? "dog" : "cat", "weird"
+        };
+        file.clip = clip;
+        file.audioPath = "";
+        file.genes = new List<AudioGene>
+        {
+            new AudioGene
+            {
+                sourceId = fileId,
+                geneId = dog ? "dog" : "cat", type = GeneType.Texture,
+                dominance = 100f, survival = .72f,
+                tags = new List<string> { dog ? "dog" : "cat" }
+            },
+            new AudioGene
+            {
+                sourceId = fileId,
+                geneId = "meme", type = GeneType.Style,
+                dominance = 35f, survival = .62f,
+                tags = new List<string> { "meme" }
+            },
+            new AudioGene
+            {
+                sourceId = fileId,
+                geneId = "weird", type = GeneType.Texture,
+                dominance = 30f, survival = .58f,
+                tags = new List<string> { "weird" }
+            }
+        };
+        if (added) SaveFirstChapterMusicLibrary();
+        return added;
+    }
+
+    private void RegisterPurchasedOiiaVocalizer()
+    {
+        EnsureFirstChapterMusicLibrary();
+        RegisterPurchasedOiiaVocalizerLoaded();
+    }
+
+    private bool RegisterPurchasedOiiaVocalizerLoaded()
+    {
+        var clip = LoadStoreOiiaVocalizerClip();
+        if (clip == null) return false;
+        var file = FindMusicFile(StoreOiiaVocalizerMusicFileId);
+        var added = file == null;
+        if (file == null)
+        {
+            file = new MusicFileData
+            {
+                id = StoreOiiaVocalizerMusicFileId,
+                type = MusicFileType.SFX,
+                generation = 0
+            };
+            firstChapterMusicLibrary.Add(file);
+        }
+        file.displayName = "OIIA Vocalizer.effect";
+        file.energy = 72f;
+        file.chaos = 68f;
+        file.cuteness = 76f;
+        file.weirdness = 94f;
+        file.tags = new List<string> { "oiia", "meme", "weird" };
+        file.clip = clip;
+        file.audioPath = "";
+        file.genes = new List<AudioGene>
+        {
+            new AudioGene
+            {
+                sourceId = StoreOiiaVocalizerMusicFileId,
+                geneId = "oiia", type = GeneType.Texture,
+                dominance = 100f, survival = .78f,
+                tags = new List<string> { "oiia", "meme" }
+            },
+            new AudioGene
+            {
+                sourceId = StoreOiiaVocalizerMusicFileId,
+                geneId = "meme", type = GeneType.Style,
+                dominance = 70f, survival = .70f,
+                tags = new List<string> { "meme" }
+            }
+        };
+        if (added) SaveFirstChapterMusicLibrary();
+        return added;
+    }
+
+    private void RegisterPurchasedBackboardBeat()
+    {
+        EnsureFirstChapterMusicLibrary();
+        RegisterPurchasedBackboardBeatLoaded();
+        RequireMusicLibraryCapacity(MusicFileType.Beat);
+    }
+
+    private bool RegisterPurchasedBackboardBeatLoaded()
+    {
+        var clip = LoadBeatClip(BackboardBeatIndex, false);
+        if (clip == null) return false;
+        var file = FindMusicFile(StoreBackboardBeatMusicFileId);
+        var added = file == null;
+        if (file == null)
+        {
+            file = new MusicFileData
+            {
+                id = StoreBackboardBeatMusicFileId,
                 type = MusicFileType.Beat,
                 generation = 0
             };
             firstChapterMusicLibrary.Add(file);
         }
+        file.displayName = "Backboard Beat.wav";
+        file.bpm = beatBpms[BackboardBeatIndex];
+        file.energy = 72f;
+        file.chaos = 18f;
+        file.darkness = 46f;
+        file.aggression = 58f;
+        file.tags = new List<string> { "beat", "store", "mastered" };
+        file.clip = clip;
+        file.genes = new List<AudioGene>();
+        MixGeneticsSystem.EnsureSeedGenes(file);
+        file.beatProduction = BeatProductionScoringPolicy.Analyze(
+            new[] { file });
+        var needsAudioCopy = string.IsNullOrWhiteSpace(file.audioPath) ||
+                             !File.Exists(file.audioPath);
+        if (needsAudioCopy) WriteMusicFileClip(file);
+        if (added || needsAudioCopy) SaveFirstChapterMusicLibrary();
+        return added;
+    }
+
+    private bool RegisterPurchasedStoreMixerBeatLoaded(int storeIndex)
+    {
+        if (!StoreMixerBeatContentAvailable(storeIndex)) return false;
+        var slot = StoreMixerBeatSlot(storeIndex);
+        var id = $"store_mixer_beat_{slot + 1:00}";
+        var file = FindMusicFile(id);
+        var added = file == null;
+        var desiredType = StoreMixerMusicFileType(storeIndex);
+        var classificationChanged = file != null && file.type != desiredType;
+        if (file == null)
+        {
+            file = new MusicFileData
+            {
+                id = id,
+                type = desiredType,
+                generation = 0
+            };
+            firstChapterMusicLibrary.Add(file);
+        }
+        file.type = desiredType;
         file.displayName = storeMixerBeatFileNames[slot];
         file.bpm = storeMixerBeatBpms[slot];
         var storeBeatKey = StoreMixerBeatKey(slot);
@@ -1512,54 +2455,151 @@ public sealed partial class ShowMeTheRapDemo
         file.energy = new[]
             { 82f, 68f, 90f, 74f, 86f, 78f, 80f, 76f, 74f,
               88f, 74f, 60f, 66f, 70f, 62f, 84f, 92f, 78f, 64f,
-              58f, 64f, 56f, 52f }[slot];
+              58f, 64f, 56f, 52f, 72f, 76f, 68f, 80f, 92f, 86f,
+              74f, 72f, 74f, 62f, 86f, 68f, 62f, 58f, 62f, 76f, 72f,
+              68f }[slot];
         file.chaos = new[]
             { 22f, 15f, 30f, 18f, 28f, 20f, 22f, 18f, 16f,
               26f, 16f, 10f, 18f, 22f, 12f, 20f, 24f, 20f, 14f,
-              8f, 10f, 20f, 12f }[slot];
+              8f, 10f, 20f, 12f, 16f, 12f, 20f, 24f, 32f, 26f,
+              14f, 20f, 24f, 14f, 26f, 18f, 12f, 9f, 10f, 16f, 20f,
+              22f }[slot];
         file.darkness = new[]
             { 68f, 38f, 54f, 72f, 58f, 48f, 52f, 62f, 66f,
               54f, 66f, 48f, 58f, 62f, 72f, 46f, 50f, 68f, 64f,
-              38f, 44f, 56f, 48f }[slot];
+              38f, 44f, 56f, 48f, 34f, 26f, 38f, 48f, 72f, 66f,
+              30f, 32f, 38f, 30f, 58f, 72f, 68f, 30f, 34f, 54f, 46f,
+              34f }[slot];
         file.aggression = new[]
             { 76f, 52f, 84f, 62f, 82f, 72f, 74f, 68f, 64f,
               80f, 64f, 52f, 66f, 70f, 58f, 78f, 88f, 74f, 60f,
-              42f, 48f, 38f, 34f }[slot];
-        file.tags = slot >= 19
+              42f, 48f, 38f, 34f, 44f, 38f, 50f, 76f, 88f, 82f,
+              46f, 40f, 46f, 42f, 82f, 56f, 42f, 28f, 32f, 68f, 64f,
+              40f }[slot];
+        file.tags = desiredType == MusicFileType.SFX
+            ? storeIndex == FirstChapterWoohSfxStoreIndex
+                ? new List<string>
+                    { "sfx", "one-shot", "vocal-shot", "wooh", "store" }
+                : new List<string> { "sfx", "one-shot", "internet" }
+            : desiredType == MusicFileType.Vocal
+                ? storeIndex == FirstChapterMaleVocalStoreIndex
+                    ? new List<string>
+                        { "vocal", "male", "dry", "loop", "break", "store" }
+                    : storeIndex == FirstChapterClubVocalStoreIndex
+                        ? new List<string>
+                            { "vocal", "dry", "loop", "club", "store" }
+                    : new List<string> { "vocal", "hook", "internet" }
+                : IsJazzHipHopStoreBeatIndex(storeIndex)
+                    ? new List<string>
+                    {
+                        "beat", "jazz", "jazz-hiphop", "boom-bap", "organic",
+                        "vinyl", slot == StoreMixerBeatCountBeforeJazz
+                            ? "piano" : "electric-piano", "chord-loop"
+                    }
+                : slot >= OriginalStoreMixerBeatCount +
+                    InternetStoreExpansionCount
+                    ? new List<string>
+                        { "beat", "internet", "melodic-loop", "stutter" }
+                : slot >= 19 && slot <= 22
             ? new List<string> { "beat", "organic", "hip-hop", "stem-kit" }
-            : new List<string> { "beat" };
+            : slot >= OriginalStoreMixerBeatCount
+                ? new List<string> { "beat", "internet", "vocal-sample" }
+                : new List<string> { "beat" };
         file.clip = LoadStoreMixerBeatClip(storeIndex) ?? file.clip;
         file.genes = new List<AudioGene>();
         MixGeneticsSystem.EnsureSeedGenes(file);
-        file.beatProduction = BeatProductionScoringPolicy.Analyze(
-            new[] { file });
+        if (IsJazzHipHopStoreBeatIndex(storeIndex))
+        {
+            file.musicDNA = new MusicDNA();
+            MusicDNASystem.EnsureAssetDNA(file);
+            file.musicDNA.Set("jazz_hiphop", 90f);
+            file.musicDNA.Set("boom_bap", 78f);
+            file.musicDNA.Set("swing", 82f);
+            file.musicDNA.Set("groove", 76f);
+            file.musicDNA.Set("warmth", 84f);
+            file.musicDNA.Set("rawness", 66f);
+            file.musicDNA.Set(slot == StoreMixerBeatCountBeforeJazz
+                ? "acoustic_piano" : "electric_piano", 88f);
+        }
+        var hadVocalProduction = file.vocalProduction != null &&
+                                 file.vocalProduction.vocalSourceCount > 0;
+        file.beatProduction = desiredType == MusicFileType.Beat
+            ? BeatProductionScoringPolicy.Analyze(new[] { file }) : null;
+        file.vocalProduction = desiredType == MusicFileType.Vocal
+            ? VocalProductionScoringPolicy.Analyze(new[] { file }, null) : null;
         var needsAudioCopy = file.clip != null &&
                              (string.IsNullOrWhiteSpace(file.audioPath) ||
                               !File.Exists(file.audioPath));
         if (needsAudioCopy) WriteMusicFileClip(file);
-        if (added || needsAudioCopy) SaveFirstChapterMusicLibrary();
+        if (added || classificationChanged || needsAudioCopy ||
+            desiredType == MusicFileType.Vocal && !hadVocalProduction)
+            SaveFirstChapterMusicLibrary();
         return added;
+    }
+
+    private static bool IsStoreOneShotSfxIndex(int storeIndex)
+    {
+        return storeIndex == StoreMixerBeatStartIndex + 11 ||
+               storeIndex == InternetStoreExpansionStartIndex ||
+               storeIndex == InternetStoreExpansionStartIndex + 1 ||
+               storeIndex == InternetStoreExpansionStartIndex + 2 ||
+               storeIndex == InternetStoreExpansionStartIndex + 6 ||
+               storeIndex >= InternetStoreSfxExpansionStartIndex &&
+               storeIndex < InternetStoreSfxExpansionStartIndex +
+                            InternetStoreSfxExpansionCount ||
+               storeIndex == FirstChapterWoohSfxStoreIndex;
+    }
+
+    private static bool IsStoreVocalHookIndex(int storeIndex)
+    {
+        return storeIndex == StoreMixerBeatStartIndex + 12 ||
+               storeIndex == StoreMixerBeatStartIndex + 13 ||
+               storeIndex >= InternetStoreVocalExpansionStartIndex &&
+               storeIndex < InternetStoreVocalExpansionStartIndex +
+                            InternetStoreVocalExpansionCount ||
+               IsFirstChapterVocalStoreIndex(storeIndex);
+    }
+
+    private static MusicFileType StoreMixerMusicFileType(int storeIndex)
+    {
+        return IsStoreOneShotSfxIndex(storeIndex) ? MusicFileType.SFX :
+            IsStoreVocalHookIndex(storeIndex) ? MusicFileType.Vocal :
+            MusicFileType.Beat;
     }
 
     private static string StoreMixerBeatKey(int slot)
     {
         switch (slot)
         {
+            case 12: return "E minor";
+            case 13: return "F# minor";
             case 19: return "D minor";
             case 20: return "C minor";
             case 21: return "D minor";
             case 22: return "A minor";
+            case 27:
+            case 28: return "G# minor";
+            case 30: return "C";
+            case 31: return "B";
+            case 36:
+            case 37: return "Eb major";
             default: return "";
         }
     }
 
-    private void SyncPurchasedStoreMixerBeats()
+    private void SyncPurchasedStoreBeats()
     {
-        var removedLockedBeat = false;
+        MigrateRetiredStoreBeatPurchases();
+        var removedLockedContent = false;
+        if (BackboardBeatOwned)
+            RegisterPurchasedBackboardBeatLoaded();
+        else
+            removedLockedContent |= firstChapterMusicLibrary.RemoveAll(file =>
+                file != null && file.id == StoreBackboardBeatMusicFileId) > 0;
         for (var slot = 0; slot < StoreMixerBeatCount; slot++)
         {
-            var storeIndex = StoreMixerBeatStartIndex + slot;
-            if (storeIndex != DuplicateCrateDrop09StoreIndex &&
+            var storeIndex = StoreMixerBeatStoreIndex(slot);
+            if (StoreMixerBeatContentAvailable(storeIndex) &&
                 storeIndex < storePurchased.Length && storePurchased[storeIndex])
             {
                 RegisterPurchasedStoreMixerBeatLoaded(storeIndex);
@@ -1567,10 +2607,46 @@ public sealed partial class ShowMeTheRapDemo
             }
 
             var lockedId = $"store_mixer_beat_{slot + 1:00}";
-            removedLockedBeat |= firstChapterMusicLibrary.RemoveAll(file =>
+            removedLockedContent |= firstChapterMusicLibrary.RemoveAll(file =>
                 file != null && file.id == lockedId) > 0;
         }
-        if (removedLockedBeat) SaveFirstChapterMusicLibrary();
+        if (StoreCatVocalizerIndex < storePurchased.Length &&
+            storePurchased[StoreCatVocalizerIndex])
+            RegisterPurchasedCatVocalizerLoaded(StoreCatVocalizerIndex);
+        else
+            removedLockedContent |= firstChapterMusicLibrary.RemoveAll(file =>
+                file != null && file.id == StoreCatVocalizerMusicFileId) > 0;
+        if (StoreGrumpyCatVocalizerIndex < storePurchased.Length &&
+            storePurchased[StoreGrumpyCatVocalizerIndex])
+            RegisterPurchasedCatVocalizerLoaded(StoreGrumpyCatVocalizerIndex);
+        else
+            removedLockedContent |= firstChapterMusicLibrary.RemoveAll(file =>
+                file != null &&
+                file.id == StoreGrumpyCatVocalizerMusicFileId) > 0;
+        if (StoreOiiaVocalizerIndex < storePurchased.Length &&
+            storePurchased[StoreOiiaVocalizerIndex])
+            RegisterPurchasedOiiaVocalizerLoaded();
+        else
+            removedLockedContent |= firstChapterMusicLibrary.RemoveAll(file =>
+                file != null &&
+                file.id == StoreOiiaVocalizerMusicFileId) > 0;
+        if (StoreDogVocalizerIndex < storePurchased.Length &&
+            storePurchased[StoreDogVocalizerIndex])
+            RegisterPurchasedCatVocalizerLoaded(StoreDogVocalizerIndex);
+        else
+            removedLockedContent |= firstChapterMusicLibrary.RemoveAll(file =>
+                file != null &&
+                file.id == StoreDogVocalizerMusicFileId) > 0;
+        if (removedLockedContent) SaveFirstChapterMusicLibrary();
+    }
+
+    private void MigrateRetiredStoreBeatPurchases()
+    {
+        if (DuplicateCrateDrop09StoreIndex >= storePurchased.Length ||
+            CanonicalCrateBeat09StoreIndex >= storePurchased.Length ||
+            !storePurchased[DuplicateCrateDrop09StoreIndex]) return;
+        storePurchased[CanonicalCrateBeat09StoreIndex] = true;
+        storePurchased[DuplicateCrateDrop09StoreIndex] = false;
     }
 
     private void FinishBeatDocumentSave()
@@ -1691,20 +2767,28 @@ public sealed partial class ShowMeTheRapDemo
             pendingMusicFileNameFocus = false;
         }
 
-        var useDefault = MusicFileNamingButtonRect(panel, true);
+        var cancel = MusicFileNamingButtonRect(panel, true);
         var confirm = MusicFileNamingButtonRect(panel, false);
-        var defaultLabel = SettingsText("使用默认名称", "USE DEFAULT NAME");
-        var confirmLabel = SettingsText("确认名称", "CONFIRM NAME");
-        if (UiButton(useDefault, defaultLabel,
-                MusicFileNamingButtonStyle(useDefault, defaultLabel)))
-            CommitMusicFileName(true);
+        var waitingForVocalTranscript = pendingMusicFileNameContext == 2 &&
+                                        isTranscribing;
+        var cancelLabel = SettingsText("取消", "CANCEL");
+        var confirmLabel = waitingForVocalTranscript
+            ? SettingsText("等待完整转录…", "WAITING FOR FULL TRANSCRIPT…")
+            : SettingsText("确认名称", "CONFIRM NAME");
+        if (UiButton(cancel, cancelLabel,
+                MusicFileNamingButtonStyle(cancel, cancelLabel)))
+            CancelMusicFileNaming();
+        var namingWasEnabled = GUI.enabled;
+        GUI.enabled = namingWasEnabled && !waitingForVocalTranscript;
         if (UiButton(confirm, confirmLabel,
                 MusicFileNamingButtonStyle(confirm, confirmLabel)))
             CommitMusicFileName(false);
+        GUI.enabled = namingWasEnabled;
 
         if (MusicFileNamingOpen() && Event.current.type == EventType.KeyDown &&
             (Event.current.keyCode == KeyCode.Return ||
-             Event.current.keyCode == KeyCode.KeypadEnter))
+             Event.current.keyCode == KeyCode.KeypadEnter) &&
+            !waitingForVocalTranscript)
         {
             CommitMusicFileName(false);
             Event.current.Use();
@@ -1736,11 +2820,41 @@ public sealed partial class ShowMeTheRapDemo
         return style;
     }
 
+    private void CancelMusicFileNaming()
+    {
+        var context = pendingMusicFileNameContext;
+        if (!MusicFileNamingOpen()) return;
+
+        pendingMusicFileNameTarget = null;
+        pendingMusicFileNameContext = 0;
+        pendingMusicFileNameInput = "";
+        pendingMusicFileNameFocus = false;
+        GUI.FocusControl("");
+
+        status = context == 1
+            ? SettingsText("已取消命名 · 返回 BEAT 制作",
+                "NAMING CANCELED · BACK TO BEAT MAKER")
+            : context == 2
+                ? SettingsText("已取消命名 · 返回录音页面",
+                    "NAMING CANCELED · BACK TO RECORDING")
+                : SettingsText("已取消命名 · 返回混音页面",
+                    "NAMING CANCELED · BACK TO MIXER");
+        if (context == 1 && stage == Stage.Beat)
+            RestartBeatFromDownbeat();
+    }
+
     private void CommitMusicFileName(bool useDefault)
     {
         var file = pendingMusicFileNameTarget;
         var context = pendingMusicFileNameContext;
         if (file == null || context <= 0) return;
+        if (context == 2 && isTranscribing)
+        {
+            status = SettingsText(
+                "正在等待完整 Take 转录 · 完成后即可确认名称",
+                "WAITING FOR THE FULL-TAKE TRANSCRIPT · CONFIRM WHEN IT FINISHES");
+            return;
+        }
 
         var requested = useDefault ? Path.GetFileNameWithoutExtension(file.displayName) :
             SanitizeMusicFileName(pendingMusicFileNameInput);
@@ -1860,6 +2974,31 @@ public sealed partial class ShowMeTheRapDemo
                     StringComparison.Ordinal));
     }
 
+    private static bool IsReplacementVocalizerFile(MusicFileData file)
+    {
+        return file != null &&
+               (file.id == StoreCatVocalizerMusicFileId ||
+                file.id == StoreGrumpyCatVocalizerMusicFileId ||
+                file.id == StoreOiiaVocalizerMusicFileId ||
+                file.id == StoreDogVocalizerMusicFileId);
+    }
+
+    private static bool IsOiiaVocalizerFile(MusicFileData file)
+    {
+        return file != null && file.id == StoreOiiaVocalizerMusicFileId;
+    }
+
+    private static bool IsDogVocalizerFile(MusicFileData file)
+    {
+        return file != null && file.id == StoreDogVocalizerMusicFileId;
+    }
+
+    private static bool IsProtectedStoreMixerFile(MusicFileData file)
+    {
+        return IsProtectedStoreMixerBeat(file) ||
+               IsReplacementVocalizerFile(file);
+    }
+
     private void DrawMusicLibraryCapacityModal()
     {
         if (!MusicLibraryCapacityOpen()) return;
@@ -1924,10 +3063,10 @@ public sealed partial class ShowMeTheRapDemo
                     SettingsText("试听", "PLAY"), buttonStyle))
                 ToggleAlchemySourcePreview(file);
 
-            var protectedBeat = IsProtectedStoreMixerBeat(file);
-            GUI.enabled = !protectedBeat;
+            var protectedFile = IsProtectedStoreMixerFile(file);
+            GUI.enabled = !protectedFile;
             if (UiButton(new Rect(row.xMax - 116f, row.y + 8f, 104f, 40f),
-                    protectedBeat
+                    protectedFile
                         ? SettingsText("保留素材", "PROTECTED")
                         : SettingsText("删除", "DELETE"), buttonStyle))
             {
@@ -1951,7 +3090,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DeleteMusicLibraryFile(MusicFileData file)
     {
-        if (file == null || IsProtectedStoreMixerBeat(file)) return;
+        if (file == null || IsProtectedStoreMixerFile(file)) return;
         StopAlchemySourcePreview();
         // Result playback has no source-preview ID, so stop and detach it too.
         if (vocalSource != null && file.clip != null && vocalSource.clip == file.clip)
@@ -1962,7 +3101,13 @@ public sealed partial class ShowMeTheRapDemo
 
         for (var slot = 0; slot < mixAlchemySlotIds.Count; slot++)
             if (mixAlchemySlotIds[slot] == file.id)
+            {
                 mixAlchemySlotIds[slot] = "";
+                mixAlchemySlotVolumes[slot] = 1f;
+                mixAlchemySlotBpms[slot] = 0f;
+            }
+        if (mixAlchemyInsertEffectId == file.id)
+            mixAlchemyInsertEffectId = "";
         if (mixAlchemyResult?.id == file.id) mixAlchemyResult = null;
         if (selectedReleaseMusicFileId == file.id)
             selectedReleaseMusicFileId = "";
@@ -2054,9 +3199,10 @@ public sealed partial class ShowMeTheRapDemo
             // Domain reload can preserve this bool while recreating the
             // readonly list. Career ownership is authoritative, so repair any
             // purchased store files that are missing from the live library.
-            if (PurchasedStoreMixerBeatLibraryNeedsRepair())
-                SyncPurchasedStoreMixerBeats();
+            if (PurchasedStoreBeatLibraryNeedsRepair())
+                SyncPurchasedStoreBeats();
             EnsureProducerFeatTaskBeat();
+            EnsureBuiltInRapVocal();
             RefreshMusicLibraryCapacityState();
             return;
         }
@@ -2085,17 +3231,75 @@ public sealed partial class ShowMeTheRapDemo
         {
             Debug.LogWarning($"Music library load failed: {exception.Message}");
         }
-        SyncPurchasedStoreMixerBeats();
+        SyncPurchasedStoreBeats();
         EnsureProducerFeatTaskBeat();
+        EnsureBuiltInRapVocal();
         RefreshMusicLibraryCapacityState();
     }
 
-    private bool PurchasedStoreMixerBeatLibraryNeedsRepair()
+    private bool EnsureBuiltInRapVocal()
     {
+        var clip = Resources.Load<AudioClip>(BuiltInRapVocalResource);
+        if (clip == null) return false;
+        var file = FindMusicFile(BuiltInRapVocalMusicFileId);
+        var added = file == null;
+        if (file == null)
+        {
+            file = new MusicFileData
+            {
+                id = BuiltInRapVocalMusicFileId,
+                type = MusicFileType.Vocal,
+                generation = 0
+            };
+            firstChapterMusicLibrary.Add(file);
+        }
+        file.displayName = BuiltInRapVocalFileName;
+        file.type = MusicFileType.Vocal;
+        file.bpm = 146f;
+        file.key = "C# minor";
+        file.energy = 72f;
+        file.chaos = 12f;
+        file.darkness = 54f;
+        file.aggression = 74f;
+        file.vocalDensity = 88f;
+        file.tags = new List<string>
+            { "vocal", "rap", "dry", "built-in" };
+        file.clip = clip;
+        if (file.genes == null) file.genes = new List<AudioGene>();
+        MixGeneticsSystem.EnsureSeedGenes(file);
+        var needsAudioCopy = string.IsNullOrWhiteSpace(file.audioPath) ||
+                             !File.Exists(file.audioPath);
+        if (needsAudioCopy) WriteMusicFileClip(file);
+        if (added || needsAudioCopy) SaveFirstChapterMusicLibrary();
+        return added;
+    }
+
+    private bool PurchasedStoreBeatLibraryNeedsRepair()
+    {
+        MigrateRetiredStoreBeatPurchases();
+        if (StoreCatVocalizerIndex < storePurchased.Length &&
+            storePurchased[StoreCatVocalizerIndex] &&
+            FindMusicFile(StoreCatVocalizerMusicFileId) == null)
+            return true;
+        if (StoreGrumpyCatVocalizerIndex < storePurchased.Length &&
+            storePurchased[StoreGrumpyCatVocalizerIndex] &&
+            FindMusicFile(StoreGrumpyCatVocalizerMusicFileId) == null)
+            return true;
+        if (StoreOiiaVocalizerIndex < storePurchased.Length &&
+            storePurchased[StoreOiiaVocalizerIndex] &&
+            FindMusicFile(StoreOiiaVocalizerMusicFileId) == null)
+            return true;
+        if (StoreDogVocalizerIndex < storePurchased.Length &&
+            storePurchased[StoreDogVocalizerIndex] &&
+            FindMusicFile(StoreDogVocalizerMusicFileId) == null)
+            return true;
+        if (BackboardBeatOwned &&
+            FindMusicFile(StoreBackboardBeatMusicFileId) == null)
+            return true;
         for (var slot = 0; slot < StoreMixerBeatCount; slot++)
         {
-            var storeIndex = StoreMixerBeatStartIndex + slot;
-            if (storeIndex == DuplicateCrateDrop09StoreIndex) continue;
+            var storeIndex = StoreMixerBeatStoreIndex(slot);
+            if (!StoreMixerBeatContentAvailable(storeIndex)) continue;
             if (storeIndex >= storePurchased.Length ||
                 !storePurchased[storeIndex]) continue;
             if (FindMusicFile($"store_mixer_beat_{slot + 1:00}") == null)
@@ -2208,6 +3412,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private static string MusicFileDescriptor(MusicFileData file)
     {
+        if (IsReplacementVocalizerFile(file))
+            return "EFFECT · VOCAL REPLACEMENT";
         var bpm = file.bpm > 0f ? $" · {file.bpm:0} BPM" : "";
         var typeLabel = file.type == MusicFileType.FullMix
             ? "SONG"
@@ -2235,6 +3441,12 @@ public sealed partial class ShowMeTheRapDemo
         releaseRouteSelection = -1;
         releaseMixPickerScroll = Vector2.zero;
         for (var slot = 0; slot < mixAlchemySlotIds.Count; slot++)
+        {
             mixAlchemySlotIds[slot] = "";
+            mixAlchemySlotVolumes[slot] = 1f;
+            mixAlchemySlotBpms[slot] = 0f;
+        }
+        mixAlchemyInsertEffectId = "";
+        mixAlchemyInsertEffectTimeNormalized = .5f;
     }
 }

@@ -289,20 +289,23 @@ public sealed partial class ShowMeTheRapDemo
             AddOverblown808Comments();
 
         if (currentReleaseMixChaos >= LightMixChaosThreshold)
-            AddMixCultureComment(PickChaosComment(), 90);
+            AddMixCultureComment(PickChaosComment(), 90,
+                "ChaosMix", "mix");
 
         if (currentReleaseMixGeneration >= 2 &&
             (currentReleaseMixChaos >= LightMixChaosThreshold ||
              currentReleaseHasSignatureSound))
             AddMixCultureComment(PickLocalizedMixCultureLine(
                 MultiGenerationCommentsChinese,
-                MultiGenerationCommentsEnglish), 91);
+                MultiGenerationCommentsEnglish), 91,
+                "MultiGenerationMixCulture", "mix");
 
         if (currentReleaseMissingEstablishedSignature)
         {
             AddMixCultureComment(PickLocalizedMixCultureLine(
                 MissingSignatureCommentsChinese,
-                MissingSignatureCommentsEnglish), 92);
+                MissingSignatureCommentsEnglish), 92,
+                "MissingSignatureSound", "weird_sound");
             return;
         }
 
@@ -318,7 +321,8 @@ public sealed partial class ShowMeTheRapDemo
             comment = PickLocalizedMixCultureLine(
                 MultiGenerationCommentsChinese,
                 MultiGenerationCommentsEnglish);
-        AddMixCultureComment(comment, 93);
+        AddMixCultureComment(comment, 93,
+            "SignatureSound", "weird_sound");
     }
 
     private void AddOverblown808Comments()
@@ -359,7 +363,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             if (liveComments.Count >= releaseCommentTarget) return;
             var choice = UnityEngine.Random.Range(0, comments.Count);
-            AddMixCultureComment(comments[choice], 100 + index);
+            AddMixCultureComment(comments[choice], 100 + index,
+                "Overblown808", "bass");
             comments.RemoveAt(choice);
         }
     }
@@ -384,12 +389,14 @@ public sealed partial class ShowMeTheRapDemo
         return line.Replace("[NAME]", DisplayPlayerId());
     }
 
-    private void AddMixCultureComment(string comment, int sequence)
+    private void AddMixCultureComment(string comment, int sequence,
+        string eventName, string occupiedFamily)
     {
         if (liveComments.Count >= releaseCommentTarget) return;
         var persona = UnityEngine.Random.value < .5f
             ? CommentPersona.Casual : CommentPersona.Hater;
         AddReleaseComment(PickCommentAuthor(persona, sequence), persona,
-            comment);
+            comment, false, SpecialEventTrace(eventName, occupiedFamily,
+                "ShowMeTheRapDemo.MixCultureComments.cs"));
     }
 }

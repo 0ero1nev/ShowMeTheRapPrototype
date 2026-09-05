@@ -15,6 +15,7 @@ public sealed partial class ShowMeTheRapDemo
     private GUIStyle releaseDesktopTitleBarSmall;
     [NonSerialized] private bool releaseDesktopStylesReady;
     private Vector2 releaseDesktopSongScroll;
+    [NonSerialized] private bool releaseDesktopCommentAutoScrollPending;
     private static readonly Color ReleaseDesktopPaper = new Color(.86f, .845f, .89f);
     private static readonly Color ReleaseDesktopSilver = new Color(.73f, .70f, .79f);
     private static readonly Color ReleaseDesktopInk = new Color(.11f, .08f, .16f);
@@ -344,7 +345,7 @@ public sealed partial class ShowMeTheRapDemo
             if (GenerateRelease())
             {
                 releaseUploadPending = false;
-                BeginReleaseComments();
+                BeginReleaseCommentsFromCaller();
                 status = SettingsText("母带已上传 · 查看发行结算", "MASTER UPLOADED · VIEW RELEASE RESULT");
             }
         }
@@ -506,10 +507,7 @@ public sealed partial class ShowMeTheRapDemo
         ReleaseDesktopPanel(ReleaseDesktopRect(773, 177, 782, 270),
             ReleaseDesktopPaper, new Color(.58f, .53f, .64f));
         ReleaseDesktopLabel(ReleaseDesktopRect(796, 188, 730, 35),
-            SettingsText("演唱特征评分", "VOCAL PERFORMANCE"), releaseDesktopHeading);
-        var names = SettingsText("节奏|FLOW|卡拍|能量|咬字|情绪|歌词|表现",
-            "RHYTHM|FLOW|TIMING|ENERGY|DICT.|EMOTION|LYRICS|PERFORM.").Split('|');
-        names[6] = ReleaseLyricScoreLabel;
+            ReleaseVocalScoreHeading, releaseDesktopHeading);
         for (var i = 0; i < 8; i++)
         {
             var reveal = ReleaseDesktopRevealProgress(elapsed, .92f + i * .105f, 1.06f + i * .105f);
@@ -517,7 +515,8 @@ public sealed partial class ShowMeTheRapDemo
             var score = ReleaseDisplayedVocalScore(i);
             ReleaseDesktopPanel(cell, new Color(.82f, .80f, .86f),
                 new Color(.50f, .45f, .56f));
-            ReleaseDesktopLabel(new Rect(cell.x + 8, cell.y + 3, cell.width - 16, 25), names[i], releaseDesktopSmall);
+            ReleaseDesktopLabel(new Rect(cell.x + 8, cell.y + 3, cell.width - 16, 25),
+                ReleaseVocalMetricLabel(i), releaseDesktopSmall);
             var accent = score < 0 ? new Color(.44f, .40f, .49f) : new Color(.02f, .40f, .50f);
             ReleaseDesktopLabel(new Rect(cell.x + 8, cell.y + 27 + (1f - reveal) * 6f, cell.width - 16, 34),
                 reveal <= 0f || score < 0 ? "--" : RecordingDnaGrade(score),
@@ -526,14 +525,36 @@ public sealed partial class ShowMeTheRapDemo
         if (elapsed >= .92f && !ReleaseOverallGradeAvailable)
             ReleaseDesktopLabel(ReleaseDesktopRect(798, 401, 730, 34), ReleaseMissingPerformanceHint,
                 new GUIStyle(releaseDesktopTiny) { wordWrap = true });
-        DrawReleaseDesktopScoreBar(ReleaseDesktopRect(612, 494, 805, 31),
+        var showsTaskRelevance = releaseTaskRelevanceScore >= 0;
+        if (showsTaskRelevance)
+            ReleaseDesktopLabel(ReleaseDesktopRect(612, 454, 943, 25),
+                ReleaseTaskRelevanceHint(), releaseDesktopTiny,
+                releaseTaskRelevanceScore < 60
+                    ? new Color(.62f, .16f, .30f) : ReleaseDesktopBlue);
+        var scoreY = showsTaskRelevance
+            ? new[] { 484f, 527f, 570f, 613f }
+            : new[] { 494f, 548f, 602f };
+        DrawReleaseDesktopScoreBar(ReleaseDesktopRect(612, scoreY[0], 805, 31),
             SettingsText("BEAT 评分", "BEAT SCORE"),
             Mathf.RoundToInt(ReleaseBeatScore() * ReleaseDesktopRevealProgress(elapsed, 2.02f, 2.92f)), acid);
-        DrawReleaseDesktopScoreBar(ReleaseDesktopRect(612, 558, 805, 31),
+        DrawReleaseDesktopScoreBar(ReleaseDesktopRect(612, scoreY[1], 805, 31),
+            SettingsText("实验性", "EXPERIMENTAL"),
+            Mathf.RoundToInt(ReleaseExperimentalScore() *
+                ReleaseDesktopRevealProgress(elapsed, 2.62f, 3.52f)), beatLavender);
+        var overallIndex = 2;
+        if (showsTaskRelevance)
+        {
+            DrawReleaseDesktopScoreBar(ReleaseDesktopRect(612, scoreY[2], 805, 31),
+                SettingsText("歌词相关度", "LYRIC RELEVANCE"),
+                Mathf.RoundToInt(releaseTaskRelevanceScore *
+                    ReleaseDesktopRevealProgress(elapsed, 2.92f, 3.72f)), beatIce);
+            overallIndex = 3;
+        }
+        DrawReleaseDesktopScoreBar(ReleaseDesktopRect(612, scoreY[overallIndex], 805, 31),
             SettingsText("综合评分", "OVERALL SCORE"),
             ReleaseOverallGradeAvailable
                 ? Mathf.RoundToInt(rating * ReleaseDesktopRevealProgress(elapsed, 3.12f, 4.02f)) : -1, beatRose);
-        DrawReleaseDesktopRewards(ReleaseDesktopRect(612, 624, 943, 101),
+        DrawReleaseDesktopRewards(ReleaseDesktopRect(612, 656, 943, 69),
             ReleaseDesktopRevealProgress(elapsed, 4.30f, 5.38f));
         if (animating)
         {
@@ -649,6 +670,18 @@ public sealed partial class ShowMeTheRapDemo
 
     private static string ReleaseScoreText(int score) => score < 0 ? "--" : score.ToString("000");
 
+    private string ReleaseTaskRelevanceHint()
+    {
+        if (releaseTaskRelevanceScore < 0) return "";
+        if (releaseTaskRelevanceScore < 60)
+            return SettingsText(
+                "已根据完整识别歌词评定 · 整段与任务主题的联系较弱，相关度限制综合等级",
+                "FULL TRANSCRIPT REVIEWED · THE VERSE HAS TOO LITTLE CONNECTION TO THE TASK THEME · RELEVANCE CAPS THE GRADE");
+        return SettingsText(
+            "已根据完整识别歌词评定 · 整段歌词回应了任务主题",
+            "FULL TRANSCRIPT REVIEWED · THE VERSE ANSWERS THE TASK THEME");
+    }
+
     private static Rect ReleaseDesktopScoreLabelRect(Rect row)
     {
         return new Rect(row.x, row.y, row.width * .30f, row.height);
@@ -748,10 +781,12 @@ public sealed partial class ShowMeTheRapDemo
             ReleaseDesktopLabel(ReleaseDesktopRect(62, 577, 112, 24),
                 SettingsText("暂无法评级", "NOT RATED"),
                 new GUIStyle(releaseDesktopSmall) { alignment = TextAnchor.MiddleCenter });
-        DrawReleaseDesktopCompactScore(ReleaseDesktopRect(177, 483, 189, 53), "BEAT", ReleaseBeatScore(), acid);
-        DrawReleaseDesktopCompactScore(ReleaseDesktopRect(177, 544, 189, 53),
+        DrawReleaseDesktopCompactScore(ReleaseDesktopRect(177, 483, 189, 45), "BEAT", ReleaseBeatScore(), acid);
+        DrawReleaseDesktopCompactScore(ReleaseDesktopRect(177, 535, 189, 45),
+            SettingsText("实验性", "EXPERIMENTAL"), ReleaseExperimentalScore(), beatLavender);
+        DrawReleaseDesktopCompactScore(ReleaseDesktopRect(177, 587, 189, 45),
             SettingsText("综合", "OVERALL"), ReleaseOverallScore, beatRose);
-        DrawReleaseDesktopRewards(ReleaseDesktopRect(60, 604, 310, 67));
+        DrawReleaseDesktopRewards(ReleaseDesktopRect(60, 639, 310, 43));
         var master = SelectedReleaseMusicFile();
         var publicGenre = string.IsNullOrWhiteSpace(ReactionFakeGenre(master))
             ? "Boom Bap" : ReactionFakeGenre(master);
@@ -768,33 +803,76 @@ public sealed partial class ShowMeTheRapDemo
         DrawReleaseBossAvatar(ReleaseDesktopRect(425, 169, 58, 68));
         ReleaseDesktopLabel(ReleaseDesktopRect(496, 163, 210, 30),
             SettingsText("厂牌老板", "LABEL BOSS"), releaseDesktopHeading);
-        ReleaseDesktopLabel(ReleaseDesktopRect(687, 163, 620, 70), ReleaseBossReview(),
-            new GUIStyle(releaseDesktopSmall) { wordWrap = true });
+        var bossReview = ReleaseBossReview();
+        var bossReviewStyle = new GUIStyle(releaseDesktopSmall)
+        {
+            wordWrap = true,
+            alignment = TextAnchor.UpperLeft
+        };
+        var bossReviewWidth = ReleaseDesktopRect(0, 0, 620, 1).width;
+        var releaseDesktopScaleY = ReleaseDesktopRect(0, 0, 1, 1).height;
+        var bossReviewHeight = Mathf.Clamp(
+            Mathf.Ceil(bossReviewStyle.CalcHeight(new GUIContent(bossReview), bossReviewWidth) /
+                       Mathf.Max(.001f, releaseDesktopScaleY)) + 4f,
+            70f, 170f);
+        ReleaseDesktopLabel(ReleaseDesktopRect(687, 163, 620, bossReviewHeight), bossReview,
+            bossReviewStyle);
+
+        // Long localized producer notes need more than the original fixed
+        // 70-pixel slot. Move the thread down with the measured note so its
+        // final line cannot collide with the first audience comment.
+        const float commentBottom = 754f;
+        var commentTop = Mathf.Max(254f, 163f + bossReviewHeight + 16f);
+        var commentAreaHeight = commentBottom - commentTop;
         var visible = Mathf.Min(releaseVisibleCommentCount, liveComments.Count);
-        var first = Mathf.Clamp(releaseCommentFirstVisible, 0, Mathf.Max(0, visible - 6));
-        var panel = ReleaseDesktopRect(405, 254, 890, 500);
+        var panel = ReleaseDesktopRect(405, commentTop, 890, commentAreaHeight);
+        var style = new GUIStyle(releaseDesktopSmall)
+        {
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            alignment = TextAnchor.UpperLeft
+        };
+        var maxFirst = ReleaseDesktopFirstVisibleForLatest(
+            liveComments, liveCommentReplies, visible, style, commentAreaHeight);
+        if (releaseDesktopCommentAutoScrollPending)
+        {
+            releaseCommentFirstVisible = maxFirst;
+            releaseDesktopCommentAutoScrollPending = false;
+        }
         if (panel.Contains(Event.current.mousePosition) && Event.current.type == EventType.ScrollWheel)
         {
             releaseCommentFirstVisible = Mathf.Clamp(releaseCommentFirstVisible +
-                (Event.current.delta.y > 0 ? 1 : -1), 0, Mathf.Max(0, visible - 6));
+                (Event.current.delta.y > 0 ? 1 : -1), 0, maxFirst);
             Event.current.Use();
         }
-        for (var row = 0; row < 6 && first + row < visible; row++)
+        if (visible > 0)
         {
-            var index = first + row;
-            var y = 258 + row * 79;
+            var pageSize = Mathf.Max(1f, visible - maxFirst);
+            var scrollValue = GUI.VerticalScrollbar(
+                ReleaseDesktopRect(1280, commentTop, 15, commentAreaHeight),
+                releaseCommentFirstVisible, pageSize, 0f, visible);
+            releaseCommentFirstVisible = Mathf.Clamp(
+                Mathf.RoundToInt(scrollValue), 0, maxFirst);
+        }
+        var first = Mathf.Clamp(releaseCommentFirstVisible, 0, maxFirst);
+        var y = commentTop + 4f;
+        for (var index = first; index < visible; index++)
+        {
             var author = index < liveCommentAuthors.Count ? liveCommentAuthors[index] : "@offline_user";
             var persona = index < liveCommentPersonas.Count ? liveCommentPersonas[index] : CommentPersona.Casual;
-            DrawReleaseCommentAvatar(ReleaseDesktopRect(420, y, 48, 48), author, CommentPersonaAccent(persona));
-            ReleaseDesktopLabel(ReleaseDesktopRect(480, y - 5, 195, 28), author,
-                releaseDesktopSmall, ReleaseDesktopReadableAccent(CommentPersonaAccent(persona)));
             var comment = liveComments[index];
-            if (index < liveCommentReplies.Count && !string.IsNullOrWhiteSpace(liveCommentReplies[index]))
-                comment += "\n↳ " + liveCommentReplies[index];
-            var rowRect = ReleaseDesktopRect(626, y - 4, 650, 68);
+            var rowHeight = Mathf.Min(500f,
+                ReleaseDesktopCommentRowHeight(comment, style));
+            if (y - 4f + rowHeight > commentBottom) break;
+            DrawReleaseCommentAvatar(ReleaseDesktopRect(420, y, 48, 48), author,
+                CommentPersonaAccent(persona));
+            ReleaseDesktopLabel(ReleaseDesktopRect(480, y - 5, 195, 28), author,
+                releaseDesktopSmall,
+                ReleaseDesktopReadableAccent(CommentPersonaAccent(persona)));
+            var rowRect = ReleaseDesktopRect(626, y - 4, 650, rowHeight);
             ReleaseDesktopFill(new Rect(rowRect.x, rowRect.yMax, rowRect.width, 1), new Color(.55f, .50f, .61f));
-            var style = new GUIStyle(releaseDesktopSmall) { wordWrap = true, clipping = TextClipping.Clip };
             ReleaseDesktopLabel(rowRect, comment, style);
+            y += rowHeight + 11f;
         }
         ReleaseDesktopPanel(ReleaseDesktopRect(1320, 254, 230, 380), ReleaseDesktopPaper,
             new Color(.50f, .45f, .56f));
@@ -817,6 +895,41 @@ public sealed partial class ShowMeTheRapDemo
                 new Color(.68f, .60f, .86f))) ContinueAfterReleaseResult(true);
         if (tutorialRunActive) tutorialReleaseFinishRect = TutorialContentRect(
             ReleaseDesktopContentRect(ReleaseDesktopRect(1328, 652, 214, 56)));
+    }
+
+    private static float ReleaseDesktopCommentRowHeight(string text,
+        GUIStyle style)
+    {
+        var width = ReleaseDesktopRect(0f, 0f, 650f, 1f).width;
+        var scaleY = ReleaseDesktopRect(0f, 0f, 1f, 1f).height;
+        var measured = style.CalcHeight(new GUIContent(text ?? ""), width);
+        return Mathf.Max(68f,
+            Mathf.Ceil(measured / Mathf.Max(.001f, scaleY)) + 8f);
+    }
+
+    private static int ReleaseDesktopFirstVisibleForLatest(
+        IList<string> comments, IList<string> replies, int visibleCount,
+        GUIStyle style, float availableHeight)
+    {
+        var visible = Mathf.Clamp(visibleCount, 0,
+            comments == null ? 0 : comments.Count);
+        if (visible == 0) return 0;
+
+        const float rowGap = 11f;
+        var usedHeight = 0f;
+        var first = visible - 1;
+        for (var index = visible - 1; index >= 0; index--)
+        {
+            var comment = comments[index] ?? "";
+            var rowHeight = Mathf.Min(availableHeight,
+                ReleaseDesktopCommentRowHeight(comment, style));
+            var candidateHeight = rowHeight +
+                (usedHeight > 0f ? rowGap + usedHeight : 0f);
+            if (candidateHeight > availableHeight + .01f) break;
+            usedHeight = candidateHeight;
+            first = index;
+        }
+        return first;
     }
 
     private void DrawReleaseDesktopCompactScore(Rect rect, string label, int score, Color accent)

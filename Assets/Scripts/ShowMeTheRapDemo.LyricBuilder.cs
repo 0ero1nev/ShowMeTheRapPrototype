@@ -38,7 +38,7 @@ public sealed partial class ShowMeTheRapDemo
     private int bossLyricReactionGeneration;
     private bool bossLyricAiPending;
     private int bossLyricAiPendingLine = -1;
-    private string bossLyricAiTrace = "AI // IDLE";
+    private string bossLyricAiTrace = "BOSS // IDLE";
     private readonly Queue<string> recentBossResponses = new Queue<string>();
     private readonly Queue<string> recentlyUsedTemplateIds = new Queue<string>();
     private const int RecentBossResponseLimit = 5;
@@ -308,7 +308,7 @@ public sealed partial class ShowMeTheRapDemo
         bossLyricReactionGeneration++;
         bossLyricAiPending = false;
         bossLyricAiPendingLine = -1;
-        bossLyricAiTrace = "AI // IDLE";
+        bossLyricAiTrace = "BOSS // IDLE";
         lyricRushCards.Clear();
         ClearLyricRushPhraseHistory();
         lyricRushStateLine = -1;
@@ -1774,7 +1774,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         else if (DrawLyricPlateButton(confirmRect,
                 firstChapterAiOpeningPending
-                    ? SettingsText("模型生成中……", "AI WRITING...")
+                    ? SettingsText("厂牌写手正在构思……", "LABEL WRITER WORKING...")
                     : firstChapterPhraseLine
                     ? SettingsText("选卡自动确认\n", "AUTO SAVE ON PICK\n") +
                       ConfirmedLyricLineCount() + " / 4"
@@ -1849,7 +1849,7 @@ public sealed partial class ShowMeTheRapDemo
         tutorialLyricsGenerateRect = TutorialContentRect(confirmRect);
         if (DrawLyricPlateButton(confirmRect,
                 firstChapterAiOpeningPending
-                    ? SettingsText("模型生成中……", "AI WRITING...")
+                    ? SettingsText("厂牌写手正在构思……", "LABEL WRITER WORKING...")
                     : SettingsText("确认这一句  ▶", "CONFIRM LINE  ▶"), beatIce,
                 false, CurrentLineHasAllPhrases(),
                 SettingsText("保存歌词并进入下一句",
@@ -2305,6 +2305,7 @@ public sealed partial class ShowMeTheRapDemo
         line.rawLine = "";
         InvalidateLyricBuilderPolish();
         SyncLyricsFromBuilder();
+        RebuildLyricRhymeProgress();
         lyricRushNextSpawnAt = Mathf.Min(lyricRushNextSpawnAt,
             Time.unscaledTime + .20f);
         SetLyricBuilderBossFeedback(SettingsText(
@@ -2500,6 +2501,7 @@ public sealed partial class ShowMeTheRapDemo
         line.confirmed = false;
         line.rawLine = "";
         InvalidateLyricBuilderPolish();
+        RebuildLyricRhymeProgress();
         if (UsesFirstChapterGuidedLyrics() && lyricBuilderLineIndex == 0)
             PlayLyricFirstLineLockSfx();
         else
@@ -3136,10 +3138,13 @@ public sealed partial class ShowMeTheRapDemo
             }
             lineSyllables.Add(syllableTotal);
         }
-        // Only adjacent line endings are scored. Each confirmed link is +5.
+        // Only adjacent line endings are compared. Each highlighted ending in
+        // a confirmed rhyme relationship is +5.
         var rhymeHits = LyricRhymeHitCount();
-        var rhymePoints = Mathf.Min(15, rhymeHits * LyricRhymeHitBonus);
-        var rhymeScore = Mathf.Clamp01(rhymePoints / 15f) * 100f;
+        var rhymePoints = Mathf.Min(LyricRhymeMaxBonus,
+            rhymeHits * LyricRhymeHitBonus);
+        var rhymeScore = Mathf.Clamp01(rhymePoints /
+                                       (float)LyricRhymeMaxBonus) * 100f;
         var averageSyllables = 0f;
         for (var index = 0; index < lineSyllables.Count; index++)
             averageSyllables += lineSyllables[index];
@@ -3170,9 +3175,9 @@ public sealed partial class ShowMeTheRapDemo
             // Keep the legacy fields populated for release and career systems.
             storyScore = Mathf.Clamp(themeScore, 0f, 100f),
             emotionScore = Mathf.Clamp(originalityScore, 0f, 100f),
-            // Rhyme and flow are intentionally separate. Only confirmed +5
-            // links between adjacent line endings contribute; line-length
-            // variation still affects flow only.
+            // Rhyme and flow are intentionally separate. Each highlighted
+            // ending in a confirmed adjacent rhyme relationship contributes
+            // +5; line-length variation still affects flow only.
             rhymeScore = rhymeScore,
             themeScore = Mathf.Clamp(themeScore, 0f, 100f),
             flowScore = flowScore,
@@ -3239,21 +3244,21 @@ public sealed partial class ShowMeTheRapDemo
             bossLyricAiPending = false;
             bossLyricAiPendingLine = -1;
             bossLyricAiTrace = localAiEnabled
-                ? "AI // 70% CURATED TEMPLATE"
-                : "AI // OFF // CURATED TEMPLATE";
+                ? "BOSS // CURATED RESPONSE"
+                : "BOSS // LOCAL RESPONSE";
             RememberBossResponse(bossLyricResponse,
                 bossLyricReaction.templateId);
             LogBossLyricResponse("CuratedTemplate", true,
-                localAiEnabled ? "70% template branch" : "local AI disabled",
+                localAiEnabled ? "curated response branch" : "dynamic writing disabled",
                 bossLyricResponse);
             return;
         }
         bossLyricAiPending = true;
         bossLyricAiPendingLine = focusLineIndex;
-        bossLyricAiTrace = "AI // REQUESTING // LINE " +
+        bossLyricAiTrace = "BOSS // REVIEWING // LINE " +
                            (focusLineIndex >= 0
                                ? (focusLineIndex + 1).ToString("00") : "ALL");
-        Debug.Log($"[BOSS AI REQUEST]\nLine: " +
+        Debug.Log($"[BOSS DYNAMIC REQUEST]\nLine: " +
                   (focusLineIndex >= 0 ? (focusLineIndex + 1).ToString() : "ALL") +
                   $"\nEndpoint: {ResolveOllamaRequestUrl()}\nFocus: {bossLyricReaction.focus}");
         StartCoroutine(GenerateBossLyricReaction(generation,
@@ -3294,7 +3299,7 @@ public sealed partial class ShowMeTheRapDemo
             if (ValidateBossLyricResponse(candidate, analysis, reaction,
                     out var rejectReason))
             {
-                bossLyricAiTrace = "AI // OLLAMA ACCEPTED // " +
+                bossLyricAiTrace = "BOSS // FRESH RESPONSE // " +
                                    (analysis.focusLineIndex >= 0
                                        ? "LINE " + (analysis.focusLineIndex + 1).ToString("00")
                                        : "FINAL");
@@ -3306,13 +3311,13 @@ public sealed partial class ShowMeTheRapDemo
             else
             {
                 bossLyricAiTrace = request.result == UnityWebRequest.Result.Success
-                    ? "AI // OLLAMA REJECTED // TEMPLATE"
-                    : "AI // CONNECTION FAILED // TEMPLATE";
+                    ? "BOSS // CURATED FALLBACK"
+                    : "BOSS // LOCAL FALLBACK";
                 bossLyricResponse = reaction.fallback;
                 SetLyricBuilderBossFeedback(bossLyricResponse);
                 RememberBossResponse(bossLyricResponse, reaction.templateId);
                 if (request.result != UnityWebRequest.Result.Success)
-                    rejectReason = "Ollama request failed: " + request.error;
+                    rejectReason = "Dynamic writing request failed: " + request.error;
                 LogBossLyricResponse("Fallback", false, rejectReason,
                     bossLyricResponse);
             }
@@ -3332,7 +3337,7 @@ public sealed partial class ShowMeTheRapDemo
         if (UsesEnglishContent())
             return "/no_think\n" +
                 "You are the blunt, funny owner of an underground rap label. " +
-                "You react; you do not grade fairly and you are not an AI assistant.\n" +
+                "You react; you do not grade fairly and you never sound like a customer-service assistant.\n" +
                 $"PRIMARY FEATURE: {analysis.primaryFeature}\n" +
                 $"REACTION CATEGORY: {reaction.category}\n" +
                 $"FOCUS: {reaction.focus}\n" +
@@ -3354,7 +3359,7 @@ public sealed partial class ShowMeTheRapDemo
                 "improve the rhythm, overall, theme match, or emotional expression. " +
                 "Output only the boss response.";
         return "/no_think\n" +
-            "你是一个地下说唱厂牌老板。嘴损、直接、有幽默感，但不是AI助手。" +
+            "你是一个地下说唱厂牌老板。嘴损、直接、有幽默感，绝不能说得像客服助手。" +
             "老板不负责公平打分，只负责抓住一件最值得说的事并产生反应。\n" +
             $"主要特征：{analysis.primaryFeature}\n" +
             $"反应类别：{reaction.category}\n" +

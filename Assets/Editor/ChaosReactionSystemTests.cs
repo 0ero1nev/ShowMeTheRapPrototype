@@ -28,6 +28,18 @@ public sealed class ChaosReactionSystemTests
         Assert.AreEqual(expected, manager.CalculateChaosLevel(chaos));
     }
 
+    [TestCase(0f, false)]
+    [TestCase(20f, false)]
+    [TestCase(34.99f, false)]
+    [TestCase(35f, true)]
+    [TestCase(100f, true)]
+    public void SpecializedReactionStartsAtLightChaos(float chaos,
+        bool expected)
+    {
+        Assert.AreEqual(expected,
+            ChaosReactionManager.ShouldUseSpecializedReaction(chaos));
+    }
+
     [Test]
     public void SameSeedAndAudioRebuildExactProfile()
     {
@@ -80,6 +92,29 @@ public sealed class ChaosReactionSystemTests
         Assert.AreEqual(quiet.chaosLevel, loud.chaosLevel);
         Assert.Less(quiet.comments.Count, loud.comments.Count);
         Assert.GreaterOrEqual(loud.memeScore, 75f);
+    }
+
+    [Test]
+    public void ConsecutiveReleasesAvoidRecentlyUsedCommentTemplates()
+    {
+        var features = DogPoisonFeatures();
+        var options = ForcedPoisonOptions(31827);
+        options.forceOutcome = true;
+        options.outcome = ReleaseOutcomeType.Normal;
+
+        var first = manager.GenerateReaction("cooldown_first", features,
+            2, true, 1, options);
+        var second = manager.GenerateReaction("cooldown_second", features,
+            2, true, 2, options);
+        var firstTemplates = first.comments.Select(comment =>
+            comment.templateId).ToHashSet();
+        var secondTemplates = second.comments.Select(comment =>
+            comment.templateId).ToHashSet();
+
+        Assert.That(firstTemplates, Has.None.Empty);
+        Assert.That(secondTemplates, Has.None.Empty);
+        Assert.That(firstTemplates.Intersect(secondTemplates), Is.Empty,
+            "A fresh compatible template should win over one used by the previous release.");
     }
 
     [Test]

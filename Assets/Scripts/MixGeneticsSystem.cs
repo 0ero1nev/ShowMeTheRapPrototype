@@ -190,6 +190,12 @@ public static class MixGeneticsSystem
             case "cute": return "CUTE?";
             case "glitch": return "GLITCHY";
             case "hyperpop": return "HYPERPOP";
+            case "jazz_hiphop": return "JAZZ HIP-HOP";
+            case "boom_bap": return "BOOM BAP";
+            case "piano": return "PIANO";
+            case "electric_piano": return "E-PIANO";
+            case "vinyl": return "VINYL";
+            case "organic": return "ORGANIC";
             case "dark": return "DARK";
             case "bright": return "BRIGHT";
             case "distortion": return "DISTORTED";
@@ -236,6 +242,13 @@ public static class MixGeneticsSystem
         if (id.Contains("cute")) return "cute";
         if (id.Contains("glitch")) return "glitch";
         if (id.Contains("hyperpop")) return "hyperpop";
+        if (id.Contains("jazz")) return "jazz_hiphop";
+        if (id.Contains("boom") && id.Contains("bap")) return "boom_bap";
+        if (id.Contains("electric") && id.Contains("piano"))
+            return "electric_piano";
+        if (id.Contains("piano")) return "piano";
+        if (id.Contains("vinyl")) return "vinyl";
+        if (id.Contains("organic")) return "organic";
         if (id.Contains("internet") || id.Contains("meme")) return "internet";
         if (id.Contains("weirdly_good")) return "internet";
         if (id.Contains("distort") || id.Contains("overcook")) return "distortion";
@@ -266,6 +279,10 @@ public static class MixGeneticsSystem
             case "aggressive": return GeneType.Energy;
             case "glitch":
             case "distortion": return GeneType.Texture;
+            case "piano":
+            case "electric_piano":
+            case "vinyl":
+            case "organic": return GeneType.Texture;
             default: return GeneType.Style;
         }
     }

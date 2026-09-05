@@ -9,6 +9,7 @@ public sealed partial class ShowMeTheRapDemo
     private int lyricLastRhymeSourcePhraseType = -1;
     private float lyricRhymeFlashUntil;
     private const int LyricRhymeHitBonus = 5;
+    private const int LyricRhymeMaxBonus = 20;
     private readonly RhymeLevel[] lyricAdjacentRhymeLevels =
         new RhymeLevel[4];
     private int lyricRhymeBonusScore;
@@ -148,7 +149,7 @@ public sealed partial class ShowMeTheRapDemo
         DrawIntegratedLyricScreen(hitWell, lyricConsolePurple);
         DrawPinnedLabel(hitWell,
             SettingsText("句尾押韵 ", "END RHYMES ") +
-            LyricRhymeHitCount() + " / 3",
+            LyricRhymeHitCount() + " / 4",
             BuilderStyle(10, TextAnchor.MiddleCenter, false),
             lyricConsolePurpleBright);
         var noteWell = LyricPlateRect(468f, 704f, 278f, 46f);
@@ -441,15 +442,22 @@ public sealed partial class ShowMeTheRapDemo
     private int LyricRhymeHitCount()
     {
         var hits = 0;
-        // Line 01 establishes the verse. The following three lines are the
-        // only possible rhyme targets in a four-line verse.
-        for (var lineIndex = 1; lineIndex < lyricAdjacentRhymeLevels.Length;
+        // Score the same endings that the completed preview highlights. A
+        // first rhyme pair therefore contains two successful endings (+10),
+        // while every additional ending that continues the chain adds +5.
+        for (var lineIndex = 0; lineIndex < lyricAdjacentRhymeLevels.Length;
              lineIndex++)
         {
-            if (lyricAdjacentRhymeLevels[lineIndex] >= RhymeLevel.Good)
+            if (AdjacentRhymeLevelForLine(lineIndex) >= RhymeLevel.Good)
                 hits++;
         }
         return hits;
+    }
+
+    private void RefreshLyricRhymeBonusScore()
+    {
+        lyricRhymeBonusScore = Mathf.Min(LyricRhymeMaxBonus,
+            LyricRhymeHitCount() * LyricRhymeHitBonus);
     }
 
     private void RebuildLyricRhymeProgress()
@@ -461,12 +469,14 @@ public sealed partial class ShowMeTheRapDemo
         if (UsesFirstChapterGuidedLyrics())
         {
             EnsureFirstChapterLyricTemplates();
+            var currentChain = 0;
             for (var lineIndex = 1; lineIndex < lyricBuilderLines.Length;
                  lineIndex++)
             {
-                if (!lyricBuilderLines[lineIndex].confirmed)
+                if (!lyricBuilderLines[lineIndex - 1].confirmed ||
+                    !lyricBuilderLines[lineIndex].confirmed)
                 {
-                    lyricRhymeChain = 0;
+                    currentChain = 0;
                     continue;
                 }
                 var detected = FirstChapterInputRhymeKey(lineIndex);
@@ -475,23 +485,24 @@ public sealed partial class ShowMeTheRapDemo
                 if (string.IsNullOrEmpty(expected) ||
                     !FirstChapterRhymeKeysMatch(detected, expected))
                 {
-                    lyricRhymeChain = 0;
+                    currentChain = 0;
                     continue;
                 }
                 lyricAdjacentRhymeLevels[lineIndex] = RhymeLevel.Good;
-                lyricRhymeBonusScore += LyricRhymeHitBonus;
-                lyricRhymeChain++;
+                currentChain++;
+                lyricRhymeChain = Mathf.Max(lyricRhymeChain, currentChain);
             }
-            lyricRhymeBonusScore = Mathf.Min(15, lyricRhymeBonusScore);
+            RefreshLyricRhymeBonusScore();
             return;
         }
+        var currentAdjacentChain = 0;
         for (var lineIndex = 1; lineIndex < lyricBuilderLines.Length;
              lineIndex++)
         {
             if (!lyricBuilderLines[lineIndex - 1].confirmed ||
                 !lyricBuilderLines[lineIndex].confirmed)
             {
-                lyricRhymeChain = 0;
+                currentAdjacentChain = 0;
                 continue;
             }
             var level = AnalyzeLyricRhyme(
@@ -499,64 +510,32 @@ public sealed partial class ShowMeTheRapDemo
                 CompletedLyricLineText(lineIndex));
             if (level < RhymeLevel.Good)
             {
-                lyricRhymeChain = 0;
+                currentAdjacentChain = 0;
                 continue;
             }
             lyricAdjacentRhymeLevels[lineIndex] = level;
-            lyricRhymeBonusScore += LyricRhymeHitBonus;
-            lyricRhymeChain++;
+            currentAdjacentChain++;
+            lyricRhymeChain = Mathf.Max(lyricRhymeChain,
+                currentAdjacentChain);
         }
-        lyricRhymeBonusScore = Mathf.Min(15, lyricRhymeBonusScore);
+        RefreshLyricRhymeBonusScore();
     }
 
     private void RegisterConfirmedLineRhyme(int lineIndex)
     {
-        if (UsesFirstChapterGuidedLyrics())
-        {
-            EnsureFirstChapterLyricTemplates();
-            if (lineIndex <= 0) return;
-            var detected = FirstChapterInputRhymeKey(lineIndex);
-            firstChapterDetectedRhymeKeys[lineIndex] = detected;
-            var expected = FirstChapterExpectedRhymeKey(lineIndex);
-            var hit = !string.IsNullOrEmpty(expected) &&
-                      FirstChapterRhymeKeysMatch(detected, expected);
-            if (!hit)
-            {
-                lyricAdjacentRhymeLevels[lineIndex] = RhymeLevel.None;
-                lyricRhymeChain = 0;
-                return;
-            }
-            if (lyricAdjacentRhymeLevels[lineIndex] < RhymeLevel.Good)
-                lyricRhymeBonusScore = Mathf.Min(15,
-                    lyricRhymeBonusScore + LyricRhymeHitBonus);
-            lyricAdjacentRhymeLevels[lineIndex] = RhymeLevel.Good;
-            lyricRhymeChain++;
-            lyricRhymePopupText = "RHYME +5";
-            lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
-            lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
-            PlayLyricRhymeHitSfx();
+        if (lineIndex < 0 || lineIndex >= lyricBuilderLines.Length) return;
+
+        // A revised middle line can change both its incoming and outgoing
+        // rhyme links. Rebuild the full four-line graph so the result never
+        // depends on stale state from the earlier draft.
+        var previousBonus = lyricRhymeBonusScore;
+        RebuildLyricRhymeProgress();
+        var awarded = lyricRhymeBonusScore - previousBonus;
+        if (awarded <= 0 ||
+            AdjacentRhymeLevelForLine(lineIndex) < RhymeLevel.Good)
             return;
-        }
-        if (lineIndex <= 0 || lineIndex >= lyricBuilderLines.Length ||
-            !lyricBuilderLines[lineIndex - 1].confirmed)
-        {
-            lyricRhymeChain = 0;
-            return;
-        }
-        var level = AnalyzeLyricRhyme(
-            CompletedLyricLineText(lineIndex - 1),
-            CompletedLyricLineText(lineIndex));
-        if (level < RhymeLevel.Good)
-        {
-            lyricAdjacentRhymeLevels[lineIndex] = RhymeLevel.None;
-            lyricRhymeChain = 0;
-            return;
-        }
-        if (lyricAdjacentRhymeLevels[lineIndex] < RhymeLevel.Good)
-            lyricRhymeBonusScore = Mathf.Min(15,
-                lyricRhymeBonusScore + LyricRhymeHitBonus);
-        lyricAdjacentRhymeLevels[lineIndex] = level;
-        lyricRhymeChain++;
+
+        lyricRhymePopupText = "RHYME +" + awarded;
         lyricRhymeBonusPopupUntil = Time.unscaledTime + .9f;
         lyricRhymeFlashUntil = Time.unscaledTime + 1.1f;
         PlayLyricRhymeHitSfx();
@@ -637,8 +616,31 @@ public sealed partial class ShowMeTheRapDemo
             return false;
         if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
             return true;
-        return MandarinSlantRhymeMatch(left, right) ||
+        return EnglishBackVowelSlantRhymeMatch(left, right) ||
+               MandarinSlantRhymeMatch(left, right) ||
                CrossLanguageRhymeMatcher.KeysMatch(left, right);
+    }
+
+    private static bool EnglishBackVowelSlantRhymeMatch(string left,
+        string right)
+    {
+        if (string.IsNullOrWhiteSpace(left) ||
+            string.IsNullOrWhiteSpace(right) ||
+            left.StartsWith("SPELL:", StringComparison.OrdinalIgnoreCase) ||
+            right.StartsWith("SPELL:", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var leftPhones = left.Trim().ToUpperInvariant().Split(
+            new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        var rightPhones = right.Trim().ToUpperInvariant().Split(
+            new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        if (leftPhones.Length < 2 || leftPhones.Length != rightPhones.Length)
+            return false;
+        var backVowelPair = leftPhones[0] == "AA" && rightPhones[0] == "AO" ||
+                            leftPhones[0] == "AO" && rightPhones[0] == "AA";
+        if (!backVowelPair) return false;
+        for (var index = 1; index < leftPhones.Length; index++)
+            if (leftPhones[index] != rightPhones[index]) return false;
+        return true;
     }
 
     private static bool MandarinSlantRhymeMatch(string left, string right)

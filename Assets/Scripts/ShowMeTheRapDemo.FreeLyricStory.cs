@@ -9,6 +9,15 @@ public sealed partial class ShowMeTheRapDemo
         var plan = CurrentFreeLyricStoryPlan();
         if (plan == null) return false;
         firstChapterAiOpeningSeed = seed;
+        // Greetings are conversational input rather than a broad song theme.
+        // The small local model tends to expand them into long dialogue, so use
+        // the reviewed greeting scene instead of replacing it with unstable AI.
+        if (string.Equals(plan.kind, "greeting",
+                System.StringComparison.OrdinalIgnoreCase))
+        {
+            firstChapterAiOpeningLine = plan.Opening(UsesEnglishContent());
+            return false;
+        }
         if (!localAiEnabled)
         {
             firstChapterAiOpeningLine = plan.Opening(UsesEnglishContent());
@@ -32,9 +41,13 @@ public sealed partial class ShowMeTheRapDemo
         var requestData = new OllamaRequest
         {
             prompt = FreeLyricStoryPlanner.BuildPrompt(fallback, english),
-            options = new OllamaOptions { temperature = .65f, num_predict = 240 }
+            options = new OllamaOptions
+            {
+                temperature = english ? .55f : .65f,
+                num_predict = english ? 120 : 240
+            }
         };
-        using (var request = CreateOllamaRequest(requestData, 20))
+        using (var request = CreateOllamaRequest(requestData, 30))
         {
             yield return request.SendWebRequest();
             if (generation != firstChapterAiOpeningGeneration) yield break;
@@ -42,13 +55,19 @@ public sealed partial class ShowMeTheRapDemo
             if (!CanApplyFreeLyricStoryPlan(generation, fallback.theme, english)) yield break;
 
             FreeLyricStoryPlan generated = null;
+            var rawResponse = "";
             if (request.result == UnityWebRequest.Result.Success)
             {
                 try
                 {
                     var response = JsonUtility.FromJson<OllamaResponse>(request.downloadHandler.text);
-                    FreeLyricStoryPlanner.TryParse(response != null ? response.response : "",
-                        fallback, english, out generated);
+                    rawResponse = response != null ? response.response : "";
+                    if (english)
+                        FreeLyricStoryPlanner.TryParseEnglishContinuation(
+                            rawResponse, fallback, out generated);
+                    else
+                        FreeLyricStoryPlanner.TryParse(rawResponse,
+                            fallback, false, out generated);
                 }
                 catch (System.Exception exception)
                 {
@@ -59,13 +78,23 @@ public sealed partial class ShowMeTheRapDemo
             firstChapterFreeStoryPlan = generated ?? fallback;
             firstChapterAiOpeningSeed = fallback.theme;
             firstChapterAiOpeningLine = firstChapterFreeStoryPlan.Opening(english);
-            Debug.Log("[FREE LYRIC STORY] " + (generated != null ? "AI PLAN" : "FALLBACK PLAN") +
+            Debug.Log("[FREE LYRIC STORY] " + (generated != null ? "DYNAMIC PLAN" : "FALLBACK PLAN") +
                       " // " + fallback.theme);
+            if (generated == null)
+                Debug.LogWarning("[FREE LYRIC STORY REJECTED] " +
+                    request.result + " // " + request.error + " // RAW: " +
+                    CompactFreeStoryTrace(rawResponse));
             ConfirmCurrentLyricLine();
             status = generated != null
                 ? SettingsText("四句故事已确定 · 填写关键落点", "STORY LOCKED · FILL THE KEY MOMENTS")
                 : SettingsText("已使用完整备用故事 · 填写关键落点", "FALLBACK STORY READY · FILL THE KEY MOMENTS");
         }
+    }
+
+    private static string CompactFreeStoryTrace(string value)
+    {
+        var trace = (value ?? "").Replace("\r", " ").Replace("\n", " ⏎ ").Trim();
+        return trace.Length <= 600 ? trace : trace.Substring(0, 600) + "…";
     }
 
     private bool CanApplyFreeLyricStoryPlan(int generation, string seed, bool english)

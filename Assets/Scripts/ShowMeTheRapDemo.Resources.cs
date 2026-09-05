@@ -103,6 +103,8 @@ public sealed partial class ShowMeTheRapDemo
                 "UI/RapOrDieTitleScreen");
         LoadTextureIfMissing(ref recordingDeskTexture,
             "PixelRecordingDeskRepairedV3");
+        LoadTextureIfMissing(ref studioHomeRoomTexture,
+            "Room/Background/room_background_layer_v2");
         LoadTextureIfMissing(ref internetStudioTexture, "InternetStudioNear");
         LoadTextureIfMissing(ref viralChallengeRoomTexture,
             "UI/ViralChallengeRoomBackgroundV1");

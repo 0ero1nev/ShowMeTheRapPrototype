@@ -3,6 +3,9 @@ using UnityEngine;
 public static class ChapterOnePresentationPolicy
 {
     public const int OldSchoolKitFinalPhase = 5;
+    public const int FirstReleaseDirectionMissed = 0;
+    public const int FirstReleaseCompleted = 1;
+    public const int FirstReleaseExcellent = 2;
     public const int FeyaImplicationLine = 2;
     public const int FeyaChoiceLine = 8;
     public const int FeyaResponseLine = 9;
@@ -36,6 +39,23 @@ public static class ChapterOnePresentationPolicy
             return Mathf.Clamp(4 + Mathf.FloorToInt(progress * 2f), 4, 5);
         }
         return 5;
+    }
+
+    public static int FirstReleaseVerdict(int dnaScore, float mixQuality,
+        int beatProductionScore)
+    {
+        if (dnaScore < 60) return FirstReleaseDirectionMissed;
+        return dnaScore >= 82 && mixQuality >= 78f &&
+               beatProductionScore >= 80
+            ? FirstReleaseExcellent
+            : FirstReleaseCompleted;
+    }
+
+    public static int FirstReleaseReward(int verdict)
+    {
+        if (verdict == FirstReleaseExcellent) return 400;
+        if (verdict == FirstReleaseCompleted) return 200;
+        return 0;
     }
 
     public static bool FeyaLineIsPlayer(int line)

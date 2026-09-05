@@ -17,15 +17,9 @@ public sealed partial class ShowMeTheRapDemo
         beatSource.Stop();
         if (beatSource.clip != null) beatSource.time = 0f;
         vocalSource.Stop();
+        ResetActiveRecordingTakeForEntry();
         transcriptionUsesLyricGuide = useLyricGuide && !string.IsNullOrWhiteSpace(lyrics);
         vocalContentMode = transcriptionUsesLyricGuide ? 1 : 2;
-        liveTranscript = "";
-        liveConfirmedTranscript = "";
-        liveTentativeTranscript = "";
-        livePreviousHypothesis = "";
-        transcriptViewportStart = 0;
-        transcriptViewportTotalRows = 0;
-        transcriptViewportFollowsLatest = true;
         liveTranscriptionStatus = transcriptionUsesLyricGuide
             ? Loc("lyrics.record.guide_on")
             : Loc("lyrics.record.freestyle_on");

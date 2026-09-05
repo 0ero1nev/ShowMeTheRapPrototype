@@ -447,7 +447,7 @@ public sealed partial class ShowMeTheRapDemo
         bossLyricReactionGeneration++;
         bossLyricAiPending = false;
         bossLyricAiPendingLine = -1;
-        bossLyricAiTrace = "AI // LANGUAGE CHANGED";
+        bossLyricAiTrace = "BOSS // LANGUAGE CHANGED";
         ResetBeatBossReactionState();
         var rebuildReleaseComments = stage == Stage.Release &&
                                      liveComments.Count > 0;
@@ -502,7 +502,7 @@ public sealed partial class ShowMeTheRapDemo
         // the release page is already open, rebuild that snapshot so an old
         // request cannot keep appending comments in the previous language.
         if (rebuildReleaseComments)
-            BeginReleaseComments();
+            RebuildReleaseCommentsForLanguageChange();
 
         switch (stage)
         {
@@ -914,7 +914,9 @@ public sealed partial class ShowMeTheRapDemo
         // Keep the task card on the right rail, directly below the store and
         // phone launchers. It no longer reads as a second row of the four
         // production shortcuts.
-        var bar = new Rect(978f, 208f, 178f, 112f);
+        var stillAliveTask = !EmoRapBeatTaskActive && briefIndex == 0;
+        var bar = new Rect(978f, 208f, 178f,
+            stillAliveTask ? 224f : 112f);
         DrawBeatChassisPanel(bar, true);
         var screen = new Rect(bar.x + 9f, bar.y + 8f,
             bar.width - 18f, bar.height - 16f);
@@ -947,10 +949,38 @@ public sealed partial class ShowMeTheRapDemo
             wordWrap = true,
             padding = new RectOffset(0, 0, 0, 0)
         };
-        GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
-                screen.width - 20f, 28f),
-            EmoRapBeatTaskActive ? EmoRapBrief : SettingsText($"方向：{CurrentBriefMood()}",
-                $"MOOD: {CurrentBriefMood()}"), moodStyle);
+        if (stillAliveTask)
+        {
+            var requirementStyle = new GUIStyle(moodStyle)
+            {
+                fontSize = 11,
+                alignment = TextAnchor.UpperLeft
+            };
+            GUI.color = beatLavender;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 65f,
+                    screen.width - 22f, 54f),
+                SettingsText("风格 // BOOM BAP\nOLD SCHOOL HIP HOP\nJAZZ HIP HOP",
+                    "STYLE // BOOM BAP\nOLD SCHOOL HIP HOP\nJAZZ HIP HOP"),
+                requirementStyle);
+            GUI.color = beatIce;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 122f,
+                    screen.width - 22f, 18f),
+                "BPM // 85–100", requirementStyle);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 145f,
+                    screen.width - 22f, 62f),
+                SettingsText("推荐 // JAZZ PIANO\nVINYL SAMPLE\nBOOM BAP DRUMS · BASS",
+                    "RECOMMENDED // JAZZ PIANO\nVINYL SAMPLE\nBOOM BAP DRUMS · BASS"),
+                requirementStyle);
+        }
+        else
+        {
+            GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
+                    screen.width - 20f, 28f),
+                EmoRapBeatTaskActive ? EmoRapBrief :
+                    SettingsText($"方向：{CurrentBriefMood()}",
+                        $"MOOD: {CurrentBriefMood()}"), moodStyle);
+        }
         GUI.color = Color.white;
     }
 
@@ -1056,13 +1086,21 @@ public sealed partial class ShowMeTheRapDemo
                             stage == Stage.Record || stage == Stage.Mix ||
                             stage == Stage.Release ||
                             tutorialRunActive);
-        if (studioHub && recordingDeskTexture != null)
+        if (studioHub && (recordingDeskTexture != null ||
+                          studioHomeRoomTexture != null))
         {
             GUI.color = Color.white;
+            var usesHomeRoom = !internetStudioActive &&
+                               studioHomeRoomTexture != null;
             var hubTexture = internetStudioActive && internetStudioTexture != null
-                ? InternetStudioMotionTexture() : recordingDeskTexture;
-            GUI.DrawTexture(new Rect(0, StudioBackgroundShiftY, 1180, 760),
-                hubTexture, ScaleMode.ScaleToFit);
+                ? InternetStudioMotionTexture()
+                : usesHomeRoom ? studioHomeRoomTexture : recordingDeskTexture;
+            var roomRect = usesHomeRoom
+                ? StudioHomeBackgroundCanvasRect()
+                : new Rect(0f, StudioBackgroundShiftY, 1180f, 760f);
+            GUI.DrawTexture(roomRect, hubTexture, usesHomeRoom
+                ? StudioHomeBackgroundScaleMode
+                : ScaleMode.StretchToFill);
             GUI.color = new Color(.02f, .008f, .035f, .08f);
             GUI.DrawTexture(new Rect(0, 108f, 1180, 652f), whiteTexture);
             GUI.color = new Color(0f, 0f, 0f, .11f);
@@ -1385,6 +1423,10 @@ public sealed partial class ShowMeTheRapDemo
         StopFreestyleRecordingBgm();
         StopMicrophoneInput();
         CancelLiveTranscription(false);
+        // Leaving the booth ends the active take session. Otherwise a final
+        // recognizer started for the previous take can finish on the Lyrics
+        // page and write its result into the next visit to the booth.
+        CancelFinalTranscription();
         beatSource.Stop();
         vocalSource.Stop();
     }
@@ -1813,10 +1855,11 @@ public sealed partial class ShowMeTheRapDemo
         taskUnread = true;
         contactsUnread = true;
         phoneNotificationWasPending = false;
+        BeginFirstStudioBossGreeting();
         if (!TryTriggerHeartbreakDebugEvent() &&
             !TryTriggerProducerFeatDebugEvent())
         {
-            ShowPhoneMessagePopup(0);
+            firstStudioBossGreetingOpensJobPopup = true;
             status = LocFormat("opening.identity.entered", playerId);
         }
         SaveCareerProgress();
@@ -2035,6 +2078,10 @@ public sealed partial class ShowMeTheRapDemo
             var screen = new Rect(x, barY, segW, 48f);
             var hovered = screen.Contains(Event.current.mousePosition);
             var guided = firstSongGuide && i == 0;
+            if (studioHomeRoomTexture != null)
+                DrawStudioHomeHotspotGlow(screen,
+                    guided ? acid : i % 2 == 0 ? beatRose : beatIce,
+                    hovered || guided, i * .61f);
             GUI.color = new Color(.006f, .009f, .018f, .97f);
             GUI.DrawTexture(screen, whiteTexture);
             GUI.color = new Color(.26f, .22f, .34f, .92f);
@@ -2085,7 +2132,10 @@ public sealed partial class ShowMeTheRapDemo
             }
         }
         GUI.color = Color.white;
-        DrawStudioCurrentTaskBar();
+        // The home-room layout keeps its right wall for the growing collection
+        // shelves. Tasks and contacts remain one click away on the phone rail.
+        if (studioHomeRoomTexture == null)
+            DrawStudioCurrentTaskBar();
     }
 
     private void OpenStudioProductionStep(int step)
@@ -2127,7 +2177,10 @@ public sealed partial class ShowMeTheRapDemo
             default:
                 StopTakePreview();
                 isMixing = false;
-                CancelFinalTranscription();
+                // A saved take may still be receiving its final local ASR
+                // result. Release selection is not a reason to kill that
+                // background job; its file id keeps the late result scoped to
+                // the correct vocal and descendant mixes.
                 PrepareReleaseTerminalFromLibrary();
                 break;
         }
@@ -2418,7 +2471,7 @@ public sealed partial class ShowMeTheRapDemo
                         if (!GenerateRelease()) return;
                         stage = Stage.Release;
                         status = Loc("mix.status.released");
-                        BeginReleaseComments();
+                        BeginReleaseCommentsFromCaller();
                     };
                 }
                 break;

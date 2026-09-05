@@ -54,8 +54,33 @@ public sealed partial class ShowMeTheRapDemo
             // recorder itself remained intact. Keep its launcher on the
             // Melody module so recording a personal sound stays discoverable.
             var sampleButton = BeatSampleSoundButtonRect();
-            if (DrawCustomSamplerLauncher(sampleButton))
+            var samplerWasEnabled = GUI.enabled;
+            GUI.enabled = samplerWasEnabled && sampleSoundMachineUnlocked;
+            var samplerPressed = DrawCustomSamplerLauncher(sampleButton);
+            GUI.enabled = samplerWasEnabled;
+            if (samplerPressed)
                 OpenCustomMelodyRecorder();
+            if (!sampleSoundMachineUnlocked)
+            {
+                GUI.color = new Color(.005f, .007f, .012f, .72f);
+                GUI.DrawTexture(sampleButton, whiteTexture);
+                var lockedStyle = new GUIStyle(phoneNavStyle)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = 9,
+                    clipping = TextClipping.Clip,
+                    padding = new RectOffset(0, 0, 0, 0)
+                };
+                GUI.color = new Color(.46f, .44f, .52f);
+                GUI.Label(sampleButton,
+                    SettingsText("采样声音 // 未启用", "SAMPLE SOUND // OFFLINE"),
+                    lockedStyle);
+                GUI.Label(sampleButton, new GUIContent("",
+                    SettingsText("完成 STILL ALIVE 后启用采样音色机器。",
+                        "FINISH STILL ALIVE TO BRING THE SAMPLER MACHINE ONLINE.")),
+                    GUIStyle.none);
+                GUI.color = Color.white;
+            }
         }
 
         GUI.enabled = controlsWereEnabled && !arrangementLocked;
@@ -99,15 +124,15 @@ public sealed partial class ShowMeTheRapDemo
         GUI.enabled = controlsWereEnabled;
         var kitTooltip = BackboardBeatOwned
             ? SettingsText(
-                $"KIT // 当前：{ActiveDrumKitName()}\n点击轮换 STARTER / OLD SCHOOL / BACKBOARD BEAT。\nBACKBOARD BEAT 是固定伴奏，不能编辑鼓点或 Melody。",
-                $"KIT // CURRENT: {ActiveDrumKitName()}\nCycle STARTER / OLD SCHOOL / BACKBOARD BEAT.\nBACKBOARD BEAT IS A FIXED INSTRUMENTAL.")
+                $"KIT // 当前：{ActiveDrumKitName()}\n点击轮换 BOOM BAP / OLD SCHOOL / BACKBOARD BEAT。\nBACKBOARD BEAT 是固定伴奏，不能编辑鼓点或 Melody。",
+                $"KIT // CURRENT: {ActiveDrumKitName()}\nCycle BOOM BAP / OLD SCHOOL / BACKBOARD BEAT.\nBACKBOARD BEAT IS A FIXED INSTRUMENTAL.")
             : oldSchoolDrumKitUnlocked
             ? SettingsText(
-                $"KIT // 鼓组音色\n当前：{ActiveDrumKitName()}\n点击切换 STARTER KIT / OLD SCHOOL KIT。Pattern 不会改变。",
-                $"KIT // DRUM SOUND\nCURRENT: {ActiveDrumKitName()}\nClick to switch STARTER KIT / OLD SCHOOL KIT. The pattern stays unchanged.")
+                $"KIT // 鼓组音色\n当前：{ActiveDrumKitName()}\n点击切换 BOOM BAP KIT / OLD SCHOOL KIT。Pattern 不会改变。",
+                $"KIT // DRUM SOUND\nCURRENT: {ActiveDrumKitName()}\nClick to switch BOOM BAP KIT / OLD SCHOOL KIT. The pattern stays unchanged.")
             : SettingsText(
-                "KIT // 鼓组音色\n当前：初始鼓组\n完成第一首歌后可以找到新的旧鼓组音色。",
-                "KIT // DRUM SOUND\nCURRENT: STARTER KIT\nFinish the first song to discover another drum sound.");
+                "KIT // 鼓组音色\n当前：BOOM BAP 鼓组",
+                "KIT // DRUM SOUND\nCURRENT: BOOM BAP KIT");
         if (DrawPlateKnobControl(BeatKitSoundControlRect(),
                 arrangementLocked || oldSchoolDrumKitEquipped ? beatRose : beatIce, kitTooltip))
         {
@@ -480,6 +505,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void OpenCustomMelodyRecorder()
     {
+        if (!sampleSoundMachineUnlocked)
+        {
+            status = SettingsText("采样音色机器尚未启用。",
+                "SAMPLER MACHINE IS OFFLINE.");
+            return;
+        }
         AcknowledgeBeatSampleGuide();
         customMelodyRecorderOpen = true;
         customMelodyRecorderError = false;
@@ -493,6 +524,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void CloseCustomMelodyRecorder()
     {
+        if (CustomMelodySampleNamingOpen()) return;
         StopCustomMelodyCapture(true);
         customMelodyRecorderOpen = false;
         if (stage == Stage.Beat)
@@ -574,19 +606,21 @@ public sealed partial class ShowMeTheRapDemo
             }
         }
 
+        var controlsEnabled = !CustomMelodySampleNamingOpen();
         var recordRect = CustomSamplerRect(plate, 160f, 881f, 438f, 142f);
         var previewRect = CustomSamplerRect(plate, 640f, 881f, 342f, 142f);
         var closeRect = CustomSamplerRect(plate, 1010f, 881f, 310f, 142f);
         var recordLabel = customMelodyRecording
             ? SettingsText("停止并保存", "STOP & SAVE")
             : SettingsText("采样声音", "SAMPLE SOUND");
+        GUI.enabled = controlsEnabled;
         if (DrawCustomSamplerHotspot(recordRect, customMelodyRecording,
                 beatRose, recordLabel, true))
         {
             if (customMelodyRecording) FinishCustomMelodyRecording();
             else StartCustomMelodyRecording();
         }
-        GUI.enabled = !customMelodyRecording && selectedHasSample;
+        GUI.enabled = controlsEnabled && !customMelodyRecording && selectedHasSample;
         if (DrawCustomSamplerHotspot(previewRect, false, beatIce, "PREVIEW"))
         {
             melodyInstrument = CustomMelodyInstrumentStart;
@@ -594,10 +628,170 @@ public sealed partial class ShowMeTheRapDemo
             padPreviewStyle = -1;
             PreviewSelectedMelodyInstrument();
         }
-        GUI.enabled = true;
+        GUI.enabled = controlsEnabled;
         if (DrawCustomSamplerHotspot(closeRect, false, beatLavender, "CLOSE"))
             CloseCustomMelodyRecorder();
+        GUI.enabled = true;
         GUI.color = Color.white;
+    }
+
+    private bool CustomMelodySampleNamingOpen()
+    {
+        return customMelodySampleNamingOpen &&
+               customMelodySampleNamingSlot >= 0 &&
+               customMelodySampleNamingSlot < CustomMelodySlotCount;
+    }
+
+    private void BeginCustomMelodySampleNaming(int slot)
+    {
+        if (slot < 0 || slot >= CustomMelodySlotCount) return;
+        customMelodySampleNamingSlot = slot;
+        var instrument = CustomMelodyInstrumentStart + slot;
+        customMelodySampleNameInput = NormalizeCustomMelodySampleName(
+            melodyInstrumentNames[instrument]);
+        if (string.IsNullOrWhiteSpace(customMelodySampleNameInput))
+            customMelodySampleNameInput = "MY SAMPLE";
+        customMelodySampleNameFocus = true;
+        customMelodySampleNamingOpen = true;
+        customMelodyRecorderStatus = SettingsText(
+            "采样完成 · 请为这个音色命名。",
+            "SAMPLE COMPLETE · NAME THIS SOUND.");
+        status = SettingsText("采样完成 · 请命名音色",
+            "SAMPLE COMPLETE · NAME YOUR SOUND");
+    }
+
+    private void DrawCustomMelodySampleNamingModal()
+    {
+        if (!CustomMelodySampleNamingOpen()) return;
+        GUI.enabled = true;
+        GUI.color = new Color(0f, 0f, 0f, .76f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 708f), whiteTexture);
+
+        var panel = new Rect(255f, 188f, 670f, 310f);
+        DrawBeatChassisPanel(panel, true);
+        GUI.color = new Color(.006f, .008f, .017f, .99f);
+        GUI.DrawTexture(new Rect(panel.x + 12f, panel.y + 12f,
+            panel.width - 24f, panel.height - 24f), whiteTexture);
+        GUI.color = Color.white;
+
+        GUI.Label(new Rect(panel.x + 38f, panel.y + 30f,
+                panel.width - 76f, 38f),
+            SettingsText("命名 // 采样音色", "NAME // SAMPLED SOUND"),
+            beatHeaderStyle);
+        GUI.Label(new Rect(panel.x + 40f, panel.y + 75f,
+                panel.width - 80f, 25f),
+            SettingsText("这个名称会显示在 MELODY 音色切换中",
+                "THIS NAME WILL APPEAR IN THE MELODY SOUND SELECTOR"),
+            phoneNavStyle);
+
+        var field = new Rect(panel.x + 40f, panel.y + 113f,
+            panel.width - 80f, 58f);
+        GUI.color = new Color(.002f, .009f, .015f, .99f);
+        GUI.DrawTexture(field, whiteTexture);
+        GUI.color = beatIce;
+        DrawOutline(field, 2f);
+        GUI.color = Color.white;
+        var inputStyle = new GUIStyle(GUI.skin.textField)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 18,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(16, 16, 9, 9),
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        inputStyle.normal.background = null;
+        inputStyle.hover.background = null;
+        inputStyle.active.background = null;
+        inputStyle.focused.background = null;
+        inputStyle.normal.textColor = Color.white;
+        inputStyle.hover.textColor = Color.white;
+        inputStyle.active.textColor = Color.white;
+        inputStyle.focused.textColor = Color.white;
+        GUI.SetNextControlName("CustomMelodySampleNameField");
+        customMelodySampleNameInput = GUI.TextField(field,
+            customMelodySampleNameInput ?? "", 18, inputStyle);
+        if (customMelodySampleNameFocus)
+        {
+            GUI.FocusControl("CustomMelodySampleNameField");
+            customMelodySampleNameFocus = false;
+        }
+
+        var cancel = new Rect(panel.x + 40f, panel.y + 207f, 260f, 55f);
+        var confirm = new Rect(panel.xMax - 300f, panel.y + 207f, 260f, 55f);
+        var cancelLabel = SettingsText("取消", "CANCEL");
+        var confirmLabel = SettingsText("确认名称", "CONFIRM NAME");
+        if (UiButton(cancel, cancelLabel,
+                MusicFileNamingButtonStyle(cancel, cancelLabel)))
+            CancelCustomMelodySampleNaming();
+        if (UiButton(confirm, confirmLabel,
+                MusicFileNamingButtonStyle(confirm, confirmLabel)))
+            CommitCustomMelodySampleName(false);
+
+        if (CustomMelodySampleNamingOpen() &&
+            Event.current.type == EventType.KeyDown &&
+            (Event.current.keyCode == KeyCode.Return ||
+             Event.current.keyCode == KeyCode.KeypadEnter))
+        {
+            CommitCustomMelodySampleName(false);
+            Event.current.Use();
+        }
+        GUI.color = Color.white;
+    }
+
+    private void CancelCustomMelodySampleNaming()
+    {
+        if (!CustomMelodySampleNamingOpen()) return;
+        customMelodySampleNamingOpen = false;
+        customMelodySampleNamingSlot = -1;
+        customMelodySampleNameInput = "";
+        customMelodySampleNameFocus = false;
+        GUI.FocusControl("");
+        customMelodyRecorderError = false;
+        customMelodyRecorderStatus = SettingsText(
+            "已返回采样页面 · 录音已经保留。",
+            "BACK TO SAMPLER · RECORDING KEPT.");
+        status = SettingsText("已取消命名 · 返回采样页面",
+            "NAMING CANCELED · BACK TO SAMPLER");
+    }
+
+    private void CommitCustomMelodySampleName(bool useDefault)
+    {
+        if (!CustomMelodySampleNamingOpen()) return;
+        var slot = customMelodySampleNamingSlot;
+        var requested = useDefault ? "MY SAMPLE" :
+            NormalizeCustomMelodySampleName(customMelodySampleNameInput);
+        if (string.IsNullOrWhiteSpace(requested)) requested = "MY SAMPLE";
+        var instrument = CustomMelodyInstrumentStart + slot;
+        melodyInstrumentNames[instrument] = requested;
+        SaveCustomMelodySample(slot);
+
+        customMelodySampleNamingOpen = false;
+        customMelodySampleNamingSlot = -1;
+        customMelodySampleNameInput = "";
+        customMelodySampleNameFocus = false;
+        GUI.FocusControl("");
+        customMelodyRecorderError = false;
+        customMelodyRecorderStatus = SettingsText(
+            $"{requested} 已保存 · {CustomMelodyTimbreSummary(slot)}",
+            $"{requested} SAVED · {CustomMelodyTimbreSummary(slot)}");
+        status = SettingsText(
+            $"MELODY · {requested} · 可通过旋律音色切换",
+            $"MELODY · {requested} · AVAILABLE IN SOUND SELECTOR");
+    }
+
+    private static string NormalizeCustomMelodySampleName(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var normalized = Regex.Replace(value.Trim(), @"\s+", " ");
+        var clean = new StringBuilder(normalized.Length);
+        foreach (var character in normalized)
+        {
+            if (char.IsControl(character)) continue;
+            clean.Append(character);
+            if (clean.Length >= 18) break;
+        }
+        return clean.ToString().Trim();
     }
 
     private static Rect CustomSamplerRect(Rect plate, float sourceX,
@@ -869,10 +1063,7 @@ public sealed partial class ShowMeTheRapDemo
         RebuildBeat();
         if (beatSource != null) beatSource.Pause();
         PreviewSelectedMelodyInstrument();
-        customMelodyRecorderStatus = SettingsText(
-            $"MY SAMPLE 已保存 · {CustomMelodyTimbreSummary(customMelodySlot)}",
-            $"MY SAMPLE SAVED · {CustomMelodyTimbreSummary(customMelodySlot)}");
-        status = "MELODY · MY SAMPLE";
+        BeginCustomMelodySampleNaming(customMelodySlot);
     }
 
     private void StopCustomMelodyCapture(bool destroyClip)
@@ -1071,13 +1262,15 @@ public sealed partial class ShowMeTheRapDemo
                        CustomMelodySamplePath(slot), FileMode.Create)))
             {
                 writer.Write(0x524F4453); // RODS / RapOrDie sample
-                writer.Write(2);
+                writer.Write(3);
                 writer.Write(customMelodySampleRoots[slot]);
                 var timbre = customMelodySampleTimbres[slot];
                 writer.Write(timbre.rhythm);
                 writer.Write(timbre.emotion);
                 writer.Write(timbre.memorability);
                 writer.Write(timbre.meme);
+                writer.Write(melodyInstrumentNames[
+                    CustomMelodyInstrumentStart + slot] ?? "MY SAMPLE");
                 writer.Write(customMelodySamples[slot].Length);
                 foreach (var value in customMelodySamples[slot])
                     writer.Write(value);
@@ -1102,7 +1295,7 @@ public sealed partial class ShowMeTheRapDemo
                 {
                     if (reader.ReadInt32() != 0x524F4453) continue;
                     var version = reader.ReadInt32();
-                    if (version != 1 && version != 2)
+                    if (version != 1 && version != 2 && version != 3)
                         continue;
                     var root = reader.ReadSingle();
                     SoundTimbreAttributes storedTimbre = default;
@@ -1110,6 +1303,9 @@ public sealed partial class ShowMeTheRapDemo
                         storedTimbre = new SoundTimbreAttributes(
                             reader.ReadInt32(), reader.ReadInt32(),
                             reader.ReadInt32(), reader.ReadInt32());
+                    var storedName = version >= 3
+                        ? NormalizeCustomMelodySampleName(reader.ReadString())
+                        : "MY SAMPLE";
                     var length = reader.ReadInt32();
                     if (length < 2 || length > MicrophoneSampleRate * 4) continue;
                     var sample = new float[length];
@@ -1118,8 +1314,11 @@ public sealed partial class ShowMeTheRapDemo
                     customMelodySampleRoots[slot] = Mathf.Clamp(root, 70f, 700f);
                     customMelodySampleTimbres[slot] = version >= 2
                         ? storedTimbre : AnalyzeCustomSampleTimbre(sample);
-                    migrateLegacyAttributes = version == 1;
-                    melodyInstrumentUnlocked[CustomMelodyInstrumentStart + slot] = true;
+                    migrateLegacyAttributes = version < 3;
+                    var instrument = CustomMelodyInstrumentStart + slot;
+                    melodyInstrumentNames[instrument] =
+                        string.IsNullOrWhiteSpace(storedName) ? "MY SAMPLE" : storedName;
+                    melodyInstrumentUnlocked[instrument] = true;
                 }
                 if (migrateLegacyAttributes) SaveCustomMelodySample(slot);
             }
@@ -1308,13 +1507,15 @@ public sealed partial class ShowMeTheRapDemo
     {
         switch (melodyInstrument)
         {
-            case 1: return "UPRIGHT";
+            case 0: return "JAZZ PIANO";
+            case 1: return "E-PIANO";
             case 2: return "HULUSI";
             case 3: return "E-GUITAR";
             case 4: return "NEON DUST";
             case OiiaCatMelodyInstrument: return "OIIA CAT";
-            case CustomMelodyInstrumentStart: return "MY SAMPLE";
-            default: return "SYNTH 07";
+            case CustomMelodyInstrumentStart:
+                return melodyInstrumentNames[CustomMelodyInstrumentStart];
+            default: return "JAZZ PIANO";
         }
     }
 
@@ -3053,6 +3254,26 @@ public sealed partial class ShowMeTheRapDemo
                                  Mathf.Max(.08f, playbackRate));
             noteLengthSteps = Mathf.Max(noteLengthSteps,
                 Mathf.CeilToInt(sampleSeconds / Mathf.Max(.01f, secondsPerStep)));
+        }
+        else if (melodyInstrument == 0 || melodyInstrument == 1)
+        {
+            var pianoSample = melodyInstrument == 0
+                ? jazzPianoWave
+                : electricPianoWave;
+            if (pianoSample != null && pianoSample.Length > 1)
+            {
+                var semitones = safeMelodyDegrees[pitchLane];
+                var targetFrequency = melodyRoots[style] *
+                                      Mathf.Pow(2f, semitones / 12f);
+                if (targetFrequency < 130f) targetFrequency *= 2f;
+                var playbackRate = targetFrequency / IrisKeysSampleRoot;
+                var sampleSeconds = pianoSample.Length /
+                                    (MicrophoneSampleRate *
+                                     Mathf.Max(.08f, playbackRate));
+                noteLengthSteps = Mathf.Max(noteLengthSteps,
+                    Mathf.CeilToInt(sampleSeconds /
+                                    Mathf.Max(.01f, secondsPerStep)));
+            }
         }
 
         var length = Mathf.Max(1,

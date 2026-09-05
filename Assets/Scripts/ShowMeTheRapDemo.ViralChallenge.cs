@@ -63,6 +63,11 @@ public sealed partial class ShowMeTheRapDemo
     // the moment reaches the timing line. Five seconds felt like the rhythm
     // prompt arrived before the card choice had registered visually.
     private const float ViralMomentCardLeadSeconds = 8f;
+    // Keep each four-frame performance on screen long enough to read after a
+    // response click. Procedural motion is normalized against the old .78s
+    // choreography below, so this slows the move instead of adding extra loops.
+    private const float ViralActionAnimationSeconds = 1.35f;
+    private const float ViralActionChoreographySeconds = .78f;
     // Let the room establish an opinion before the response cards are dealt.
     // This keeps the decision loop as chat trend -> choice, rather than making
     // the trend arrive at the same time as the answer options.
@@ -1173,6 +1178,9 @@ public sealed partial class ShowMeTheRapDemo
     private bool viralChallengeOpen;
     private ViralChallengePhase viralChallengePhase;
     private const int ViralProducerFeatSongId = 100;
+#if UNITY_EDITOR
+    private bool viralEditorDebugSongUnlocked;
+#endif
     private const float ViralRhythmResolveHoldSeconds = .72f;
     // Align the rhythm judgement with the right edge of the left-side chat
     // feed, so players can read reactions without losing the incoming nodes.
@@ -1363,13 +1371,29 @@ public sealed partial class ShowMeTheRapDemo
              task >= 0; task--)
         {
             if (!completedTasks[task]) continue;
-            if (task <= 1 && producerFeatStoryComplete)
+            if (task <= 1 && ViralProducerFeatSongIsAvailable())
                 return ViralProducerFeatSongId;
             return task;
         }
-        if (producerFeatStoryComplete) return ViralProducerFeatSongId;
+        if (ViralProducerFeatSongIsAvailable()) return ViralProducerFeatSongId;
         return -1;
     }
+
+    private bool ViralProducerFeatSongIsAvailable()
+    {
+#if UNITY_EDITOR
+        return producerFeatStoryComplete || viralEditorDebugSongUnlocked;
+#else
+        return producerFeatStoryComplete;
+#endif
+    }
+
+#if UNITY_EDITOR
+    private void EnableViralChallengeEditorDebugSong()
+    {
+        viralEditorDebugSongUnlocked = true;
+    }
+#endif
 
     private void SelectViralAction(int action)
     {
@@ -1398,7 +1422,7 @@ public sealed partial class ShowMeTheRapDemo
     private void SelectViralSongAndPreview(int task)
     {
         var available = task == ViralProducerFeatSongId
-            ? producerFeatStoryComplete
+            ? ViralProducerFeatSongIsAvailable()
             : task >= 0 && task < completedTasks.Length &&
               completedTasks[task];
         if (!available)
@@ -4230,9 +4254,11 @@ public sealed partial class ShowMeTheRapDemo
         {
             fontSize = 25,
             alignment = TextAnchor.MiddleLeft,
-            padding = new RectOffset(0, 0, 0, 0)
+            padding = new RectOffset(0, 0, 0, 0),
+            wordWrap = false,
+            clipping = TextClipping.Clip
         };
-        GUI.Label(new Rect(82f, 9f, 330f, 34f),
+        GUI.Label(new Rect(82f, 7f, 470f, 36f),
             SettingsText("网红合作", "INFLUENCER CHALLENGE"), title);
         var tiny = new GUIStyle(phoneNavStyle)
         {
@@ -4240,7 +4266,7 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.MiddleLeft
         };
         GUI.color = beatLavender;
-        GUI.Label(new Rect(84f, 40f, 300f, 17f),
+        GUI.Label(new Rect(84f, 44f, 460f, 17f),
             "VIRAL CHALLENGE // " + PublisherName(InternetChallengeContactIndex), tiny);
         GUI.color = Color.white;
 
@@ -4353,6 +4379,7 @@ public sealed partial class ShowMeTheRapDemo
         var y = panel.y + 45f;
         var released = 0;
         var featDrawn = false;
+        var producerFeatAvailable = ViralProducerFeatSongIsAvailable();
         for (var task = 0; task < completedTasks.Length && task < briefs.Length;
              task++)
         {
@@ -4361,14 +4388,14 @@ public sealed partial class ShowMeTheRapDemo
                 panel.width - 20f, 60f), task);
             y += 66f;
             released++;
-            if (task != 1 || !producerFeatStoryComplete) continue;
+            if (task != 1 || !producerFeatAvailable) continue;
             DrawViralSongCard(new Rect(panel.x + 10f, y,
                 panel.width - 20f, 60f), ViralProducerFeatSongId);
             y += 66f;
             released++;
             featDrawn = true;
         }
-        if (producerFeatStoryComplete && !featDrawn)
+        if (producerFeatAvailable && !featDrawn)
         {
             DrawViralSongCard(new Rect(panel.x + 10f, y,
                 panel.width - 20f, 60f), ViralProducerFeatSongId);
@@ -5820,10 +5847,11 @@ public sealed partial class ShowMeTheRapDemo
         if (viralChallengePhase != ViralChallengePhase.Live ||
             viralActiveAction < 0) return null;
         var elapsed = Time.unscaledTime - viralActionStartedAt;
-        if (elapsed < 0f || elapsed >= .78f) return null;
+        if (elapsed < 0f || elapsed >= ViralActionAnimationSeconds) return null;
         var sheet = ViralPlayerActionSheet(viralActiveAction);
         if (sheet == null) return null;
-        frame = Mathf.Clamp(Mathf.FloorToInt(elapsed / .78f * 4f), 0, 3);
+        frame = Mathf.Clamp(Mathf.FloorToInt(
+            elapsed / ViralActionAnimationSeconds * 4f), 0, 3);
         return sheet;
     }
 
@@ -5840,10 +5868,11 @@ public sealed partial class ShowMeTheRapDemo
         if (viralChallengePhase != ViralChallengePhase.Live ||
             viralActiveAction < 0) return null;
         var elapsed = Time.unscaledTime - viralActionStartedAt;
-        if (elapsed < 0f || elapsed >= .78f) return null;
+        if (elapsed < 0f || elapsed >= ViralActionAnimationSeconds) return null;
         var sheet = ViralInfluencerActionSheet(viralActiveAction);
         if (sheet == null) return null;
-        frame = Mathf.Clamp(Mathf.FloorToInt(elapsed / .78f * 4f), 0, 3);
+        frame = Mathf.Clamp(Mathf.FloorToInt(
+            elapsed / ViralActionAnimationSeconds * 4f), 0, 3);
         return sheet;
     }
 
@@ -6083,7 +6112,8 @@ public sealed partial class ShowMeTheRapDemo
 
         var actionY = panel.yMax - 112f;
         var actionCopy = viralActiveAction >= 0 &&
-                         Time.unscaledTime - viralActionStartedAt < .7f
+                         Time.unscaledTime - viralActionStartedAt <
+                         ViralActionAnimationSeconds
             ? ViralActionName(viralActiveAction) + "  //  " +
               viralRhythmJudgement
             : SettingsText("等待下一个机会点", "WAITING FOR THE NEXT NODE");
@@ -6523,8 +6553,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawViralCompactPerformers(Rect room)
     {
-        var elapsed = Mathf.Max(0f, Time.unscaledTime - viralActionStartedAt);
-        var action = viralActiveAction >= 0 && elapsed < .78f
+        var rawElapsed = Mathf.Max(0f,
+            Time.unscaledTime - viralActionStartedAt);
+        var elapsed = rawElapsed / ViralActionAnimationSeconds *
+            ViralActionChoreographySeconds;
+        var action = viralActiveAction >= 0 &&
+                     rawElapsed < ViralActionAnimationSeconds
             ? viralActiveAction : -1;
         var beat = Mathf.Sin(elapsed * 7.4f);
         var doubleBeat = Mathf.Sin(elapsed * 14.8f);
@@ -6793,9 +6827,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawViralPerformers(Rect live)
     {
-        var elapsed = Mathf.Max(0f, Time.unscaledTime - viralActionStartedAt);
+        var rawElapsed = Mathf.Max(0f,
+            Time.unscaledTime - viralActionStartedAt);
+        var elapsed = rawElapsed / ViralActionAnimationSeconds *
+            ViralActionChoreographySeconds;
         var bounce = Mathf.Sin(elapsed * 8.2f) * 7f;
-        var currentAction = viralActiveAction >= 0 && elapsed < .78f
+        var currentAction = viralActiveAction >= 0 &&
+                            rawElapsed < ViralActionAnimationSeconds
             ? viralActiveAction : -1;
         var sway = currentAction == 2 ? Mathf.Min(1f, elapsed / 1.4f) * 56f :
             currentAction == 5 ? Mathf.Sin(elapsed * 2.4f) * 28f :
@@ -6890,12 +6928,15 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (viralChallengePhase == ViralChallengePhase.Setup ||
             viralActiveAction < 0 ||
-            Time.unscaledTime - viralActionStartedAt >= .78f)
+            Time.unscaledTime - viralActionStartedAt >=
+            ViralActionAnimationSeconds)
             return Mathf.FloorToInt(Time.unscaledTime * 1.35f) % 4;
 
         var action = Mathf.Abs(viralActiveAction) % 4;
-        var pulse = Mathf.FloorToInt(Mathf.Max(0f,
-            Time.unscaledTime - viralActionStartedAt) * 2.8f) % 2;
+        var elapsed = Mathf.Max(0f,
+            Time.unscaledTime - viralActionStartedAt) /
+            ViralActionAnimationSeconds * ViralActionChoreographySeconds;
+        var pulse = Mathf.FloorToInt(elapsed * 2.8f) % 2;
         return (action + pulse) % 4;
     }
 

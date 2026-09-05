@@ -193,6 +193,22 @@ public sealed class LyricRhymeFeedbackTests
     }
 
     [Test]
+    public void OnAndDawnCountAsAnEnglishSlantRhyme()
+    {
+        var on = (string)Call("FirstChapterRhymeKeyFromText",
+            "Back in the basement, the lights stayed on");
+        var dawn = (string)Call("FirstChapterRhymeKeyFromText",
+            "BACK THEN, AS SOON AS MIDNIGHT CAME, we kept the music on till dawn");
+        var down = (string)Call("FirstChapterRhymeKeyFromText",
+            "the whole room came down");
+
+        Assert.AreEqual("AA N", on);
+        Assert.AreEqual("AO N", dawn);
+        Assert.IsTrue((bool)Call("FirstChapterRhymeKeysMatch", on, dawn));
+        Assert.IsFalse((bool)Call("FirstChapterRhymeKeysMatch", on, down));
+    }
+
+    [Test]
     public void MatchingInputDoesNotAwardOrAnnouncePoints()
     {
         var typed = Call("FirstChapterInputRhymeKey", 1);
@@ -205,14 +221,15 @@ public sealed class LyricRhymeFeedbackTests
     }
 
     [Test]
-    public void SubmittedRhymeAwardsAndAnnouncesFivePoints()
+    public void SubmittedRhymePairAwardsAndAnnouncesTenPoints()
     {
         var line = Get<LyricLineSelection[]>("lyricBuilderLines")[1];
         line.confirmed = true;
         line.rawLine = "我依然留在地下";
         Call("RegisterConfirmedLineRhyme", 1);
-        Assert.AreEqual(5, Get<int>("lyricRhymeBonusScore"));
+        Assert.AreEqual(10, Get<int>("lyricRhymeBonusScore"));
         Assert.AreEqual(1, Get<int>("lyricRhymeChain"));
+        Assert.AreEqual("RHYME +10", Get<string>("lyricRhymePopupText"));
         Assert.Greater(Get<float>("lyricRhymeBonusPopupUntil"), Time.unscaledTime);
         Assert.IsNotNull(Get<AudioClip>("lyricRhymeHitClip"));
     }
@@ -225,6 +242,54 @@ public sealed class LyricRhymeFeedbackTests
         Assert.AreEqual(0, Get<int>("lyricRhymeBonusScore"));
         Assert.AreEqual(0f, Get<float>("lyricRhymeBonusPopupUntil"));
         Assert.IsNull(Get<AudioSource>("lyricPhraseSfxSource"));
+    }
+
+    [Test]
+    public void TwoHighlightedEndingsAwardTenPoints()
+    {
+        var levels = Get<RhymeLevel[]>("lyricAdjacentRhymeLevels");
+        levels[2] = RhymeLevel.Good;
+
+        Call("RefreshLyricRhymeBonusScore");
+
+        Assert.AreEqual(2, Call("LyricRhymeHitCount"));
+        Assert.AreEqual(10, Get<int>("lyricRhymeBonusScore"));
+        Assert.AreEqual(RhymeLevel.Good,
+            Call("AdjacentRhymeLevelForLine", 1));
+        Assert.AreEqual(RhymeLevel.Good,
+            Call("AdjacentRhymeLevelForLine", 2));
+    }
+
+    [Test]
+    public void RevisedMiddleLineRecomputesItsOutgoingRhyme()
+    {
+        var lines = Get<LyricLineSelection[]>("lyricBuilderLines");
+        var inputs = Get<string[]>("firstChapterTemplateInputs");
+        lines[0].confirmed = true;
+        lines[0].rawLine = "天空只剩乌云";
+        lines[1].confirmed = true;
+        lines[1].rawLine = "THE PAINT PEELS OFF THE WALL, BUT WE DON'T FALL";
+        inputs[1] = "fall";
+        lines[2].confirmed = true;
+        lines[2].rawLine = "IT DOES NOT MATTER, WE'LL GIVE IT OUR ALL";
+        inputs[2] = "all";
+
+        Call("RebuildLyricRhymeProgress");
+        Assert.AreEqual(2, Call("LyricRhymeHitCount"));
+        Assert.AreEqual(10, Get<int>("lyricRhymeBonusScore"));
+
+        // Going back to line 02 invalidates both relationships until that
+        // edited line is submitted again.
+        lines[1].confirmed = false;
+        Call("RebuildLyricRhymeProgress");
+        Assert.AreEqual(0, Call("LyricRhymeHitCount"));
+        Assert.AreEqual(0, Get<int>("lyricRhymeBonusScore"));
+
+        lines[1].confirmed = true;
+        Call("RegisterConfirmedLineRhyme", 1);
+        Assert.AreEqual(2, Call("LyricRhymeHitCount"));
+        Assert.AreEqual(10, Get<int>("lyricRhymeBonusScore"));
+        Assert.AreEqual("RHYME +10", Get<string>("lyricRhymePopupText"));
     }
 
     [Test]
@@ -252,7 +317,7 @@ public sealed class LyricRhymeFeedbackTests
         Assert.AreEqual("UO", Call("FirstChapterInputRhymeKey", 1));
         Call("RebuildLyricRhymeProgress");
 
-        Assert.AreEqual(5, Get<int>("lyricRhymeBonusScore"));
+        Assert.AreEqual(10, Get<int>("lyricRhymeBonusScore"));
         Assert.AreEqual(RhymeLevel.Good,
             Call("AdjacentRhymeLevelForLine", 0));
         Assert.AreEqual(RhymeLevel.Good,

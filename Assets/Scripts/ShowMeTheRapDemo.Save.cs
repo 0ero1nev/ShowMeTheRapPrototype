@@ -5,13 +5,17 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 17;
+    private const int CareerSaveVersion = 23;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
 #if UNITY_EDITOR
     private const string CareerHotReloadSessionKey =
         "ShowMeTheRap.CareerHotReloadPending";
+    private const string CareerHotReloadSnapshotKey =
+        "ShowMeTheRap.CareerHotReloadSnapshot";
+    private bool careerHotReloadRestoreActive;
+    private CareerSaveData pendingHotReloadWorkspace;
 #endif
 
     [Serializable]
@@ -20,6 +24,7 @@ public sealed partial class ShowMeTheRapDemo
         public int version = CareerSaveVersion;
         public string savedAtUtc = "";
         public string playerId = "";
+        public RoomState roomState;
 
         public int briefIndex;
         public int beatIndex;
@@ -45,6 +50,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool internetChallengeContactUnread;
         public ViralChallengeRecord viralChallengeRecord;
         public EmoBoyRequestState emoBoyRequest;
+        public NovaRadioStoryState novaRadioStory;
 
         public int cash;
         public int fans;
@@ -65,6 +71,13 @@ public sealed partial class ShowMeTheRapDemo
         public int protagonistDeadpan;
         public int protagonistWeird;
         public int protagonistSavage;
+        public int pillMixesRemaining;
+        public bool pillEffectActive;
+        public long pillEffectActivatedUtcTicks;
+        public bool pillSellerContactUnlocked;
+        public bool pillSellerContactUnread;
+        public int pillSellerDialogueStep;
+        public int[] pillSellerDialogueChoices;
 
         public bool[] completedTasks;
         public int[] completedTaskScores;
@@ -95,7 +108,16 @@ public sealed partial class ShowMeTheRapDemo
         public int[] beatBpms;
         public bool oldSchoolDrumKitUnlocked;
         public bool oldSchoolDrumKitEquipped;
+        public bool sampleSoundMachineUnlocked;
         public bool firstReleaseKitEventPending;
+        public int firstReleaseVerdictTier = -1;
+        public int firstReleaseTaskReward = -1;
+        public bool firstReleasePhoneReviewAvailable;
+        public bool firstReleasePhoneReviewUnread;
+        public int firstReleasePhoneReviewChoice = -1;
+        public int firstReleasePhoneReviewOpeningRevealCount;
+        public int firstReleasePhoneReviewResponseRevealCount;
+        public bool firstReleasePhoneRewardClaimed;
         public bool djMikeContactUnlocked;
         public bool djMikeContactNew;
         public int djMikeResponseRevealCount;
@@ -103,6 +125,8 @@ public sealed partial class ShowMeTheRapDemo
         public int djMikeBeatReviewChoice = -1;
         public int djMikeBeatReviewOpeningRevealCount;
         public int djMikeBeatReviewResponseRevealCount;
+        public bool djMikeUsedPersonalSample;
+        public bool djMikePersonalSampleStrong;
 
         public bool producerContact1Complete;
         public bool producerContact2Complete;
@@ -117,9 +141,15 @@ public sealed partial class ShowMeTheRapDemo
         public int[] dreamDialogueChoices;
         public int dreamDialogueRevealCount;
         public int dreamAmbitionChoice;
+        public int stillAliveDialogueStep;
+        public int stillAliveDialogueRevealCount;
         public int heartbreakDialogueStep;
         public int[] heartbreakDialogueChoices;
         public int heartbreakDialogueRevealCount;
+        public int heartbreakReviewTier = -1;
+        public int heartbreakReviewChoice = -1;
+        public int heartbreakReviewOpeningRevealCount;
+        public int heartbreakReviewResponseRevealCount;
 
         public bool anonymousContactUnlocked;
         public bool anonymousContactUnread;
@@ -169,6 +199,19 @@ public sealed partial class ShowMeTheRapDemo
         public float producerFeatArchiveVocalOffset;
         public int producerFeatDialogueStep;
         public int[] producerFeatDialogueChoices;
+        public int producerFeatOpeningRevealCount;
+        public int producerFeatResponseRevealCount;
+
+        // Editor-only live-workspace payload. Normal career loads deliberately
+        // ignore these fields; they exist so a script/domain reload can resume
+        // the exact production page instead of behaving like a fresh launch.
+        public int hotReloadStage = -1;
+        public string hotReloadBeatFileId = "";
+        public string hotReloadVocalFileId = "";
+        public bool[] hotReloadPattern;
+        public int[] hotReloadMelodyPitches;
+        public int[] hotReloadMelodyLengths;
+        public int[] hotReloadMelodyLaneLengths;
     }
 
     private void OnEnable()
@@ -179,9 +222,12 @@ public sealed partial class ShowMeTheRapDemo
         UnityEditor.AssemblyReloadEvents.beforeAssemblyReload +=
             MarkCareerHotReloadPending;
         if (Application.isPlaying &&
-            UnityEditor.SessionState.GetBool(CareerHotReloadSessionKey, false))
+            !careerHotReloadRestoreActive &&
+            (UnityEditor.SessionState.GetBool(CareerHotReloadSessionKey, false) ||
+             !string.IsNullOrWhiteSpace(UnityEditor.SessionState.GetString(
+                 CareerHotReloadSnapshotKey, ""))))
         {
-            UnityEditor.SessionState.EraseBool(CareerHotReloadSessionKey);
+            careerHotReloadRestoreActive = true;
             StartCoroutine(RestoreCareerAfterHotReload());
         }
 #endif
@@ -191,7 +237,14 @@ public sealed partial class ShowMeTheRapDemo
     {
 #if UNITY_EDITOR
         if (Application.isPlaying && UnityEditor.EditorApplication.isCompiling)
+        {
             UnityEditor.SessionState.SetBool(CareerHotReloadSessionKey, true);
+            CaptureCareerHotReloadSnapshot();
+        }
+        else if (!Application.isPlaying)
+        {
+            ClearCareerHotReloadSession();
+        }
         UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -=
             MarkCareerHotReloadPending;
 #endif
@@ -201,10 +254,13 @@ public sealed partial class ShowMeTheRapDemo
     private void MarkCareerHotReloadPending()
     {
         if (!Application.isPlaying || suppressCareerSaveForTitleReload) return;
+        UnityEditor.SessionState.SetBool(CareerHotReloadSessionKey, true);
+        CaptureLiveWorkspaceAudioForHotReload();
+        CaptureCareerHotReloadSnapshot();
         // Capture the live dialogue/reveal checkpoint before Unity destroys
         // the old managed instance. OnDestroy deliberately skips saves during
         // compilation, so this callback is the last reliable pre-reload hook.
-        SaveCareerProgress();
+        SaveCareerProgressImmediately();
         // The project-file library is persisted separately from career data.
         // Save it before Unity rebuilds readonly runtime collections, otherwise
         // a later single-file save can overwrite library.json with a partial
@@ -212,7 +268,51 @@ public sealed partial class ShowMeTheRapDemo
         if (firstChapterMusicLibraryLoaded &&
             firstChapterMusicLibrary.Count > 0)
             SaveFirstChapterMusicLibrary();
-        UnityEditor.SessionState.SetBool(CareerHotReloadSessionKey, true);
+    }
+
+    private bool CaptureCareerHotReloadSnapshot()
+    {
+        if (suppressCareerSaveForTitleReload || showingPrologue ||
+            string.IsNullOrWhiteSpace(playerId)) return false;
+        try
+        {
+            UnityEditor.SessionState.SetString(CareerHotReloadSnapshotKey,
+                JsonUtility.ToJson(BuildCareerSaveData(true)));
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Career hot-reload snapshot could not be " +
+                             "captured: " + exception.Message);
+            return false;
+        }
+    }
+
+    private bool TryApplyCareerHotReloadSnapshot()
+    {
+        var json = UnityEditor.SessionState.GetString(
+            CareerHotReloadSnapshotKey, "");
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            var data = JsonUtility.FromJson<CareerSaveData>(json);
+            if (!CareerSaveIsSupported(data)) return false;
+            ApplyCareerSaveData(data);
+            pendingHotReloadWorkspace = data;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Career hot-reload snapshot could not be " +
+                             "restored: " + exception.Message);
+            return false;
+        }
+    }
+
+    private static void ClearCareerHotReloadSession()
+    {
+        UnityEditor.SessionState.EraseBool(CareerHotReloadSessionKey);
+        UnityEditor.SessionState.EraseString(CareerHotReloadSnapshotKey);
     }
 
     private IEnumerator RestoreCareerAfterHotReload()
@@ -220,9 +320,133 @@ public sealed partial class ShowMeTheRapDemo
         // Wait until Unity has rebound scene objects and AudioSources to the
         // freshly loaded assembly, then restore non-serialized archive data.
         yield return null;
-        if (!Application.isPlaying || suppressCareerSaveForTitleReload) yield break;
-        TryLoadCareerProgress();
-        ReloadFirstChapterMusicLibraryAfterHotReload();
+        try
+        {
+            if (!Application.isPlaying || suppressCareerSaveForTitleReload)
+                yield break;
+            if (TryApplyCareerHotReloadSnapshot())
+            {
+                ResumeFreestyleAfterCareerLoadIfReady();
+                LoadCareerArchiveAudio();
+                SaveCareerProgressImmediately();
+                nextCareerAutosaveAt = Time.unscaledTime +
+                                       CareerAutosaveSeconds;
+                Debug.Log("Career restored from the live hot-reload " +
+                          "snapshot.");
+            }
+            else
+            {
+                TryLoadCareerProgress();
+            }
+            ReloadFirstChapterMusicLibraryAfterHotReload();
+            RestoreLiveWorkspaceAfterHotReload(pendingHotReloadWorkspace);
+        }
+        finally
+        {
+            pendingHotReloadWorkspace = null;
+            careerHotReloadRestoreActive = false;
+            ClearCareerHotReloadSession();
+        }
+    }
+
+    private void CaptureLiveWorkspaceAudioForHotReload()
+    {
+        var productionPage = stage == Stage.Beat || stage == Stage.Lyrics ||
+                             stage == Stage.Record || stage == Stage.Mix ||
+                             stage == Stage.Release;
+        if (!productionPage) return;
+
+        // Dynamic AudioClips do not survive Unity's domain reload. Put stable
+        // copies in the project-file library before the managed object dies.
+        if (beatSource != null && beatSource.clip != null)
+            CaptureCurrentBeatMusicFile();
+        if (vocalClip != null && !isRecording && !isArmingRecording &&
+            !isPreparingRecordedTake)
+            CaptureCurrentVocalMusicFile();
+    }
+
+    private void RestoreLiveWorkspaceAfterHotReload(CareerSaveData data)
+    {
+        if (data == null || data.hotReloadStage < (int)Stage.Beat ||
+            data.hotReloadStage > (int)Stage.Release) return;
+
+        RestoreHotReloadArray(data.hotReloadPattern, pattern);
+        RestoreHotReloadArray(data.hotReloadMelodyPitches, melodyPitches);
+        RestoreHotReloadArray(data.hotReloadMelodyLengths, melodyLengths);
+        RestoreHotReloadArray(data.hotReloadMelodyLaneLengths,
+            melodyLaneLengths);
+        SyncMelodyRollFromPattern();
+
+        currentBeatMusicFileId = data.hotReloadBeatFileId ?? "";
+        currentVocalMusicFileId = data.hotReloadVocalFileId ?? "";
+        var beatFile = FindMusicFile(currentBeatMusicFileId);
+        var vocalFile = FindMusicFile(currentVocalMusicFileId);
+        if (beatFile?.clip != null && beatSource != null)
+        {
+            beatSource.Stop();
+            beatSource.clip = beatFile.clip;
+            beatSource.loop = true;
+            beatSource.time = 0f;
+        }
+        vocalClip = vocalFile?.clip;
+        autoToneClip = null;
+        if (vocalSource != null)
+        {
+            vocalSource.Stop();
+            vocalSource.clip = ActiveVocalClip();
+            if (vocalSource.clip != null) vocalSource.time = 0f;
+        }
+
+        stage = (Stage)data.hotReloadStage;
+        beatWorkspaceNeedsFreshStart = false;
+        titleScreenOpen = false;
+        showingPrologue = false;
+        status = SettingsText("热更新完成 · Beat 与 Vocal 已恢复",
+            "HOT RELOAD COMPLETE · BEAT AND VOCAL RESTORED");
+    }
+
+    private static void RestoreHotReloadArray(bool[] source, bool[,] target)
+    {
+        if (source == null) return;
+        var index = 0;
+        for (var row = 0; row < target.GetLength(0); row++)
+        for (var column = 0; column < target.GetLength(1); column++)
+            if (index < source.Length) target[row, column] = source[index++];
+    }
+
+    private static void RestoreHotReloadArray(int[] source, int[] target)
+    {
+        if (source == null) return;
+        Array.Copy(source, target, Math.Min(source.Length, target.Length));
+    }
+
+    private static void RestoreHotReloadArray(int[] source, int[,] target)
+    {
+        if (source == null) return;
+        var index = 0;
+        for (var row = 0; row < target.GetLength(0); row++)
+        for (var column = 0; column < target.GetLength(1); column++)
+            if (index < source.Length) target[row, column] = source[index++];
+    }
+
+    private static bool[] FlattenHotReloadArray(bool[,] source)
+    {
+        var result = new bool[source.Length];
+        var index = 0;
+        for (var row = 0; row < source.GetLength(0); row++)
+        for (var column = 0; column < source.GetLength(1); column++)
+            result[index++] = source[row, column];
+        return result;
+    }
+
+    private static int[] FlattenHotReloadArray(int[,] source)
+    {
+        var result = new int[source.Length];
+        var index = 0;
+        for (var row = 0; row < source.GetLength(0); row++)
+        for (var column = 0; column < source.GetLength(1); column++)
+            result[index++] = source[row, column];
+        return result;
     }
 #endif
 
@@ -342,6 +566,16 @@ public sealed partial class ShowMeTheRapDemo
 
     private void SaveCareerProgress()
     {
+        // During an Editor domain reload, readonly arrays have already been
+        // reconstructed before the restore coroutine gets its first frame.
+        // Never allow autosave or a UI callback in that gap to persist their
+        // default values over the player's live career.
+        if (CareerSaveSuppressedForHotReload()) return;
+        SaveCareerProgressImmediately();
+    }
+
+    private void SaveCareerProgressImmediately()
+    {
         if (suppressCareerSaveForTitleReload || showingPrologue ||
             string.IsNullOrWhiteSpace(playerId)) return;
         var data = BuildCareerSaveData();
@@ -383,13 +617,17 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
-    private CareerSaveData BuildCareerSaveData()
+    private CareerSaveData BuildCareerSaveData(
+        bool includeHotReloadWorkspace = false)
     {
         ReconcileCareerProgress();
-        return new CareerSaveData
+        var data = new CareerSaveData
         {
             savedAtUtc = DateTime.UtcNow.ToString("O"),
             playerId = playerId,
+            roomState = modularRoomController == null
+                ? new RoomState()
+                : modularRoomController.CaptureState(),
             briefIndex = briefIndex,
             beatIndex = beatIndex,
             selectedPublisher = selectedPublisher,
@@ -413,6 +651,7 @@ public sealed partial class ShowMeTheRapDemo
             internetChallengeContactUnlocked = internetChallengeContactUnlocked,
             internetChallengeContactUnread = internetChallengeContactUnread,
             emoBoyRequest = emoBoyRequest.Clone(),
+            novaRadioStory = novaRadioStory.Clone(),
             viralChallengeRecord = viralChallengeRecord == null
                 ? new ViralChallengeRecord()
                 : viralChallengeRecord.Clone(),
@@ -435,6 +674,13 @@ public sealed partial class ShowMeTheRapDemo
             protagonistDeadpan = protagonistDeadpan,
             protagonistWeird = protagonistWeird,
             protagonistSavage = protagonistSavage,
+            pillMixesRemaining = pillMixesRemaining,
+            pillEffectActive = pillEffectActive,
+            pillEffectActivatedUtcTicks = pillEffectActivatedUtcTicks,
+            pillSellerContactUnlocked = pillSellerContactUnlocked,
+            pillSellerContactUnread = pillSellerContactUnread,
+            pillSellerDialogueStep = pillSellerDialogueStep,
+            pillSellerDialogueChoices = (int[])pillSellerDialogueChoices.Clone(),
             completedTasks = (bool[])completedTasks.Clone(),
             completedTaskScores = (int[])completedTaskScores.Clone(),
             completedTaskInternetTraffic =
@@ -465,8 +711,21 @@ public sealed partial class ShowMeTheRapDemo
             beatBpms = (int[])beatBpms.Clone(),
             oldSchoolDrumKitUnlocked = oldSchoolDrumKitUnlocked,
             oldSchoolDrumKitEquipped = oldSchoolDrumKitEquipped,
-            firstReleaseKitEventPending = firstReleaseKitEventPending ||
-                                          firstReleaseKitEventActive,
+            sampleSoundMachineUnlocked = sampleSoundMachineUnlocked,
+            // Active sampler discovery resumes from the phone's Continue
+            // card after a safe load instead of being mistaken for a verdict.
+            firstReleaseKitEventPending = firstReleaseKitEventActive,
+            firstReleaseVerdictTier = firstReleaseVerdictTier,
+            firstReleaseTaskReward = firstReleaseTaskReward,
+            firstReleasePhoneReviewAvailable =
+                firstReleasePhoneReviewAvailable,
+            firstReleasePhoneReviewUnread = firstReleasePhoneReviewUnread,
+            firstReleasePhoneReviewChoice = firstReleasePhoneReviewChoice,
+            firstReleasePhoneReviewOpeningRevealCount =
+                firstReleasePhoneReviewOpeningRevealCount,
+            firstReleasePhoneReviewResponseRevealCount =
+                firstReleasePhoneReviewResponseRevealCount,
+            firstReleasePhoneRewardClaimed = firstReleasePhoneRewardClaimed,
             djMikeContactUnlocked = djMikeContactUnlocked,
             djMikeContactNew = djMikeContactNew,
             djMikeResponseRevealCount = djMikeResponseRevealCount,
@@ -476,6 +735,8 @@ public sealed partial class ShowMeTheRapDemo
                 djMikeBeatReviewOpeningRevealCount,
             djMikeBeatReviewResponseRevealCount =
                 djMikeBeatReviewResponseRevealCount,
+            djMikeUsedPersonalSample = djMikeUsedPersonalSample,
+            djMikePersonalSampleStrong = djMikePersonalSampleStrong,
             producerContact1Complete = storyFlags.producerContact1Complete,
             producerContact2Complete = storyFlags.producerContact2Complete,
             producerContact3Complete = storyFlags.producerContact3Complete,
@@ -488,9 +749,17 @@ public sealed partial class ShowMeTheRapDemo
             dreamDialogueChoices = (int[])dreamDialogueChoices.Clone(),
             dreamDialogueRevealCount = dreamDialogueRevealCount,
             dreamAmbitionChoice = (int)dreamAmbitionChoice,
+            stillAliveDialogueStep = stillAliveDialogueStep,
+            stillAliveDialogueRevealCount = stillAliveDialogueRevealCount,
             heartbreakDialogueStep = heartbreakDialogueStep,
             heartbreakDialogueChoices = (int[])heartbreakDialogueChoices.Clone(),
             heartbreakDialogueRevealCount = heartbreakDialogueRevealCount,
+            heartbreakReviewTier = heartbreakReviewTier,
+            heartbreakReviewChoice = heartbreakReviewChoice,
+            heartbreakReviewOpeningRevealCount =
+                heartbreakReviewOpeningRevealCount,
+            heartbreakReviewResponseRevealCount =
+                heartbreakReviewResponseRevealCount,
             anonymousContactUnlocked = anonymousContactUnlocked,
             anonymousContactUnread = anonymousContactUnread,
             anonymousDialogueStep = anonymousDialogueStep,
@@ -541,8 +810,24 @@ public sealed partial class ShowMeTheRapDemo
                 producerFeatArchiveInternetTraffic,
             producerFeatArchiveVocalOffset = producerFeatArchiveVocalOffset,
             producerFeatDialogueStep = producerFeatDialogueStep,
-            producerFeatDialogueChoices = (int[])producerFeatDialogueChoices.Clone()
+            producerFeatDialogueChoices = (int[])producerFeatDialogueChoices.Clone(),
+            producerFeatOpeningRevealCount = producerFeatOpeningRevealCount,
+            producerFeatResponseRevealCount = producerFeatResponseRevealCount
         };
+#if UNITY_EDITOR
+        if (includeHotReloadWorkspace)
+        {
+            data.hotReloadStage = (int)stage;
+            data.hotReloadBeatFileId = currentBeatMusicFileId ?? "";
+            data.hotReloadVocalFileId = currentVocalMusicFileId ?? "";
+            data.hotReloadPattern = FlattenHotReloadArray(pattern);
+            data.hotReloadMelodyPitches = (int[])melodyPitches.Clone();
+            data.hotReloadMelodyLengths = (int[])melodyLengths.Clone();
+            data.hotReloadMelodyLaneLengths =
+                FlattenHotReloadArray(melodyLaneLengths);
+        }
+#endif
+        return data;
     }
 
     private bool TryLoadCareerProgress()
@@ -594,6 +879,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ApplyCareerSaveData(CareerSaveData data)
     {
+        if (modularRoomController != null)
+            modularRoomController.ApplyState(data.roomState);
         playerId = data.playerId.Trim().ToUpperInvariant();
         showingPrologue = false;
         prologuePage = 0;
@@ -634,6 +921,11 @@ public sealed partial class ShowMeTheRapDemo
         emoBoyRequest.Normalize(!string.IsNullOrEmpty(viralChallengeRecord.challengeType),
             viralChallengeRecord.peakViewers, viralChallengeRecord.challengeType);
         emoBoyNextRevealAt = Time.unscaledTime + .62f;
+        var hadSavedNovaRadioStory = data.novaRadioStory != null;
+        novaRadioStory = hadSavedNovaRadioStory
+            ? data.novaRadioStory.Clone()
+            : new NovaRadioStoryState();
+        RestoreNovaRadioStoryAfterLoad(hadSavedNovaRadioStory);
         freeSessionMode = false;
         beatWorkspaceNeedsFreshStart = true;
         selectedPublisher = data.selectedPublisher;
@@ -656,7 +948,8 @@ public sealed partial class ShowMeTheRapDemo
         taskUnread = data.taskUnread;
         contactsUnread = data.contactsUnread;
         studioTaskAccepted = data.studioTaskAccepted;
-        if (internetChallengeContactUnread || emoBoyRequest.unread)
+        if (internetChallengeContactUnread || emoBoyRequest.unread ||
+            novaRadioStory.unread)
         {
             taskUnread = true;
             contactsUnread = true;
@@ -683,6 +976,16 @@ public sealed partial class ShowMeTheRapDemo
         protagonistDeadpan = Mathf.Max(0, data.protagonistDeadpan);
         protagonistWeird = Mathf.Max(0, data.protagonistWeird);
         protagonistSavage = Mathf.Max(0, data.protagonistSavage);
+        pillEffectActive = data.pillEffectActive || data.pillMixesRemaining > 0;
+        pillEffectActivatedUtcTicks = data.pillEffectActivatedUtcTicks > 0
+            ? data.pillEffectActivatedUtcTicks : DateTime.UtcNow.Ticks;
+        // Legacy three-mix saves migrate into one active session.
+        pillMixesRemaining = 0;
+        pillSellerContactUnlocked = data.pillSellerContactUnlocked ||
+                                    data.pillSellerDialogueStep > 0;
+        pillSellerContactUnread = data.pillSellerContactUnread;
+        pillSellerDialogueStep = Mathf.Clamp(data.pillSellerDialogueStep, 0, 2);
+        CopySaveArray(data.pillSellerDialogueChoices, pillSellerDialogueChoices);
 
         CopySaveArray(data.completedTasks, completedTasks);
         if (briefIndex < 0 || briefIndex >= completedTasks.Length ||
@@ -721,24 +1024,67 @@ public sealed partial class ShowMeTheRapDemo
         melodyInstrument = Mathf.Clamp(data.melodyInstrument, 0,
             melodyInstrumentUnlocked.Length - 1);
         if (!melodyInstrumentUnlocked[melodyInstrument]) melodyInstrument = 0;
-        oldSchoolDrumKitUnlocked = data.oldSchoolDrumKitUnlocked;
+        oldSchoolDrumKitUnlocked = data.version < 21 ||
+                                   data.oldSchoolDrumKitUnlocked;
         oldSchoolDrumKitEquipped = oldSchoolDrumKitUnlocked &&
                                    data.oldSchoolDrumKitEquipped;
-        firstReleaseKitEventPending = data.firstReleaseKitEventPending &&
-                                      !oldSchoolDrumKitUnlocked;
-        firstReleaseKitEventActive = false;
-        if (completedTasks[0] && firstReleaseKitEventPending)
+        sampleSoundMachineUnlocked = data.version < 21
+            ? completedTasks[0] && !data.firstReleaseKitEventPending
+            : data.sampleSoundMachineUnlocked;
+        var migrateLegacyFirstReleaseEvent = data.version < 23 &&
+            completedTasks[0] && data.firstReleaseKitEventPending &&
+            !sampleSoundMachineUnlocked;
+        firstReleaseVerdictTier = data.version >= 23
+            ? Mathf.Clamp(data.firstReleaseVerdictTier, -1, 2)
+            : migrateLegacyFirstReleaseEvent
+                ? ChapterOnePresentationPolicy.FirstReleaseCompleted : -1;
+        firstReleaseTaskReward = data.version >= 23
+            ? Mathf.Max(-1, data.firstReleaseTaskReward)
+            : firstReleaseVerdictTier >= 0
+                ? ChapterOnePresentationPolicy.FirstReleaseReward(
+                    firstReleaseVerdictTier) : -1;
+        firstReleasePhoneReviewAvailable = data.version >= 23
+            ? data.firstReleasePhoneReviewAvailable
+            : migrateLegacyFirstReleaseEvent;
+        firstReleasePhoneReviewUnread = data.version >= 23
+            ? data.firstReleasePhoneReviewUnread
+            : migrateLegacyFirstReleaseEvent;
+        firstReleasePhoneReviewChoice = firstReleasePhoneReviewAvailable
+            ? Mathf.Clamp(data.firstReleasePhoneReviewChoice, -1, 2) : -1;
+        firstReleasePhoneReviewOpeningRevealCount = Mathf.Max(0,
+            data.firstReleasePhoneReviewOpeningRevealCount);
+        firstReleasePhoneReviewResponseRevealCount = Mathf.Max(0,
+            data.firstReleasePhoneReviewResponseRevealCount);
+        if (FirstReleasePhoneReviewExists())
         {
-            // Safe-load returns to the studio, where the release-only crate
-            // presentation cannot resume. Commit its reward before exposing
-            // DJ Mike so Street Story can never overtake the drum-kit step.
-            firstReleaseKitEventPending = false;
-            oldSchoolDrumKitUnlocked = true;
-            oldSchoolDrumKitEquipped = true;
-            LoadOldSchoolDrumKitSounds();
+            firstReleasePhoneReviewOpeningRevealCount = Mathf.Min(
+                firstReleasePhoneReviewOpeningRevealCount,
+                FirstReleasePhoneReviewOpening().Count);
+            if (firstReleasePhoneReviewChoice >= 0)
+            {
+                firstReleasePhoneReviewOpeningRevealCount =
+                    FirstReleasePhoneReviewOpening().Count;
+                firstReleasePhoneReviewResponseRevealCount = Mathf.Min(
+                    firstReleasePhoneReviewResponseRevealCount,
+                    FirstReleasePhoneReviewResponse().Count);
+            }
+            else
+                firstReleasePhoneReviewResponseRevealCount = 0;
         }
+        else
+        {
+            firstReleasePhoneReviewOpeningRevealCount = 0;
+            firstReleasePhoneReviewResponseRevealCount = 0;
+        }
+        firstReleasePhoneRewardClaimed = data.version >= 23 &&
+                                         data.firstReleasePhoneRewardClaimed;
+        firstReleasePhoneReviewNextRevealAt = Time.unscaledTime + .34f;
+        firstReleaseKitEventPending = false;
+        firstReleaseKitEventActive = false;
         djMikeContactUnlocked = data.djMikeContactUnlocked ||
-                                completedTasks[0];
+                                completedTasks[0] &&
+                                (!FirstReleasePhoneReviewExists() ||
+                                 firstReleasePhoneRewardClaimed);
         djMikeContactNew = data.djMikeContactNew;
         djMikeResponseRevealCount = Mathf.Max(0,
             data.djMikeResponseRevealCount);
@@ -749,6 +1095,8 @@ public sealed partial class ShowMeTheRapDemo
             data.djMikeBeatReviewOpeningRevealCount);
         djMikeBeatReviewResponseRevealCount = Mathf.Max(0,
             data.djMikeBeatReviewResponseRevealCount);
+        djMikeUsedPersonalSample = data.djMikeUsedPersonalSample;
+        djMikePersonalSampleStrong = data.djMikePersonalSampleStrong;
         djMikeBeatReviewNextRevealAt = Time.unscaledTime + .34f;
 
         storyFlags.producerContact1Complete = data.producerContact1Complete;
@@ -786,11 +1134,47 @@ public sealed partial class ShowMeTheRapDemo
             data.dreamDialogueRevealCount);
         dreamAmbitionChoice = (DreamAmbitionChoice)Mathf.Clamp(
             data.dreamAmbitionChoice, 0, 3);
+        stillAliveDialogueStep = Mathf.Clamp(data.stillAliveDialogueStep, 0, 3);
+        stillAliveDialogueRevealCount = Mathf.Max(0,
+            data.stillAliveDialogueRevealCount);
+        stillAliveDialogueNextRevealAt = Time.unscaledTime + .45f;
         heartbreakDialogueStep = Mathf.Max(0, data.heartbreakDialogueStep);
         CopySaveArray(data.heartbreakDialogueChoices,
             heartbreakDialogueChoices);
         heartbreakDialogueRevealCount = Mathf.Max(0,
             data.heartbreakDialogueRevealCount);
+        heartbreakReviewTier = data.version < 18
+            ? -1 : Mathf.Clamp(data.heartbreakReviewTier, -1, 3);
+        heartbreakReviewChoice = heartbreakReviewTier < 0
+            ? -1 : Mathf.Clamp(data.heartbreakReviewChoice, -1, 2);
+        heartbreakReviewOpeningRevealCount = Mathf.Max(0,
+            data.heartbreakReviewOpeningRevealCount);
+        heartbreakReviewResponseRevealCount = Mathf.Max(0,
+            data.heartbreakReviewResponseRevealCount);
+        if (heartbreakReviewTier >= 0)
+        {
+            var tier = CurrentHeartbreakReviewTier();
+            heartbreakReviewOpeningRevealCount = Mathf.Min(
+                heartbreakReviewOpeningRevealCount,
+                HeartbreakReviewDialogue.Opening(tier).Length);
+            if (heartbreakReviewChoice >= 0)
+            {
+                heartbreakReviewOpeningRevealCount =
+                    HeartbreakReviewDialogue.Opening(tier).Length;
+                heartbreakReviewResponseRevealCount = Mathf.Min(
+                    heartbreakReviewResponseRevealCount,
+                    HeartbreakReviewDialogue.Response(tier,
+                        heartbreakReviewChoice).Length);
+            }
+            else
+                heartbreakReviewResponseRevealCount = 0;
+        }
+        else
+        {
+            heartbreakReviewOpeningRevealCount = 0;
+            heartbreakReviewResponseRevealCount = 0;
+        }
+        heartbreakReviewNextRevealAt = Time.unscaledTime + .34f;
 
         anonymousContactUnlocked = data.anonymousContactUnlocked;
         anonymousContactUnread = data.anonymousContactUnread;
@@ -897,6 +1281,32 @@ public sealed partial class ShowMeTheRapDemo
             data.producerFeatDialogueStep);
         CopySaveArray(data.producerFeatDialogueChoices,
             producerFeatDialogueChoices);
+        producerFeatOpeningRevealCount = data.version < 19
+            ? producerFeatDialogueStep > 0 ? 2 : 0
+            : Mathf.Clamp(data.producerFeatOpeningRevealCount, 0, 2);
+        producerFeatResponseRevealCount = data.version < 19
+            ? 0 : Mathf.Max(0, data.producerFeatResponseRevealCount);
+        producerFeatNextRevealAt = Time.unscaledTime + .34f;
+
+        var pendingProducerFeat = careerEventPending &&
+            careerEventIndex == ProducerInviteEventIndex &&
+            !producerFeatStoryComplete;
+        var producerInviteSeenWasLost = pendingProducerFeat &&
+            careerEventSeen != null &&
+            careerEventSeen.Length > ProducerInviteEventIndex &&
+            !careerEventSeen[ProducerInviteEventIndex];
+        if (producerInviteSeenWasLost)
+        {
+            // A pending FEAT offer is authoritative proof that @808ARCHIVE was
+            // unlocked. Older hot-reload saves could retain the notification
+            // while losing this array bit, causing contact routing to reject
+            // the very conversation the popup announced.
+            careerEventSeen[ProducerInviteEventIndex] = true;
+            producerContactUnread = true;
+            taskUnread = true;
+            contactsUnread = true;
+            phoneNotificationWasPending = false;
+        }
 
         // v2's MAKE ANOTHER path cleared producerCollabReleased before it
         // committed producerFeatStoryComplete. Recover that exact state, and
@@ -1232,7 +1642,7 @@ public sealed partial class ShowMeTheRapDemo
         // was moved or could not be written. Only downstream checkpoints that
         // unambiguously require the corresponding release are used here.
         if (completedTasks.Length > 0 &&
-            (oldSchoolDrumKitUnlocked || djMikeDialogueStep > 0 ||
+            (sampleSoundMachineUnlocked || djMikeDialogueStep > 0 ||
              producerFeatStoryComplete || dissStoryComplete ||
              freestyleStoryComplete || storyFlags.producerArrivalComplete))
             completedTasks[0] = true;

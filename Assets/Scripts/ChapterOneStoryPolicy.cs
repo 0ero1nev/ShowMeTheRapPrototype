@@ -34,9 +34,8 @@ public struct ChapterOneStoryProgress
 public static class ChapterOneStoryPolicy
 {
     public const int AuthoredBriefCount = 5;
-    // The first public demo stops at FEYA's return.  Chapter-two assets remain
-    // in the project for development, but none of their story entry points or
-    // map unlocks may become reachable in this build line.
+    // The public demo ends after chapter one. This keeps the Internet district
+    // and its influencer challenge unavailable in both Editor and player builds.
     public const bool FirstDemoEndsAfterChapterOne = true;
 
     public static bool ShouldStartInternetEpilogue(

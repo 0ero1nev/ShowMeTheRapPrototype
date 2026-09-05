@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 20cdd049c27364b749ed6dc5ecd777c2, type: 3}
+  m_Name: speaker_monitor_01
+  m_EditorClassIdentifier: Assembly-CSharp::EquipmentDefinition
+  id: speaker_monitor_01
+  displayName: "\u65E7\u76D1\u542C\u97F3\u7BB1"
+  category: Speaker
+  prefab: {fileID: 4557812731870430154, guid: 54df1424673194576b73b633d08a65dc, type: 3}
+  sprite: {fileID: 21300000, guid: a9a7f2d9c7e5e47eda507c31d7dff969, type: 3}
+  slotType: 3
+  unlockCondition: 
+  price: 0
+  functionalEffects: 
+  visualLevel: 1
+  description: 
+  roomPlacement:
+    authoredDisplaySizePixels: {x: 110, y: 161}
+    contactPointPixels: {x: 55, y: 158}
+    localOffsetPixels: {x: 0, y: 0}
+    displayScale: 0.96
+    sortingOffset: 0
+    invalidPerspective: 0
+    shadowSizePixels: {x: 78, y: 8}
+    shadowOffsetPixels: {x: 0, y: -2}
+    shadowOpacity: 0.45

@@ -8,8 +8,19 @@ public sealed partial class ShowMeTheRapDemo
     private int firstSongProductionGuideStep;
     private bool firstSongGuidePointerCaptured;
 
-    private static Rect StudioProductionRackRect() => new Rect(626f, 122f, 340f, 68f);
-    private static Rect StudioStoreLauncherRect() => new Rect(978f, ChapterOneHubLauncherY, 88f, 92f);
+    private static Rect StudioProductionRackRect() =>
+        new Rect(238f, 688f, 704f, 68f);
+    private static Rect StudioStoreLauncherRect() =>
+        new Rect(18f, 211f, 72f, 76f);
+
+    private static Rect FirstSongProductionGuideCardRect(bool shopStep) =>
+        shopStep
+            // The shop now lives on the left rail, so its explanation sits
+            // beside it instead of below the old top-right launcher.
+            ? new Rect(130f, 180f, 704f, 134f)
+            // Production moved to the bottom rail. Keep the complete card
+            // above the buttons and inside the 1180 x 760 studio canvas.
+            : new Rect(238f, 530f, 704f, 134f);
 
     private bool FirstSongProductionGuidePending()
     {
@@ -87,26 +98,33 @@ public sealed partial class ShowMeTheRapDemo
 
         if (shopStep)
         {
-            // Approach the shop from its lower left, clear of the task card
-            // immediately underneath it and the production buttons to its left.
-            var x = Mathf.Round(target.x - 6f - pulse * 4f);
-            var y = Mathf.Round(target.yMax - 20f + pulse * 4f);
-            for (var pixel = 0; pixel < 16; pixel++)
-                GUI.DrawTexture(new Rect(x - pixel * 2f, y + pixel * 2f, 5f, 5f), whiteTexture);
-            GUI.DrawTexture(new Rect(x - 15f, y, 20f, 4f), whiteTexture);
-            GUI.DrawTexture(new Rect(x + 1f, y, 4f, 20f), whiteTexture);
+            // The shop is on the left now. Point into its right edge so the
+            // guide never crosses the window boundary.
+            var tipX = Mathf.Round(target.xMax + 8f - pulse * 3f);
+            var y = Mathf.Round(target.center.y);
+            GUI.DrawTexture(new Rect(tipX + 10f, y - 3f,
+                24f + pulse * 3f, 6f), whiteTexture);
+            for (var column = 0; column < 6; column++)
+                GUI.DrawTexture(new Rect(tipX + column * 2f,
+                    y - 12f + column * 2f, 2f, 24f - column * 4f),
+                    whiteTexture);
         }
         else
         {
+            // The production rail is at the bottom. Lead down from the card
+            // to the first button rather than continuing below the viewport.
             var arrowX = Mathf.Round(target.center.x);
-            var arrowY = Mathf.Round(target.yMax + 10f + pulse * 5f);
+            var guideCard = FirstSongProductionGuideCardRect(false);
+            var arrowY = Mathf.Round(target.y - 10f - pulse * 4f);
+            GUI.DrawTexture(new Rect(arrowX - 3f, guideCard.yMax + 8f, 6f,
+                Mathf.Max(0f, arrowY - 12f - (guideCard.yMax + 8f))),
+                whiteTexture);
             for (var row = 0; row < 6; row++)
                 GUI.DrawTexture(new Rect(arrowX - 2f - row * 2f,
-                    arrowY + row * 2f, 4f + row * 4f, 2f), whiteTexture);
-            GUI.DrawTexture(new Rect(arrowX - 3f, arrowY + 12f, 6f, 24f), whiteTexture);
+                    arrowY - row * 2f, 4f + row * 4f, 2f), whiteTexture);
         }
 
-        var card = new Rect(rack.x, rack.yMax + 52f, rack.width, 134f);
+        var card = FirstSongProductionGuideCardRect(shopStep);
         DrawBeatChassisPanel(card, true);
         GUI.color = new Color(.008f, .013f, .021f, .98f);
         GUI.DrawTexture(new Rect(card.x + 8f, card.y + 8f,

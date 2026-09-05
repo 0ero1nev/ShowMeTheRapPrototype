@@ -266,27 +266,179 @@ public sealed class AudiencePromptIsolationTests
         var facts = (List<string>)typeof(ShowMeTheRapDemo).GetMethod(
                 "BuildAudienceCommentableFacts", Private)
             .Invoke(demo, new[] { performed, true, lyrics, true });
+        var perception = AudiencePerceptionPolicy.Build(
+            new AudiencePerceptionInput
+            {
+                english = true,
+                emotion = 86,
+                story = 82,
+                vocalPresence = 75,
+                lyricEvidenceAllowed = true
+            });
+        var profile = DiscussionTopicPolicy.Build(perception,
+            "Your key by the door still waits every night",
+            facts[0], true);
+        var perspectives = DiscussionTopicPolicy.Plan(6, profile, 17);
         var slots = typeof(ShowMeTheRapDemo).GetMethod(
                 "BuildPlannedAudienceComments", Private)
-            .Invoke(demo, new object[] { 6, true });
+            .Invoke(demo, new object[] { perspectives, 0 });
         var prompt = (string)typeof(ShowMeTheRapDemo).GetMethod(
                 "BuildAudienceOnlyAiPrompt", Private)
-            .Invoke(demo, new[] { slots, facts, true });
+            .Invoke(demo, new[] { slots, (object)true });
 
         Assert.That(facts.Exists(
             ReleaseAudienceCommentPolicy.ContainsSystemLanguage), Is.False);
         StringAssert.Contains("key by the door", prompt);
-        StringAssert.Contains("COMMENT PLAN", prompt);
-        StringAssert.Contains("ordinary listeners", prompt);
-        StringAssert.Contains("Only the LYRIC_REACTION seat", prompt);
-        StringAssert.Contains("Misunderstandings, off-topic reactions", prompt);
-        StringAssert.Contains("not music critics", prompt);
+        StringAssert.Contains("SELECTED REACTIONS", prompt);
+        StringAssert.Contains("TOPIC:", prompt);
+        StringAssert.Contains("EVIDENCE:", prompt);
+        StringAssert.Contains("OBSERVATION:", prompt);
+        StringAssert.Contains("COUNTER OBSERVATION:", prompt);
+        StringAssert.Contains("METAPHOR:", prompt);
+        StringAssert.Contains("PERSONAL REACTION:", prompt);
+        StringAssert.Contains("REACTION:", prompt);
+        StringAssert.Contains("PERSPECTIVE:", prompt);
+        StringAssert.Contains("Several people may discuss the same topic", prompt);
+        StringAssert.Contains("not a critic", prompt);
         StringAssert.DoesNotContain("traces left behind", prompt);
         StringAssert.DoesNotContain("62", prompt);
         StringAssert.DoesNotContain("49/100", prompt);
         StringAssert.DoesNotContain("53/100", prompt);
         StringAssert.DoesNotContain("THEME MATCH", prompt);
         StringAssert.DoesNotContain("MISSING:", prompt);
+    }
+
+    [Test]
+    public void SpecialEventFamilyDownweightsANonStrongestOrdinaryTopic()
+    {
+        var occupied = (HashSet<string>)typeof(ShowMeTheRapDemo).GetField(
+                "occupiedDiscussionFamilies", Private)
+            .GetValue(demo);
+        occupied.Add("mix");
+        var strongest = new DiscussionTopic
+        {
+            id = "heavybass", kind = DiscussionTopicKind.BassImpact,
+            importance = .9f, salience = 90f
+        };
+        var occupiedTopic = new DiscussionTopic
+        {
+            id = "chaoticmix", kind = DiscussionTopicKind.MixCollision,
+            importance = .8f, salience = 80f
+        };
+        var otherTopic = new DiscussionTopic
+        {
+            id = "stronggroove", kind = DiscussionTopicKind.Groove,
+            importance = .7f, salience = 70f
+        };
+        var profile = new DiscussionProfile();
+        profile.topics.Add(strongest);
+        profile.topics.Add(occupiedTopic);
+        profile.topics.Add(otherTopic);
+
+        typeof(ShowMeTheRapDemo).GetMethod(
+                "ApplyOccupiedDiscussionFamilies", Private)
+            .Invoke(demo, new object[] { profile });
+
+        Assert.That(occupiedTopic.importance, Is.EqualTo(.44f).Within(.001f));
+        Assert.That(occupiedTopic.salience, Is.EqualTo(44f).Within(.001f));
+        Assert.That(profile.topics[1], Is.SameAs(otherTopic));
+    }
+
+    [Test]
+    public void CommentTracePrintsTheCompleteChainInOneLogEntry()
+    {
+        var trace = new ReleaseCommentTrace
+        {
+            releaseId = "release-1-generation-4",
+            planInstanceId = "release-1-generation-4-plan-0001",
+            sourceType = ReleaseCommentSourceType.DiscussionSkeleton,
+            topicId = "chaoticmix",
+            topicKind = "MixCollision",
+            targetGene = "mix.compression",
+            importance = .86f,
+            subject = "混音压得没有呼吸",
+            evidence = "compression 82 / chaos 71",
+            perspective = "Disagrees",
+            reactionType = "Critical",
+            identity = "Skeptic",
+            chosenAccount = "@skipbutton",
+            observationId = "chaoticmix_observation_3",
+            observation = "几层声音同时贴在最前面",
+            humanObservation = "几层声音同时贴在最前面",
+            counterObservation = "所有东西挤在一起有点爽",
+            templateId = "mix_disagree_03",
+            templateSource = "Data/discussion_comment_skeletons.csv",
+            rawTemplate = "我反而觉得{counterObservation}",
+            filledText = "我反而觉得所有东西挤在一起有点爽",
+            finalText = "我反而觉得所有东西挤在一起有点爽"
+        };
+
+        var formatted = (string)typeof(ShowMeTheRapDemo).GetMethod(
+                "FormatReleaseCommentTrace",
+                BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new object[] { trace, 0 });
+
+        StringAssert.StartsWith("=== COMMENT TRACE #1 ===", formatted);
+        foreach (var required in new[]
+                 {
+                     "ReleaseId:\nrelease-1-generation-4",
+                     "PlanInstanceId:\nrelease-1-generation-4-plan-0001",
+                     "SourceType:\nDiscussionSkeleton",
+                     "kind = MixCollision",
+                     "subject = 混音压得没有呼吸",
+                     "evidence = compression 82 / chaos 71",
+                     "Perspective:\nDisagrees",
+                     "HumanObservation:\n几层声音同时贴在最前面",
+                     "TemplateId:\nmix_disagree_03",
+                     "RawTemplate:\n我反而觉得{counterObservation}",
+                     "AIUsed:\nfalse",
+                     "FallbackUsed:\nfalse",
+                     "FinalText:\n我反而觉得所有东西挤在一起有点爽"
+                 })
+            StringAssert.Contains(required, formatted);
+    }
+
+    [Test]
+    public void PlannedAudienceSlotsKeepTheSharedPlanInstanceId()
+    {
+        var perception = AudiencePerceptionPolicy.Build(
+            new AudiencePerceptionInput { chaos = 94, groove = 88,
+                vocalPresence = 68 });
+        var profile = DiscussionTopicPolicy.Build(perception, "", "", false);
+        var reactions = DiscussionTopicPolicy.Plan(6, profile, 17);
+        const string planId = "release-1-generation-4-plan-0001";
+        foreach (var reaction in reactions) reaction.planInstanceId = planId;
+
+        var slots = (System.Collections.IEnumerable)typeof(ShowMeTheRapDemo)
+            .GetMethod("BuildPlannedAudienceComments", Private)
+            .Invoke(demo, new object[] { reactions, 0 });
+
+        var count = 0;
+        foreach (var slot in slots)
+        {
+            var field = slot.GetType().GetField("planInstanceId",
+                BindingFlags.Instance | BindingFlags.Public |
+                BindingFlags.NonPublic);
+            Assert.That(field.GetValue(slot), Is.EqualTo(planId));
+            count++;
+        }
+        Assert.That(count, Is.EqualTo(6));
+    }
+
+    [Test]
+    public void LyricTopicExpandsAMatchedPhraseBackToTheCompletePerformedLine()
+    {
+        Set("uiLanguageIndex", 0);
+        Set("gameLanguageIndex", 0);
+        var line = (string)typeof(ShowMeTheRapDemo).GetMethod(
+                "CompleteReleaseLyricLine", Private)
+            .Invoke(demo, new object[]
+            {
+                "灯还亮着\n这里还活，我们就还会往前走\n门外已经天亮",
+                "这里还活"
+            });
+
+        Assert.That(line, Is.EqualTo("这里还活，我们就还会往前走"));
     }
 
     [Test]
@@ -586,6 +738,38 @@ public sealed class ReleaseVocalEvidenceTests
         StringAssert.DoesNotContain("一句人声都没有", (string)Call("PickBossReview"));
     }
 
+    [TestCase(0)]
+    [TestCase(1)]
+    public void PurchasedVocalAnalysisEnablesAnHonestReleaseGrade(int language)
+    {
+        Set("uiLanguageIndex", language); Set("gameLanguageIndex", language);
+        var vocal = File("store_mixer_beat_13", MusicFileType.Vocal);
+        vocal.vocalProduction = new VocalProductionScoreData
+        {
+            vocalSourceCount = 1, rhythm = 78, beatFit = 91,
+            technical = 82, energy = 74, pitch = 69, content = 88,
+            total = 80
+        };
+        var beat = File("store_mixer_beat_01", MusicFileType.Beat);
+        var master = Mix("purchased-master", vocal, beat);
+        master.vocalProduction = vocal.vocalProduction.Clone();
+        Select(master);
+        Set("rating", 76);
+
+        Assert.IsFalse(Property<bool>("ReleaseHasMeasuredVocal"));
+        Assert.IsTrue(Property<bool>("ReleaseUsesAuthoredVocalScore"));
+        Assert.IsTrue(Property<bool>("ReleaseOverallGradeAvailable"));
+        Assert.AreEqual(80, Call("ReleaseRecordingScore"));
+        Assert.AreEqual(91, Call("ReleaseDisplayedVocalScore", 1));
+        Assert.AreEqual(82, Call("ReleaseDisplayedVocalScore", 2));
+        Assert.AreEqual(-1, Call("ReleaseDisplayedVocalScore", 6),
+            "A waveform cannot invent lyric evidence.");
+        Assert.AreEqual(language == 0 ? "Vocal 素材评分" :
+            "VOCAL ASSET QUALITY", Property<string>("ReleaseVocalScoreHeading"));
+        Assert.AreEqual("A", Call("ReleaseGrade"));
+        Assert.AreEqual(76, Property<int>("ReleaseOverallScore"));
+    }
+
     [Test]
     public void SavedPerformanceAndLyricsSurviveNestedMixReloadAndParentRemoval()
     {
@@ -715,6 +899,74 @@ public sealed class ReleaseVocalEvidenceTests
     }
 
     [Test]
+    public void CancelingFinalAsrPreservesUsefulLiveTranscriptInSavedTake()
+    {
+        var vocal = File("voice", MusicFileType.Vocal);
+        vocal.lyricDraft = Draft;
+        vocal.vocalEvidence = new MusicVocalEvidence
+        {
+            version = 1,
+            takes = new List<MusicVocalTake>
+            {
+                new MusicVocalTake
+                {
+                    sourceId = vocal.id,
+                    kind = ReleaseVocalEvidence.Usable,
+                    measured = true,
+                    draft = Draft
+                }
+            }
+        };
+        var master = Mix("master", vocal);
+        Set("vocalClip", vocal.clip);
+        Set("flowDetectedVoiceSeconds", 2f);
+        Set("transcribingVocalMusicFileId", vocal.id);
+        Set("transcribedLyrics", "");
+        Set("liveTranscript", "夜里的灯照着方向 走过那扇关上的窗");
+        Set("isTranscribing", true);
+
+        Call("CancelFinalTranscription");
+
+        Assert.IsNotEmpty(vocal.lyricTranscript);
+        Assert.AreEqual(vocal.lyricTranscript,
+            vocal.vocalEvidence.takes[0].transcript);
+        Assert.AreEqual(vocal.lyricTranscript, master.lyricTranscript);
+        Assert.IsFalse(Get<bool>("isTranscribing"));
+    }
+
+    [Test]
+    public void SavingWaitsForFinalAsrThenPersistsTheBestTranscript()
+    {
+        var clip = AudioClip.Create("save-while-asr", 44100, 1, 44100,
+            false);
+        clips.Add(clip);
+        Set("vocalClip", clip);
+        Set("flowDetectedVoiceSeconds", 2f);
+        Set("lyrics", Draft);
+        Set("transcriptionUsesLyricGuide", true);
+        Set("transcribedLyrics", "");
+        Set("liveTranscript", "夜里的灯照着方向 走过那扇关上的窗");
+        Set("isTranscribing", true);
+
+        Call("SaveCurrentVocalTake");
+
+        Assert.IsEmpty(Get<string>("currentVocalMusicFileId"));
+
+        Set("isTranscribing", false);
+        Set("transcribedLyrics",
+            "Your key by the door still waits every night");
+        Call("SaveCurrentVocalTake");
+
+        var id = Get<string>("transcribingVocalMusicFileId");
+        var vocal = Library.Find(file => file.id == id);
+        Assert.NotNull(vocal);
+        Assert.IsNotEmpty(vocal.lyricTranscript);
+        Assert.AreEqual(vocal.lyricTranscript,
+            vocal.vocalEvidence.takes[0].transcript);
+        Assert.AreEqual(id, Get<string>("currentVocalMusicFileId"));
+    }
+
+    [Test]
     public void LegacySourceSnapshotIsResolvedBeforeDeletingParent()
     {
         var vocal = File("voice", MusicFileType.Vocal); vocal.lyricDraft = Draft;
@@ -761,9 +1013,115 @@ public sealed class ReleaseVocalEvidenceTests
         Set("releaseRouteSelection", 1); Set("freeSessionMode", true);
         Assert.IsTrue((bool)Call("GenerateRelease"));
         Assert.AreEqual("Performed", TakeKind());
-        Assert.GreaterOrEqual((int)Call("ReleaseDisplayedVocalScore", 6), 0);
+        Assert.AreEqual(-1, Call("ReleaseDisplayedVocalScore", 6),
+            "A free release cannot score an unrecognized notebook draft as performed lyrics.");
         StringAssert.DoesNotContain("人声都没有", Get<string>("releaseBossReview"));
         Assert.AreEqual(1, Get<int>("releaseCount"));
+    }
+
+    [Test]
+    public void FreeReleaseLyricScoreUsesRecognizedWordsNotSavedDraftScore()
+    {
+        const string transcript =
+            "I left my red umbrella by the train and never went back";
+        var vocal = File("recognized-free-voice", MusicFileType.Vocal);
+        vocal.lyricDraft = "The basement story is still alive forever";
+        vocal.vocalEvidence = new MusicVocalEvidence
+        {
+            version = 1,
+            takes = new List<MusicVocalTake>
+            {
+                new MusicVocalTake
+                {
+                    sourceId = vocal.id,
+                    kind = ReleaseVocalEvidence.Usable,
+                    measured = true,
+                    transcript = transcript,
+                    draft = vocal.lyricDraft,
+                    contentMode = 1,
+                    lyricScore = 99
+                }
+            }
+        };
+        Select(Mix("recognized-free-master", vocal));
+        Set("freeSessionMode", true);
+        Set("uiLanguageIndex", 1);
+        Set("gameLanguageIndex", 1);
+
+        var expected = (int)typeof(ShowMeTheRapDemo).GetMethod(
+                "ScoreSavedLyricText",
+                BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new object[] { transcript });
+
+        Assert.AreEqual(transcript, Property<string>("ReleaseLyricCommentText"));
+        Assert.AreEqual(expected, Property<int>("ReleaseLyricScore"));
+        Assert.AreNotEqual(99, Property<int>("ReleaseLyricScore"));
+    }
+
+    [Test]
+    public void FreeReleaseEmotionCommentQuotesRecognitionAndNeverBasementCopy()
+    {
+        const string transcript =
+            "I left my red umbrella by the train and never went back";
+        var vocal = File("emotion-free-voice", MusicFileType.Vocal);
+        vocal.vocalEvidence = new MusicVocalEvidence
+        {
+            version = 1,
+            takes = new List<MusicVocalTake>
+            {
+                new MusicVocalTake
+                {
+                    sourceId = vocal.id,
+                    kind = ReleaseVocalEvidence.Usable,
+                    measured = true,
+                    transcript = transcript,
+                    draft = "A completely unrelated basement story",
+                    contentMode = 1,
+                    lyricScore = 95
+                }
+            }
+        };
+        Select(Mix("emotion-free-master", vocal));
+        Set("freeSessionMode", true);
+        Set("uiLanguageIndex", 1);
+        Set("gameLanguageIndex", 1);
+        var focusType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "ReleaseCommentFocus", BindingFlags.NonPublic);
+        var highEmotion = System.Enum.Parse(focusType, "HighEmotion");
+
+        var comment = (string)Call("BuildCasualFocusComment",
+            highEmotion, "B");
+
+        StringAssert.Contains("red umbrella", comment);
+        StringAssert.DoesNotContain("basement", comment.ToLowerInvariant());
+    }
+
+    [Test]
+    public void FreeReleaseWithoutRecognitionDoesNotEvaluateDraftAsLyrics()
+    {
+        var vocal = File("unrecognized-free-voice", MusicFileType.Vocal);
+        vocal.lyricDraft = Draft;
+        vocal.vocalEvidence = new MusicVocalEvidence
+        {
+            version = 1,
+            takes = new List<MusicVocalTake>
+            {
+                new MusicVocalTake
+                {
+                    sourceId = vocal.id,
+                    kind = ReleaseVocalEvidence.Usable,
+                    measured = true,
+                    draft = Draft,
+                    contentMode = 1,
+                    lyricScore = 88
+                }
+            }
+        };
+        Select(Mix("unrecognized-free-master", vocal));
+        Set("freeSessionMode", true);
+
+        Assert.IsFalse(Property<bool>("ReleaseLyricScoreAvailable"));
+        Assert.AreEqual(-1, Call("ReleaseDisplayedVocalScore", 6));
     }
 
     [Test]
@@ -777,7 +1135,8 @@ public sealed class ReleaseVocalEvidenceTests
         Assert.IsTrue((bool)Call("GenerateRelease"));
         Assert.GreaterOrEqual(Get<int>("rating"), 58, "Known production terms can still drive distribution");
         Assert.AreEqual("--", Call("ReleaseGrade"), "Distribution outcome is not an assessed overall grade");
-        Assert.Greater((int)Call("ReleaseDisplayedVocalScore", 6), 0);
+        Assert.AreEqual(-1, Call("ReleaseDisplayedVocalScore", 6),
+            "Free release lyric content requires recognized words.");
         Assert.AreEqual(-1, Call("ReleaseRecordingScore"));
         Assert.AreEqual(0, Get<int>("bestReleaseRating"));
         Assert.AreEqual(0, Get<int[]>("labelObjectiveTiers")[2], "No quality achievement from an unassessed master");
@@ -879,5 +1238,28 @@ public sealed class ReleaseVocalEvidenceTests
         var persona = System.Enum.Parse(typeof(ShowMeTheRapDemo).GetNestedType("CommentPersona", BindingFlags.NonPublic), "Casual");
         Call("AddReleaseComment", "@test", persona, comment, false);
         Assert.IsFalse(ReleaseAudienceCommentPolicy.ClaimsNoVocal(Get<List<string>>("liveComments")[0]));
+    }
+
+    [TestCase("人声和鼓打架")]
+    [TestCase("这段唱得一直靠后")]
+    [TestCase("所有东西挤在一起")]
+    [TestCase("是不是忘记录音了")]
+    public void FinalCommentInsertionRejectsClaimsRequiringMissingElements(
+        string comment)
+    {
+        Select(Mix("beat-only-master", File("beat", MusicFileType.Beat)));
+        var persona = System.Enum.Parse(typeof(ShowMeTheRapDemo)
+            .GetNestedType("CommentPersona", BindingFlags.NonPublic), "Casual");
+
+        Call("AddReleaseComment", "@test", persona, comment, false);
+
+        var finalText = Get<List<string>>("liveComments")[0];
+        Assert.IsFalse(ReleaseAudienceCommentPolicy.RequiresAudibleVocal(
+            finalText));
+        Assert.IsFalse(
+            ReleaseAudienceCommentPolicy.ClaimsUnverifiedLayerCollision(
+                finalText));
+        Assert.IsFalse(ReleaseAudienceCommentPolicy
+            .ClaimsUnverifiedMissingVocalCause(finalText));
     }
 }

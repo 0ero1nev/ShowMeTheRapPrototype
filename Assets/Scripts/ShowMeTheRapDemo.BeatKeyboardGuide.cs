@@ -146,7 +146,10 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool ShouldShowBeatSampleGuide()
     {
-        return beatSoundGuideCompleted && !beatSampleGuideCompleted &&
+        // This final Beat guide is introduced only after the first-release
+        // reward brings the sampler machine online.
+        return sampleSoundMachineUnlocked && beatSoundGuideCompleted &&
+               !beatSampleGuideCompleted &&
                !beatboxMode && !melodyPadMode && BeatGuidePageAvailable();
     }
 

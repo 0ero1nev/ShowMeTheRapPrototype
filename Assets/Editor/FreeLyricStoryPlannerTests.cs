@@ -13,6 +13,8 @@ public sealed class FreeLyricStoryPlannerTests
     [TestCase("梦想", "dream")]
     [TestCase("家", "place")]
     [TestCase("城市", "city_night")]
+    [TestCase("你好", "greeting")]
+    [TestCase("hello", "greeting")]
     [TestCase("一碗热汤", "generic")]
     [TestCase("time", "time")]
     [TestCase("me and you", "relationship")]
@@ -42,6 +44,33 @@ public sealed class FreeLyricStoryPlannerTests
                 Assert.That(plan.Preview(3, english), Does.Not.Contain("______"));
                 Assert.That(plan.Preview(3, english), Does.Not.Contain("{blank}"));
             }
+        }
+    }
+
+    [TestCase("你好吗", "generic")]
+    [TestCase("开心", "generic")]
+    [TestCase("梦想家", "dream")]
+    [TestCase("爱情", "relationship")]
+    [TestCase("夜晚", "city_night")]
+    [TestCase("回家", "place")]
+    [TestCase("害怕", "emotion")]
+    public void ChineseSingleCharactersDoNotHijackLongerThemes(
+        string theme, string expectedKind)
+    {
+        Assert.AreEqual(expectedKind,
+            FreeLyricStoryPlanner.Build(theme, 0).kind);
+    }
+
+    [Test]
+    public void GreetingFallbackIsAConversationNotABreakup()
+    {
+        for (var variant = 0; variant < 2; variant++)
+        {
+            var plan = FreeLyricStoryPlanner.Build("你好", variant);
+            Assert.AreEqual("greeting", plan.kind);
+            Assert.That(plan.Opening(false), Does.Contain("你好"));
+            Assert.That(plan.Opening(false), Does.Not.Contain("少了一双鞋"));
+            Assert.That(plan.Preview(1, false), Does.Not.Contain("收进箱子"));
         }
     }
 
@@ -80,6 +109,82 @@ public sealed class FreeLyricStoryPlannerTests
         Assert.IsTrue(FreeLyricStoryPlanner.TryParse(raw,
             FreeLyricStoryPlanner.Build("time", 0), true, out var plan));
         Assert.AreEqual("The clock stopped but I am still waiting.", plan.Compose(1, "waiting", true));
+    }
+
+    [Test]
+    public void CompleteEnglishLinesBecomeDeterministicPlayerBlanks()
+    {
+        var raw = "Your little horsey sketch slid out from beneath the till\n" +
+                  "I held it up and watched you hide a nervous smile.\n" +
+                  "I almost asked what it meant before you turned away.";
+        Assert.IsTrue(FreeLyricStoryPlanner.TryParse(raw,
+            FreeLyricStoryPlanner.Build("horsey", 0), true, out var plan));
+        Assert.AreEqual("Your little horsey sketch slid out from beneath the till",
+            plan.Opening(true));
+        Assert.AreEqual("I held it up and watched you hide a nervous grin.",
+            plan.Compose(1, "grin", true));
+        Assert.AreEqual("I almost asked what it meant before you turned back.",
+            plan.Compose(2, "back", true));
+    }
+
+    [Test]
+    public void SmallModelLabelsAndOneExtraLineAreSafelyNormalized()
+    {
+        var raw = "The first line:\n" +
+                  "Horsey crossed the yard while I waited beside the gate.\n" +
+                  "The second line:\n" +
+                  "You waved me closer and tried to hide your smile.\n" +
+                  "The third line:\n" +
+                  "I stepped through the mud and finally understood the joke.\n" +
+                  "You ran back home before I could answer.";
+        Assert.IsTrue(FreeLyricStoryPlanner.TryParse(raw,
+            FreeLyricStoryPlanner.Build("horsey", 0), true, out var plan));
+        Assert.AreEqual("You waved me closer and tried to hide your laugh.",
+            plan.Compose(1, "laugh", true));
+        Assert.AreEqual("I stepped through the mud and finally understood the answer.",
+            plan.Compose(2, "answer", true));
+    }
+
+    [Test]
+    public void CompleteEnglishStoryStillRequiresThemeAndBoundedOutput()
+    {
+        var noTheme = "I crossed the yard while waiting beside the gate.\n" +
+                      "You waved me closer and tried to hide your smile.\n" +
+                      "I stepped through the mud and understood the joke.";
+        Assert.IsFalse(FreeLyricStoryPlanner.TryParse(noTheme,
+            FreeLyricStoryPlanner.Build("horsey", 0), true, out _));
+        Assert.IsFalse(FreeLyricStoryPlanner.TryParse(noTheme +
+            "\nI turned around.\nYou called me back.",
+            FreeLyricStoryPlanner.Build("horsey", 0), true, out _));
+    }
+
+    [Test]
+    public void EnglishContinuationUsesFixedOpeningAndDropsModelEcho()
+    {
+        var fallback = FreeLyricStoryPlanner.Build("horsey", 0);
+        var raw = fallback.Opening(true) + "\n" +
+                  "I asked what you meant and watched you hide a smile.\n" +
+                  "The room went quiet while you searched for an answer.\n" +
+                  "You looked away before I could ask again.";
+        Assert.IsTrue(FreeLyricStoryPlanner.TryParseEnglishContinuation(raw,
+            fallback, out var plan));
+        Assert.AreEqual(fallback.Opening(true), plan.Opening(true));
+        Assert.AreEqual("I asked what you meant and watched you hide a laugh.",
+            plan.Compose(1, "laugh", true));
+        Assert.AreEqual("The room went quiet while you searched for a reason.",
+            plan.Compose(2, "reason", true));
+    }
+
+    [Test]
+    public void EnglishContinuationAlsoAcceptsModelThatDoesNotEchoOpening()
+    {
+        var fallback = FreeLyricStoryPlanner.Build("horsey", 0);
+        var raw = "I asked what you meant and watched you hide a smile.\n" +
+                  "The room went quiet while you searched for an answer.\n" +
+                  "You looked away before I could ask again.";
+        Assert.IsTrue(FreeLyricStoryPlanner.TryParseEnglishContinuation(raw,
+            fallback, out var plan));
+        Assert.AreEqual(fallback.Opening(true), plan.Opening(true));
     }
 
     [Test]
@@ -170,8 +275,10 @@ public sealed class FreeLyricStoryPlannerTests
         var plan = FreeLyricStoryPlanner.Build("时间", 0);
         Assert.That(FreeLyricStoryPlanner.BuildPrompt(plan, false), Does.Contain("只输出前三行"));
         Assert.That(FreeLyricStoryPlanner.BuildPrompt(plan, false), Does.Contain("第四句由玩家自由写完整一句"));
-        Assert.That(FreeLyricStoryPlanner.BuildPrompt(plan, true), Does.Contain("first THREE"));
+        Assert.That(FreeLyricStoryPlanner.BuildPrompt(plan, true), Does.Contain("next THREE"));
         Assert.That(FreeLyricStoryPlanner.BuildPrompt(plan, true), Does.Contain("player writes line 4 as a COMPLETE sentence"));
+        Assert.That(FreeLyricStoryPlanner.BuildPrompt(plan, true), Does.Contain(plan.Opening(true)));
+        Assert.That(FreeLyricStoryPlanner.BuildPrompt(plan, true), Does.Contain("fixed opening"));
     }
 
     [Test]

@@ -6,6 +6,7 @@ using UnityEngine;
 public sealed class CommentEntry
 {
     public string id;
+    public string templateId;
     public CommentArchetype archetype;
     public string username;
     public string text;

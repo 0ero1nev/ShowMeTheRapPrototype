@@ -865,7 +865,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (freestyleRadioBgmSource == null)
         {
-            freestyleRadioBgmSource = gameObject.AddComponent<AudioSource>();
+            freestyleRadioBgmSource = CreatePillMusicAudioSource(
+                "Music · Freestyle Radio", PillAudioRole.Music);
             freestyleRadioBgmSource.playOnAwake = false;
             freestyleRadioBgmSource.loop = true;
             freestyleRadioBgmSource.spatialBlend = 0f;
@@ -905,7 +906,8 @@ public sealed partial class ShowMeTheRapDemo
 
         if (freestyleRecordingBgmSource == null)
         {
-            freestyleRecordingBgmSource = gameObject.AddComponent<AudioSource>();
+            freestyleRecordingBgmSource = CreatePillMusicAudioSource(
+                "Music · Freestyle Recording Beat", PillAudioRole.Beat);
             freestyleRecordingBgmSource.playOnAwake = false;
             freestyleRecordingBgmSource.loop = true;
             freestyleRecordingBgmSource.spatialBlend = 0f;

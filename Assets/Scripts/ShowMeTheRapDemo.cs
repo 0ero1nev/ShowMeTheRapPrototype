@@ -173,7 +173,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private readonly string[] briefTitles =
     {
-        "Still Alive / 还活着",
+        "STILL ALIVE",
         "Street Story / 地下往事",
         "DREAM // 梦想",
         "HEARTBREAK // 失恋",
@@ -188,7 +188,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefMoods =
     {
         "生存 / 厂牌宣言",
-        "过去 / 街区 / 经历",
+        "地下 / 叙事 / 回忆 / 街头 / 自制采样",
         "野心 / 未来 / 证明自己",
         "失去 / 回忆 / 放下",
         "少即是多 / 不找借口",
@@ -201,8 +201,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private readonly string[] briefs =
     {
-        "告诉所有人，这个厂牌还没有消失。",
-        "讲一个地下室的故事。让新人知道这里以前发生过什么。",
+        "制作一首能够代表地下厂牌精神的老派嘻哈作品。",
+        "记录地下室曾经存在过的故事。必须录制自己的声音，并把它作为采样实际用于 Beat。",
         "现在什么都没有。那就写写以后想拥有什么。",
         "人走了。有些东西还留在原地。",
         "做首简单的。鼓别塞满，Melody 也别绕。让我听听你现在到底会不会留空间。",
@@ -256,7 +256,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefMoodsEnglish =
     {
         "SURVIVAL / LABEL STATEMENT",
-        "PAST / BLOCK / EXPERIENCE",
+        "UNDERGROUND / STORYTELLING / MEMORY / STREET / VOICE SAMPLE",
         "AMBITION / FUTURE / PROVE YOURSELF",
         "LOSS / MEMORY / LETTING GO",
         "LESS IS MORE / NO EXCUSES",
@@ -268,8 +268,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     };
     private readonly string[] briefsEnglish =
     {
-        "Tell everyone this label has not disappeared.",
-        "Tell a story about the basement. Let new people know what happened here before they arrived.",
+        "Create an old-school hip-hop track that represents the spirit of an underground label.",
+        "Document the basement's story. Record your own voice and use it as a sample in the beat.",
         "You got nothing right now. Write about what you plan to have someday.",
         "Someone left. Some things stayed behind.",
         "Make something simple. Do not fill the drums. Do not make the Melody wander. Show me you know how to leave space.",
@@ -378,7 +378,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             "THEM|contact.boss.chat.0",
             "THEM|contact.boss.chat.1",
-            "THEM|contact.boss.chat.2"
+            "THEM|contact.boss.chat.2",
+            "THEM|contact.boss.chat.3",
+            "THEM|contact.boss.chat.4",
+            "THEM|contact.boss.chat.5",
+            "ME|contact.boss.chat.6",
+            "THEM|contact.boss.chat.7",
+            "THEM|contact.boss.chat.8",
+            "THEM|contact.boss.chat.9",
+            "THEM|contact.boss.chat.10",
+            "ME|contact.boss.chat.11",
+            "THEM|contact.boss.chat.12",
+            "THEM|contact.boss.chat.13",
+            "THEM|contact.boss.chat.14",
+            "THEM|contact.boss.chat.15",
+            "THEM|contact.boss.chat.16",
+            "ME|contact.boss.chat.17",
+            "THEM|contact.boss.chat.18",
+            "THEM|contact.boss.chat.19",
+            "THEM|contact.boss.chat.20",
+            "THEM|contact.boss.chat.21",
+            "THEM|contact.boss.chat.23",
+            "THEM|contact.boss.chat.24",
+            "THEM|contact.boss.chat.25",
+            "THEM|contact.boss.chat.26"
         },
         new[]
         {
@@ -424,6 +447,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private const int RadioContactIndex = 9;
     private const int UnknownContactIndex = 8;
     private const int InternetChallengeContactIndex = 10;
+    private const int PillSellerContactIndex = 12;
     private string[] dissWeakPointLabels =
     {
         "RUSTY KID 天天炫耀限量金链，但批发网站出现了同款。",
@@ -570,6 +594,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int dreamDialogueRevealCount;
     private float dreamDialogueNextRevealAt;
     private DreamAmbitionChoice dreamAmbitionChoice;
+    private int stillAliveDialogueStep;
+    private int stillAliveDialogueRevealCount;
+    private float stillAliveDialogueNextRevealAt;
     private int heartbreakDialogueStep;
     private readonly int[] heartbreakDialogueChoices = { -1, -1, -1 };
     private int heartbreakDialogueRevealCount;
@@ -666,6 +693,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool microphoneInspectOpen;
     private float studioDialogueStartedAt;
     private int studioDialogueLastVisibleCount;
+    private bool firstStudioBossGreetingActive;
+    private bool firstStudioBossGreetingOpensJobPopup;
+    private float firstStudioBossGreetingStartedAt;
+    private int firstStudioBossGreetingLastVisibleCount;
     private bool phoneNotificationWasPending;
     private bool phoneNotificationSoundActive;
     private float phoneNotificationSoundUntil;
@@ -678,27 +709,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string studioToast = "";
     private float studioToastUntil;
     private int storePage;
+    private int storeCategory;
+    private int storeSelectedItem = -1;
+    private string storeSearch = "";
     private bool bassTrackUnlocked;
     private bool autoToneUnlocked;
     private bool autoToneEnabled;
     private string autoToneEngineStatus = "SIGNALSMITH DSP 待机";
     private int melodyInstrument;
-    // The studio starts with its old synth, electric piano, acoustic guitar,
+    // The studio starts with its sampled jazz piano, electric piano, guitar,
     // and the trimmed OIIA vocal sample. Hulusi and Neon Dust remain optional
     // instruments discovered through the shop.
     private readonly bool[] melodyInstrumentUnlocked =
         { true, true, false, true, false, true, false };
     private readonly string[] melodyInstrumentNames =
     {
-        "厂牌旧合成器", "立式钢琴", "葫芦丝", "短拨电吉他", "NEON DUST SAMPLE",
+        "爵士钢琴", "电钢琴", "葫芦丝", "短拨电吉他", "NEON DUST SAMPLE",
         "OIIA CAT", "MY SAMPLE"
     };
     // Every selectable timbre owns explicit 0-100 musical attributes. The
     // custom slot is analyzed at recording/load time and kept separately.
     private readonly SoundTimbreAttributes[] melodyInstrumentTimbres =
     {
-        new SoundTimbreAttributes(58, 48, 55, 0),   // old synth
-        new SoundTimbreAttributes(46, 82, 54, 0),   // upright piano
+        new SoundTimbreAttributes(52, 86, 62, 0),   // sampled jazz piano
+        new SoundTimbreAttributes(60, 78, 68, 0),   // sampled electric piano
         new SoundTimbreAttributes(42, 90, 68, 8),   // hulusi
         new SoundTimbreAttributes(68, 64, 58, 0),   // electric guitar
         new SoundTimbreAttributes(48, 80, 68, 15),  // Neon Dust
@@ -719,6 +753,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool customMelodyRecording;
     private bool customMelodyRecorderError;
     private int customMelodySlot;
+    private bool customMelodySampleNamingOpen;
+    private int customMelodySampleNamingSlot = -1;
+    private string customMelodySampleNameInput = "";
+    private bool customMelodySampleNameFocus;
     private string customMelodyRecorderStatus = "录下一个短声音，系统会生成 5 个音高。";
     private string customMelodyDeviceName = "";
     private AudioClip customMelodyCaptureClip;
@@ -731,28 +769,96 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private const int StoreGearStartIndex = 8;
     private const int StoreGearEndIndex = 10;
     private const int StoreNeonDustIndex = 11;
+    private const int StoreCatVocalizerIndex = 36;
+    private const string StoreCatVocalizerResource =
+        "Audio/ReplacementEffects/CatMeow";
+    private const string StoreCatVocalizerMusicFileId =
+        "store_cat_vocalizer";
+    private const int StoreGrumpyCatVocalizerIndex = 37;
+    private const string StoreGrumpyCatVocalizerResource =
+        "Audio/ReplacementEffects/GrumpyCatMeow";
+    private const string StoreGrumpyCatVocalizerMusicFileId =
+        "store_grumpy_cat_vocalizer";
+    private const int StoreOiiaVocalizerIndex = 38;
+    private const string StoreOiiaVocalizerResource =
+        "Audio/Instruments/OiiaCatVocalChop";
+    private const string StoreOiiaVocalizerMusicFileId =
+        "store_oiia_vocalizer";
+    private const int StoreDogVocalizerIndex = 46;
+    private const string StoreDogVocalizerResource =
+        "Audio/ReplacementEffects/DogHuskyBarkHowl";
+    private const string StoreDogVocalizerMusicFileId =
+        "store_dog_vocalizer";
     private const int StoreMixerBeatStartIndex = 13;
+    private const int InternetStoreExpansionStartIndex = 39;
+    private const int InternetStoreExpansionCount = 7;
+    private const int InternetStoreMelodicExpansionStartIndex = 47;
+    private const int InternetStoreMelodicExpansionCount = 2;
+    private const int InternetStoreSfxExpansionStartIndex = 49;
+    private const int InternetStoreSfxExpansionCount = 1;
+    private const int InternetStoreVocalExpansionStartIndex = 50;
+    private const int InternetStoreVocalExpansionCount = 3;
+    private const int JazzHipHopStoreBeatStartIndex = 53;
+    private const int JazzHipHopStoreBeatCount = 2;
+    private const int FirstChapterMaleVocalStoreIndex = 55;
+    private const int FirstChapterClubVocalStoreIndex = 56;
+    private const int FirstChapterVocalStoreCount = 2;
+    private const int FirstChapterWoohSfxStoreIndex = 57;
+    private const int FirstChapterSfxStoreCount = 1;
     private const int DuplicateCrateDrop09StoreIndex = 21;
+    private const int CanonicalCrateBeat09StoreIndex = 23;
     private const int SecondChapterStoreItemStartIndex = 22;
     private const int OrganicHipHopStoreItemStartIndex = 32;
-    private const int StoreMixerBeatCount = 23;
-    private readonly bool[] storePurchased = new bool[36];
+    private const int OriginalStoreMixerBeatCount = 23;
+    private const int StoreMixerBeatCountBeforeJazz =
+        OriginalStoreMixerBeatCount + InternetStoreExpansionCount +
+        InternetStoreMelodicExpansionCount + InternetStoreSfxExpansionCount +
+        InternetStoreVocalExpansionCount;
+    private const int StoreMixerBeatCount = StoreMixerBeatCountBeforeJazz +
+                                            JazzHipHopStoreBeatCount +
+                                            FirstChapterVocalStoreCount +
+                                            FirstChapterSfxStoreCount;
+    private const float MinimumStoreMixerBeatCatalogSeconds = .9f;
+    private readonly bool[] storePurchased = new bool[58];
     private readonly string[] storeMixerBeatResources =
     {
         "Audio/StoreBeats/CrateBeat01", "Audio/StoreBeats/CrateBeat02",
         "Audio/StoreBeats/CrateBeat03", "Audio/StoreBeats/CrateBeat04",
         "Audio/StoreBeats/CrateBeat05", "Audio/StoreBeats/CrateBeat06",
         "Audio/StoreBeats/CrateBeat07", "Audio/StoreBeats/CrateBeat08",
-        "Audio/StoreBeats/CrateBeat09",
+        // Retired save slot: CRATE DROP 09 and NET DROP 02 previously pointed
+        // at the same file. Keep the slot so old bool-array saves stay aligned,
+        // but only expose the canonical NET DROP 02 entry below.
+        null,
         "Audio/StoreBeats/InternetBeat01", "Audio/StoreBeats/CrateBeat09",
-        "Audio/StoreBeats/InternetBeat03", "Audio/StoreBeats/InternetBeat04",
-        "Audio/StoreBeats/InternetBeat05", "Audio/StoreBeats/InternetBeat06",
+        "Audio/StoreBeats/VOX_HP_vocal_oneshot_adlib_wet_what",
+        "Audio/StoreBeats/VOX_HP_160_vocal_hook_dry_mini_skirt_lead_Em",
+        "Audio/StoreBeats/VOX_HP_170_vocal_hook_pitched_silicone_F#m",
+        "Audio/StoreBeats/InternetBeat06",
         "Audio/StoreBeats/InternetBeat07", "Audio/StoreBeats/InternetBeat08",
         "Audio/StoreBeats/InternetBeat09", "Audio/StoreBeats/InternetBeat10",
         "Audio/StoreBeats/OrganicHipHopSessions/SS_ohhs_78_drum_loop_soulboi_full",
         "Audio/StoreBeats/OrganicHipHopSessions/SS_ohhs_86_drum_loop_promise_full",
         "Audio/StoreBeats/OrganicHipHopSessions/SS_ohhs_86_drum_loop_loose_top",
-        "Audio/StoreBeats/OrganicHipHopSessions/SS_ohhs_80_drum_loop_galaxy_top_lofi"
+        "Audio/StoreBeats/OrganicHipHopSessions/SS_ohhs_80_drum_loop_galaxy_top_lofi",
+        "Audio/StoreBeats/MYLK_vocal_ooi",
+        "Audio/StoreBeats/MYLK_vocal_ikuwayo_cute",
+        "Audio/StoreBeats/MYLK_vocal_hentai",
+        "Audio/StoreBeats/KMRBI_GHS_95_drum_loop_ouch",
+        "Audio/StoreBeats/KMRBI_GHS_165_songstarter_loop_industry_G#m",
+        "Audio/StoreBeats/KMRBI_GHS_140_songstarter_loop_engineroom_G#m",
+        "Audio/StoreBeats/VOX_HP_vocal_oneshot_adlib_wet_okay",
+        "Audio/StoreBeats/SSTN_125_C_MelodicLoops_Whirly_Piano_Stutters",
+        "Audio/StoreBeats/SSTN_125_B_MelodicLoops_Jazzy_Saw_Stutter_Chords",
+        "Audio/StoreBeats/SSTN_VocalOneshots_SpokenJapanese1",
+        "Audio/StoreBeats/Macrath_Hardcore_Complete_10s",
+        "Audio/StoreBeats/Emo_Rap_Complete_Phrase_10s",
+        "Audio/StoreBeats/Emo_Rap_Clear_Sung_Phrase_8_8s",
+        "Audio/StoreBeats/IrisJazzHipHop/IrisJazzPianoBeat15s",
+        "Audio/StoreBeats/IrisJazzHipHop/IrisElectricPianoBeat15s",
+        "Audio/StoreBeats/KMRBI_MTV3_140_vocal_loop_male_break_dry",
+        "Audio/StoreBeats/TRKTRN_PASHAGUD_110_VOCAL_FUCK_THE_CLUB",
+        "Audio/StoreBeats/TRKTRN_PASHAGUD_113_OVAL_WOOH"
     };
     private readonly string[] storeMixerBeatFileNames =
     {
@@ -762,64 +868,103 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Crate Drop 07.wav", "Crate Drop 08.wav",
         "Crate Drop 09.wav",
         "Net Drop 01.wav", "Net Drop 02.wav",
-        "Net Drop 03.wav", "Net Drop 04.wav",
-        "Net Drop 05.wav", "Net Drop 06.wav",
+        "What Ad-lib (Wet).wav", "Mini Skirt Hook (160 BPM, Em).wav",
+        "Silicone Hook (170 BPM, F# minor).wav", "Net Drop 06.wav",
         "Net Drop 07.wav", "Net Drop 08.wav",
         "Net Drop 09.wav", "Net Drop 10.wav",
         "Soulboi Kit (78 BPM, Dm).wav",
         "Promise Kit (86 BPM, Cm).wav",
         "Loose Kit (86 BPM, Dm).wav",
-        "Galaxy Kit (80 BPM, Am).wav"
+        "Galaxy Kit (80 BPM, Am).wav",
+        "OOI Vocal One-shot.wav", "Ikuwayo Cute Vocal One-shot.wav",
+        "Hentai Vocal One-shot.wav", "Ouch Drum Loop (95 BPM).wav",
+        "Industry Songstarter (165 BPM, G# minor).wav",
+        "Engine Room Songstarter (140 BPM, G# minor).wav",
+        "Okay Wet Vocal Ad-lib.wav",
+        "Whirly Piano Stutters (125 BPM, C).wav",
+        "Jazzy Saw Stutter Chords (125 BPM, B).wav",
+        "Spoken Japanese 1 Vocal One-shot.wav",
+        "Macrath Hardcore Complete 10s.mp3",
+        "Emo Rap Complete Phrase 10s.wav",
+        "Emo Rap Clear Sung Phrase 8.8s.wav",
+        "Iris Jazz Piano Beat (80 BPM, Eb major).wav",
+        "Iris Electric Piano Beat (80 BPM, Eb major).wav",
+        "Male Break Dry Vocal Loop (140 BPM).wav",
+        "Fuck the Club Vocal (110 BPM).wav",
+        "Oval Wooh SFX (113 BPM).wav"
     };
     private readonly int[] storeMixerBeatBpms =
         { 160, 120, 158, 133, 185, 152, 152, 144, 136,
-          162, 136, 136, 162, 129, 129, 152, 108, 152, 123,
-          78, 86, 86, 80 };
+          162, 136, 0, 160, 170, 129, 152, 108, 152, 123,
+          78, 86, 86, 80, 0, 0, 0, 95, 165, 140, 0, 125, 125, 0, 0, 0, 0,
+          80, 80, 140, 110, 113 };
     private readonly bool[] gearEquipped = new bool[3];
     private readonly string[] storeNames =
     {
-        "LONDON FOG DRILL KIT",
-        "SUNSET G-FUNK PACK",
-        "SLEEP MODE // 无署名 BEAT",
-        "BASEMENT CHROME KIT",
-        "Y2K CYBER ANGEL PACK",
-        "808 BASS TRACK // EXPANSION",
+        "伦敦雾 // DRILL 套件",
+        "日落巡游 // G-FUNK 套件",
+        "休眠模式 // 无署名 BEAT",
+        "地下室铬光 // 音色套件",
+        "千禧赛博天使 // 音色套件",
+        "808 低音轨 // 扩展",
         "地下室葫芦丝",
-        "AUTO TUNE // 人声改造",
+        "自动修音 // 人声改造",
         "假钻金链 // 视觉增幅器",
         "劳力士（卖家自称）",
         "匪帮头巾 // 便利店限定",
-        "NEON DUST // 朦胧音色切片",
-        "Backboard Beat",
-        "NIGHT CRATE 01",
-        "POCKET BOUNCE 02",
-        "CHROME SPRINT 03",
-        "AFTERHOURS LOOP 04",
-        "CRATE DROP 05",
-        "CRATE DROP 06",
-        "CRATE DROP 07",
-        "CRATE DROP 08",
-        "CRATE DROP 09",
-        "NET DROP 01",
-        "NET DROP 02",
-        "NET DROP 03",
-        "NET DROP 04",
-        "NET DROP 05",
-        "NET DROP 06",
-        "NET DROP 07",
-        "NET DROP 08",
-        "NET DROP 09",
-        "NET DROP 10",
-        "SOULBOI // ORGANIC SESSION",
-        "PROMISE // ORGANIC SESSION",
-        "LOOSE // ORGANIC SESSION",
-        "GALAXY // ORGANIC SESSION"
+        "霓虹尘埃 // 朦胧音色切片",
+        "篮板节拍",
+        "夜间音箱 01",
+        "口袋弹跳 02",
+        "铬光冲刺 03",
+        "深夜循环 04",
+        "唱片箱掉落 05",
+        "唱片箱掉落 06",
+        "唱片箱掉落 07",
+        "唱片箱掉落 08",
+        "唱片箱掉落 09",
+        "网络掉落 01",
+        "网络掉落 02",
+        "什么？！// 湿声人声点缀",
+        "迷你裙 // 160 BPM 人声副歌",
+        "硅胶 // 170 BPM 变调副歌",
+        "网络掉落 06",
+        "网络掉落 07",
+        "网络掉落 08",
+        "网络掉落 09",
+        "网络掉落 10",
+        "灵魂小子 // 原生态录音",
+        "承诺 // 原生态录音",
+        "松弛 // 原生态录音",
+        "银河 // 原生态录音",
+        "猫叫替声器 // 标准猫叫",
+        "暴躁猫替声器 // 长猫叫",
+        "OIIA 替声器 // 梗音替换",
+        "OOI // MYLK 人声单发",
+        "出发吧 // 可爱人声单发",
+        "变态 // MYLK 人声单发",
+        "好痛 // 95 BPM 鼓循环",
+        "工业 // 165 BPM 歌曲开场",
+        "机房 // 140 BPM 歌曲开场",
+        "好的 // 湿声人声点缀",
+        "狗叫替声器 // 哈士奇",
+        "旋转钢琴 // 125 BPM 断奏循环",
+        "爵士锯波 // 125 BPM 断奏和弦",
+        "日语口语 1 // 人声单发",
+        "MACRATH 硬核 // 10 秒人声",
+        "情绪说唱 // 完整乐句",
+        "情绪说唱 // 清晰演唱乐句",
+        "鸢尾爵士钢琴 // 80 BPM",
+        "鸢尾电钢琴 // 80 BPM",
+        "男声 Break // 140 BPM 干声循环",
+        "FUCK THE CLUB // 110 BPM 人声",
+        "OVAL WOOH // 113 BPM 音效"
     };
     private readonly string[] storeDescriptions =
     {
         "滑音低音、阴暗钢琴和不肯落在正拍的 Kick。解锁「雨夜 UK Drill」。",
         "Funk Bass、口哨 Lead 和一辆并不存在的旧敞篷。解锁「旧敞篷 G-Funk」。",
-        "从旧硬盘恢复的三年前工程。作者栏损坏，只剩“02”。购买后可直接加载。",
+        "146 BPM · 调性未标注　｜　完整地下室 Trap Beat，冷硬 808 与金属军鼓，适合阴暗叙事。",
         "冷硬 Kick、金属 Snare、失真 808，以及像坏掉地下室音箱一样的空间。解锁原创「Basement Chrome」。",
         "玻璃 Pluck、数码闪光和旧 MP3 播放器里的弹跳鼓组。解锁原创「Y2K 数码亚比」。",
         "不是换音色：给编曲器永久增加第 5 行独立 808 轨。附赠一套会震桌子的示范 Pattern。",
@@ -829,30 +974,52 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "没人能看清表盘，但厂牌报价立刻自信。装备后本次发行收入 +12%。",
         "无法证明你来自哪个街区。装备后 DISS 攻击伤害 +10，家人担忧 +20。",
         "从你提供的参考 Beat 分离并重制的朦胧旋律切片。不是换皮：每颗 MELODY 格都会触发真实采样。",
-        "听起来是 bing 咚呲哒呲 bing 咚呲哒呲 噗呲 噗呲",
-        "时长：12 秒　｜　风格：暗黑 Trap",
-        "时长：4 秒　｜　风格：Bounce Hip-Hop",
-        "时长：3 秒　｜　风格：高速 Trap",
-        "时长：7 秒　｜　风格：夜间 Lo-Fi",
-        "时长：5 秒　｜　风格：高速 Glitch Trap",
-        "时长：6 秒　｜　风格：Trap Bounce",
-        "时长：6 秒　｜　风格：Cyber Trap",
-        "时长：10 秒　｜　风格：暗黑 Trap",
-        "时长：11 秒　｜　风格：氛围 Trap",
-        "时长：7.4 秒　｜　风格：失真 Bass Trap",
-        "时长：10.5 秒　｜　风格：氛围 Trap",
-        "时长：0.4 秒　｜　风格：Glitch Perc",
-        "时长：1.0 秒　｜　风格：Cyber Bounce",
-        "时长：0.8 秒　｜　风格：高速 Trap",
-        "时长：7.4 秒　｜　风格：Cloud Trap",
-        "时长：6.4 秒　｜　风格：Melodic Trap",
-        "时长：5.9 秒　｜　风格：Sub Bass Trap",
-        "时长：12.6 秒　｜　风格：Glitch Trap",
-        "时长：5.2 秒　｜　风格：Lo-Fi Trap",
-        "78 BPM · D minor　｜　完整鼓组 + 旧唱片钢琴，Organic Hip-Hop。",
-        "86 BPM · C minor　｜　完整鼓组 + Soul 吉他，温暖但有重量。",
-        "86 BPM · D minor　｜　Top 鼓组 + Bass/Guitar，更松、更脏。",
-        "80 BPM · A minor　｜　Lo-Fi Top 鼓组 + Synth，漂浮夜色。"
+        "114 BPM · 调性未标注　｜　34 秒 Bounce Hip-Hop Beat，弹跳鼓组与低沉贝斯，适合松弛 Flow。",
+        "160 BPM · 调性未标注　｜　12 秒暗黑 Trap Beat，重 808 与紧凑鼓点，适合高压说唱。",
+        "120 BPM · 调性未标注　｜　4 秒 Bounce Hip-Hop Beat，短促弹跳循环，适合快速搭建段落。",
+        "158 BPM · 调性未标注　｜　3 秒高速 Trap Beat，铬光合成器与利落鼓点，适合短句切入。",
+        "133 BPM · 调性未标注　｜　7 秒夜间 Lo-Fi Beat，朦胧纹理与松散律动，适合低声叙事。",
+        "185 BPM · 调性未标注　｜　5.3 秒 Glitch Trap Beat，碎拍与高速脉冲，适合密集 Flow。",
+        "152 BPM · 调性未标注　｜　6.4 秒 Trap Bounce Beat，弹跳低频与清脆军鼓，适合副歌。",
+        "152 BPM · 调性未标注　｜　6.5 秒 Cyber Trap Beat，数码合成器与硬鼓，适合未来感段落。",
+        "144 BPM · 调性未标注　｜　10.5 秒暗黑 Trap Beat，厚重低频与压迫氛围，适合主歌。",
+        "136 BPM · 调性未标注　｜　11 秒氛围 Trap Beat，宽阔铺底与克制鼓组，适合旋律说唱。",
+        "162 BPM · 调性未标注　｜　7.4 秒失真 Bass Trap Beat，粗粝低频与急促鼓点，适合强势开场。",
+        "136 BPM · 调性未标注　｜　10.5 秒氛围 Trap Beat，空间合成器与稳健节奏，适合完整段落。",
+        "时长：1.1 秒　｜　Wet Vocal Ad-lib，一击式人声点缀。",
+        "160 BPM · E minor　｜　12 秒干声 Vocal Hook，清晰女声主旋律，适合直接切入副歌。",
+        "170 BPM · F♯ minor　｜　12.7 秒变调 Vocal Hook，高音质感与快速律动，适合高速 Trap。",
+        "129 BPM · 调性未标注　｜　7.4 秒 Cloud Trap Beat，漂浮铺底与轻盈鼓组，适合旋律说唱。",
+        "152 BPM · 调性未标注　｜　6.4 秒 Melodic Trap Beat，明亮旋律与弹跳低频，适合副歌。",
+        "108 BPM · 调性未标注　｜　5.9 秒 Sub Bass Trap Beat，深沉次低频与留白鼓点，适合慢 Flow。",
+        "152 BPM · 调性未标注　｜　12.6 秒 Glitch Trap Beat，故障切片与密集鼓组，适合实验段落。",
+        "123 BPM · 调性未标注　｜　5.2 秒 Lo-Fi Trap Beat，柔化鼓点与旧磁带质感，适合内省主歌。",
+        "78 BPM · D minor　｜　12.3 秒原生态 Jazz Hip-Hop Beat，完整鼓组与旧唱片钢琴，温暖松弛。",
+        "86 BPM · C minor　｜　原生态 Hip-Hop Beat，完整鼓组与 Soul 吉他，温暖但有重量。",
+        "86 BPM · D minor　｜　11.2 秒原生态 Hip-Hop Beat，Top 鼓组与贝斯吉他，更松、更脏。",
+        "80 BPM · A minor　｜　原生态 Lo-Fi Hip-Hop Beat，Top 鼓组与合成器，适合夜间氛围。",
+        "用标准猫叫演唱 Vocal 的节奏、旋律和强弱。原人声不会进入最终输出。",
+        "用更长、更低沉、更暴躁的猫叫演唱 Vocal。独立效果器；原人声不会进入最终输出。",
+        "把 Vocal 的每个音节替换成 O / II / A meme 声音，并跟随相对旋律。原人声不会进入输出。",
+        "时长：1.1 秒　｜　MYLK 人声 One-shot。",
+        "时长：0.9 秒　｜　可爱系日语人声 One-shot。",
+        "时长：1.5 秒　｜　MYLK 人声 One-shot。",
+        "95 BPM · 调性未标注　｜　5.1 秒 Hip-Hop Beat，重击鼓循环与喊声质感，适合节奏底座。",
+        "165 BPM · G♯ minor　｜　11.6 秒工业 Trap Beat，金属打击与机械低频，适合强硬主歌。",
+        "140 BPM · G♯ minor　｜　13.7 秒工业 Trap Beat，机房氛围与沉重脉冲，适合暗黑段落。",
+        "时长：1.0 秒　｜　Wet Vocal Ad-lib，一击式人声点缀。",
+        "用 Husky bark/howl 逐音节替换 Rap Vocal。保留 onset、停顿和 flow；原人声不会进入输出。",
+        "125 BPM · C　｜　15.4 秒旋律 Beat，旋转钢琴断奏循环，适合轻快律动。",
+        "125 BPM · B　｜　15.4 秒旋律 Beat，爵士锯波断奏和弦，适合电子说唱。",
+        "时长：3.0 秒　｜　日语口语人声 One-shot，可作为插入音效使用。",
+        "自由速度 · 无固定调性　｜　10.1 秒 Hardcore 完整 Vocal，激烈喊唱质感，适合采样或叠加。",
+        "自由速度 · 无固定调性　｜　10.1 秒 Emo Rap 完整 Vocal，情绪化说唱乐句，可直接加入混音。",
+        "自由速度 · 无固定调性　｜　8.8 秒 Emo Rap 清晰演唱 Vocal，旋律完整，适合副歌或重混。",
+        "80 BPM · E♭ major　｜　15 秒 Jazz Hip-Hop 钢琴和弦 Beat，温暖、松弛、带旧唱片质感。",
+        "80 BPM · E♭ major　｜　15 秒 Jazz Hip-Hop 电钢琴和弦 Beat，柔和、圆润、适合 Boom Bap。",
+        "140 BPM · 调性未标注　｜　13.7 秒男声干声 Vocal Loop，Break 乐句清晰，适合切片、叠加或重混。",
+        "110 BPM · 调性未标注　｜　8.7 秒干声 Vocal Loop，短促直接的俱乐部乐句，适合切片、叠唱或重混。",
+        "113 BPM · 调性未标注　｜　4.25 秒 WOOH 人声音效，可作为单发音效插入段落、转场或重拍。"
     };
     private readonly string[] storeNamesEnglish =
     {
@@ -872,19 +1039,42 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "NIGHT CRATE 01", "POCKET BOUNCE 02", "CHROME SPRINT 03",
         "AFTERHOURS LOOP 04", "CRATE DROP 05", "CRATE DROP 06",
         "CRATE DROP 07", "CRATE DROP 08", "CRATE DROP 09",
-        "NET DROP 01", "NET DROP 02", "NET DROP 03", "NET DROP 04",
-        "NET DROP 05", "NET DROP 06", "NET DROP 07", "NET DROP 08",
+        "NET DROP 01", "NET DROP 02", "WHAT?! // WET VOCAL AD-LIB",
+        "MINI SKIRT // 160 BPM VOCAL HOOK",
+        "SILICONE // 170 BPM PITCHED HOOK", "NET DROP 06", "NET DROP 07", "NET DROP 08",
         "NET DROP 09", "NET DROP 10",
         "SOULBOI // ORGANIC SESSION",
         "PROMISE // ORGANIC SESSION",
         "LOOSE // ORGANIC SESSION",
-        "GALAXY // ORGANIC SESSION"
+        "GALAXY // ORGANIC SESSION",
+        "CAT VOCALIZER // TEXTBOOK MEOW",
+        "GRUMPY CAT VOCALIZER // LONG MEOW",
+        "OIIA VOCALIZER // MEME REPLACEMENT",
+        "OOI // MYLK VOCAL ONE-SHOT",
+        "IKUWAYO // CUTE VOCAL ONE-SHOT",
+        "HENTAI // MYLK VOCAL ONE-SHOT",
+        "OUCH // 95 BPM DRUM LOOP",
+        "INDUSTRY // 165 BPM SONGSTARTER",
+        "ENGINE ROOM // 140 BPM SONGSTARTER",
+        "OKAY // WET VOCAL AD-LIB",
+        "DOG VOCALIZER // HUSKY REPLACEMENT",
+        "WHIRLY PIANO // 125 BPM STUTTER LOOP",
+        "JAZZY SAW // 125 BPM STUTTER CHORDS",
+        "SPOKEN JAPANESE 1 // VOCAL ONE-SHOT",
+        "MACRATH HARDCORE // 10S VOCAL",
+        "EMO RAP // COMPLETE PHRASE",
+        "EMO RAP // CLEAR SUNG PHRASE",
+        "IRIS JAZZ PIANO // 80 BPM",
+        "IRIS ELECTRIC PIANO // 80 BPM",
+        "MALE BREAK // 140 BPM DRY VOCAL LOOP",
+        "FUCK THE CLUB // 110 BPM VOCAL",
+        "OVAL WOOH // 113 BPM SFX"
     };
     private readonly string[] storeDescriptionsEnglish =
     {
         "Sliding bass, dark piano, and kicks that refuse the downbeat. Unlocks Rainy Night UK Drill.",
         "Funk bass, whistle lead, and an imaginary old convertible. Unlocks Old Convertible G-Funk.",
-        "A three-year-old project recovered from a dead drive. The author field only says '02'.",
+        "146 BPM · key unlisted  |  Full basement Trap beat with cold 808s and metallic snares for dark storytelling.",
         "Hard kicks, metallic snares, distorted 808s, and a broken-basement-speaker room sound.",
         "Glass plucks, digital sparkle, and bouncing drums from an old MP3 player.",
         "Adds a permanent fifth 808 track to the sequencer, plus a desk-shaking demo pattern.",
@@ -894,36 +1084,60 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Nobody can read the dial, but the label quote gains confidence. +12% release income.",
         "Proves nothing about your block. +10 DISS damage; +20 family concern.",
         "A hazy melody slice rebuilt from your reference beat. Every MELODY step triggers the real sample.",
-        "It sounds like bing-dong-tsk-da-tsk, bing-dong-tsk-da-tsk, poof-tsk, poof-tsk.",
-        "Length: 12 sec  |  Style: Dark Trap",
-        "Length: 4 sec  |  Style: Bounce Hip-Hop",
-        "Length: 3 sec  |  Style: High-Speed Trap",
-        "Length: 7 sec  |  Style: Night Lo-Fi",
-        "Length: 5 sec  |  Style: Glitch Trap",
-        "Length: 6 sec  |  Style: Trap Bounce",
-        "Length: 6 sec  |  Style: Cyber Trap",
-        "Length: 10 sec  |  Style: Dark Trap",
-        "Length: 11 sec  |  Style: Ambient Trap",
-        "Length: 7.4 sec  |  Style: Distorted Bass Trap",
-        "Length: 10.5 sec  |  Style: Ambient Trap",
-        "Length: 0.4 sec  |  Style: Glitch Perc",
-        "Length: 1.0 sec  |  Style: Cyber Bounce",
-        "Length: 0.8 sec  |  Style: High-Speed Trap",
-        "Length: 7.4 sec  |  Style: Cloud Trap",
-        "Length: 6.4 sec  |  Style: Melodic Trap",
-        "Length: 5.9 sec  |  Style: Sub Bass Trap",
-        "Length: 12.6 sec  |  Style: Glitch Trap",
-        "Length: 5.2 sec  |  Style: Lo-Fi Trap",
-        "78 BPM · D minor  |  Full drums + dusty vinyl piano. Organic Hip-Hop.",
-        "86 BPM · C minor  |  Full drums + soul guitar. Warm, with real weight.",
-        "86 BPM · D minor  |  Top drums + bass/guitar. Looser and dirtier.",
-        "80 BPM · A minor  |  Lo-Fi top drums + synth. Floating night color."
+        "114 BPM · key unlisted  |  34-sec Bounce Hip-Hop beat with springy drums and low bass for a relaxed flow.",
+        "160 BPM · key unlisted  |  12-sec Dark Trap beat with heavy 808s and tight drums for high-pressure rap.",
+        "120 BPM · key unlisted  |  4-sec Bounce Hip-Hop beat with a compact loop for building sections quickly.",
+        "158 BPM · key unlisted  |  3-sec high-speed Trap beat with chrome synths and sharp drums for short bars.",
+        "133 BPM · key unlisted  |  7-sec Night Lo-Fi beat with hazy texture and loose groove for quiet storytelling.",
+        "185 BPM · key unlisted  |  5.3-sec Glitch Trap beat with broken drums and fast pulses for dense flows.",
+        "152 BPM · key unlisted  |  6.4-sec Trap Bounce beat with elastic lows and crisp snares for hooks.",
+        "152 BPM · key unlisted  |  6.5-sec Cyber Trap beat with digital synths and hard drums for futuristic verses.",
+        "144 BPM · key unlisted  |  10.5-sec Dark Trap beat with thick lows and tense atmosphere for verses.",
+        "136 BPM · key unlisted  |  11-sec Ambient Trap beat with wide pads and restrained drums for melodic rap.",
+        "162 BPM · key unlisted  |  7.4-sec Distorted Bass Trap beat with rough lows and urgent drums for hard openings.",
+        "136 BPM · key unlisted  |  10.5-sec Ambient Trap beat with spacious synths and a steady groove for full sections.",
+        "Length: 1.1 sec  |  Wet vocal ad-lib for one-shot accents.",
+        "160 BPM · E minor  |  12-sec dry vocal hook with a clear female lead, ready for a chorus.",
+        "170 BPM · F# minor  |  12.7-sec pitched vocal hook with a bright high register for fast Trap.",
+        "129 BPM · key unlisted  |  7.4-sec Cloud Trap beat with floating pads and light drums for melodic rap.",
+        "152 BPM · key unlisted  |  6.4-sec Melodic Trap beat with a bright lead and bouncing lows for hooks.",
+        "108 BPM · key unlisted  |  5.9-sec Sub Bass Trap beat with deep lows and sparse drums for a slow flow.",
+        "152 BPM · key unlisted  |  12.6-sec Glitch Trap beat with chopped textures and dense drums for experiments.",
+        "123 BPM · key unlisted  |  5.2-sec Lo-Fi Trap beat with softened drums and worn-tape texture for introspection.",
+        "78 BPM · D minor  |  12.3-sec Organic Jazz Hip-Hop beat with full drums and dusty vinyl piano.",
+        "86 BPM · C minor  |  Organic Hip-Hop beat with full drums and soul guitar; warm with real weight.",
+        "86 BPM · D minor  |  11.2-sec Organic Hip-Hop beat with top drums and bass guitar; loose and dirty.",
+        "80 BPM · A minor  |  Organic Lo-Fi Hip-Hop beat with top drums and synth for a floating night mood.",
+        "Sings the Vocal's rhythm, melody, and dynamics with a textbook cat meow. No dry human Vocal reaches the output.",
+        "Sings the Vocal with a longer, lower, grumpier cat meow. A separate replacement effect with no dry human Vocal.",
+        "Replaces every Vocal syllable with O / II / A meme phonemes while following the relative melody. No dry human Vocal.",
+        "Length: 1.1 sec  |  MYLK vocal one-shot.",
+        "Length: 0.9 sec  |  Cute Japanese vocal one-shot.",
+        "Length: 1.5 sec  |  MYLK vocal one-shot.",
+        "95 BPM · key unlisted  |  5.1-sec Hip-Hop beat with a heavy drum loop and shouted texture for rhythm beds.",
+        "165 BPM · G# minor  |  11.6-sec Industrial Trap beat with metallic hits and mechanical lows for hard verses.",
+        "140 BPM · G# minor  |  13.7-sec Industrial Trap beat with engine-room ambience and heavy pulses.",
+        "Length: 1.0 sec  |  Wet vocal ad-lib for one-shot accents.",
+        "Replaces each Rap syllable with a Husky bark/howl while preserving onsets, gaps, and flow. No dry Vocal.",
+        "125 BPM · C  |  15.4-sec melodic beat with a whirly piano stutter loop for upbeat grooves.",
+        "125 BPM · B  |  15.4-sec melodic beat with jazzy saw stutter chords for electronic rap.",
+        "Length: 3.0 sec  |  Spoken Japanese vocal one-shot for insert SFX.",
+        "Free tempo · no fixed key  |  10.1-sec complete Hardcore vocal with an aggressive shouted delivery.",
+        "Free tempo · no fixed key  |  10.1-sec complete Emo Rap vocal with an emotional rap phrase for mixing.",
+        "Free tempo · no fixed key  |  8.8-sec clearly sung Emo Rap vocal with a complete melody for hooks or remixes.",
+        "80 BPM · Eb major  |  15-second warm, loose Jazz Hip-Hop piano chord beat.",
+        "80 BPM · Eb major  |  15-second mellow electric-piano Jazz Hip-Hop beat for Boom Bap.",
+        "140 BPM · key unlisted  |  13.7-sec dry male vocal loop with a clear break phrase for chopping, layering, or remixing.",
+        "110 BPM · key unlisted  |  8.7-sec dry vocal loop with a direct club phrase for chopping, layering, or remixing.",
+        "113 BPM · key unlisted  |  4.25-sec WOOH vocal SFX for one-shot accents, transitions, or downbeats."
     };
     private readonly int[] storePrices =
         { 0, 0, 0, 0, 0, 0, 0, 0, 0, 150, 100, 0, 100,
           80, 70, 70, 90, 80, 70, 80, 100, 100,
           120, 120, 60, 70, 70, 120, 110, 100, 140, 100,
-          160, 180, 150, 170 };
+          160, 180, 150, 170, 120, 140, 150,
+          60, 60, 70, 100, 160, 150, 60, 140, 130, 130, 70, 100, 100, 90,
+          150, 150, 110, 90, 60 };
     private int briefIndex;
     private int beatIndex;
     private int uiLanguageIndex = -1;
@@ -986,6 +1200,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private float dissSubmitPressedUntil;
     private int flowScore;
     private int flowKeywordHits;
+    private int recordingTaskRelevanceScore = -1;
     private int flowRhymeHits;
     private int flowRhymeBonus;
     private int flowRhymeAccuracy;
@@ -1082,6 +1297,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         new AudioClip[StoreMixerBeatCount];
     private readonly bool[] storeMixerBeatClipOwned =
         new bool[StoreMixerBeatCount];
+    // 0 = unchecked, 1 = all required assets exist, -1 = incomplete/retired.
+    private readonly sbyte[] storeMixerBeatContentAvailability =
+        new sbyte[StoreMixerBeatCount];
     private AudioClip[] padPreviewClips;
     private readonly AudioClip[] internetPianoKeyClips = new AudioClip[24];
     private int internetPianoLastSemitone = -1;
@@ -1097,7 +1315,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private float[][] styleHats;
     private float[][] styleAccents;
     private float[][] styleBassSamples;
+    private float[] jazzPianoWave;
     private float[] electricPianoWave;
+    private const float IrisKeysSampleRoot = 155.56f; // Eb3
     private float[] hulusiWave;
     private float[] acousticGuitarWave;
     private float[][] uprightPianoSamples;
@@ -1175,6 +1395,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly List<string> liveCommentAuthors = new List<string>();
     private readonly List<CommentPersona> liveCommentPersonas = new List<CommentPersona>();
     private readonly List<string> liveCommentReplies = new List<string>();
+    private readonly List<ReleaseCommentTrace> liveCommentTraces =
+        new List<ReleaseCommentTrace>();
+    private readonly HashSet<string> occupiedDiscussionFamilies =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    [SerializeField] private bool releaseCommentTraceEnabled = true;
+    [SerializeField] private bool forceDiscussionOffline = false;
     private readonly Dictionary<string, int> commenterAppearanceCounts =
         new Dictionary<string, int>();
     // Keep a short memory across releases. The live list is cleared whenever a
@@ -1195,6 +1421,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         { "@basementkid", "@scrollingpast", "@busstop.wav" };
     private bool releaseMemeViral;
     private int releaseMemeBonusPlays;
+    private bool releaseChaosSpike;
+    private int releaseChaosBonusPlays;
     private float releaseMemePotential;
     private string releaseBossReview = "";
     private bool releaseBossReviewUsesAi;
@@ -1375,6 +1603,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D whiteTexture;
     private Texture2D noiseTexture;
     private Texture2D recordingDeskTexture;
+    private Texture2D studioHomeRoomTexture;
+    private ModularRoomController modularRoomController;
+    private RoomAnimationController roomAnimationController;
     private Texture2D internetStudioTexture;
     private Texture2D viralChallengeRoomTexture;
     private readonly Texture2D[] openingComicPanels = new Texture2D[4];
@@ -1489,16 +1720,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         firstSongTutorialComplete = DemoPreferences.LoadTutorialComplete();
         if (FindObjectOfType<AudioListener>() == null)
             gameObject.AddComponent<AudioListener>();
-        beatSource = gameObject.AddComponent<AudioSource>();
-        vocalSource = gameObject.AddComponent<AudioSource>();
-        padSource = gameObject.AddComponent<AudioSource>();
-        melodyPadSource = gameObject.AddComponent<AudioSource>();
-        lobbyBgmSource = gameObject.AddComponent<AudioSource>();
+        beatSource = CreatePillMusicAudioSource("Music · Beat", PillAudioRole.Beat);
+        vocalSource = CreatePillMusicAudioSource("Music · Vocal", PillAudioRole.Vocal);
+        padSource = CreatePillMusicAudioSource("Music · Pad Preview",
+            PillAudioRole.Instrument);
+        melodyPadSource = CreatePillMusicAudioSource("Music · Melody Preview",
+            PillAudioRole.Instrument);
+        lobbyBgmSource = CreatePillMusicAudioSource("Music · Lobby",
+            PillAudioRole.Music);
         EnsureStoreBeatPreviewSource();
         EnsurePixelDialogueAudio();
-        var dissVoiceObject = new GameObject("Diss Opponent Voice");
-        dissVoiceObject.transform.SetParent(transform, false);
-        dissOpponentVoiceSource = dissVoiceObject.AddComponent<AudioSource>();
+        dissOpponentVoiceSource = CreatePillMusicAudioSource(
+            "Music · Diss Opponent Voice", PillAudioRole.Vocal);
         ConfigureOpponentElectronicVoice();
         phoneNotificationSource = gameObject.AddComponent<AudioSource>();
         releaseSfxSource = gameObject.AddComponent<AudioSource>();
@@ -1579,6 +1812,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         prologuePanelRevealAt = Time.unscaledTime;
         handCursorTexture = BuildPixelHandCursor();
         studioLampGlowTexture = BuildStudioLampGlowTexture();
+        modularRoomController = GetComponent<ModularRoomController>();
+        if (modularRoomController == null)
+            modularRoomController = gameObject.AddComponent<ModularRoomController>();
+        modularRoomController.Initialize();
+        if (modularRoomController.StaticBackground != null)
+            studioHomeRoomTexture = modularRoomController.StaticBackground;
+        roomAnimationController = GetComponent<RoomAnimationController>();
+        if (roomAnimationController == null)
+            roomAnimationController = gameObject.AddComponent<RoomAnimationController>();
+        roomAnimationController.StartRoomAnimation();
         LoadRealDrumKit();
         LoadOldSchoolDrumKitSounds();
         LoadCustomMelodySamples();
@@ -1615,6 +1858,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DisposeTitleScreenMotionResources();
         DisposeInternetStudioMotionResources();
         Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
+        Cursor.visible = true;
         if (handCursorTexture != null)
             Destroy(handCursorTexture);
         if (dialogueBlipClip != null)
@@ -1680,6 +1924,31 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void Update()
     {
+        UpdatePillAudioFxLifecycle();
+        UpdateRoomPlacementEditDrag();
+        if (roomAnimationController != null)
+            roomAnimationController.SetRoomVisible(
+                !showingPrologue && stage == Stage.Brief &&
+                !internetStudioActive && studioHomeRoomTexture != null);
+        // New Game is requested from an IMGUI event. Defer scene loading until
+        // Update so the current GUI pass can finish before its objects vanish.
+        if (freshCareerReloadPending)
+        {
+            ReloadFreshCareerSceneIfPending();
+            return;
+        }
+#if UNITY_EDITOR
+        // Let F9 jump straight into the influencer live challenge from the
+        // title screen as well as from the studio during Play Mode debugging.
+        if (Input.GetKeyDown(KeyCode.F9) && !showingPrologue)
+        {
+            titleScreenOpen = false;
+            EnsureInternetChallengeDebugAccess();
+            EnableViralChallengeEditorDebugSong();
+            OpenViralChallenge();
+            return;
+        }
+#endif
         if (titleScreenOpen)
         {
             UpdateTitleScreenMotion();
@@ -1690,12 +1959,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 #if UNITY_EDITOR
         EnsureInternetChallengeDebugAccess();
 #endif
+        if (CustomMelodySampleNamingOpen())
+        {
+            // Escape mirrors the visible Cancel action and returns to the
+            // sampler while keeping the recording that was already captured.
+            if (Input.GetKeyDown(KeyCode.Escape))
+                CancelCustomMelodySampleNaming();
+            return;
+        }
         if (MusicFileNamingOpen())
         {
-            // Naming is modal. Escape accepts the safe default instead of
-            // navigating away and leaving a half-finished save behind.
+            // Escape mirrors the visible Cancel action and returns to the
+            // page beneath the naming dialog.
             if (Input.GetKeyDown(KeyCode.Escape))
-                CommitMusicFileName(true);
+                CancelMusicFileNaming();
             return;
         }
         if (MusicLibraryCapacityOpen())
@@ -1719,12 +1996,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 #if UNITY_EDITOR
-        if (Input.GetKeyDown(KeyCode.F9) && !showingPrologue)
-        {
-            OpenViralChallenge();
-            return;
-        }
-        if (Input.GetKeyDown(KeyCode.F8) && !showingPrologue &&
+        // Plain F8 belongs to Room Placement Edit Mode. The existing editor
+        // shortcut remains available as Shift+F8.
+        if (Input.GetKey(KeyCode.LeftShift) &&
+            Input.GetKeyDown(KeyCode.F8) && !showingPrologue &&
             stage != Stage.Freestyle &&
             FreestyleStoryPrerequisitesComplete())
         {
@@ -1739,6 +2014,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             !settingsOpen && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)))
             OpenReleaseDesktopThread();
         if (stage == Stage.Release && Input.GetKeyDown(KeyCode.F5) &&
+            !firstReleaseKitEventActive &&
             ReleaseSequenceComplete() &&
             (!tutorialRunActive ||
              tutorialReleaseCommentsAcknowledged && !aiGenerating))
@@ -1748,7 +2024,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            if (ShouldShowBeatKeyboardGuide())
+            if (firstStudioBossGreetingActive)
+                CompleteFirstStudioBossGreeting();
+            else if (ShouldShowBeatKeyboardGuide())
                 AcknowledgeBeatKeyboardGuide();
             else if (customMelodyRecorderOpen)
                 CloseCustomMelodyRecorder();
@@ -1772,7 +2050,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 if (releaseUploadPending)
                     NavigateBack();
                 else if (firstReleaseKitEventActive)
-                    AdvanceFirstReleaseKitEvent();
+                {
+                    // The authored first-task verdict, especially the single
+                    // player reply, advances only through its visible card.
+                    // Once the sampler discovery begins, Escape keeps its
+                    // existing accessibility shortcut.
+                    if (firstReleaseVerdictComplete)
+                        AdvanceFirstReleaseKitEvent();
+                }
                 else if (!releaseResultAcknowledged)
                     ContinueAfterReleaseResult(true);
                 else if (ReleaseSequenceComplete())
@@ -1912,6 +2197,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         var pending = taskUnread && !phoneOpen && !showingPrologue &&
+                      !firstStudioBossGreetingActive &&
                       !dissBattleOpen && !viralChallengeOpen && stage == Stage.Brief;
         if (pending && !phoneNotificationWasPending)
         {
@@ -1954,7 +2240,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int PendingPhoneMessageContact()
     {
-        if (emoBoyRequest.unread) return EmoBoyContactIndex;
+        if (PillSellerHasUnread()) return PillSellerContactIndex;
+        // The opening contract's verdict is now a boss DM. Keep it ahead of
+        // later chapter-one contacts so the reward must be resolved first.
+        if (firstReleasePhoneReviewUnread && FirstReleasePhoneReviewExists())
+            return 0;
+        // Chapter-two Emo Rap continues the first-chapter listener's thread.
+        if (emoBoyRequest.unread) return ListenerContactIndex;
+        // NOVA follows up only after that job is delivered. The client's
+        // completion reaction keeps first priority; NOVA remains unread next.
+        if (novaRadioStory.unread) return RadioContactIndex;
         if (InternetChallengeContactHasUnread())
             return InternetChallengeContactIndex;
         // The commissioner reacts to Street Story before the next anonymous
@@ -1962,6 +2257,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // the phone manually in the opposite order.
         if (djMikeContactNew && DjMikeBeatReviewExists())
             return 1;
+        // Let the first-chapter commissioner react to HEARTBREAK before the
+        // anonymous post-release story beat takes over the phone.
+        if (listenerContactNew && HeartbreakReviewExists())
+            return ListenerContactIndex;
         // The post-Street Story message must be read before the boss starts
         // the DREAM conversation. It is a character beat, not a new job.
         if (anonymousContactUnread)
@@ -1990,8 +2289,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool AnyPhoneMessageUnread()
     {
-        return emoBoyRequest.unread || InternetChallengeContactHasUnread() ||
-               anonymousContactUnread || djMikeContactNew || listenerContactNew ||
+        return PillSellerHasUnread() || emoBoyRequest.unread || novaRadioStory.unread ||
+               InternetChallengeContactHasUnread() ||
+               firstReleasePhoneReviewUnread || anonymousContactUnread ||
+               djMikeContactNew || listenerContactNew ||
                dissContactNew || producerContactUnread || freestyleContactUnread;
     }
 
@@ -2043,11 +2344,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         frameTooltip = "";
         EnsureBundledVisualResources();
         InitStyles();
+        UpdatePillVisualFxLifecycle();
         if (titleScreenOpen)
         {
             DrawTitleScreenRoot();
+            DrawGlobalPillVisualFx(Screen.width, Screen.height);
             return;
         }
+#if UNITY_EDITOR
+        ReopenReturningClientDebugConversationIfReady();
+#endif
         var studioHub = !showingPrologue && stage == Stage.Brief;
         if (studioHub && track05InvitePending && !phoneOpen)
             ActivateTrack05Invite();
@@ -2087,6 +2393,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (viralChallengeOpen)
         {
             DrawViralChallenge();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
             GUI.matrix = oldMatrix;
             return;
         }
@@ -2097,6 +2404,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             DrawBackground();
             DrawSurveyFeedbackPrompt();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
             GUI.matrix = oldMatrix;
             return;
         }
@@ -2104,34 +2412,51 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (HandleBeatKeyboardGuideInput(Event.current) ||
             HandleFirstSongProductionGuideInput(Event.current))
         {
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
             GUI.matrix = oldMatrix;
             return;
         }
-        if (!MixDesktopDeleteConfirmationOpen()) HandleSettingsPointerInput();
+        if (!MixDesktopDeleteConfirmationOpen() &&
+            !CustomMelodySampleNamingOpen())
+            HandleSettingsPointerInput();
         DrawBackground();
+        if (CustomMelodySampleNamingOpen())
+        {
+            DrawCustomMelodyRecorder();
+            DrawCustomMelodySampleNamingModal();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
+            GUI.matrix = oldMatrix;
+            return;
+        }
         if (MusicFileNamingOpen())
         {
             DrawMusicFileNamingModal();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
             GUI.matrix = oldMatrix;
             return;
         }
         if (MusicLibraryCapacityOpen())
         {
             DrawMusicLibraryCapacityModal();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
             GUI.matrix = oldMatrix;
             return;
         }
         if (MixDesktopDeleteConfirmationOpen())
         {
             DrawMixDesktop();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
             GUI.matrix = oldMatrix;
             return;
         }
-        if (studioHub && !dissBattleOpen && !internetStudioActive)
+        if (studioHub && !dissBattleOpen && !internetStudioActive &&
+            studioHomeRoomTexture == null)
             DrawStudioLampFlicker();
-        if (studioHub && !dissBattleOpen && !internetStudioActive)
+        if (studioHub && !dissBattleOpen && !internetStudioActive &&
+            studioHomeRoomTexture == null)
             DrawStudioMusicMeters();
-        if (studioHub && !dissBattleOpen && !internetStudioActive)
+        if (studioHub && !dissBattleOpen && !internetStudioActive &&
+            studioHomeRoomTexture == null)
             DrawStudioDust();
         var hardwarePage = !showingPrologue &&
                            (stage == Stage.Beat || stage == Stage.Lyrics ||
@@ -2154,7 +2479,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             if (!dissBattleOpen)
             {
-                if (internetEpilogueActive)
+                if (firstStudioBossGreetingActive)
+                    DrawFirstStudioBossGreeting();
+                else if (internetEpilogueActive)
                     DrawInternetEpilogueEvent();
                 else if (feyaArrivalActive)
                     DrawFeyaArrivalEvent();
@@ -2164,7 +2491,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     DrawInternetStudioHubInteractables();
                 else
                     DrawStudioHubInteractables();
-                if (!feyaArrivalActive && !internetEpilogueActive &&
+                if (!firstStudioBossGreetingActive &&
+                    !feyaArrivalActive && !internetEpilogueActive &&
                     !internetStudioIntroActive)
                 {
                     DrawStudioCareerHud();
@@ -2214,7 +2542,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.enabled = true;
         }
 
-        if (studioHub && !phoneOpen && !storeOpen && !notebookOpen &&
+        if (studioHub && !firstStudioBossGreetingActive &&
+            !phoneOpen && !storeOpen && !notebookOpen &&
             !microphoneInspectOpen && !cityMapOpen && !dissBattleOpen &&
             !feyaArrivalActive && !internetEpilogueActive &&
             !internetStudioIntroActive && !settingsOpen)
@@ -2231,7 +2560,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (customMelodyRecorderOpen && stage == Stage.Beat && !showingPrologue)
             DrawCustomMelodyRecorder();
 
-        if (!showingPrologue && stage == Stage.Brief && !dissBattleOpen &&
+        if (!showingPrologue && stage == Stage.Brief &&
+            !firstStudioBossGreetingActive && !dissBattleOpen &&
             !cityMapOpen && !feyaArrivalActive && !internetEpilogueActive &&
             !internetStudioIntroActive)
             DrawPhone();
@@ -2242,7 +2572,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             stage != Stage.Release && stage != Stage.Freestyle)
         {
             GUI.enabled = !tutorialRunActive;
-            if (!feyaArrivalActive && !internetEpilogueActive &&
+            if (!firstStudioBossGreetingActive &&
+                !feyaArrivalActive && !internetEpilogueActive &&
                 !internetStudioIntroActive)
                 DrawStore();
             GUI.enabled = true;
@@ -2285,6 +2616,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         else if (!settingsOpen)
             DrawTooltip();
 
+        DrawGlobalPillVisualFx(1180f, canvasHeight);
         GUI.matrix = oldMatrix;
     }
 

@@ -1,6 +1,8 @@
 Still Right Here — vocal production brief
 
-STATUS: Prepared lyrics and original melody/rhythm only. No ACE Studio vocal audio has been synthesized or exported yet.
+STATUS: Dry vocal export received and integrated into the EmoBoy request flow.
+GAME ASSET: Assets/Resources/Audio/EmoBoy/emo_vocal_final_7.wav
+The 13.70-second empty lead-in was removed; 80 ms of onset context and the original tail were retained.
 
 140 BPM | 4/4 | A minor | 16 bars | 27.43 seconds
 Male, youthful, slightly nasal, intimate bedroom recording feeling.

@@ -4,22 +4,46 @@ using UnityEngine;
 
 public static class AudioMixProcessor
 {
+    // Keep the lead vocal clearly in front of the instrumental. These gains
+    // are applied before saturation and peak normalization, so the balance is
+    // preserved in the exported master rather than only in the live preview.
+    private const float BeatInputGain = .50f;
+    private const float VocalInputGain = .90f;
+
     public static AudioClip Render(IReadOnlyList<MusicFileData> files,
-        MixAnalysisResult analysis, int variationSeed)
+        MixAnalysisResult analysis, int variationSeed,
+        bool hyperVocalEnabled = false, float hyperVocalAmount = .5f,
+        IReadOnlyList<float> inputVolumeGains = null,
+        float hyperTune = HyperVocalEffect.DefaultTune,
+        float hyperVoice = HyperVocalEffect.DefaultChild,
+        float hyperCrush = HyperVocalEffect.DefaultCrush,
+        float hyperWidth = HyperVocalEffect.DefaultWidth,
+        IReadOnlyList<float> inputTempoBpms = null)
     {
-        if (files == null || files.Count < 2 || analysis == null)
+        if (files == null || files.Count < 1 || analysis == null)
             return null;
 
         var sampleRate = 0;
         var channels = 1;
         var duration = 0f;
+        var tempoRatios = new float[files.Count];
         for (var index = 0; index < files.Count; index++)
         {
-            var clip = files[index]?.clip;
+            var file = files[index];
+            var clip = file?.clip;
             if (clip == null) continue;
+            var requestedBpm = inputTempoBpms != null &&
+                               index < inputTempoBpms.Count
+                ? inputTempoBpms[index] : 0f;
+            tempoRatios[index] = (file.type == MusicFileType.Beat ||
+                                  file.type == MusicFileType.Vocal) &&
+                                 file.bpm > 0f && requestedBpm > 0f
+                ? Mathf.Clamp(requestedBpm / file.bpm, .25f, 4f)
+                : 1f;
             sampleRate = Mathf.Max(sampleRate, clip.frequency);
             channels = Mathf.Max(channels, Mathf.Min(2, clip.channels));
-            duration = Mathf.Max(duration, clip.length);
+            duration = Mathf.Max(duration,
+                clip.length / Mathf.Max(.01f, tempoRatios[index]));
         }
         if (sampleRate <= 0 || duration <= 0f) return null;
 
@@ -27,26 +51,82 @@ public static class AudioMixProcessor
         var frameCount = Mathf.Max(1, Mathf.CeilToInt(duration * sampleRate));
         var output = new float[frameCount * channels];
         var sourceSamples = new float[files.Count][];
+        var songKey = "";
+        for (var keyIndex = 0; keyIndex < files.Count; keyIndex++)
+            if (!string.IsNullOrWhiteSpace(files[keyIndex]?.key))
+            {
+                songKey = files[keyIndex].key;
+                break;
+            }
         for (var index = 0; index < files.Count; index++)
         {
             var clip = files[index]?.clip;
-            if (clip == null) continue;
+            if (clip == null) return null;
+            if (clip.loadState == AudioDataLoadState.Unloaded &&
+                !clip.LoadAudioData())
+                return null;
+            if (clip.loadState != AudioDataLoadState.Loaded)
+                return null;
             sourceSamples[index] = new float[clip.samples * clip.channels];
             if (!clip.GetData(sourceSamples[index], 0))
-                sourceSamples[index] = null;
+                return null;
+            // The approved CleanChild core is intentionally unmasked. Do not
+            // run the legacy denoiser before Hyper Vocal; it changes the same
+            // harmonics Signalsmith uses for pitch/formant processing.
+            if (NeedsLegacyMicrophoneCleanup(files[index]) &&
+                !hyperVocalEnabled)
+                MicrophoneNoiseReducer.Process(sourceSamples[index],
+                    clip.channels, clip.frequency);
+            if (hyperVocalEnabled &&
+                (files[index].type == MusicFileType.Vocal ||
+                 files[index].type == MusicFileType.Adlib))
+            {
+                var hyper = new HyperVocalEffect(clip.frequency, clip.channels,
+                    sourceSamples[index].Length);
+                hyper.SetControls(hyperTune, hyperVoice, hyperCrush,
+                    hyperWidth);
+                hyper.SetTuning(songKey);
+                hyper.SetPitchAnalysis(VocalPitchAnalyzer.Analyze(
+                    sourceSamples[index], clip.channels, clip.frequency,
+                    new VocalAnalysisSettings
+                    {
+                        detectionThreshold = .012f,
+                        pitchFrameSizeSamples = 2048,
+                        pitchHopSizeSamples = 256,
+                        pitchSamplesPerRegion = 16,
+                        maximumPitchPointsPerRegion = 4096,
+                        minimumPitchConfidence = .68f,
+                        yinThreshold = .18f,
+                        minPitchHz = 70f,
+                        maxPitchHz = 800f
+                    }));
+                hyper.Reset();
+                hyper.ProcessAudio(sourceSamples[index]);
+            }
         }
 
         var random = new System.Random(variationSeed);
         var pitches = new float[files.Count];
         var pans = new float[files.Count];
         var gains = new float[files.Count];
+        var hyperDoublerLow = new float[files.Count * channels];
+        var hyperParameters = HyperVocalEffect.Parameters.ForControls(
+            hyperTune, hyperVoice, hyperCrush, hyperWidth);
         for (var index = 0; index < files.Count; index++)
         {
             var anchor = index == analysis.anchorIndex;
-            pitches[index] = anchor ? 1f : VariationPitch(analysis, random);
+            var protectedHyperVocal = hyperVocalEnabled &&
+                (files[index]?.type == MusicFileType.Vocal ||
+                 files[index]?.type == MusicFileType.Adlib);
+            pitches[index] = anchor || protectedHyperVocal ||
+                             files[index]?.preserveRenderPitch == true
+                ? 1f : VariationPitch(analysis, random);
             pans[index] = anchor || analysis.archetype == MixArchetype.Clean
                 ? 0f : Mathf.Lerp(-.72f, .72f, (float)random.NextDouble());
-            gains[index] = InputGain(files[index], analysis, index);
+            var playerGain = inputVolumeGains != null &&
+                             index < inputVolumeGains.Count
+                ? Mathf.Clamp(inputVolumeGains[index], 0f, 1.5f) : 1f;
+            gains[index] = InputGain(files[index], analysis, index) * playerGain;
         }
 
         var hasStutter = analysis.effects.Contains("STUTTER") ||
@@ -61,8 +141,13 @@ public static class AudioMixProcessor
                 var samples = sourceSamples[fileIndex];
                 if (clip == null || samples == null) continue;
 
-                var sourceTime = time * pitches[fileIndex];
-                if (hasStutter && fileIndex != analysis.anchorIndex)
+                var sourceTime = time * pitches[fileIndex] *
+                                 tempoRatios[fileIndex];
+                var protectedHyperVocal = hyperVocalEnabled &&
+                    (file.type == MusicFileType.Vocal ||
+                     file.type == MusicFileType.Adlib);
+                if (hasStutter && !protectedHyperVocal &&
+                    fileIndex != analysis.anchorIndex)
                 {
                     var beatWindow = analysis.archetype == MixArchetype.Chaotic
                         ? .18d : .28d;
@@ -77,6 +162,30 @@ public static class AudioMixProcessor
                 for (var channel = 0; channel < channels; channel++)
                 {
                     var value = SampleAt(clip, samples, sourceTime, channel);
+                    // Mono vocals cannot create L/R width inside their source
+                    // buffer. Build the two HP-filtered micro-delay voices on
+                    // the stereo mix bus while retaining one centered lead.
+                    if (hyperVocalEnabled && channels > 1 && clip.channels == 1 &&
+                        (file.type == MusicFileType.Vocal ||
+                         file.type == MusicFileType.Adlib) &&
+                        hyperParameters.doublerWet > 0f)
+                    {
+                        var delaySeconds = channel == 0 ? .013d : .018d;
+                        var delayed = SampleAt(clip, samples,
+                            sourceTime - delaySeconds, channel);
+                        var stateIndex = fileIndex * channels + channel;
+                        var coefficient = 1f - Mathf.Exp(-2f * Mathf.PI *
+                            250f / sampleRate);
+                        hyperDoublerLow[stateIndex] += (delayed -
+                            hyperDoublerLow[stateIndex]) * coefficient;
+                        // WIDTH=100% adds one deliberately quiet (-20 dB)
+                        // filtered copy per side; the centered lead remains
+                        // dominant instead of sounding like a second take.
+                        var copyGain = .1f * Mathf.Clamp01(
+                            hyperParameters.doublerWet / .05f);
+                        value += (delayed - hyperDoublerLow[stateIndex]) *
+                                 copyGain;
+                    }
                     var panGain = channels == 1 ? 1f : channel == 0
                         ? 1f - Mathf.Max(0f, pans[fileIndex])
                         : 1f + Mathf.Min(0f, pans[fileIndex]);
@@ -87,10 +196,25 @@ public static class AudioMixProcessor
         }
 
         ApplyRecipe(output, channels, sampleRate, analysis);
-        Normalize(output, analysis.archetype == MixArchetype.Clean ? .90f : .94f);
+        Normalize(output, analysis.archetype == MixArchetype.Clean ? .90f : .94f,
+            files.Count > 1 ? 3f : 0f);
         var result = AudioClip.Create(analysis.fileName, frameCount, channels,
             sampleRate, false);
         return result.SetData(output, 0) ? result : null;
+    }
+
+    private static bool NeedsLegacyMicrophoneCleanup(MusicFileData file)
+    {
+        if (file == null || file.type != MusicFileType.Vocal) return false;
+        var cleaned = file.tags != null && file.tags.Exists(tag =>
+            string.Equals(tag, "noise-cleaned-v2",
+                StringComparison.OrdinalIgnoreCase));
+        if (cleaned) return false;
+        var taggedMicrophone = file.tags != null && file.tags.Exists(tag =>
+            string.Equals(tag, "microphone",
+                StringComparison.OrdinalIgnoreCase));
+        return taggedMicrophone || !string.IsNullOrEmpty(file.id) &&
+            file.id.StartsWith("vocal_", StringComparison.OrdinalIgnoreCase);
     }
 
     private static float VariationPitch(MixAnalysisResult analysis,
@@ -109,16 +233,76 @@ public static class AudioMixProcessor
         return values[random.Next(values.Length)];
     }
 
-    public static float InputGain(MusicFileData file, MixAnalysisResult analysis, int index)
-        => BaseGain(file?.type ?? MusicFileType.Sample) *
-            (analysis.inputInfluences.Count > index ? analysis.inputInfluences[index] : 1f);
+    public static float InputGain(MusicFileData file, MixAnalysisResult analysis,
+        int index)
+    {
+        var influence = analysis.inputInfluences.Count > index
+            ? analysis.inputInfluences[index] : 1f;
+        // Genetics controls creative inheritance, but it must not make the
+        // centered lead effectively disappear from the audio mix.
+        if (file?.type == MusicFileType.Vocal)
+            influence = Mathf.Clamp(influence, .8f, 1.5f);
+        return BaseGain(file?.type ?? MusicFileType.Sample) * influence;
+    }
+
+    public static AudioClip InsertOneShot(AudioClip mix, AudioClip effect,
+        float startSeconds, float gain = .72f)
+    {
+        if (mix == null || effect == null) return mix;
+        if (mix.loadState == AudioDataLoadState.Unloaded && !mix.LoadAudioData())
+            return mix;
+        if (effect.loadState == AudioDataLoadState.Unloaded &&
+            !effect.LoadAudioData()) return mix;
+        if (mix.loadState != AudioDataLoadState.Loaded ||
+            effect.loadState != AudioDataLoadState.Loaded) return mix;
+
+        var channels = Mathf.Max(1, mix.channels);
+        var mixSamples = new float[mix.samples * channels];
+        if (!mix.GetData(mixSamples, 0)) return mix;
+        var effectSamples = new float[effect.samples * effect.channels];
+        if (!effect.GetData(effectSamples, 0)) return mix;
+
+        var startFrame = Mathf.Clamp(
+            Mathf.RoundToInt(startSeconds * mix.frequency), 0, mix.samples);
+        var effectFrameCount = Mathf.Max(1,
+            Mathf.CeilToInt(effect.length * mix.frequency));
+        var outputFrameCount = mix.samples + effectFrameCount;
+        var output = new float[outputFrameCount * channels];
+        for (var frame = 0; frame < outputFrameCount; frame++)
+        {
+            var insideEffect = frame >= startFrame &&
+                               frame < startFrame + effectFrameCount;
+            var mixFrame = frame < startFrame
+                ? frame : frame - effectFrameCount;
+            for (var channel = 0; channel < channels; channel++)
+            {
+                if (insideEffect)
+                {
+                    var effectTime = (frame - startFrame) /
+                                     (double)mix.frequency;
+                    output[frame * channels + channel] = SampleAt(effect,
+                        effectSamples, effectTime, channel) * gain;
+                }
+                else if (mixFrame >= 0 && mixFrame < mix.samples)
+                {
+                    var mixTime = mixFrame / (double)mix.frequency;
+                    output[frame * channels + channel] = SampleAt(mix,
+                        mixSamples, mixTime, channel);
+                }
+            }
+        }
+        Normalize(output, .94f);
+        var result = AudioClip.Create(mix.name + " + Insert FX",
+            outputFrameCount, channels, mix.frequency, false);
+        return result.SetData(output, 0) ? result : mix;
+    }
 
     private static float BaseGain(MusicFileType type)
     {
         switch (type)
         {
-            case MusicFileType.Beat: return .58f;
-            case MusicFileType.Vocal: return .76f;
+            case MusicFileType.Beat: return BeatInputGain;
+            case MusicFileType.Vocal: return VocalInputGain;
             case MusicFileType.Adlib: return .48f;
             case MusicFileType.SFX: return .38f;
             case MusicFileType.FullMix: return .62f;
@@ -143,28 +327,40 @@ public static class AudioMixProcessor
     private static void ApplyRecipe(float[] samples, int channels,
         int sampleRate, MixAnalysisResult analysis)
     {
-        var aggressive = MixGeneticsSystem.Dominance(analysis.genes,
-            "aggressive", "distortion");
-        var drive = analysis.archetype == MixArchetype.Clean
-            ? 1.05f : analysis.archetype == MixArchetype.Internet ? 1.65f : 2.35f;
-        drive += aggressive / 100f * 2.4f;
-        var crush = analysis.effects.Contains("BITCRUSH") ? 48f : 0f;
-        for (var index = 0; index < samples.Length; index++)
+        var ownsVocalTexture = analysis.effects.Contains("HYPER VOCAL");
+        if (!ownsVocalTexture)
         {
-            var value = (float)Math.Tanh(samples[index] * drive);
-            if (crush > 0f) value = Mathf.Round(value * crush) / crush;
-            samples[index] = value;
+            var aggressive = MixGeneticsSystem.Dominance(analysis.genes,
+                "aggressive", "distortion");
+            var drive = analysis.archetype == MixArchetype.Clean
+                ? 1.05f : analysis.archetype == MixArchetype.Internet
+                    ? 1.15f : 2.35f;
+            drive += aggressive / 100f * 2.4f;
+            var crush = analysis.effects.Contains("BITCRUSH") ? 48f : 0f;
+            for (var index = 0; index < samples.Length; index++)
+            {
+                var value = (float)Math.Tanh(samples[index] * drive);
+                if (crush > 0f)
+                {
+                    var crushed = Mathf.Round(value * crush) / crush;
+                    value = Mathf.Lerp(value, crushed, .12f);
+                }
+                samples[index] = value;
+            }
         }
 
         var bass = MixGeneticsSystem.Dominance(analysis.genes, "808");
         if (bass >= 8f)
             ApplyLowEndInheritance(samples, channels, bass);
 
-        if (analysis.archetype == MixArchetype.Clean) return;
+        // Hyper Vocal owns vocal texture and space. Do not add another
+        // full-mix echo after deliberately preserving its clean pitch lift.
+        if (analysis.archetype == MixArchetype.Clean ||
+            ownsVocalTexture) return;
         var delayFrames = Mathf.RoundToInt(sampleRate *
-            (analysis.archetype == MixArchetype.Internet ? .115f : .19f));
+            (analysis.archetype == MixArchetype.Internet ? .075f : .19f));
         var delaySamples = delayFrames * channels;
-        var feedback = analysis.archetype == MixArchetype.Internet ? .16f : .23f;
+        var feedback = analysis.archetype == MixArchetype.Internet ? .06f : .23f;
         for (var index = delaySamples; index < samples.Length; index++)
             samples[index] += samples[index - delaySamples] * feedback;
     }
@@ -184,12 +380,15 @@ public static class AudioMixProcessor
         }
     }
 
-    private static void Normalize(float[] samples, float ceiling)
+    private static void Normalize(float[] samples, float ceiling,
+        float maximumBoostDb = 0f)
     {
         var peak = .0001f;
         for (var index = 0; index < samples.Length; index++)
             peak = Mathf.Max(peak, Mathf.Abs(samples[index]));
-        var gain = peak > ceiling ? ceiling / peak : 1f;
+        var requiredGain = ceiling / peak;
+        var maximumBoost = Mathf.Pow(10f, Mathf.Max(0f, maximumBoostDb) / 20f);
+        var gain = Mathf.Min(requiredGain, maximumBoost);
         for (var index = 0; index < samples.Length; index++)
             samples[index] = Mathf.Clamp(samples[index] * gain, -ceiling, ceiling);
     }

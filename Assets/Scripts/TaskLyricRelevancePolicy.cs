@@ -7,12 +7,23 @@ using System;
 /// </summary>
 public static class TaskLyricRelevancePolicy
 {
-    private static readonly string[][] RequiredPhrases =
+    // A task theme is a collection of ideas, not a password. The first group
+    // carries the central proposition while CueGroups describe the images,
+    // actions and conflicts that develop it across the complete lyric.
+    private static readonly string[][] CoreThemePhrases =
     {
-        new[] { "还活着", "still alive" },
+        new[]
+        {
+            "还活着", "还在", "没有倒下", "没倒下", "还没死", "没死",
+            "还没结束", "拒绝关门", "葬礼取消了",
+            "still alive", "still here", "still standing", "not dead",
+            "not finished", "refuse to shut down", "funeral is cancelled"
+        },
         new[] { "地下室的故事", "basement story" },
         new[] { "梦想", "dream" },
-        new[] { "留下的痕迹", "traces left behind" },
+        new[] { "留下的痕迹", "还留在原地", "仍留在原地", "还在原地",
+            "traces left behind", "left behind", "stayed behind",
+            "still remains", "still waits", "still there" },
         new[] { "留空间", "leave space" },
         new[] { "别担心", "don't worry", "dont worry" },
         new[] { "不要香菜", "no cilantro" },
@@ -28,11 +39,18 @@ public static class TaskLyricRelevancePolicy
         new[]
         {
             new[] { "厂牌", "label" }, new[] { "地下室", "basement" },
-            new[] { "灯还亮", "灯光", "lights", "light still" },
+            new[] { "灯还亮", "灯光", "旧的灯", "lights", "old lights", "light still" },
             new[] { "没有消失", "不会消失", "disappear" },
-            new[] { "名字", "name" }, new[] { "声音", "sound", "voice" },
-            new[] { "生存", "survive", "survival" },
+            new[] { "名字", "name", "知道我们来过", "know we were here",
+                "knew we were here" },
+            new[] { "声音", "听见我们", "sound", "voice", "hear us" },
+            new[] { "生存", "survive", "survival", "still standing",
+                "don't fall", "dont fall", "do not fall", "没有倒下", "没倒下",
+                "还在", "we are still here" },
             new[] { "门还没关", "door is still open", "door stays open" },
+            new[] { "继续创作", "整夜写歌", "麦克风", "录出新的歌",
+                "keep creating", "write through the night", "mic", "record new songs" },
+            new[] { "他们说我们完了", "房东", "葬礼", "finished", "landlord", "funeral" },
             new[] { "undergo" }
         },
         new[]
@@ -56,13 +74,16 @@ public static class TaskLyricRelevancePolicy
         },
         new[]
         {
-            new[] { "离开", "人走了", "left", "gone" },
+            new[] { "离开", "人走了", "告别", "left", "gone", "goodbye",
+                "said goodbye" },
             new[] { "回忆", "memory", "remember" },
-            new[] { "放下", "move on", "let go" },
+            new[] { "放下", "收起来", "丢掉", "move on", "let go",
+                "put it away", "pack it away" },
             new[] { "钥匙", "key" }, new[] { "外套", "coat" },
             new[] { "照片", "picture", "photo" },
             new[] { "门边", "房间", "door", "room" },
-            new[] { "回来", "return", "come back" },
+            new[] { "回来", "再遇见", "再见到", "return", "come back",
+                "run into you", "see you again", "meet again" },
             new[] { "尘埃", "dust" }
         },
         new[]
@@ -144,17 +165,31 @@ public static class TaskLyricRelevancePolicy
 
     public static int Score(int taskIndex, string performedLyrics)
     {
-        if (taskIndex < 0 || taskIndex >= RequiredPhrases.Length ||
+        if (taskIndex < 0 || taskIndex >= CoreThemePhrases.Length ||
             string.IsNullOrWhiteSpace(performedLyrics))
             return 0;
 
         var normalized = Normalize(performedLyrics);
-        var score = MatchesAny(normalized, RequiredPhrases[taskIndex]) ? 40 : 0;
+        var coreThemeMatched = MatchesAny(normalized, CoreThemePhrases[taskIndex]);
         var groups = CueGroups[taskIndex];
+        var matchedCueGroups = 0;
         for (var index = 0; index < groups.Length; index++)
             if (MatchesAny(normalized, groups[index]))
-                score += 12;
-        return Math.Min(100, score);
+                matchedCueGroups++;
+        return RelevanceScore(coreThemeMatched, matchedCueGroups);
+    }
+
+    /// <summary>
+    /// Relevance is judged after recording from the complete recognized take.
+    /// The written draft is only a fallback for quiet mode or when no usable
+    /// transcript exists.
+    /// </summary>
+    public static string ScoringText(string transcript, string draft,
+        bool guidedRecording)
+    {
+        if (!string.IsNullOrWhiteSpace(transcript))
+            return transcript;
+        return draft ?? "";
     }
 
     /// <summary>
@@ -280,14 +315,14 @@ public static class TaskLyricRelevancePolicy
         cues = Array.Empty<string>();
         excerpt = "";
         score = 0;
-        if (taskIndex < 0 || taskIndex >= RequiredPhrases.Length ||
+        if (taskIndex < 0 || taskIndex >= CoreThemePhrases.Length ||
             string.IsNullOrWhiteSpace(performedLyrics))
             return false;
 
-        required = RequiredPhrases[taskIndex][english &&
-            RequiredPhrases[taskIndex].Length > 1 ? 1 : 0];
+        required = CoreThemePhrases[taskIndex][english &&
+            CoreThemePhrases[taskIndex].Length > 1 ? 1 : 0];
         var normalized = Normalize(performedLyrics);
-        var requiredVariant = FindMatch(normalized, RequiredPhrases[taskIndex]);
+        var requiredVariant = FindMatch(normalized, CoreThemePhrases[taskIndex]);
         requiredMatched = !string.IsNullOrWhiteSpace(requiredVariant);
         var matchedCues = new string[CueGroups[taskIndex].Length];
         var matchedCount = 0;
@@ -299,8 +334,7 @@ public static class TaskLyricRelevancePolicy
         }
         cues = new string[matchedCount];
         Array.Copy(matchedCues, cues, matchedCount);
-        score = (requiredMatched ? 40 : 0) + matchedCount * 12;
-        score = Math.Min(100, score);
+        score = RelevanceScore(requiredMatched, matchedCount);
         var anchor = requiredMatched ? requiredVariant :
             matchedCount > 0 ? cues[0] : "";
         excerpt = EvidenceExcerpt(performedLyrics, anchor, english);
@@ -317,6 +351,25 @@ public static class TaskLyricRelevancePolicy
                 return variants[index];
         }
         return "";
+    }
+
+    private static int RelevanceScore(bool requiredMatched,
+        int matchedCueGroups)
+    {
+        // Score the breadth of the meaning developed across the whole lyric.
+        // A central phrase is one idea, equal to a concrete image or action;
+        // repeating it cannot substitute for developing the theme.
+        var themeIdeas = matchedCueGroups + (requiredMatched ? 1 : 0);
+        switch (themeIdeas)
+        {
+            case 0: return 0;
+            case 1: return 22;
+            case 2: return 46;
+            case 3: return 68;
+            case 4: return 82;
+            case 5: return 92;
+            default: return 100;
+        }
     }
 
     private static string EvidenceExcerpt(string lyrics, string anchor,

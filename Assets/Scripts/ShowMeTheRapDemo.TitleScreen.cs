@@ -7,6 +7,9 @@ public sealed partial class ShowMeTheRapDemo
     private const float TitleCanvasWidth = 1180f;
     private const float TitleCanvasHeight = 760f;
     private const float TitleArtworkHeight = 552f;
+    private const string MainGameScenePath =
+        "Assets/Scenes/ShowMeTheRapDemo.unity";
+    private const string MainGameSceneName = "ShowMeTheRapDemo";
 
     private static bool startFreshCareerAfterReload;
 
@@ -14,6 +17,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool careerSaveAvailable;
     private bool titleNewGameConfirm;
     private bool titleNewGameResetFailed;
+    private bool freshCareerReloadPending;
     private bool suppressCareerSaveForTitleReload;
     private int titleMenuSelection;
     private float titleScreenStartedAt;
@@ -624,8 +628,32 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
         startFreshCareerAfterReload = true;
-        var activeScene = SceneManager.GetActiveScene();
-        SceneManager.LoadScene(activeScene.name);
+        freshCareerReloadPending = true;
+    }
+
+    private void ReloadFreshCareerSceneIfPending()
+    {
+        if (!freshCareerReloadPending) return;
+        freshCareerReloadPending = false;
+
+        try
+        {
+            // Unity can restore an unsaved editor session as
+            // Temp/__Backupscenes/0.backup. Reloading the active scene in
+            // that state leaves New Game pointing at the temporary recovery
+            // scene. Resolve the real game scene from Build Settings instead.
+            var buildIndex = SceneUtility.GetBuildIndexByScenePath(
+                MainGameScenePath);
+            if (buildIndex >= 0)
+                SceneManager.LoadScene(buildIndex);
+            else
+                SceneManager.LoadScene(MainGameSceneName);
+        }
+        catch (Exception exception)
+        {
+            suppressCareerSaveForTitleReload = false;
+            ShowNewCareerResetFailure(exception);
+        }
     }
 
     private static void DeleteCareerFilesForNewGame()

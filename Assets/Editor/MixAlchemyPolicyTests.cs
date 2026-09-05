@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using UnityEngine;
 
 public sealed class MixAlchemyPolicyTests
 {
@@ -191,6 +192,92 @@ public sealed class MixAlchemyPolicyTests
         Assert.Contains("PITCH SHIFT", result.effects);
         Assert.Contains("STUTTER", result.effects);
         Assert.AreEqual(3, result.generation);
+    }
+
+    [Test]
+    public void ProducerFeatBeatIsReadableByOfflineMixer()
+    {
+        var beat = Resources.Load<AudioClip>(
+            "Audio/Feat/BasementChromeFeat60");
+
+        Assert.IsNotNull(beat);
+        if (beat.loadState == AudioDataLoadState.Unloaded)
+            Assert.IsTrue(beat.LoadAudioData());
+        Assert.AreEqual(AudioDataLoadState.Loaded, beat.loadState);
+        var samples = new float[Mathf.Min(beat.samples * beat.channels, 8192)];
+        Assert.IsTrue(beat.GetData(samples, 0),
+            "The task beat must use Decompress On Load for offline mixing.");
+        Assert.That(Peak(samples), Is.GreaterThan(.001f));
+    }
+
+    [Test]
+    public void RenderKeepsBeatAudibleAfterShortVocalEnds()
+    {
+        var beatClip = Tone("beat", 2f, 110f, .28f);
+        var vocalClip = Tone("vocal", .5f, 440f, .18f);
+        AudioClip result = null;
+        try
+        {
+            var files = new List<MusicFileData>
+            {
+                File(MusicFileType.Vocal, 92f, 10f, 65f),
+                File(MusicFileType.Beat, 146f, 10f, 72f)
+            };
+            files[0].clip = vocalClip;
+            files[1].clip = beatClip;
+            var analysis = MixAlchemyPolicy.Analyze(files, 77);
+
+            result = AudioMixProcessor.Render(files, analysis, 77);
+
+            Assert.IsNotNull(result);
+            var tail = new float[4096 * result.channels];
+            Assert.IsTrue(result.GetData(tail,
+                Mathf.RoundToInt(result.frequency * 1.25f)));
+            Assert.That(Peak(tail), Is.GreaterThan(.02f),
+                "The Beat must remain in the output after the Vocal ends.");
+        }
+        finally
+        {
+            if (result != null) Object.DestroyImmediate(result);
+            Object.DestroyImmediate(vocalClip);
+            Object.DestroyImmediate(beatClip);
+        }
+    }
+
+    [Test]
+    public void ExportedMixKeepsLeadVocalInFrontOfBeat()
+    {
+        var beat = File(MusicFileType.Beat, 140f, 10f, 70f);
+        var vocal = File(MusicFileType.Vocal, 140f, 10f, 70f);
+        var files = new List<MusicFileData> { beat, vocal };
+        var analysis = MixAlchemyPolicy.Analyze(files, 31);
+
+        var beatGain = AudioMixProcessor.InputGain(beat, analysis, 0);
+        var vocalGain = AudioMixProcessor.InputGain(vocal, analysis, 1);
+
+        Assert.That(vocalGain / beatGain, Is.GreaterThanOrEqualTo(1.75f),
+            "The exported master must keep the lead vocal clearly above the beat.");
+    }
+
+    private static AudioClip Tone(string name, float duration,
+        float frequency, float amplitude)
+    {
+        const int sampleRate = 8000;
+        var samples = new float[Mathf.RoundToInt(duration * sampleRate)];
+        for (var index = 0; index < samples.Length; index++)
+            samples[index] = Mathf.Sin(index * frequency * Mathf.PI * 2f /
+                sampleRate) * amplitude;
+        var clip = AudioClip.Create(name, samples.Length, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private static float Peak(float[] samples)
+    {
+        var peak = 0f;
+        for (var index = 0; index < samples.Length; index++)
+            peak = Mathf.Max(peak, Mathf.Abs(samples[index]));
+        return peak;
     }
 
     private static float SumDominance(List<AudioGene> genes)

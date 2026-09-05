@@ -55,7 +55,7 @@ public sealed class EmoBoyRequestTests
         return state;
     }
 
-    private static IEnumerable<int> AllRoutes => Enumerable.Range(0, 243);
+    private static IEnumerable<int> AllRoutes => Enumerable.Range(0, 81);
 
     [TestCase(0f)]
     [TestCase(120f)]
@@ -267,7 +267,7 @@ public sealed class EmoBoyRequestTests
         Call("ApplyCareerSaveData", save);
         var state = Get<EmoBoyRequestState>("emoBoyRequest");
         Assert.IsTrue(state.unlocked && state.unread);
-        Assert.AreEqual(11, Call("PendingPhoneMessageContact"));
+        Assert.AreEqual(4, Call("PendingPhoneMessageContact"));
         Assert.IsTrue(Get<bool>("contactsUnread"));
     }
 
@@ -279,25 +279,67 @@ public sealed class EmoBoyRequestTests
         var state = Get<EmoBoyRequestState>("emoBoyRequest");
         Assert.IsTrue(state.unlocked && state.unread);
         Assert.IsTrue(Get<bool>("taskUnread"));
-        Assert.IsTrue((bool)Call("PhoneContactHasNewMessage", 11));
-        Assert.AreEqual("心碎到永久", Call("PublisherName", 11));
+        Assert.IsTrue((bool)Call("PhoneContactHasNewMessage", 4));
+        Assert.AreEqual("@凌晨两点在线", Call("PublisherName", 11));
         state.unread = false;
         Call("FinishViralChallenge");
         Assert.IsFalse(state.unread);
     }
 
-    [TestCase(-1, "FLOP", 0f, "我一直挂在直播间听呢")]
-    [TestCase(0, "", 0f, "我一直挂在直播间听呢")]
-    [TestCase(9, "FLOP", 0f, "我一直挂在直播间听呢")]
-    [TestCase(10, "FLOP", 0f, "直播间不就十来个人吗")]
-    [TestCase(19, "FLOP", 0f, "直播间不就十来个人吗")]
-    [TestCase(20, "FLOP", 0f, "我一直挂在直播间听呢")]
-    [TestCase(999, "COOL", 69f, "我一直挂在直播间听呢")]
-    [TestCase(1000, "FLOP", 0f, "你那场都火起来了")]
-    [TestCase(15000, "COOL", 20f, "你那场都火起来了")]
-    [TestCase(12, "VIRAL", 0f, "你那场都火起来了")]
-    [TestCase(12, "COOL", 70f, "你那场都火起来了")]
-    [TestCase(12, "COOL", 90f, "你那场都火起来了")]
+    [Test]
+    public void ChapterTwoMapDebugOpensAFreshReturningClientConversation()
+    {
+        var previous = Ready();
+        previous.accepted = true;
+        previous.beatCompleted = true;
+        Set("emoBoyRequest", previous);
+        Set("internetStudioIntroSeen", false);
+        Set("internetStudioIntroActive", true);
+        Set("phoneOpen", false);
+        Set("phoneAppPage", 1);
+        Set("selectedPublisher", -1);
+
+        Assert.IsTrue((bool)Call(
+            "TryTriggerReturningClientOnChapterTwoClick"));
+
+        var state = Get<EmoBoyRequestState>("emoBoyRequest");
+        Assert.IsTrue(state.unlocked);
+        Assert.IsFalse(state.accepted);
+        Assert.IsFalse(state.beatCompleted);
+        Assert.AreEqual(0, state.step);
+        Assert.IsFalse(state.unread, "The shortcut opens the message immediately");
+        Assert.IsTrue(Get<bool>("internetStudioIntroSeen"));
+        Assert.IsFalse(Get<bool>("internetStudioIntroActive"));
+        Assert.IsTrue(Get<bool>("phoneOpen"));
+        Assert.AreEqual(4, Get<int>("phoneAppPage"));
+        Assert.AreEqual(4, Get<int>("selectedPublisher"));
+        Assert.IsTrue((bool)Call("IsPhoneContactUnlocked", 4));
+        Assert.AreEqual(3, Get<int>("heartbreakDialogueStep"));
+        CollectionAssert.AreEqual(new[] { 0, 0, 0 },
+            Get<int[]>("heartbreakDialogueChoices"));
+
+        Set("uiLanguageIndex", 0);
+        var transcript = ((IEnumerable)Call("BuildEmoBoyConversation"))
+            .Cast<object>()
+            .Select(line => (string)line.GetType().GetField("text")
+                .GetValue(line)).ToArray();
+        Assert.Contains("你们接受点歌吗？", transcript);
+        Assert.Contains("yo", transcript);
+        Assert.Contains("最后那个 beat 挺狠的。", transcript);
+    }
+
+    [TestCase(-1, "FLOP", 0f, "我一直挂着听呢。")]
+    [TestCase(0, "", 0f, "我一直挂着听呢。")]
+    [TestCase(9, "FLOP", 0f, "我一直挂着听呢。")]
+    [TestCase(10, "FLOP", 0f, "直播间不就十来个人吗。")]
+    [TestCase(19, "FLOP", 0f, "直播间不就十来个人吗。")]
+    [TestCase(20, "FLOP", 0f, "我一直挂着听呢。")]
+    [TestCase(999, "COOL", 69f, "我一直挂着听呢。")]
+    [TestCase(1000, "FLOP", 0f, "你现在直播间人还挺多。")]
+    [TestCase(15000, "COOL", 20f, "你现在直播间人还挺多。")]
+    [TestCase(12, "VIRAL", 0f, "你现在直播间人还挺多。")]
+    [TestCase(12, "COOL", 70f, "你现在直播间人还挺多。")]
+    [TestCase(12, "COOL", 90f, "你现在直播间人还挺多。")]
     public void StreamReplyMatchesAudienceAndHypeWithoutInventingLowViewership(
         int peak, string result, float hype, string expected)
     {
@@ -306,8 +348,8 @@ public sealed class EmoBoyRequestTests
         state.revealCount = state.CurrentLines().Length;
         Assert.IsTrue(state.SelectReply(2));
         var lines = state.CurrentLines();
-        Assert.AreEqual(expected, lines[2].chinese);
-        Assert.AreEqual(6, lines.Length, "Keep existing typing checkpoints valid");
+        Assert.AreEqual(expected, lines[3].chinese);
+        Assert.AreEqual(7, lines.Length, "Keep existing typing checkpoints valid");
         Assert.IsTrue(lines.All(l => !string.IsNullOrWhiteSpace(l.english)));
         Assert.IsTrue(state.ReplyPending);
         state.revealCount = lines.Length;
@@ -329,8 +371,8 @@ public sealed class EmoBoyRequestTests
         state.revealCount = state.CurrentLines().Length;
         Assert.IsTrue(state.SelectReply(2));
         state.revealCount = state.CurrentLines().Length;
-        var expected = hotReply ? "你那场都火起来了" : "直播间不就十来个人吗";
-        Assert.AreEqual(expected, state.CurrentLines()[2].chinese);
+        var expected = hotReply ? "你现在直播间人还挺多。" : "直播间不就十来个人吗。";
+        Assert.AreEqual(expected, state.CurrentLines()[3].chinese);
 
         // A later stream has the opposite audience/result, but the contact
         // still remembers the stream that triggered the first invitation.
@@ -344,7 +386,7 @@ public sealed class EmoBoyRequestTests
         Call("ApplyCareerSaveData", JsonUtility.FromJson(JsonUtility.ToJson(save), save.GetType()));
         state = Get<EmoBoyRequestState>("emoBoyRequest");
         Assert.AreEqual(peak, state.streamPeakViewers);
-        Assert.AreEqual(expected, state.CurrentLines()[2].chinese);
+        Assert.AreEqual(expected, state.CurrentLines()[3].chinese);
         Assert.IsFalse(state.ReplyPending);
 
         foreach (var language in new[] { 0, 1 })
@@ -352,15 +394,15 @@ public sealed class EmoBoyRequestTests
             Set("uiLanguageIndex", language);
             var transcript = ((IEnumerable)Call("BuildEmoBoyConversation")).Cast<object>()
                 .Select(l => (string)l.GetType().GetField("text").GetValue(l)).ToArray();
-            Assert.Contains(language == 0 ? expected : state.CurrentLines()[2].english, transcript);
+            Assert.Contains(language == 0 ? expected : state.CurrentLines()[3].english, transcript);
         }
     }
 
-    [TestCase(15000, "COOL", "你那场都火起来了")]
-    [TestCase(0, "VIRAL", "你那场都火起来了")]
-    [TestCase(12, "FLOP", "直播间不就十来个人吗")]
-    [TestCase(500, "FLOP", "我一直挂在直播间听呢")]
-    [TestCase(0, "FLOP", "我一直挂在直播间听呢")]
+    [TestCase(15000, "COOL", "你现在直播间人还挺多。")]
+    [TestCase(0, "VIRAL", "你现在直播间人还挺多。")]
+    [TestCase(12, "FLOP", "直播间不就十来个人吗。")]
+    [TestCase(500, "FLOP", "我一直挂着听呢。")]
+    [TestCase(0, "FLOP", "我一直挂着听呢。")]
     public void LegacyChatUsesRecordedStreamAndPreservesPartialReply(
         int peak, string result, string expected)
     {
@@ -375,14 +417,14 @@ public sealed class EmoBoyRequestTests
         Call("ApplyCareerSaveData", save);
         var state = Get<EmoBoyRequestState>("emoBoyRequest");
         Assert.IsTrue(state.streamContextCaptured);
-        Assert.AreEqual(expected, state.CurrentLines()[2].chinese);
+        Assert.AreEqual(expected, state.CurrentLines()[3].chinese);
         Assert.AreEqual(4, state.revealCount);
         Assert.IsTrue(state.ReplyPending);
         Set("uiLanguageIndex", 0);
         var transcript = ((IEnumerable)Call("BuildEmoBoyConversation")).Cast<object>()
             .Select(l => (string)l.GetType().GetField("text").GetValue(l)).ToArray();
         Assert.Contains(expected, transcript);
-        if (peak != 12) Assert.IsFalse(transcript.Contains("直播间不就十来个人吗"));
+        if (peak != 12) Assert.IsFalse(transcript.Contains("直播间不就十来个人吗。"));
     }
 
     [TestCase(0, "boss")]
@@ -449,7 +491,7 @@ public sealed class EmoBoyRequestTests
         Call("ApplyCareerSaveData", restoredSave);
         state = Get<EmoBoyRequestState>("emoBoyRequest");
         CollectionAssert.AreEqual(expected, state.choices);
-        Assert.AreEqual(5, state.step);
+        Assert.AreEqual(EmoBoyDialogue.ChoiceCount, state.step);
         Assert.AreEqual(0, state.revealCount);
         Assert.IsTrue(state.ReplyPending);
     }
@@ -462,7 +504,7 @@ public sealed class EmoBoyRequestTests
         state.accepted = true;
         state.Normalize(true);
         Assert.AreEqual(2, state.step);
-        CollectionAssert.AreEqual(new[] { 1, 2, -1, -1, -1 }, state.choices);
+        CollectionAssert.AreEqual(new[] { 1, 2, -1, -1 }, state.choices);
         Assert.IsFalse(state.accepted);
         Assert.IsNull(state.AvailableTaskId);
         state.choices = null;
@@ -507,7 +549,12 @@ public sealed class EmoBoyRequestTests
         {
             Assert.AreEqual("test_file", state.beatFileId);
             Assert.AreEqual("test_file.wav", state.submittedFileName);
-            Assert.AreEqual(11, Call("PendingPhoneMessageContact"));
+            Assert.AreEqual(4, Call("PendingPhoneMessageContact"));
+            var nova = Get<NovaRadioStoryState>("novaRadioStory");
+            Assert.IsTrue(nova.unlocked && nova.unread,
+                "Accepted chapter-two delivery should queue NOVA after the client reply");
+            state.unread = false;
+            Assert.AreEqual(9, Call("PendingPhoneMessageContact"));
             AddUploadFile("second", MusicFileType.Beat);
             Assert.IsFalse((bool)Call("SubmitEmoRapFile", "second"));
             Assert.AreEqual("test_file", state.beatFileId);
@@ -1074,8 +1121,39 @@ public sealed class EmoBoyRequestTests
     public void NoVocalAssetUsesTheShortAuthoredEnding()
     {
         var lines = EmoBoyDialogue.Completion(false);
-        CollectionAssert.AreEqual(new[] { "YO", "yes yes yes", "that's the one" }, lines.Select(l => l.english));
+        CollectionAssert.AreEqual(new[] { "holy shit.", "yeah yeah yeah.", "that's it." },
+            lines.Select(l => l.english));
         Assert.IsFalse(lines.Any(l => l.english.Contains("wav")));
+    }
+
+    [Test]
+    public void AuthoredVocalLoadsAtTheStoryPathAndStartsWithoutALongSilentLeadIn()
+    {
+        var clip = Resources.Load<AudioClip>(EmoBoyDialogue.VocalResourcePath);
+        Assert.NotNull(clip, "The accepted EmoBoy request must offer the authored recording.");
+        Assert.AreEqual(44100, clip.frequency);
+        Assert.That(clip.length, Is.InRange(40f, 41.5f));
+
+        var frames = Mathf.Min(clip.samples, clip.frequency);
+        var samples = new float[frames * clip.channels];
+        Assert.IsTrue(clip.GetData(samples, 0));
+        Assert.IsTrue(samples.Any(sample => Mathf.Abs(sample) > .002f),
+            "The first second must contain the vocal instead of the removed lead-in.");
+    }
+
+    [Test]
+    public void AuthoredVocalIsOfferedAfterAnAcceptedBeatUpload()
+    {
+        var state = Ready();
+        state.Accept();
+        Set("emoBoyRequest", state);
+        var beat = AddUploadFile("accepted_emo_beat", MusicFileType.Beat);
+
+        Assert.IsTrue((bool)Call("SubmitEmoRapFile", beat.id));
+        Assert.IsTrue(state.beatCompleted);
+        Assert.IsTrue(state.vocalOffered);
+        Assert.IsTrue(EmoBoyDialogue.Completion(true)
+            .Any(line => line.english == EmoBoyDialogue.VocalFileName));
     }
 
     [Test]
@@ -1095,10 +1173,10 @@ public sealed class EmoBoyRequestTests
             lines.AddRange(EmoBoyDialogue.RevisionResponse(reason));
         }
         Assert.IsTrue(lines.All(l => !string.IsNullOrWhiteSpace(l.chinese) && !string.IsNullOrWhiteSpace(l.english)));
-        Assert.IsTrue(EmoBoyDialogue.Response(2, 1).Any(l => l.mine && l.english == "lucky guess"));
-        Assert.Greater(EmoBoyDialogue.Response(2, 2)[2].delay, 1f);
+        Assert.IsTrue(EmoBoyDialogue.Response(2, 1).Any(l => l.mine && l.english == "can you?"));
+        Assert.Greater(EmoBoyDialogue.Response(3, 2)[0].delay, 1f);
         Assert.Greater(EmoBoyDialogue.Response(5, 2)[1].delay, 1f);
-        Assert.Greater(EmoBoyDialogue.Response(5, 2)[2].delay, 1f);
+        Assert.Greater(EmoBoyDialogue.Response(5, 2)[3].delay, 1f);
     }
 
     [Test]
@@ -1111,10 +1189,12 @@ public sealed class EmoBoyRequestTests
         Set("uiLanguageIndex", 1);
         var en = ((IEnumerable)Call("BuildEmoBoyConversation")).Cast<object>()
             .Select(l => (string)l.GetType().GetField("text").GetValue(l)).ToArray();
-        Assert.Contains("三个星期", cn);
-        Assert.Contains("3 weeks", en);
-        Assert.Contains("但还是得做", cn);
-        Assert.Contains("still doing it", en);
+        Assert.Contains("上次那首做完以后就一直在听这些。", cn);
+        Assert.Contains("after that song we did, i just kept listening to this kinda stuff.", en);
+        Assert.Contains("不是给她做的。", cn);
+        Assert.Contains("it's not for her.", en);
+        Assert.Contains("你们接受点歌吗？", cn);
+        Assert.Contains("YOU GUYS TAKE REQUESTS?", en);
         Assert.AreEqual(cn.Length, en.Length);
     }
 }

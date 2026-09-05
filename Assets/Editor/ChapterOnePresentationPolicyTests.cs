@@ -32,6 +32,21 @@ public sealed class ChapterOnePresentationPolicyTests
             .OldSchoolKitPhaseLockDuration(4), Is.EqualTo(.90f));
     }
 
+    [TestCase(59, 100f, 100, ChapterOnePresentationPolicy.FirstReleaseDirectionMissed, 0)]
+    [TestCase(60, 60f, 60, ChapterOnePresentationPolicy.FirstReleaseCompleted, 200)]
+    [TestCase(90, 77f, 90, ChapterOnePresentationPolicy.FirstReleaseCompleted, 200)]
+    [TestCase(82, 78f, 80, ChapterOnePresentationPolicy.FirstReleaseExcellent, 400)]
+    public void FirstReleaseUsesDnaThenProductionQualityForThreeVerdicts(
+        int dna, float mixQuality, int beatScore, int expectedVerdict,
+        int expectedReward)
+    {
+        var verdict = ChapterOnePresentationPolicy.FirstReleaseVerdict(
+            dna, mixQuality, beatScore);
+        Assert.AreEqual(expectedVerdict, verdict);
+        Assert.AreEqual(expectedReward,
+            ChapterOnePresentationPolicy.FirstReleaseReward(verdict));
+    }
+
     [Test]
     public void FeyaArrivalPreservesPauseSpeakersAndHiddenChoiceTiming()
     {

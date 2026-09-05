@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -49,6 +50,64 @@ public sealed class StoreLocalizationTests
         {
             AssertNoCjk((string)Call("StoreDisplayName", index), index);
             AssertNoCjk((string)Call("StoreDisplayDescription", index), index);
+        }
+    }
+
+    [Test]
+    public void ChineseStoreUsesLocalizedProductNames()
+    {
+        Set("uiLanguageIndex", 0);
+
+        Assert.AreEqual("灵魂小子 // 原生态录音",
+            Call("StoreDisplayName", 32));
+        Assert.AreEqual("松弛 // 原生态录音",
+            Call("StoreDisplayName", 34));
+        Assert.AreEqual("鸢尾爵士钢琴 // 80 BPM",
+            Call("StoreDisplayName", 53));
+        Assert.AreEqual("鸢尾电钢琴 // 80 BPM",
+            Call("StoreDisplayName", 54));
+        StringAssert.StartsWith("节拍 · 78 BPM",
+            (string)Call("StoreDesktopItemMeta", 32));
+        StringAssert.Contains("秒",
+            (string)Call("StoreDesktopItemMeta", 38));
+    }
+
+    [Test]
+    public void EveryBeatAndVocalDescriptionUsesTheDetailedMetadataFormat()
+    {
+        Set("internetStudioActive", false);
+        var catalog = (List<int>)Call("BuildStoreCatalogItems");
+        Set("internetStudioActive", true);
+        catalog.AddRange((List<int>)Call("BuildStoreCatalogItems"));
+
+        Set("uiLanguageIndex", 0);
+        foreach (var index in catalog)
+        {
+            var category = (int)Call("StoreDesktopItemCategory", index);
+            if (category != 1 && category != 2) continue;
+            var description = (string)Call("StoreDisplayDescription", index);
+            StringAssert.Contains("｜", description,
+                $"Store item {index} needs the metadata separator.");
+            Assert.IsTrue(description.Contains("BPM") ||
+                          description.Contains("自由速度"),
+                $"Store item {index} needs tempo metadata.");
+            StringAssert.Contains("秒", description,
+                $"Store item {index} needs duration metadata.");
+        }
+
+        Set("uiLanguageIndex", 1);
+        foreach (var index in catalog)
+        {
+            var category = (int)Call("StoreDesktopItemCategory", index);
+            if (category != 1 && category != 2) continue;
+            var description = (string)Call("StoreDisplayDescription", index);
+            StringAssert.Contains(" | ", description,
+                $"Store item {index} needs the English metadata separator.");
+            Assert.IsTrue(description.Contains("BPM") ||
+                          description.Contains("Free tempo"),
+                $"Store item {index} needs English tempo metadata.");
+            StringAssert.Contains("sec", description,
+                $"Store item {index} needs English duration metadata.");
         }
     }
 

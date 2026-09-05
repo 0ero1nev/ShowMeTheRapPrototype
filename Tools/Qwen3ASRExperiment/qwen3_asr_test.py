@@ -8,6 +8,7 @@ transcribe an existing audio file or record a short microphone take first.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import os
 import platform
@@ -76,6 +77,17 @@ def parse_args() -> argparse.Namespace:
         "--server-dir",
         type=Path,
         help="常驻模型并监听该目录中的 request-*.json 文件",
+    )
+    parser.add_argument(
+        "--owner-token",
+        default="",
+        help="服务目录所有权令牌；令牌变化时常驻服务自动退出",
+    )
+    parser.add_argument(
+        "--parent-pid",
+        type=int,
+        default=0,
+        help="宿主游戏进程 PID；宿主退出时常驻服务自动退出",
     )
     parser.add_argument("--model", default=MODEL_ID, help="Hugging Face 模型名或本地模型目录")
     parser.add_argument(
@@ -280,6 +292,16 @@ def load_transcriber(args: argparse.Namespace) -> tuple[Any, ...]:
     _, torch, sf, transformer_classes = import_runtime()
     AutoModelForMultimodalLM, AutoProcessor = transformer_classes
     device, dtype = choose_device(torch, args.device)
+    if device == "cpu":
+        # This process runs beside a real-time game. PyTorch defaults to using
+        # most available cores, which can starve Unity even without any shared
+        # GPU work.
+        torch.set_num_threads(max(1, min(2, os.cpu_count() or 1)))
+        try:
+            torch.set_num_interop_threads(1)
+        except RuntimeError:
+            # PyTorch only permits setting this before inter-op work begins.
+            pass
     model_source = resolve_cached_model(args.model)
     load_started = time.perf_counter()
     processor = AutoProcessor.from_pretrained(model_source)
@@ -362,11 +384,63 @@ def write_json_atomically(path: Path, payload: dict[str, Any]) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def owner_token_is_current(server_dir: Path, owner_token: str) -> bool:
+    if not owner_token:
+        return True
+    try:
+        return (server_dir / "owner.token").read_text(
+            encoding="utf-8"
+        ).strip() == owner_token
+    except OSError:
+        return False
+
+
+def process_is_alive(pid: int) -> bool:
+    if pid <= 0:
+        return True
+    if os.name == "nt":
+        process_query_limited_information = 0x1000
+        still_active = 259
+        handle = ctypes.windll.kernel32.OpenProcess(
+            process_query_limited_information, False, pid
+        )
+        if not handle:
+            return False
+        try:
+            exit_code = ctypes.c_ulong()
+            if not ctypes.windll.kernel32.GetExitCodeProcess(
+                handle, ctypes.byref(exit_code)
+            ):
+                return False
+            return exit_code.value == still_active
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def server_lease_is_current(args: argparse.Namespace, server_dir: Path) -> bool:
+    return owner_token_is_current(server_dir, args.owner_token) and process_is_alive(
+        args.parent_pid
+    )
+
+
 def run_server(args: argparse.Namespace) -> int:
     assert args.server_dir is not None
     server_dir = args.server_dir.expanduser().resolve()
     server_dir.mkdir(parents=True, exist_ok=True)
+    if not server_lease_is_current(args, server_dir):
+        return 0
     runtime = load_transcriber(args)
+    # Loading a model can take several seconds. Re-check before advertising
+    # readiness because a Unity domain reload may have replaced us meanwhile.
+    if not server_lease_is_current(args, server_dir):
+        return 0
     ready_path = server_dir / "ready.json"
     write_json_atomically(
         ready_path,
@@ -375,15 +449,21 @@ def run_server(args: argparse.Namespace) -> int:
             "model": runtime[6],
             "device": runtime[4],
             "load_seconds": runtime[7],
+            "owner_token": args.owner_token,
+            "pid": os.getpid(),
         },
     )
 
     while True:
+        if not server_lease_is_current(args, server_dir):
+            return 0
         requests = sorted(server_dir.glob("request-*.json"))
         if not requests:
             time.sleep(0.04)
             continue
         for request_path in requests:
+            if not server_lease_is_current(args, server_dir):
+                return 0
             request_id = request_path.stem.removeprefix("request-")
             response_path = server_dir / f"response-{request_id}.json"
             busy_path = server_dir / "busy.json"
@@ -397,6 +477,8 @@ def run_server(args: argparse.Namespace) -> int:
                     int(payload.get("max_new_tokens", 256)),
                     runtime,
                 )
+                if not server_lease_is_current(args, server_dir):
+                    return 0
                 result["id"] = request_id
                 result["ok"] = True
             except Exception as error:

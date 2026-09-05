@@ -81,6 +81,9 @@ public sealed class CommentTemplateDatabase
             if (requirement == "repetition" && features.repetitionAmount <= .65f) return false;
             if (requirement == "many_voices" && features.vocalTrackCount < 4) return false;
             if (requirement == "clipping" && features.clippingAmount <= .70f) return false;
+            if (requirement == "chaos:light" && features.chaosScore < 35f) return false;
+            if (requirement == "chaos:medium" && features.chaosScore < 55f) return false;
+            if (requirement == "chaos:heavy" && features.chaosScore < 75f) return false;
             if (requirement == "meme" && !profile.becameMeme &&
                 profile.outcome != ReleaseOutcomeType.Meme) return false;
             if (requirement == "cult" && !profile.becameCult &&

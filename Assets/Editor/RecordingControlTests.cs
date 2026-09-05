@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -172,6 +173,26 @@ public sealed class RecordingControlTests
     }
 
     [Test]
+    public void TranscriptPagerMovesFourLinesAndStopsAtTheLastPage()
+    {
+        Set("transcriptViewportTotalRows", 10);
+        Set("transcriptViewportStart", 0);
+
+        Call("MoveTranscriptViewportPage", 1);
+        Assert.AreEqual(4, Get<int>("transcriptViewportStart"));
+        Assert.IsFalse(Get<bool>("transcriptViewportFollowsLatest"));
+
+        Call("MoveTranscriptViewportPage", 1);
+        Assert.AreEqual(8, Get<int>("transcriptViewportStart"));
+        Assert.IsTrue(Get<bool>("transcriptViewportFollowsLatest"));
+        StringAssert.Contains("PAGE 3/3",
+            (string)Call("TranscriptViewportRangeLabel"));
+
+        Call("MoveTranscriptViewportPage", 1);
+        Assert.AreEqual(8, Get<int>("transcriptViewportStart"));
+    }
+
+    [Test]
     public void StoppedTakeCanShowTheLatestRecognitionWhileFinalAnalysisRuns()
     {
         PrepareTake(true);
@@ -184,6 +205,37 @@ public sealed class RecordingControlTests
         var rows = (string[])Call("BuildRecordLyricRows");
         Assert.AreEqual("latest recorded recognition", rows[0]);
         StringAssert.DoesNotContain("THE GUIDE", string.Join("\n", rows));
+    }
+
+    [Test]
+    public void ReturningFromLyricsStartsWithAFreshActiveTake()
+    {
+        PrepareTake(true);
+        Set("transcribedLyrics", "previous recognized result");
+        Set("liveTranscript", "previous live result");
+        Set("isTranscribing", true);
+        Set("isPreparingRecordedTake", true);
+        Set("currentVocalMusicFileId", "previous-vocal");
+
+        Call("ResetActiveRecordingTakeForEntry");
+
+        Assert.IsNull(Get<AudioClip>("vocalClip"));
+        Assert.IsEmpty(Get<string>("transcribedLyrics"));
+        Assert.IsEmpty(Get<string>("liveTranscript"));
+        Assert.IsEmpty(Get<string>("currentVocalMusicFileId"));
+        Assert.IsFalse(Get<bool>("isTranscribing"));
+        Assert.IsFalse(Get<bool>("isPreparingRecordedTake"));
+    }
+
+    [Test]
+    public void PartialFinalTranscriptDoesNotReplaceMoreCompleteLiveResult()
+    {
+        var selected = (string)Call("SelectMostCompleteTakeTranscript",
+            "third line\nfourth line",
+            "first line\nsecond line\nthird line\nfourth line");
+
+        Assert.AreEqual(
+            "first line\nsecond line\nthird line\nfourth line", selected);
     }
 
     [Test]
@@ -202,6 +254,22 @@ public sealed class RecordingControlTests
         StringAssert.DoesNotContain("<color=", rows[0]);
     }
 
+    [TestCase(0, "任务关键词 // 还活着", "任务主题相关度")]
+    [TestCase(1, "TASK KEYWORD // STILL ALIVE", "TASK RELEVANCE")]
+    public void TaskFreestyleExplainsKeywordAndRelevanceBeforeRecording(
+        int language, string expectedKeyword, string expectedRule)
+    {
+        Set("uiLanguageIndex", language);
+        Set("gameLanguageIndex", language);
+        Set("transcriptionUsesLyricGuide", false);
+        Set("briefIndex", 0);
+
+        var rows = (string[])Call("BuildRecordLyricRows");
+
+        Assert.AreEqual(expectedKeyword, rows[0]);
+        StringAssert.Contains(expectedRule, rows[1]);
+    }
+
     [Test]
     public void DisabledPageDoesNotArmAReplacementTake()
     {
@@ -210,6 +278,76 @@ public sealed class RecordingControlTests
         Click(675f, 710f, 290f, 205f);
         Assert.IsFalse(Get<bool>("isArmingRecording"));
         Assert.AreSame(take, Get<AudioClip>("vocalClip"));
+    }
+
+    [Test]
+    public void SaveTakeControlIsLockedWhileFullTranscriptIsRunning()
+    {
+        PrepareTake(true);
+        Set("isTranscribing", true);
+        OpenControls();
+
+        Click(1418f, 735f, 182f, 175f);
+
+        Assert.IsEmpty(Get<string>("currentVocalMusicFileId"));
+        Assert.IsNull(Get<MusicFileData>("pendingMusicFileNameTarget"));
+    }
+
+    [Test]
+    public void PurchasedStoreBeatsAppearInTheRecordingBackingSelector()
+    {
+        var purchased = Get<bool[]>("storePurchased");
+        purchased[12] = true; // Backboard Beat.
+        purchased[13] = true; // Night Crate 01.
+        Set("firstChapterMusicLibraryLoaded", true);
+
+        var files = (List<MusicFileData>)Call("RecordingBackingFiles");
+
+        Assert.IsTrue(files.Exists(file =>
+            file != null && file.id == "store_backboard_beat"));
+        Assert.IsTrue(files.Exists(file =>
+            file != null && file.id == "store_mixer_beat_01"));
+
+        Call("CycleRecordingBacking", 1);
+        var selectedId = Get<string>("recordingBackingMusicFileId");
+        Assert.IsTrue(selectedId == "store_backboard_beat" ||
+                      selectedId == "store_mixer_beat_01");
+        Assert.IsNotNull(Get<AudioSource>("beatSource").clip);
+    }
+
+    [Test]
+    public void EmptyLibraryDoesNotResurfaceRetiredBuiltInBeats()
+    {
+        Set("firstChapterMusicLibraryLoaded", true);
+        Set("beatIndex", 2); // The retired 154 BPM PluggnB preset.
+        take = AudioClip.Create("Retired built-in beat", 4410, 1, 44100, false);
+        Get<AudioSource>("beatSource").clip = take;
+
+        Call("PrepareRecordingBackingSelection");
+
+        Assert.IsEmpty(Get<string>("recordingBackingMusicFileId"));
+        Assert.IsNull(Get<AudioSource>("beatSource").clip);
+        Assert.AreEqual(0f, (float)Call("CurrentRecordingBackingBpm"));
+
+        Call("CycleRecordingBacking", 1);
+
+        Assert.AreEqual(2, Get<int>("beatIndex"),
+            "The selector must not cycle through the legacy preset array.");
+        Assert.IsNull(Get<AudioSource>("beatSource").clip);
+    }
+
+    [Test]
+    public void SelectedBackingRequiresPlayOptInBeforeRecording()
+    {
+        take = AudioClip.Create("Selected backing", 4410, 1, 44100, false);
+        Get<AudioSource>("beatSource").clip = take;
+
+        Assert.IsFalse((bool)Call("ShouldRecordWithSelectedBacking"));
+
+        Call("EnableSelectedBackingForRecording");
+
+        Assert.IsTrue(Get<bool>("recordingBackingEnabled"));
+        Assert.IsTrue((bool)Call("ShouldRecordWithSelectedBacking"));
     }
 
     [TestCase(GameUiLanguage.Chinese)]
