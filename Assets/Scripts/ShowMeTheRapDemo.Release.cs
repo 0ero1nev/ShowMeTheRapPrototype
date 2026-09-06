@@ -960,12 +960,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         else if (producerCollabReleased)
         {
-            GUI.color = producerCollabSucceeded ? acid : beatRose;
+            GUI.color = acid;
             GUI.Label(new Rect(panel.x + 20f, panel.yMax - 39f,
                     panel.width - 40f, 28f),
-                producerCollabSucceeded
-                    ? SettingsText("制作人合作达标 +¥120", "PRODUCER GOAL CLEARED +¥120")
-                    : SettingsText("制作人合作未达 B 级", "PRODUCER GOAL MISSED"),
+                SettingsText("制作人合作完成 +¥120",
+                    "PRODUCER COLLAB COMPLETE +¥120"),
                 releaseSmallStyle);
             GUI.color = Color.white;
         }
@@ -1180,8 +1179,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         RememberVisibleLegacyRelease();
         var completedProducerFeat = producerCollabReleased;
         // Task completion is normally archived inside GenerateRelease(). Keep
-        // this defensive checkpoint; the existing sampler/contact progression
-        // is completed when the replacement phone conversation finishes.
+        // this defensive checkpoint and announce the producer's follow-up once
+        // the result screen returns to the studio.
         if (!freeSessionMode && briefIndex == 0 && releaseCount > 0)
             completedTasks[0] = true;
         ResetRun();
@@ -1191,12 +1190,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             surveyFeedbackPromptOpen = true;
         }
         if (completedProducerFeat)
-            CompleteProducerFeatCareerCheckpoint();
+            CompleteProducerFeatCareerCheckpoint(true);
         status = Loc("release.status.returned");
         SaveCareerProgress();
     }
 
-    private void CompleteProducerFeatCareerCheckpoint()
+    private void CompleteProducerFeatCareerCheckpoint(
+        bool announceProducerFollowUp = false)
     {
         // FEAT is only offered after UNKNOWN's first exchange has finished.
         // Older/hot-reloaded saves could preserve the FEAT release while
@@ -1215,8 +1215,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         lyrics = SuggestedLyrics();
         taskUnread = true;
         contactsUnread = true;
-        producerContactUnread = false;
         phoneNotificationWasPending = false;
+        if (announceProducerFollowUp)
+        {
+            producerContactUnread = true;
+            ShowPhoneMessagePopup(ProducerContactIndex);
+        }
         if (careerEventIndex == ProducerInviteEventIndex)
         {
             careerEventPending = false;
@@ -1300,7 +1304,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (kind == VocalTakeKind.Simulated)
             return 45;
         if (kind == VocalTakeKind.Quiet)
-            return Mathf.Clamp(ReleaseLyricScore, 42, 72);
+            // Quiet mode has a lyric guide, not a performance.  Keep the
+            // measured DNA score (normally D/near zero) instead of turning
+            // the notebook score into a fake vocal score.
+            return Mathf.Clamp(dnaScore, 0, 24);
         return Mathf.Clamp(dnaScore, 25, 100);
     }
 
@@ -1335,130 +1342,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (production != null && production.instrumentalSourceCount > 0)
             return production.total;
 
-        // Legacy unsaved backing tracks retain their imported score. Saved
-        // FEAT remixes are scored from their actual instrumental production above.
-        if (ImportedBeatScoringPolicy.TryGetFixedScore(
-                IsProducerCollabRelease(), IsPurchasedMasteredBeatRelease(),
-                ProducerCollabBeatScore, out var importedScore))
-            return importedScore;
-
-        var kickHits = CountReleasePatternHits(0);
-        var snareHits = CountReleasePatternHits(1);
-        var hatHits = CountReleasePatternHits(2);
-        var melodyHits = CountReleasePatternHits(3);
-        var bassHits = bassTrackUnlocked ? CountReleasePatternHits(4) : 0;
-        var drumHits = kickHits + snareHits + hatHits;
-
-        // No authored musical information means no Beat score. The old
-        // formula started every empty pattern at 62 (and could add a theme
-        // bonus), which made doing nothing look like a passing production.
-        if (drumHits == 0 && melodyHits == 0 && bassHits == 0)
-            return 0;
-
-        // 1. DRUM LAYERS // 25
-        // Reward enough material to establish each role, not raw click count.
-        var layerScore = Mathf.Clamp01(kickHits / 2f) * 7f +
-                         Mathf.Clamp01(snareHits / 2f) * 7f +
-                         Mathf.Clamp01(hatHits / 4f) * 7f;
-        if (kickHits > 0 && snareHits > 0 && hatHits > 0)
-            layerScore += 4f;
-
-        // 2. USABLE DENSITY // 18
-        // About 12–18 drum hits gives a readable loop. Sparse patterns grow
-        // gradually; overcrowding loses space instead of farming points.
-        float densityScore;
-        if (drumHits <= 14)
-            densityScore = drumHits / 14f * 18f;
-        else
-            densityScore = Mathf.Lerp(18f, 7f,
-                Mathf.InverseLerp(14f, 36f, drumHits));
-
-        // 3. GROOVE STRUCTURE // 28
-        // Strong anchors, a readable backbeat, and repetition across the two
-        // eight-step halves make a 16-step pattern feel intentional.
-        var structureScore = 0f;
-        if (kickHits > 0)
+        // Unsaved legacy sessions still use the same decoded-audio policy.
+        // Purchase status, producer provenance and step cells never add score.
+        if (beatSource?.clip == null) return 0;
+        var transientBeat = new MusicFileData
         {
-            if (pattern[0, 0]) structureScore += 4f;
-            if (pattern[0, 8]) structureScore += 3f;
-            if (HasReleasePatternHitOnQuarterBeat(0)) structureScore += 2f;
-        }
-        if (snareHits > 0)
-        {
-            if (pattern[1, 4]) structureScore += 5f;
-            if (pattern[1, 12]) structureScore += 5f;
-            if (!pattern[1, 4] && !pattern[1, 12]) structureScore += 1f;
-        }
-        structureScore += ReleaseDrumHalfSimilarity() * 9f;
-
-        // 4. ARRANGEMENT // 16
-        // Melody and bass are optional bonus layers. A good drum loop can
-        // still score well without them, while melody-only drafts stay low.
-        var arrangementScore = melodyHits > 0
-            ? Mathf.Min(8f, 2f + melodyHits) : 0f;
-        if (bassTrackUnlocked && bassHits > 0)
-        {
-            arrangementScore += Mathf.Min(5f, 1f + bassHits);
-            arrangementScore += ReleaseBassKickAlignment() * 3f;
-        }
-
-        // 5. LIVE TIMING // 8
-        // Keyboard performance can polish an existing loop, but can never
-        // replace its structure or create a score by itself.
-        var timingScore = rhythmHits > 0 && drumHits > 0
-            ? RhythmGroove() / 100f * 8f : 0f;
-
-        // Matching the requested sound is a small finishing bonus, awarded
-        // only after the player has built a meaningful drum foundation.
-        var themeBonus = drumHits >= 6 && beatIndex == ThemeBeatIndex() ? 3f : 0f;
-        var score = layerScore + densityScore + structureScore +
-                    arrangementScore + timingScore + themeBonus;
-
-        // Missing core drum roles imposes a ceiling. Melody or repeated hats
-        // cannot disguise the absence of the beat's foundation.
-        if (drumHits == 0) score = Mathf.Min(score, 18f);
-        else if (kickHits == 0) score = Mathf.Min(score, 42f);
-        else if (snareHits == 0) score = Mathf.Min(score, 48f);
-        else if (hatHits == 0) score = Mathf.Min(score, 58f);
-
-        return Mathf.Clamp(Mathf.RoundToInt(score), 0, 100);
-    }
-
-    private bool HasReleasePatternHitOnQuarterBeat(int track)
-    {
-        if (track < 0 || track >= pattern.GetLength(0)) return false;
-        for (var step = 0; step < Mathf.Min(16, pattern.GetLength(1)); step += 4)
-            if (pattern[track, step]) return true;
-        return false;
-    }
-
-    private float ReleaseDrumHalfSimilarity()
-    {
-        var shared = 0;
-        var union = 0;
-        for (var track = 0; track < Mathf.Min(3, pattern.GetLength(0)); track++)
-        for (var step = 0; step < 8 && step + 8 < pattern.GetLength(1); step++)
-        {
-            var first = pattern[track, step];
-            var second = pattern[track, step + 8];
-            if (first || second) union++;
-            if (first && second) shared++;
-        }
-        return union > 0 ? shared / (float)union : 0f;
-    }
-
-    private float ReleaseBassKickAlignment()
-    {
-        if (!bassTrackUnlocked || pattern.GetLength(0) <= 4) return 0f;
-        var bassHits = 0;
-        var aligned = 0;
-        for (var step = 0; step < Mathf.Min(16, pattern.GetLength(1)); step++)
-        {
-            if (!pattern[4, step]) continue;
-            bassHits++;
-            if (pattern[0, step]) aligned++;
-        }
-        return bassHits > 0 ? aligned / (float)bassHits : 0f;
+            type = MusicFileType.Beat,
+            clip = beatSource.clip,
+            bpm = beatBpms[Mathf.Clamp(beatIndex, 0, beatBpms.Length - 1)],
+            beatPattern = BuildCurrentBeatPatternData()
+        };
+        return BeatProductionScoringPolicy.Analyze(
+            new[] { transientBeat }).total;
     }
 
     private void DrawReleaseScoreMeter(Rect rect, int score, Color accentColor)
@@ -2071,13 +1966,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (producerCollabReleased)
         {
             AddReleaseComment("@808archive", CommentPersona.RapHead,
-                UsesEnglishContent()
-                    ? producerCollabSucceeded
-                        ? "You stayed on my beat and left fingerprints. Sending the split before I change my mind."
-                        : "I sent you a beat, not an opponent. Why did you spend the whole track fighting it?"
-                    : producerCollabSucceeded
-                        ? "你没被我的 Beat 甩下去，还在上面留了指纹。趁我没反悔，合作费已转。"
-                        : "我发给你的是 Beat，不是对手。你为什么整首都在跟它打架？",
+                ProducerFeatReleaseCommentText(),
                 false, SpecialEventTrace("ProducerFeat", "feat",
                     "BeginReleaseComments"));
         }
@@ -2424,6 +2313,61 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var seed = releaseGeneration * 79 + StableCommentSeed(slot.id);
         var observations = slot.topic.observations ??
                            new List<HumanObservation>();
+        if (UsesEnglishContent())
+        {
+            for (var voiceOffset = 0; voiceOffset < 8; voiceOffset++)
+            {
+                var observation = observations.Count == 0
+                    ? plan.observation
+                    : observations[(Math.Max(0,
+                        observations.IndexOf(slot.observation)) + voiceOffset) %
+                        observations.Count];
+                if (ObservationAlreadyUsed(slot.topic.id, observation?.id))
+                    continue;
+                string voiceTemplateId;
+                string voiceRawTemplate;
+                var rendered = EnglishInternetVoicePolicy.RenderTopic(
+                    slot.englishVoice ?? plan.englishVoice, slot.topic,
+                    plan.perspective, observation, seed + voiceOffset * 31,
+                    out voiceTemplateId, out voiceRawTemplate);
+                if (string.IsNullOrWhiteSpace(rendered) ||
+                    ReleaseAudienceCommentPolicy.HasRepeatedStancePrefix(
+                        rendered, true) ||
+                    !EnglishVoiceCandidateMatchesPlan(rendered, slot) ||
+                    ReleaseCommentAlreadyUsed(rendered, true))
+                    continue;
+                plan.observation = observation;
+                slot.observation = observation;
+                slot.reactionPlan = plan;
+                var trace = DiscussionTrace(slot, plan,
+                    string.IsNullOrWhiteSpace(fallbackReason)
+                        ? ReleaseCommentSourceType.DiscussionSkeleton
+                        : ReleaseCommentSourceType.DiscussionFallback,
+                    voiceTemplateId, "EnglishInternetVoiceLayer", false,
+                    !string.IsNullOrWhiteSpace(fallbackReason), fallbackReason);
+                trace.rawTemplate = voiceRawTemplate;
+                trace.filledText = rendered;
+                trace.humanObservation = observation?.observation ?? "";
+                return new DiscussionRenderOutcome
+                    { text = rendered, trace = trace };
+            }
+            // English never falls through to the neutral translated CSV
+            // skeletons. If the planned internet-voice variants are exhausted,
+            // keep the factual trace but use a behavior-only English fallback.
+            var internetFallbackTrace = DiscussionTrace(slot, plan,
+                ReleaseCommentSourceType.DiscussionFallback, "",
+                "EnglishInternetVoiceLayer", false,
+                !string.IsNullOrWhiteSpace(fallbackReason),
+                string.IsNullOrWhiteSpace(fallbackReason)
+                    ? "No unique English internet-voice rendering"
+                    : fallbackReason);
+            return new DiscussionRenderOutcome
+            {
+                text = NaturalDiscussionFallback(internetFallbackTrace,
+                    seed + 251),
+                trace = internetFallbackTrace
+            };
+        }
         // A planned perspective is immutable. Rendering may try another fact
         // or speech skeleton, but it must not manufacture stance coverage or
         // turn a casual slot into an extra analyst.
@@ -2498,17 +2442,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         PlannedAudienceComment slot, int seed, string fallbackReason = "")
     {
         string templateId;
-        var selected = FreeListenerReactionPolicy.Pick(UsesEnglishContent(),
-            seed, out templateId);
+        var rawTemplate = "";
+        var selected = UsesEnglishContent()
+            ? EnglishInternetVoicePolicy.RenderFreeListener(
+                slot?.englishVoice ?? slot?.reactionPlan?.englishVoice,
+                seed, out templateId, out rawTemplate)
+            : FreeListenerReactionPolicy.Pick(false, seed, out templateId);
+        rawTemplate = UsesEnglishContent() ? rawTemplate : selected;
         for (var offset = 0; offset < 12; offset++)
         {
             string candidateId;
-            var candidate = FreeListenerReactionPolicy.Pick(
-                UsesEnglishContent(), seed + offset, out candidateId);
-            if (!ReleaseCommentAlreadyUsed(candidate, true))
+            var candidateRaw = "";
+            var candidate = UsesEnglishContent()
+                ? EnglishInternetVoicePolicy.RenderFreeListener(
+                    slot?.englishVoice ?? slot?.reactionPlan?.englishVoice,
+                    seed + offset, out candidateId, out candidateRaw)
+                : FreeListenerReactionPolicy.Pick(false, seed + offset,
+                    out candidateId);
+            if (!ReleaseCommentAlreadyUsed(candidate, true) &&
+                (!UsesEnglishContent() ||
+                 EnglishVoiceCandidateMatchesPlan(candidate, slot)))
             {
                 selected = candidate;
                 templateId = candidateId;
+                rawTemplate = UsesEnglishContent() ? candidateRaw : candidate;
                 break;
             }
         }
@@ -2527,10 +2484,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             identity = ListenerIdentityId.RandomScroller.ToString(),
             metaphorAllowed = false,
             professionalAnalysis = false,
+            englishVoiceProfile = slot?.englishVoice?.profile.ToString() ?? "",
+            englishExpressionIntent = slot?.englishVoice?.intent.ToString() ?? "",
+            englishCommentShape = slot?.englishVoice?.shape.ToString() ?? "",
+            englishSlangToken = slot?.englishVoice?.slangToken ?? "",
+            englishEmojiCount = slot?.englishVoice?.emojiCount ?? 0,
+            trustedTimestamp = slot?.englishVoice?.trustedTimestamp ?? "",
             chosenAccount = slot?.author ?? "",
             templateId = templateId,
-            templateSource = "FreeListenerReactionPool",
-            rawTemplate = selected,
+            templateSource = UsesEnglishContent()
+                ? "EnglishInternetVoiceLayer" : "FreeListenerReactionPool",
+            rawTemplate = rawTemplate,
             filledText = selected,
             aiUsed = !string.IsNullOrWhiteSpace(fallbackReason),
             aiFailed = !string.IsNullOrWhiteSpace(fallbackReason),
@@ -2541,6 +2505,31 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             fallbackReason = fallbackReason ?? ""
         };
         return new DiscussionRenderOutcome { text = selected, trace = trace };
+    }
+
+    private bool EnglishVoiceCandidateMatchesPlan(string candidate,
+        PlannedAudienceComment slot)
+    {
+        if (string.IsNullOrWhiteSpace(candidate) ||
+            ReleaseAudienceCommentPolicy
+                .LooksLikeMeaninglessEnglishNounNumber(candidate))
+            return false;
+        var voice = slot?.englishVoice ?? slot?.reactionPlan?.englishVoice;
+        var slangCount = ReleaseAudienceCommentPolicy.EnglishSlangCount(
+            candidate);
+        if (slangCount > 2 || voice?.allowSlang != true && slangCount > 0)
+            return false;
+        if (ReleaseAudienceCommentPolicy.EmojiCount(candidate) !=
+            (voice?.emojiCount ?? 0))
+            return false;
+        if (!ReleaseAudienceCommentPolicy.UsesOnlyTrustedTimestamp(candidate,
+                voice?.allowTimestamp == true ? voice.trustedTimestamp : ""))
+            return false;
+        if (!ReleaseAudienceCommentPolicy.FitsLengthBand(candidate,
+                slot?.lengthBand ?? ReleaseAudienceLengthBand.Short, true))
+            return false;
+        return !ReleaseAudienceCommentPolicy.IsHighGenericnessEnglish(candidate) ||
+               EnglishGenericCommentBudgetAvailable();
     }
 
     private bool ObservationAlreadyUsed(string topicId, string observationId)
@@ -2589,6 +2578,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             professionalAnalysis = (plan?.reactionType ??
                 slot?.discussionReaction ?? ReactionType.Curious) ==
                 ReactionType.Analytical,
+            englishVoiceProfile = slot?.englishVoice?.profile.ToString() ?? "",
+            englishExpressionIntent = slot?.englishVoice?.intent.ToString() ?? "",
+            englishCommentShape = slot?.englishVoice?.shape.ToString() ?? "",
+            englishSlangToken = slot?.englishVoice?.slangToken ?? "",
+            englishEmojiCount = slot?.englishVoice?.emojiCount ?? 0,
+            trustedTimestamp = slot?.englishVoice?.trustedTimestamp ?? "",
             chosenAccount = slot?.author ?? "",
             observationId = observation?.id ?? "",
             humanObservation = observation?.observation ?? "",
@@ -2674,21 +2669,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string NaturalDiscussionFallback(ReleaseCommentTrace trace,
         int seed)
     {
-        var pool = UsesEnglishContent() ? new[]
+        if (UsesEnglishContent())
         {
-            "wait I need another listen",
-            "I went back once already",
-            "that part gets another play",
-            "did not catch it until replay",
-            "I almost scrolled past but stayed",
-            "hold on run that back",
-            "the second listen changed it",
-            "I am still thinking about that part",
-            "not sure yet but I did not leave",
-            "one more listen before I decide",
-            "that came through better the second time",
-            "I stopped scrolling right there"
-        } : new[]
+            for (var offset = 0; offset < 24; offset++)
+            {
+                string templateId;
+                var candidate = EnglishInternetVoicePolicy.RenderFallback(
+                    seed + offset, out templateId);
+                if (!ReleaseCommentAlreadyUsed(candidate, true) &&
+                    !HasOverlappingDiscussionFact(trace, candidate))
+                    return candidate;
+            }
+            return "one more listen";
+        }
+        var pool = new[]
         {
             "等等 我再听一次",
             "我已经倒回去一遍了",
@@ -2711,8 +2705,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 !HasOverlappingDiscussionFact(trace, candidate))
                 return candidate;
         }
-        return UsesEnglishContent() ? "run that part back"
-            : "这里再来一遍";
+        return "这里再来一遍";
     }
 
     private enum ReleaseCommentFocus
@@ -3855,11 +3848,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var values = new[]
         {
-            production.rhythm / 25f,
-            production.compatibility / 20f,
-            production.arrangement / 20f,
+            production.rhythm / 30f,
+            production.patternStructure / 25f,
+            production.arrangement / 15f,
             production.soundDesign / 15f,
-            production.technical / 20f
+            production.technical / 10f,
+            production.compatibility / 5f
         };
         var selected = 0;
         for (var index = 1; index < values.Length; index++)
@@ -3871,31 +3865,35 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (praise)
             {
                 if (selected == 0) return "The instrumental groove has a clear center. Keep it.";
-                if (selected == 1) return "The instrumental layers agree on tempo instead of fighting for it.";
+                if (selected == 1) return "The pattern repeats with intent and changes without losing its shape.";
                 if (selected == 2) return "Every non-vocal layer has a job. The arrangement reads clearly.";
                 if (selected == 3) return "The sound palette has an identity without borrowing one from the vocal.";
-                return "The instrumental bus is loud, clean, and still has room to move.";
+                if (selected == 4) return "The instrumental bus is loud, clean, and still has room to move.";
+                return "The instrumental layers agree on tempo instead of fighting for it.";
             }
             if (selected == 0) return "The instrumental has sounds, but no rhythmic center.";
-            if (selected == 1) return "The non-vocal layers are fighting over tempo and energy.";
+            if (selected == 1) return "The pattern changes, but it never establishes a motif worth changing.";
             if (selected == 2) return "Too many instrumental layers are occupying the same job.";
             if (selected == 3) return "The sounds work separately, but the beat has no identity yet.";
-            return "The instrumental bus is losing points to loudness, clipping, or flat dynamics.";
+            if (selected == 4) return "The instrumental bus is losing points to loudness, clipping, or flat dynamics.";
+            return "The non-vocal layers are fighting over tempo and energy.";
         }
 
         if (praise)
         {
             if (selected == 0) return "伴奏的律动重心很清楚，这个可以留。";
-            if (selected == 1) return "非人声素材的速度和能量是对得上的。";
+            if (selected == 1) return "Pattern有明确母题，变化以后仍然听得出原来的形状。";
             if (selected == 2) return "每个非人声层都有自己的工作，编排很清楚。";
             if (selected == 3) return "这套音色不用靠人声，也已经有自己的辨识度。";
-            return "伴奏总线够响、够干净，同时还留着动态。";
+            if (selected == 4) return "伴奏总线够响、够干净，同时还留着动态。";
+            return "非人声素材的速度和能量是对得上的。";
         }
         if (selected == 0) return "伴奏里有声音，但还没有明确的节奏重心。";
-        if (selected == 1) return "非人声素材正在争抢速度和能量。";
+        if (selected == 1) return "Pattern一直在变，但还没先建立一个能被听懂的母题。";
         if (selected == 2) return "太多伴奏层在做同一件事，编排挤在一起了。";
         if (selected == 3) return "这些声音单独能用，但组合起来还没有身份。";
-        return "伴奏总线在响度、削波或动态上丢分了。";
+        if (selected == 4) return "伴奏总线在响度、削波或动态上丢分了。";
+        return "非人声素材正在争抢速度和能量。";
     }
 
     private int CountReleasePatternHits(int track)
@@ -3918,19 +3916,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (production != null && production.instrumentalSourceCount > 0)
             return UsesEnglishContent()
                 ? $"instrumental-only analysis from {production.instrumentalSourceCount} non-vocal source(s): " +
-                  $"rhythm {production.rhythm}/25, compatibility {production.compatibility}/20, " +
-                  $"arrangement {production.arrangement}/20, sound design {production.soundDesign}/15, " +
-                  $"technical {production.technical}/20; BEAT total {production.total}/100; " +
+                  $"groove {production.rhythm}/30, pattern structure {production.patternStructure}/25, " +
+                  $"arrangement {production.arrangement}/15, sound design {production.soundDesign}/15, " +
+                  $"technical {production.technical}/10, compatibility {production.compatibility}/5; " +
+                  $"hidden randomness {production.randomnessScore:0.00}; BEAT total {production.total}/100; " +
                   "vocal and adlib excluded"
                 : $"基于 {production.instrumentalSourceCount} 个非人声素材的独立分析：" +
-                  $"节奏 {production.rhythm}/25，兼容 {production.compatibility}/20，" +
-                  $"编排 {production.arrangement}/20，音色 {production.soundDesign}/15，" +
-                  $"技术 {production.technical}/20；BEAT 总分 {production.total}/100；" +
+                  $"律动 {production.rhythm}/30，Pattern结构 {production.patternStructure}/25，" +
+                  $"编排 {production.arrangement}/15，音色 {production.soundDesign}/15，" +
+                  $"技术 {production.technical}/10，兼容 {production.compatibility}/5；" +
+                  $"内部随机度 {production.randomnessScore:0.00}；BEAT 总分 {production.total}/100；" +
                   "人声与 Adlib 不参与";
         if (IsPurchasedMasteredBeatRelease())
             return UsesEnglishContent()
-                ? $"licensed store beat; mastered, locked, and not scored from the player's empty step pattern; verified production score {ImportedBeatScoringPolicy.StoreMasteredBeatScore}"
-                : $"商店购买的完整成品伴奏；锁定且不按玩家空白鼓点格评分；制作分固定为 {ImportedBeatScoringPolicy.StoreMasteredBeatScore}";
+                ? "licensed store beat; decoded audio could not be analyzed, so no purchase or mastered-status bonus was awarded"
+                : "商店购买的完整成品伴奏无法完成音频分析，因此不因购买或母带状态获得额外分数";
 
         var kickHits = CountReleasePatternHits(0);
         var snareHits = CountReleasePatternHits(1);
@@ -4228,6 +4228,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 comment = NaturalDiscussionFallback(trace,
                     StableCommentSeed(author) + liveComments.Count + 17);
             }
+            if (UsesEnglishContent() &&
+                (ReleaseAudienceCommentPolicy
+                     .LooksLikeMeaninglessEnglishNounNumber(comment) ||
+                 ReleaseAudienceCommentPolicy.EnglishSlangCount(comment) > 2 ||
+                 ReleaseAudienceCommentPolicy.EmojiCount(comment) > 2 ||
+                 ReleaseAudienceCommentPolicy.IsHighGenericnessEnglish(comment) &&
+                 !EnglishGenericCommentBudgetAvailable()))
+            {
+                trace.sourceType = ReleaseCommentSourceType.DiscussionFallback;
+                trace.fallbackReason = AppendTraceReason(trace.fallbackReason,
+                    "English internet-voice validation failed");
+                trace.fallbackUsed = true;
+                trace.fallbackSource = "EnglishInternetVoiceLayer";
+                comment = NaturalDiscussionFallback(trace,
+                    StableCommentSeed(author) + liveComments.Count + 23);
+            }
             if (ReleaseCommentAlreadyUsed(comment, true) ||
                 HasOverlappingDiscussionFact(trace, comment))
             {
@@ -4324,6 +4340,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private static string AppendTraceReason(string current, string next) =>
         string.IsNullOrWhiteSpace(current) ? next : current + "; " + next;
+
+    private bool EnglishGenericCommentBudgetAvailable()
+    {
+        var maximum = Mathf.Max(1,
+            Mathf.FloorToInt(releaseCommentTarget * .30f));
+        var used = liveComments.Count(
+            ReleaseAudienceCommentPolicy.IsHighGenericnessEnglish);
+        return used < maximum;
+    }
 
     private ReleaseCommentTrace SpecialEventTrace(string eventName,
         string occupiedFamily, string templateSource)
@@ -4483,6 +4508,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             .Append(TraceBool(trace.metaphorAllowed))
             .Append("\n\nProfessionalAnalysis:\n")
             .Append(TraceBool(trace.professionalAnalysis))
+            .Append("\n\nEnglishVoiceProfile:\n")
+            .Append(TraceValue(trace.englishVoiceProfile))
+            .Append("\n\nEnglishExpressionIntent:\n")
+            .Append(TraceValue(trace.englishExpressionIntent))
+            .Append("\n\nEnglishCommentShape:\n")
+            .Append(TraceValue(trace.englishCommentShape))
+            .Append("\n\nEnglishSlangToken:\n")
+            .Append(TraceValue(trace.englishSlangToken))
+            .Append("\n\nEnglishEmojiCount:\n")
+            .Append(trace.englishEmojiCount)
+            .Append("\n\nTrustedTimestamp:\n")
+            .Append(TraceValue(trace.trustedTimestamp))
             .Append("\n\nAccount:\n").Append(TraceValue(trace.chosenAccount))
             .Append("\n\nHumanObservation:\n")
             .Append(TraceValue(HumanObservationForTrace(trace)))
@@ -5086,6 +5123,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         public ReactionType discussionReaction;
         public HumanObservation observation;
         public CommentReaction reactionPlan;
+        public EnglishInternetVoicePlan englishVoice;
     }
 
     private IEnumerator GenerateAiComments(int generation)
@@ -5227,7 +5265,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 string.IsNullOrWhiteSpace(failureReason))
                 failureReason = "AI output did not match reaction id/account";
             else if (!string.IsNullOrWhiteSpace(comment) &&
-                     !GeneratedTextMatchesLanguage(comment, englishMode))
+                     !GeneratedAudienceTextMatchesLanguage(comment,
+                         englishMode))
                 failureReason = "AI output language mismatch";
             else if (!string.IsNullOrWhiteSpace(comment) &&
                      !IsNaturalAudienceComment(comment))
@@ -5236,6 +5275,28 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                      ReleaseAudienceCommentPolicy.HasRepeatedStancePrefix(
                          comment, englishMode))
                 failureReason = "AI output repeated a stance/replay prefix";
+            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
+                     ReleaseAudienceCommentPolicy
+                         .LooksLikeMeaninglessEnglishNounNumber(comment))
+                failureReason = "AI output used a meaningless noun-number phrase";
+            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
+                     !ReleaseAudienceCommentPolicy.UsesOnlyTrustedTimestamp(
+                         comment, slot.englishVoice?.allowTimestamp == true
+                             ? slot.englishVoice.trustedTimestamp : ""))
+                failureReason = "AI output invented a timestamp";
+            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
+                     (ReleaseAudienceCommentPolicy.EnglishSlangCount(comment) > 2 ||
+                      slot.englishVoice?.allowSlang != true &&
+                      ReleaseAudienceCommentPolicy.EnglishSlangCount(comment) > 0))
+                failureReason = "AI output exceeded the slang plan";
+            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
+                     ReleaseAudienceCommentPolicy.EmojiCount(comment) !=
+                     (slot.englishVoice?.emojiCount ?? 0))
+                failureReason = "AI output exceeded the emoji plan";
+            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
+                     ReleaseAudienceCommentPolicy.IsHighGenericnessEnglish(
+                         comment) && !EnglishGenericCommentBudgetAvailable())
+                failureReason = "AI output exceeded the generic-comment budget";
             else if (!string.IsNullOrWhiteSpace(comment) &&
                      slot.reactionPlan != null &&
                      !slot.reactionPlan.metaphorAllowed &&
@@ -5374,6 +5435,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             reserved.Add(author);
             if (!TryGetCommentPersona(author, out var persona))
                 persona = CommentPersona.Casual;
+            var englishVoice = UsesEnglishContent()
+                ? EnglishInternetVoicePolicy.Plan(author,
+                    CommenterPreferencePolicy.IdentityFor(author,
+                        plan.identity), plan.perspective, plan.topic,
+                    startIndex + index, seed + (startIndex + index) * 23)
+                : null;
+            if (englishVoice != null)
+            {
+                plan.englishVoice = englishVoice;
+                plan.lengthBand = EnglishInternetVoicePolicy.LengthBand(
+                    englishVoice);
+            }
             result.Add(new PlannedAudienceComment
             {
                 planInstanceId = plan.planInstanceId,
@@ -5399,7 +5472,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 perspective = plan.perspective,
                 discussionReaction = plan.reactionType,
                 observation = plan.observation,
-                reactionPlan = plan
+                reactionPlan = plan,
+                englishVoice = englishVoice
             });
         }
         return result;
@@ -5673,7 +5747,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             perception.AddContextTag("mix_balance");
         }
         if (master?.beatProduction != null &&
-            master.beatProduction.arrangement >= 70)
+            master.beatProduction.arrangement >= 11)
         {
             perception.AddContextTag("arrangement_good");
             perception.AddContextTag("arrangement");
@@ -5834,7 +5908,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             builder.Append("- Several people may discuss the same topic. Let their stances differ instead of forcing topic coverage.\n");
             builder.Append("- Never mention games, players, tasks, assignments, briefs, requirements, keywords, scores, prompts, or objectives.\n");
             builder.Append("- Never invent lyrics, timestamps, people, events, or technical causes. Quote a lyric only when it appears verbatim in that reaction's TOPIC or EVIDENCE.\n");
-            builder.Append("- Sound like a person leaving a short comment, not a critic explaining a category.\n");
+            builder.Append("- Sound like a real reply section, not corrected classroom English: lowercase, fragments, compressed grammar, and reaction-first wording are welcome.\n");
+            builder.Append("- Never output a meaningless noun plus a number such as 'music 2'. A timestamp is allowed only when TRUSTED TIMESTAMP supplies that exact value.\n");
+            builder.Append("- Use at most two slang tokens. Use only: ngl, tho, fr, nah, bro, yall, kinda, lowkey, idk, rn. Obey the planned slang and emoji allowances exactly.\n");
+            builder.Append("- Avoid generic filler such as 'I like this one', 'interesting', 'not really for me', or 'this is pretty good'. Prefer behavior, surprise, hesitation, or one concrete audible fact.\n");
         }
         else
         {
@@ -5858,6 +5935,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                         ? "Leave a low-information casual reaction only: keep listening, scroll away, replay, confusion, ordinary like/dislike, or a passing remark. Do not mention a topic, gene, evidence, production detail, metaphor, or cause."
                         : "只留一句低信息口语：继续听、划走、重播、困惑、普通喜欢/不喜欢或随手留言。不要提话题、基因、证据、制作细节、比喻或原因。")
                     .Append('\n');
+                if (englishMode)
+                    AppendEnglishInternetVoicePrompt(builder, slot);
                 continue;
             }
             builder.Append(slot.id).Append(" | ").Append(slot.author).Append('\n')
@@ -5888,6 +5967,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 .Append(slot.commentStyle).Append("; ")
                 .Append(StylePrompt(slot.identity, englishMode)).Append("; ")
                 .Append(LengthPrompt(slot.lengthBand, englishMode)).Append('\n');
+            if (englishMode)
+                AppendEnglishInternetVoicePrompt(builder, slot);
         }
         builder.Append(englishMode
             ? "Output exactly one line per reaction as <the exact reaction id>|@account|comment. Copy each listed reaction id and account exactly. No extra text."
@@ -6009,12 +6090,41 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         bool englishMode)
     {
         if (englishMode)
-            return band == ReleaseAudienceLengthBand.Short ? "2-7 words" :
-                band == ReleaseAudienceLengthBand.Medium ? "8-15 words" :
-                "16-30 words";
+            return band == ReleaseAudienceLengthBand.Micro ? "1-4 words" :
+                band == ReleaseAudienceLengthBand.Short ? "3-9 words" :
+                band == ReleaseAudienceLengthBand.Medium ? "7-16 words" :
+                "12-28 words";
+        if (band == ReleaseAudienceLengthBand.Micro) return "1-4个字";
         return band == ReleaseAudienceLengthBand.Short ? "2-7个字" :
             band == ReleaseAudienceLengthBand.Medium ? "8-15个字" :
             "16-30个字";
+    }
+
+    private static void AppendEnglishInternetVoicePrompt(
+        StringBuilder builder, PlannedAudienceComment slot)
+    {
+        var voice = slot?.englishVoice;
+        if (voice == null) return;
+        builder.Append("INTERNET VOICE: profile=").Append(voice.profile)
+            .Append("; intent=").Append(voice.intent)
+            .Append("; shape=").Append(voice.shape).Append('\n')
+            .Append("SLANG: ")
+            .Append(voice.allowSlang ? "allowed; preferred token=" +
+                voice.slangToken : "none").Append('\n')
+            .Append("EMOJI: exactly ").Append(voice.emojiCount)
+            .Append(voice.emojiCount > 0 ? " from " + voice.emoji : "")
+            .Append('\n')
+            .Append("TRUSTED TIMESTAMP: ")
+            .Append(voice.allowTimestamp ? voice.trustedTimestamp : "none")
+            .Append('\n')
+            .Append("SOCIAL AGREEMENT: ")
+            .Append(voice.socialAgreement
+                ? "yes; react like a brief agreement with another listener and add no new song fact"
+                : "no")
+            .Append('\n')
+            .Append("UPPERCASE EMPHASIS: ")
+            .Append(voice.uppercaseEmphasis ? "one short fragment allowed" : "none")
+            .Append('\n');
     }
 
     private static string PurposePromptInstruction(
@@ -6357,6 +6467,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return cjkCharacters >= 4;
     }
 
+    private static bool GeneratedAudienceTextMatchesLanguage(string value,
+        bool englishMode)
+    {
+        if (!englishMode) return GeneratedTextMatchesLanguage(value, false);
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var latinLetters = 0;
+        foreach (var character in value)
+        {
+            if (character >= 0x3400 && character <= 0x9fff)
+                return false;
+            if (character >= 'A' && character <= 'Z' ||
+                character >= 'a' && character <= 'z')
+                latinLetters++;
+        }
+        // Micro reactions such as "nah" and "wait", plus planned emoji-only
+        // reactions, are intentional English-feed shapes.
+        return latinLetters >= 2 ||
+               ReleaseAudienceCommentPolicy.EmojiCount(value) > 0;
+    }
+
     // ──────────────────────────────────────────────
     //  Release generation & scoring  (lines 14549 – 14741)
     // ──────────────────────────────────────────────
@@ -6364,6 +6494,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private TaskReleaseReadiness TaskReleaseReadinessFor(MusicFileData master)
     {
         if (!IsTaskReleaseRoute()) return TaskReleaseReadiness.Ready;
+        // FEAT is an assigned-beat delivery, not a lyric/performance task.
+        // The selected master is validated separately by provenance below.
+        if (producerCollabActive) return TaskReleaseReadiness.Ready;
 
         bool hasTaskLyrics;
         bool hasTaskRecording;
@@ -6515,7 +6648,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // --- Vocal contribution ---
         // Delivery metrics update live. The final phonetic rhyme analysis is
         // applied only after the full local transcript is ready. Task meaning
-        // is evaluated separately from the complete transcript below.
+        // is evaluated from the completed lyric draft saved with the take.
         var recordingContribution = Mathf.Max(0, ReleaseRecordingScore()) * .45f;
 
         // Longer lyrics still help, but the ceiling is lower and it takes
@@ -6570,11 +6703,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseTaskRelevanceScore = -1;
         if (ScoresStandardTaskTheme())
         {
-            releaseTaskRelevanceScore = TaskLyricRelevancePolicy.Score(
-                briefIndex, evaluatedLyrics);
-            rating = Mathf.Clamp(TaskLyricRelevancePolicy.ApplyToTaskRating(
-                rating, releaseTaskRelevanceScore), 20, 100);
+            // Relevance is the completed lyric-writing result.  Do not let a
+            // guided/quiet transcript manufacture a new score at release.
+            releaseTaskRelevanceScore = ReleaseCompletedLyricRelevanceScore(
+                alchemyMix, releaseDraft);
+            if (releaseTaskRelevanceScore >= 0)
+                rating = Mathf.Clamp(TaskLyricRelevancePolicy.ApplyToTaskRating(
+                    rating, releaseTaskRelevanceScore), 20, 100);
         }
+
+        // A low measured vocal performance must remain visible in the final
+        // grade.  Beat, mix and writing can lift a song, but they cannot turn
+        // an objectively D-level delivery into an A release.
+        rating = ApplyVocalPerformanceCeiling(rating, ReleaseRecordingScore());
 
         // Chaos is a production-quality signal, not a sentiment signal. Keep
         // the audience free to call a bad master fascinating, funny, or
@@ -6590,7 +6731,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseChaosSpike = false;
         releaseChaosBonusPlays = 0;
         plays = ReleaseEconomyPolicy.BaseReleasePlays(rating, briefIndex, fans);
-        if (gearEquipped[0]) plays = Mathf.RoundToInt(plays * 1.08f);
+        plays = ApplyReleaseGearPlayBonus(plays);
         var chaosSpikeChance = ReleaseEconomyPolicy.ChaosSpikeChance(
             fans, currentReleaseMixChaos);
         if (chaosSpikeChance > 0f && UnityEngine.Random.value < chaosSpikeChance)
@@ -6626,7 +6767,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             PrepareFirstReleasePhoneReview();
         }
         releaseIncome = ReleaseEconomyPolicy.Income(plays);
-        if (gearEquipped[1]) releaseIncome = Mathf.RoundToInt(releaseIncome * 1.12f);
+        releaseIncome = ApplyReleaseGearIncomeBonus(releaseIncome);
         // Release revenue and the opening contract reward are separate money
         // events. The result screen shows only performance-derived revenue;
         // the authored contract reward is paid after the boss phone exchange.
@@ -6638,14 +6779,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // roll the story back to the collaboration offer.
         if (producerCollabReleased)
             producerFeatStoryComplete = true;
-        producerCollabSucceeded = producerCollabReleased &&
-                                  rating >= 58;
+        // Submission already proves the assigned Beat is present. Lyrics,
+        // recording, SFX and grade are optional for this collaboration.
+        producerCollabSucceeded = producerCollabReleased;
+        producerCollabUsedSfx = producerCollabReleased &&
+                                MusicFileUsesSfx(alchemyMix);
         if (producerCollabReleased)
         {
-            releaseFanGain += producerCollabSucceeded ? 12 : 2;
-            releaseLabelGain += producerCollabSucceeded ? 3 : 0;
-            if (producerCollabSucceeded) releaseIncome += 120;
+            releaseFanGain += 12;
+            releaseLabelGain += 3;
+            releaseIncome += 120;
             producerCollabActive = false;
+            studioTaskAccepted = false;
         }
         cash += releaseIncome;
         fans += releaseFanGain;
@@ -6742,6 +6887,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return true;
     }
 
+    private int ApplyReleaseGearPlayBonus(int basePlays)
+    {
+        return gearEquipped.Length > 0 && gearEquipped[0]
+            ? Mathf.RoundToInt(basePlays * 1.08f) : basePlays;
+    }
+
+    private int ApplyReleaseGearIncomeBonus(int baseIncome)
+    {
+        return gearEquipped.Length > 1 && gearEquipped[1]
+            ? Mathf.RoundToInt(baseIncome * 1.12f) : baseIncome;
+    }
+
     private bool ScoresStandardTaskTheme()
     {
         return releaseRouteSelection == 0 &&
@@ -6750,6 +6907,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                !producerCollabActive &&
                !producerCollabReleased &&
                briefIndex != 4;
+    }
+
+    private static int ApplyVocalPerformanceCeiling(int score,
+        int vocalScore)
+    {
+        if (vocalScore < 0) return score;
+        if (vocalScore < 35) return Mathf.Min(score, 57);
+        if (vocalScore < 58) return Mathf.Min(score, 74);
+        if (vocalScore < 75) return Mathf.Min(score, 87);
+        return score;
     }
 
     private int CalculateReleaseControversyScore()
@@ -6896,6 +7063,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (briefIndex == 2 && firstCompletion)
         {
+            // The boss judges DREAM from the submitted master's actual Trap
+            // DNA. Contract payment is handled by the phone review, separate
+            // from this release's audience-derived income.
+            PrepareDreamReview(SelectedReleaseMusicFile());
             // DREAM opens the underground arena. The HEARTBREAK listener is
             // held until the player actually finishes that Diss battle.
             dissContactNew = true;
@@ -7483,8 +7654,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string CurrentBriefMood()
     {
         if (producerCollabActive || producerCollabReleased)
-            return SettingsText("由主题词和上一句自然决定",
-                "DEFINED BY THE THEME WORD AND PREVIOUS LINE");
+            return SettingsText("自由制作 · 只校验指定 Beat",
+                "OPEN DIRECTION · ASSIGNED BEAT ONLY");
         if (specialDissActive)
             return SettingsText("节目效果 / 有律师在场",
                 "SHOW BUSINESS / LAWYER PRESENT");
@@ -7497,8 +7668,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (producerCollabActive || producerCollabReleased)
             return SettingsText(
-                "输入一个词确认主题；第二、三句自动续写，你只填最后一个词。",
-                "ENTER ONE WORD TO SET THE THEME; LINES 02 AND 03 CONTINUE AUTOMATICALLY, AND YOU FILL ONLY THE FINAL WORD.");
+                "使用指定的 Basement Chrome Beat 制作并提交成品；歌词、录音、音效和等级均不作要求。",
+                "CREATE AND SUBMIT A MASTER USING THE ASSIGNED BASEMENT CHROME BEAT; LYRICS, RECORDING, SFX, AND GRADE ARE OPTIONAL.");
         if (specialDissActive)
             return SettingsText(
                 $"使用节目组 Beat，根据档案回击 {DissOpponent}。",
@@ -7650,7 +7821,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         specialDissActive = false;
         dissOpponentProfilePrepared = false;
-        status = anonymousContactUnread
+        status = dreamReviewUnread
+            ? SettingsText("手机正在震动 · 老板发来了 DREAM 结算",
+                "PHONE BUZZING // DREAM REVIEW FROM THE BOSS")
+            : anonymousContactUnread
             ? SettingsText("手机正在震动 · 一个陌生号码点评了你的新歌",
                 "PHONE BUZZING // AN UNKNOWN NUMBER COMMENTED ON YOUR TRACK")
             : listenerContactNew

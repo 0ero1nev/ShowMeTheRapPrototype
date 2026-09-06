@@ -20,8 +20,9 @@ public sealed partial class ShowMeTheRapDemo
         // Keep the actual archive filename intact, including its extension.
         // A custom renamed file must not be relabelled as the stock beat.
         var title = file.displayName == ProducerFeatBeatFileName ? " · " + ProducerFeatBeatChineseName : "";
-        studioToast = SettingsText($"Beat 已加入档案{title}\n{file.displayName}\n位置：Mixer / BEAT",
-            $"BEAT ADDED TO ARCHIVE{title}\n{file.displayName}\nLOCATION: MIXER / BEAT");
+        studioToast = SettingsText(
+            $"Beat 已加入档案{title}\n{file.displayName}\n新设备：音效器 · 音效商店已解锁\n桌面新增：可拖动音效器 · Beat 位于 Mixer",
+            $"BEAT ADDED TO ARCHIVE{title}\n{file.displayName}\nNEW DEVICE: SFX SAMPLER · SFX STORE UNLOCKED\nON DESK: DRAGGABLE SFX SAMPLER · BEAT IN MIXER");
         studioToastUntil = Time.unscaledTime + 6f;
         status = studioToast;
     }
@@ -74,7 +75,59 @@ public sealed partial class ShowMeTheRapDemo
     private string ProducerFeatMissingBeatMessage()
     {
         return SettingsText(
-            "无法提交：成品未包含 FEAT 任务 Beat。请在 Mixer 加入 BASEMENT CHROME 后重新混音；二次混音也可以。",
-            "CANNOT SUBMIT: FEAT TASK BEAT MISSING. ADD BASEMENT CHROME IN THE MIXER AND REMIX. NESTED MIXES COUNT.");
+            "无法提交：成品未包含 FEAT 任务 Beat。只需在 Mixer 使用 BASEMENT CHROME 并保存成品；无需歌词或录音，二次混音也可以。",
+            "CANNOT SUBMIT: FEAT TASK BEAT MISSING. USE BASEMENT CHROME IN THE MIXER AND SAVE A MASTER. LYRICS AND RECORDING ARE OPTIONAL; NESTED MIXES COUNT.");
+    }
+
+    private bool MusicFileUsesSfx(MusicFileData master)
+    {
+        if (master == null) return false;
+        var pending = new Stack<MusicFileData>();
+        var visited = new HashSet<string>();
+        pending.Push(master);
+        while (pending.Count > 0)
+        {
+            var file = pending.Pop();
+            if (file == null) continue;
+            var identity = string.IsNullOrWhiteSpace(file.id)
+                ? file.GetHashCode().ToString() : file.id;
+            if (!visited.Add(identity)) continue;
+            if (file.type == MusicFileType.SFX ||
+                file.tags != null && file.tags.Contains("inserted-sfx"))
+                return true;
+            if (file.parentIds != null)
+                foreach (var id in file.parentIds)
+                    pending.Push(FindMusicFile(id));
+            if (file.sourceFileIds != null)
+                foreach (var id in file.sourceFileIds)
+                    pending.Push(FindMusicFile(id));
+        }
+        return false;
+    }
+
+    private string ProducerFeatReleaseCommentText()
+    {
+        if (!producerCollabSucceeded)
+            return SettingsText(
+                "我发给你的是 Beat，不是对手。\n\n你为什么整首都在跟它打架？",
+                "I SENT YOU A BEAT, NOT AN OPPONENT.\n\nWHY DID YOU SPEND THE WHOLE TRACK FIGHTING IT?");
+        if (producerCollabUsedSfx)
+            return SettingsText(
+                "你没被我的 Beat 甩下去。\n\n而且那个声音放得不错。\n至少你没把我给你的东西当玩具。\n\n趁我没反悔，合作费已转。",
+                "YOU STAYED ON MY BEAT.\n\nAND THAT SOUND LANDED WELL.\nAT LEAST YOU DIDN'T TREAT WHAT I GAVE YOU LIKE A TOY.\n\nSENDING THE SPLIT BEFORE I CHANGE MY MIND.");
+        return SettingsText(
+            "你用了我给的 Beat，版本收到了。\n\n合作费已转。",
+            "YOU USED THE BEAT I SENT. MASTER RECEIVED.\n\nTHE COLLAB FEE IS ON ITS WAY.");
+    }
+
+    private string ProducerFeatFollowUpText()
+    {
+        if (producerCollabUsedSfx)
+            return SettingsText(
+                "成品听完了。\n\nBasement Chrome 还在，你放的那个声音也没抢戏。\n\n合作费已经转了。下次有合适的 Beat，我再找你。",
+                "HEARD THE MASTER.\n\nBASEMENT CHROME IS STILL INTACT, AND THAT SOUND DIDN'T GET IN THE WAY.\n\nTHE COLLAB FEE IS PAID. I'LL CALL WHEN I HAVE ANOTHER BEAT FOR YOU.");
+        return SettingsText(
+            "成品听完了。\n\nBeat 没弄丢，版本我收了。\n\n合作费已经转了。下次有合适的 Beat，我再找你。",
+            "HEARD THE MASTER.\n\nYOU KEPT THE BEAT INTACT. I'VE GOT THE VERSION.\n\nTHE COLLAB FEE IS PAID. I'LL CALL WHEN I HAVE ANOTHER BEAT FOR YOU.");
     }
 }

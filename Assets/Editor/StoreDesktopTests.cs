@@ -19,6 +19,7 @@ public sealed class StoreDesktopTests
         host.SetActive(false);
         demo = host.AddComponent<ShowMeTheRapDemo>();
         Set("suppressCareerSaveForTitleReload", true);
+        Set("sfxSamplerUnlocked", true);
     }
 
     [TearDown]
@@ -37,6 +38,10 @@ public sealed class StoreDesktopTests
         (T)typeof(ShowMeTheRapDemo).GetMethod(name, Private)
             .Invoke(demo, args);
 
+    private void Call(string name, params object[] args) =>
+        typeof(ShowMeTheRapDemo).GetMethod(name, Private)
+            .Invoke(demo, args);
+
     [Test]
     public void ChapterOneShelfContainsOnlyAvailableUniqueProducts()
     {
@@ -45,7 +50,8 @@ public sealed class StoreDesktopTests
         CollectionAssert.AreEqual(new[]
         {
             32, 34, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-            36, 37, 38, 46
+            36, 37, 38, 46, 53, 54, 55, 56, 57,
+            58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68
         }, Call<List<int>>("BuildStoreCatalogItems"));
     }
 
@@ -56,7 +62,7 @@ public sealed class StoreDesktopTests
 
         CollectionAssert.AreEqual(new[]
             { 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-              39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 50 },
+              39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 50, 51, 52 },
             Call<List<int>>("BuildStoreCatalogItems"));
     }
 
@@ -79,6 +85,23 @@ public sealed class StoreDesktopTests
         Assert.AreEqual(catalog.xMin, advertisement.xMin);
         Assert.AreEqual(preview.xMax, advertisement.xMax);
         Assert.Less(advertisement.yMax, status.yMin);
+    }
+
+    [Test]
+    public void ProductCardTextRowsDoNotOverlap()
+    {
+        var card = new Rect(0f, 0f, 244f * 1180f / 1600f,
+            251f * 708f / 900f);
+        var cover = Call<Rect>("StoreDesktopProductCoverRect", card);
+        var name = Call<Rect>("StoreDesktopProductNameRect", card);
+        var meta = Call<Rect>("StoreDesktopProductMetaRect", card);
+        var price = Call<Rect>("StoreDesktopProductPriceRect", card);
+
+        Assert.Less(cover.yMax, name.yMin);
+        Assert.Less(name.yMax, meta.yMin);
+        Assert.Less(meta.yMax, price.yMin);
+        Assert.LessOrEqual(price.yMax, card.yMax);
+        Assert.That(name.height, Is.GreaterThanOrEqualTo(40f));
     }
 
     [Test]
@@ -116,7 +139,7 @@ public sealed class StoreDesktopTests
         Assert.Contains(grumpyCatVocalizer, catalog);
         Assert.AreEqual(5,
             Call<int>("StoreDesktopItemCategory", catVocalizer));
-        Assert.AreEqual(4,
+        Assert.AreEqual(5,
             Call<int>("StoreDesktopCategoryCount", catalog, 5));
         foreach (var index in new[] { catVocalizer, grumpyCatVocalizer })
         {
@@ -127,9 +150,31 @@ public sealed class StoreDesktopTests
         }
         Assert.That(Call<AudioClip>("LoadStoreDesktopPreviewClip",
             grumpyCatVocalizer).length, Is.GreaterThan(2f));
-        Assert.AreEqual(53, Get<bool[]>("storePurchased").Length);
+        Assert.AreEqual(69, Get<bool[]>("storePurchased").Length);
         Assert.AreEqual(120, Get<int[]>("storePrices")[catVocalizer]);
         Assert.AreEqual(140, Get<int[]>("storePrices")[grumpyCatVocalizer]);
+    }
+
+    [Test]
+    public void VoiceChangerCostsThreeHundredAndUnlocksVoiceMod()
+    {
+        const int voiceChanger = 68;
+        Set("internetStudioActive", false);
+        var catalog = Call<List<int>>("BuildStoreCatalogItems");
+
+        Assert.Contains(voiceChanger, catalog);
+        Assert.AreEqual(5,
+            Call<int>("StoreDesktopItemCategory", voiceChanger));
+        Assert.AreEqual(300, Get<int[]>("storePrices")[voiceChanger]);
+        Assert.IsFalse(Call<bool>("VoiceChangerUnlocked"));
+
+        Set("cash", 300);
+        Set("hyperVocalEnabled", true);
+        Call("BuyStoreItem", voiceChanger);
+
+        Assert.IsTrue(Call<bool>("VoiceChangerUnlocked"));
+        Assert.AreEqual(0, Get<int>("cash"));
+        Assert.IsFalse(Get<bool>("hyperVocalEnabled"));
     }
 
     [Test]
@@ -186,5 +231,84 @@ public sealed class StoreDesktopTests
             Assert.AreEqual(MusicFileType.Beat,
                 Call<MusicFileType>("StoreMixerMusicFileType", index));
         }
+    }
+
+    [Test]
+    public void BeatAndVocalCardsExposeStyleAndMoodMetadata()
+    {
+        Set("uiLanguageIndex", 0);
+        StringAssert.Contains("暗黑 TRAP",
+            Call<string>("StoreDesktopCreativeMeta", 13));
+        StringAssert.Contains("紧张 / 强势",
+            Call<string>("StoreDesktopCreativeMeta", 13));
+        StringAssert.Contains("BOOM BAP / JAZZ",
+            Call<string>("StoreDesktopCreativeMeta", 54));
+        StringAssert.Contains("脆弱 / 忧郁",
+            Call<string>("StoreDesktopCreativeMeta", 51));
+        Assert.AreEqual("风格 // EMO RAP",
+            Call<string>("StoreDesktopStyleMeta", 51));
+        Assert.AreEqual("情感 // 脆弱 / 忧郁",
+            Call<string>("StoreDesktopMoodMeta", 51));
+
+        Set("uiLanguageIndex", 1);
+        Assert.AreEqual("STYLE EMO RAP · MOOD VULNERABLE / MELANCHOLIC",
+            Call<string>("StoreDesktopCreativeMeta", 51));
+        Assert.AreEqual("STYLE // EMO RAP",
+            Call<string>("StoreDesktopStyleMeta", 51));
+        Assert.AreEqual("MOOD // VULNERABLE / MELANCHOLIC",
+            Call<string>("StoreDesktopMoodMeta", 51));
+        Assert.AreEqual("", Call<string>("StoreDesktopCreativeMeta", 57));
+    }
+
+    [Test]
+    public void StoreSearchMatchesStyleAndMoodTags()
+    {
+        Set("internetStudioActive", true);
+        Set("storeSearch", "vulnerable");
+        var filtered = Call<List<int>>("FilterStoreCatalogItems",
+            Call<List<int>>("BuildStoreCatalogItems"));
+
+        CollectionAssert.AreEqual(new[] { 51 }, filtered);
+    }
+
+    [Test]
+    public void GearCardsExposeTheirRealGameplayEffects()
+    {
+        Set("uiLanguageIndex", 1);
+
+        Assert.AreEqual("EFFECT // RELEASE INCOME +12%",
+            Call<string>("StoreDesktopGearEffectMeta", 9));
+        Assert.AreEqual("EFFECT // DISS DAMAGE +10",
+            Call<string>("StoreDesktopGearEffectMeta", 10));
+        Assert.AreEqual("", Call<string>("StoreDesktopGearEffectMeta", 12));
+    }
+
+    [Test]
+    public void EquippedGearAppliesReleaseAndDissBonuses()
+    {
+        var equipped = Get<bool[]>("gearEquipped");
+        Assert.AreEqual(100, Call<int>("ApplyReleaseGearPlayBonus", 100));
+        Assert.AreEqual(100, Call<int>("ApplyReleaseGearIncomeBonus", 100));
+        Assert.AreEqual(0, Call<int>("DissBandanaAttackBonus"));
+
+        equipped[0] = true;
+        equipped[1] = true;
+        equipped[2] = true;
+
+        Assert.AreEqual(108, Call<int>("ApplyReleaseGearPlayBonus", 100));
+        Assert.AreEqual(112, Call<int>("ApplyReleaseGearIncomeBonus", 100));
+        Assert.AreEqual(10, Call<int>("DissBandanaAttackBonus"));
+    }
+
+    [Test]
+    public void OwnedGearCanBeEquippedAndUnequipped()
+    {
+        Get<bool[]>("storePurchased")[9] = true;
+
+        Call<object>("ToggleGear", 1);
+        Assert.IsTrue(Get<bool[]>("gearEquipped")[1]);
+
+        Call<object>("ToggleGear", 1);
+        Assert.IsFalse(Get<bool[]>("gearEquipped")[1]);
     }
 }

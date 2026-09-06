@@ -87,11 +87,12 @@ public sealed partial class ShowMeTheRapDemo
         else if (firstReleasePhoneReviewChoice == 1)
             AddDjMikeLine(lines, false, "对。接下来让它发出自己的声音。",
                 "RIGHT. NOW LET IT MAKE A SOUND OF ITS OWN.");
+        else if (firstReleaseTaskReward <= 0)
+            AddDjMikeLine(lines, false, "先把方向找回来。下一首别再偏了。",
+                "FIND THE DIRECTION AGAIN. DON'T MISS IT ON THE NEXT TRACK.");
         else
             AddDjMikeLine(lines, false, "先拿奖励。房租还是你自己想办法。",
                 "TAKE THE REWARD. RENT IS STILL YOUR PROBLEM.");
-        AddDjMikeLine(lines, false, "奖励已经打过去了。看看工作室下面的新机器。",
-            "THE REWARD IS SENT. CHECK THE NEW MACHINE IN THE STUDIO.");
         return lines;
     }
 
@@ -175,7 +176,10 @@ public sealed partial class ShowMeTheRapDemo
         if (!FirstReleasePhoneReviewSequencePending())
             status = firstReleasePhoneReviewChoice < 0
                 ? SettingsText("老板等你回答。", "BOSS IS WAITING.")
-                : SettingsText("任务奖励已发送。", "JOB REWARD SENT.");
+                : firstReleaseTaskReward > 0
+                    ? SettingsText("任务奖励已发送。", "JOB REWARD SENT.")
+                    : SettingsText("任务方向偏离 · 无任务奖励",
+                        "JOB DIRECTION MISSED · NO JOB REWARD");
         SaveCareerProgress();
     }
 
@@ -185,26 +189,30 @@ public sealed partial class ShowMeTheRapDemo
             return;
         // This is a separate contract payment. The release settlement has
         // already paid its own performance-derived income.
-        cash += Mathf.Max(0, firstReleaseTaskReward);
+        var reward = Mathf.Max(0, firstReleaseTaskReward);
+        cash += reward;
         firstReleasePhoneRewardClaimed = true;
         firstReleasePhoneReviewUnread = false;
         taskUnread = AnyPhoneMessageUnread();
         contactsUnread = taskUnread;
-        status = SettingsText(
-            "任务奖励已单独到账",
-            "JOB REWARD PAID SEPARATELY");
+        status = reward > 0
+            ? SettingsText("任务奖励已单独到账",
+                "JOB REWARD PAID SEPARATELY")
+            : SettingsText("任务方向偏离 · 无任务奖励",
+                "JOB DIRECTION MISSED · NO JOB REWARD");
         SaveCareerProgress();
     }
 
     private void BeginFirstReleaseSamplerUnlockProcess()
     {
-        if (!firstReleasePhoneRewardClaimed || sampleSoundMachineUnlocked ||
+        if (!FirstReleasePhoneReviewExists() || sampleSoundMachineUnlocked ||
             firstReleaseKitEventActive) return;
         phoneOpen = false;
         firstReleaseKitEventPending = false;
         firstReleaseKitEventActive = true;
-        // The boss verdict and contract payment have already happened in the
-        // phone. Resume only the original sampler-discovery portion.
+        // The release result has already been shown. Skip only the retired
+        // full-screen verdict and immediately resume the original sampler
+        // discovery animation before the boss phone review.
         firstReleaseVerdictComplete = true;
         firstReleaseKitEventPhase = 0;
         firstReleaseKitEventPhaseAt = Time.unscaledTime;
@@ -233,33 +241,28 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText($"任务完成 // {FirstReleaseVerdictEvaluation()}",
                 $"JOB COMPLETE // {FirstReleaseVerdictEvaluation()}"),
             titleStyle);
-        GUI.color = acid;
+        var hasReward = firstReleaseTaskReward > 0;
+        GUI.color = hasReward ? acid : beatRose;
         GUI.Label(new Rect(card.x + 16f, card.y + 34f, 120f, 31f),
-            $"${Mathf.Max(0, firstReleaseTaskReward)}", titleStyle);
+            hasReward
+                ? $"${firstReleaseTaskReward}"
+                : SettingsText("无奖励", "NO REWARD"), titleStyle);
         GUI.color = Color.white;
-        if (!sampleSoundMachineUnlocked)
-        {
-            if (DrawPhoneActionButton(new Rect(card.x + 138f,
-                    card.y + 31f, card.width - 154f, 38f),
-                    SettingsText("继续 >", "CONTINUE >"), true))
-                BeginFirstReleaseSamplerUnlockProcess();
-        }
-        else
-        {
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(card.x + 138f, card.y + 36f,
-                    card.width - 154f, 25f),
-                SettingsText("任务奖励已到账", "JOB REWARD PAID"),
-                phoneNavStyle);
-        }
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(card.x + 138f, card.y + 36f,
+                card.width - 154f, 25f),
+            hasReward
+                ? SettingsText("任务奖励已到账", "JOB REWARD PAID")
+                : SettingsText("方向偏离", "DIRECTION MISSED"),
+            phoneNavStyle);
         GUI.color = new Color(.75f, .73f, .80f);
         GUI.Label(new Rect(card.x + 16f, card.y + 76f,
                 card.width - 32f, 36f),
-            sampleSoundMachineUnlocked
-                ? SettingsText("独立于发布收入 · 采样声音已解锁",
-                    "SEPARATE FROM RELEASE REVENUE · SAMPLER UNLOCKED")
-                : SettingsText("奖励已到账 · 继续查看采样声音解锁",
-                    "REWARD PAID · CONTINUE TO THE SAMPLER UNLOCK"),
+            hasReward
+                ? SettingsText("独立于发布收入 · 对话完成后自动发放",
+                    "SEPARATE FROM RELEASE REVENUE · PAID AFTER THE CHAT")
+                : SettingsText("未满足任务方向 · 不发放任务奖励",
+                    "JOB DIRECTION NOT MET · NO JOB REWARD"),
             new GUIStyle(phoneNavStyle) { wordWrap = true, fontSize = 9 });
         GUI.color = Color.white;
     }

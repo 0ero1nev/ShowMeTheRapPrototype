@@ -180,9 +180,21 @@ public static class TaskLyricRelevancePolicy
     }
 
     /// <summary>
-    /// Relevance is judged after recording from the complete recognized take.
-    /// The written draft is only a fallback for quiet mode or when no usable
-    /// transcript exists.
+    /// Task relevance belongs to the completed lyric draft.  A partial editor
+    /// state or a microphone transcript must not create a second, competing
+    /// relevance result at release time.
+    /// </summary>
+    public static int ScoreCompletedDraft(int taskIndex, string completedLyrics)
+    {
+        if (!TaskReleaseReadinessPolicy.HasCompleteLyricDraft(completedLyrics))
+            return -1;
+        return Score(taskIndex, completedLyrics);
+    }
+
+    /// <summary>
+    /// Selects text for legacy recording/audience paths. Release task
+    /// relevance uses ScoreCompletedDraft instead, so a transcript can never
+    /// replace the final written lyric result.
     /// </summary>
     public static string ScoringText(string transcript, string draft,
         bool guidedRecording)

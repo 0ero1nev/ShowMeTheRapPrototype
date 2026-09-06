@@ -11,6 +11,202 @@ public sealed class ReleaseAudienceCommentPolicyTests
         "可故事走到这里我们必须分手\n" +
         "转身离开不再回头";
 
+    [Test]
+    public void EnglishInternetVoiceUsesSessionLevelShapeAndDecorationQuotas()
+    {
+        var shapes = new EnglishCommentShape[20];
+        var emojiComments = 0;
+        var doubleEmojiComments = 0;
+        var slangComments = 0;
+        for (var index = 0; index < 20; index++)
+        {
+            var plan = EnglishInternetVoicePolicy.Plan("@busstop.wav",
+                ListenerIdentityId.RandomScroller, DiscussionStance.Observes,
+                null, index, 91);
+            shapes[index] = plan.shape;
+            if (plan.emojiCount > 0) emojiComments++;
+            if (plan.emojiCount > 1) doubleEmojiComments++;
+            if (plan.allowSlang) slangComments++;
+        }
+
+        Assert.That(shapes.Count(item => item == EnglishCommentShape.Micro),
+            Is.EqualTo(4));
+        Assert.That(shapes.Count(item => item == EnglishCommentShape.Fragment),
+            Is.EqualTo(6));
+        Assert.That(shapes.Count(item => item == EnglishCommentShape.Casual),
+            Is.EqualTo(7));
+        Assert.That(shapes.Count(item => item == EnglishCommentShape.Developed),
+            Is.EqualTo(3));
+        Assert.That(slangComments, Is.EqualTo(5));
+        Assert.That(emojiComments, Is.EqualTo(6));
+        Assert.That(doubleEmojiComments, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void EnglishFreeListenerRenderingHonorsEveryPlannedShape()
+    {
+        for (var index = 0; index < 20; index++)
+        {
+            var plan = EnglishInternetVoicePolicy.Plan("@busstop.wav",
+                ListenerIdentityId.RandomScroller, DiscussionStance.Observes,
+                null, index, 177);
+            string templateId;
+            string raw;
+            var rendered = EnglishInternetVoicePolicy.RenderFreeListener(
+                plan, 177 + index, out templateId, out raw);
+
+            Assert.That(ReleaseAudienceCommentPolicy.FitsLengthBand(rendered,
+                EnglishInternetVoicePolicy.LengthBand(plan), true), Is.True,
+                $"shape={plan.shape}; text={rendered}");
+            Assert.That(ReleaseAudienceCommentPolicy.EmojiCount(rendered),
+                Is.EqualTo(plan.emojiCount));
+            Assert.That(ReleaseAudienceCommentPolicy.EnglishSlangCount(rendered),
+                Is.LessThanOrEqualTo(2));
+        }
+    }
+
+    [Test]
+    public void SameHookTopicSoundsDifferentAcrossEnglishProfiles()
+    {
+        var topic = new DiscussionTopic
+        {
+            kind = DiscussionTopicKind.Hook,
+            subject = "the hook keeps looping"
+        };
+        var producerPlan = EnglishInternetVoicePolicy.Plan("@pocketwatcher",
+            ListenerIdentityId.Producer, DiscussionStance.Observes, topic,
+            3, 31);
+        var fanPlan = EnglishInternetVoicePolicy.Plan("@hook_stuck",
+            ListenerIdentityId.HookLooper, DiscussionStance.Replays, topic,
+            3, 31);
+        var skepticPlan = EnglishInternetVoicePolicy.Plan("@skipbutton",
+            ListenerIdentityId.Skeptic, DiscussionStance.Disagrees, topic,
+            3, 31);
+        string templateId;
+        string raw;
+        var producer = EnglishInternetVoicePolicy.RenderTopic(producerPlan,
+            topic, DiscussionStance.Observes, null, 31, out templateId, out raw);
+        var fan = EnglishInternetVoicePolicy.RenderTopic(fanPlan, topic,
+            DiscussionStance.Replays, null, 31, out templateId, out raw);
+        var skeptic = EnglishInternetVoicePolicy.RenderTopic(skepticPlan,
+            topic, DiscussionStance.Disagrees, null, 31, out templateId, out raw);
+
+        Assert.That(producer, Is.EqualTo("hook placement is doing a lot here"));
+        Assert.That(fan, Is.EqualTo("yeah im replaying that hook"));
+        Assert.That(skeptic, Is.EqualTo("ok the hook actually works"));
+        Assert.That(new[] { producer, fan, skeptic }.Distinct().Count(),
+            Is.EqualTo(3));
+    }
+
+    [Test]
+    public void ProducerVoiceDoesNotReceiveRandomSlangOrEmoji()
+    {
+        for (var index = 0; index < 20; index++)
+        {
+            var plan = EnglishInternetVoicePolicy.Plan("@pocketwatcher",
+                ListenerIdentityId.Producer, DiscussionStance.Observes,
+                new DiscussionTopic { kind = DiscussionTopicKind.Groove },
+                index, 55);
+            Assert.That(plan.profile,
+                Is.EqualTo(EnglishInternetVoiceProfile.Producer));
+            Assert.That(plan.allowSlang, Is.False);
+            Assert.That(plan.emojiCount, Is.Zero);
+        }
+    }
+
+    [Test]
+    public void SocialAgreementIsPlannedAsAListenerBehaviorNotANewFact()
+    {
+        var plan = EnglishInternetVoicePolicy.Plan("@busstop.wav",
+            ListenerIdentityId.RandomScroller, DiscussionStance.Observes,
+            null, 8, 21);
+        string templateId;
+        string raw;
+        var rendered = EnglishInternetVoicePolicy.RenderFreeListener(plan,
+            21, out templateId, out raw);
+
+        Assert.That(plan.socialAgreement, Is.True);
+        Assert.That(plan.intent,
+            Is.EqualTo(EnglishExpressionIntent.SocialAgreement));
+        Assert.That(templateId, Does.StartWith("english_social_agreement_"));
+        Assert.That(rendered, Does.Not.Contain("hook"));
+        Assert.That(rendered, Does.Not.Contain("drum"));
+        Assert.That(rendered, Does.Not.Contain("vocal"));
+    }
+
+    [Test]
+    public void EnglishTimestampCanOnlyComeFromTheGroundedMoment()
+    {
+        var topic = new DiscussionTopic
+        {
+            kind = DiscussionTopicKind.Hook,
+            subject = "the hook lands",
+            memorableMoment = new AudienceMemorableMoment
+                { timestamp = "0:11", description = "hook enters" }
+        };
+        var plan = EnglishInternetVoicePolicy.Plan("@hook_stuck",
+            ListenerIdentityId.HookLooper, DiscussionStance.Replays, topic,
+            0, 18);
+        string templateId;
+        string raw;
+        var rendered = EnglishInternetVoicePolicy.RenderTopic(plan, topic,
+            DiscussionStance.Replays, null, 18, out templateId, out raw);
+
+        Assert.That(rendered, Does.Contain("0:11"));
+        Assert.That(ReleaseAudienceCommentPolicy.UsesOnlyTrustedTimestamp(
+            rendered, "0:11"), Is.True);
+        Assert.That(ReleaseAudienceCommentPolicy.UsesOnlyTrustedTimestamp(
+            "wait 0:09???", "0:11"), Is.False);
+        Assert.That(ReleaseAudienceCommentPolicy.UsesOnlyTrustedTimestamp(
+            "wait 0:09???", ""), Is.False);
+    }
+
+    [TestCase("music 2", true)]
+    [TestCase("song 14", true)]
+    [TestCase("wait 0:11???", false)]
+    [TestCase("third listen already", false)]
+    public void DetectsMeaninglessEnglishNounNumberPairs(string comment,
+        bool expected)
+    {
+        Assert.That(ReleaseAudienceCommentPolicy
+            .LooksLikeMeaninglessEnglishNounNumber(comment), Is.EqualTo(expected));
+    }
+
+    [TestCase("i like this one")]
+    [TestCase("interesting")]
+    [TestCase("this is pretty good")]
+    [TestCase("yeah not for me")]
+    public void DetectsHighGenericnessEnglishComments(string comment)
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.IsHighGenericnessEnglish(
+            comment), Is.True);
+    }
+
+    [TestCase("0:11 got me 😭")]
+    [TestCase("the 808 is doing too much")]
+    [TestCase("went back for that last line")]
+    [TestCase("why is the vocal so far back")]
+    public void KeepsGroundedOrBehavioralEnglishOutOfTheGenericBucket(
+        string comment)
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.IsHighGenericnessEnglish(
+            comment), Is.False);
+    }
+
+    [Test]
+    public void EnglishMicroLengthAllowsAnEmojiOnlyReaction()
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.FitsLengthBand("😭😭",
+            ReleaseAudienceLengthBand.Micro, true), Is.True);
+    }
+
+    [Test]
+    public void SlangLimitCountsRepeatedTokensNotOnlyDistinctTokens()
+    {
+        Assert.That(ReleaseAudienceCommentPolicy.EnglishSlangCount(
+            "bro bro bro"), Is.EqualTo(3));
+    }
+
     [TestCase("what key is this")]
     [TestCase("BRO")]
     [TestCase("autotune fighting for its life")]
@@ -876,7 +1072,7 @@ public sealed class ReleaseAudienceCommentPolicyTests
         Assert.That(longExcerpt.Length, Is.LessThanOrEqualTo(29));
     }
 
-    [TestCase("BRO 😭", ReleaseAudienceLengthBand.Short, true)]
+    [TestCase("BRO 😭", ReleaseAudienceLengthBand.Micro, true)]
     [TestCase("beat fighting for its life", ReleaseAudienceLengthBand.Short, true)]
     [TestCase("still here and unfortunately still supporting this song", ReleaseAudienceLengthBand.Medium, true)]
     public void EnforcesPlannedLengthBand(string comment,

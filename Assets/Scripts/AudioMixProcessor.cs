@@ -18,7 +18,9 @@ public static class AudioMixProcessor
         float hyperVoice = HyperVocalEffect.DefaultChild,
         float hyperCrush = HyperVocalEffect.DefaultCrush,
         float hyperWidth = HyperVocalEffect.DefaultWidth,
-        IReadOnlyList<float> inputTempoBpms = null)
+        IReadOnlyList<float> inputTempoBpms = null,
+        float? hyperPitchSemitones = null,
+        float? hyperFormantSemitones = null)
     {
         if (files == null || files.Count < 1 || analysis == null)
             return null;
@@ -83,8 +85,15 @@ public static class AudioMixProcessor
             {
                 var hyper = new HyperVocalEffect(clip.frequency, clip.channels,
                     sourceSamples[index].Length);
-                hyper.SetControls(hyperTune, hyperVoice, hyperCrush,
-                    hyperWidth);
+                if (hyperPitchSemitones.HasValue &&
+                    hyperFormantSemitones.HasValue)
+                    hyper.SetVoiceControls(hyperTune,
+                        hyperPitchSemitones.Value,
+                        hyperFormantSemitones.Value, hyperCrush,
+                        hyperWidth);
+                else
+                    hyper.SetControls(hyperTune, hyperVoice, hyperCrush,
+                        hyperWidth);
                 hyper.SetTuning(songKey);
                 hyper.SetPitchAnalysis(VocalPitchAnalyzer.Analyze(
                     sourceSamples[index], clip.channels, clip.frequency,
@@ -110,8 +119,13 @@ public static class AudioMixProcessor
         var pans = new float[files.Count];
         var gains = new float[files.Count];
         var hyperDoublerLow = new float[files.Count * channels];
-        var hyperParameters = HyperVocalEffect.Parameters.ForControls(
-            hyperTune, hyperVoice, hyperCrush, hyperWidth);
+        var hyperParameters = hyperPitchSemitones.HasValue &&
+                              hyperFormantSemitones.HasValue
+            ? HyperVocalEffect.Parameters.ForVoiceControls(hyperTune,
+                hyperPitchSemitones.Value, hyperFormantSemitones.Value,
+                hyperCrush, hyperWidth)
+            : HyperVocalEffect.Parameters.ForControls(hyperTune, hyperVoice,
+                hyperCrush, hyperWidth);
         for (var index = 0; index < files.Count; index++)
         {
             var anchor = index == analysis.anchorIndex;

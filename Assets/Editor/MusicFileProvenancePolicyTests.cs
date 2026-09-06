@@ -175,10 +175,73 @@ public sealed class ProducerFeatAcceptanceTests
         Assert.Greater(Get<float>("studioToastUntil"), Time.unscaledTime + 5f);
         Assert.IsFalse(Get<bool>("phoneOpen"), "The phone must not hide the studio toast");
         Assert.AreEqual("Brief", Get<object>("stage").ToString());
+        Assert.IsTrue(Get<bool>("studioTaskAccepted"),
+            "Accepting FEAT must expose it in the studio task bar.");
         var until = Get<float>("studioToastUntil");
         Call("ResumeProducerFeatVerse");
         Assert.AreEqual(until, Get<float>("studioToastUntil"), "Resuming does not announce a second delivery");
         Assert.AreEqual(1, library.FindAll(f => f.id == MusicFileProvenancePolicy.ProducerFeatBeatId).Count);
+    }
+
+    [Test]
+    public void ActiveFeatOnlyRequiresAssignedBeatInTheMaster()
+    {
+        Set("producerCollabActive", true);
+        Set("freeSessionMode", false);
+        Set("releaseRouteSelection", 0);
+        Set("rating", 0);
+        var taskBeat = new MusicFileData
+        {
+            id = MusicFileProvenancePolicy.ProducerFeatBeatId,
+            displayName = "Basement Chrome.wav",
+            type = MusicFileType.Beat,
+            clip = beat,
+            tags = new List<string>(),
+            parentIds = new List<string>(),
+            sourceFileIds = new List<string>()
+        };
+        var master = new MusicFileData
+        {
+            id = "feat-master",
+            type = MusicFileType.FullMix,
+            clip = beat,
+            tags = new List<string>(),
+            parentIds = new List<string>(),
+            sourceFileIds = new List<string>
+                { MusicFileProvenancePolicy.ProducerFeatBeatId }
+        };
+        var library = Get<List<MusicFileData>>("firstChapterMusicLibrary");
+        library.Add(taskBeat);
+        library.Add(master);
+
+        Assert.IsTrue((bool)typeof(ShowMeTheRapDemo)
+            .GetMethod("MixAlchemyInputsMeetCurrentMinimum", Private)
+            .Invoke(demo, new object[]
+                { new List<MusicFileData> { taskBeat }, null }),
+            "The assigned Beat can be rendered into a master by itself");
+        Set("producerCollabActive", false);
+        Assert.IsFalse((bool)typeof(ShowMeTheRapDemo)
+            .GetMethod("MixAlchemyInputsMeetCurrentMinimum", Private)
+            .Invoke(demo, new object[]
+                { new List<MusicFileData> { taskBeat }, null }),
+            "Ordinary mixes still require the normal minimum");
+        Set("producerCollabActive", true);
+
+        var readiness = typeof(ShowMeTheRapDemo)
+            .GetMethod("TaskReleaseReadinessFor", Private)
+            .Invoke(demo, new object[] { master });
+        Assert.AreEqual("Ready", readiness.ToString(),
+            "FEAT does not require lyrics or a recorded take");
+        Assert.IsTrue((bool)typeof(ShowMeTheRapDemo)
+            .GetMethod("CanPublishReleaseMaster", Private)
+            .Invoke(demo, new object[] { master }),
+            "No SFX or minimum grade is required");
+
+        master.sourceFileIds.Clear();
+        Assert.IsFalse((bool)typeof(ShowMeTheRapDemo)
+            .GetMethod("CanPublishReleaseMaster", Private)
+            .Invoke(demo, new object[] { master }),
+            "The assigned Beat remains the only FEAT submission gate");
     }
 
     [TestCase(0, "已加入档案")]

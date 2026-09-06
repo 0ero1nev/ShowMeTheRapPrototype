@@ -146,10 +146,10 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool ShouldShowBeatSampleGuide()
     {
-        // This final Beat guide is introduced only after the first-release
-        // reward brings the sampler machine online.
-        return sampleSoundMachineUnlocked && beatSoundGuideCompleted &&
-               !beatSampleGuideCompleted &&
+        // Show this immediately on the first Beat-page visit after the
+        // sampler discovery. It must not wait behind the older Beat tutorial
+        // chain because STREET STORY explicitly requires a personal sample.
+        return CanUseSampleSoundMachine() && !beatSampleGuideCompleted &&
                !beatboxMode && !melodyPadMode && BeatGuidePageAvailable();
     }
 
@@ -164,7 +164,11 @@ public sealed partial class ShowMeTheRapDemo
     private bool HandleBeatKeyboardGuideInput(Event input)
     {
         if (input == null) return false;
-        var visible = ShouldShowBeatKeyboardGuide();
+        var sampleGuideVisible = ShouldShowBeatSampleGuide();
+        // SAMPLE SOUND is drawn before the older guide chain after its unlock,
+        // so it also owns input priority without mutating the saved state of
+        // those earlier guides.
+        var visible = !sampleGuideVisible && ShouldShowBeatKeyboardGuide();
         var overRecordingCard = (ShouldShowBeatRecordingGuide() || ShouldShowBeatStopRecordingGuide()) &&
                                 BeatRecordingGuideCardRect().Contains(input.mousePosition);
         var overMelodyCard = ShouldShowBeatMelodyGuide() &&
@@ -174,7 +178,7 @@ public sealed partial class ShowMeTheRapDemo
                                      BeatMelodyRecordingGuideCardRect().Contains(input.mousePosition);
         var overSoundCard = ShouldShowBeatSoundGuide() &&
                             BeatSoundGuideCardRect().Contains(input.mousePosition);
-        var overSampleCard = ShouldShowBeatSampleGuide() &&
+        var overSampleCard = sampleGuideVisible &&
                              BeatSampleGuideCardRect().Contains(input.mousePosition);
         if (!visible && !overRecordingCard && !overMelodyCard && !overMelodyRecordingCard &&
             !overSoundCard && !overSampleCard && !beatKeyboardGuidePointerCaptured) return false;

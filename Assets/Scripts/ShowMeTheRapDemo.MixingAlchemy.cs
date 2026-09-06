@@ -55,7 +55,10 @@ public sealed partial class ShowMeTheRapDemo
     [SerializeField] private float hyperVocalChaosWeight = 30f;
     private bool hyperVocalEnabled;
     private float hyperVocalTune = HyperVocalEffect.DefaultTune;
-    private float hyperVocalVoice = HyperVocalEffect.DefaultChild;
+    private float hyperVocalPitchSemitones =
+        HyperVocalEffect.DefaultPitchSemitones;
+    private float hyperVocalFormantSemitones =
+        HyperVocalEffect.DefaultFormantSemitones;
     private float hyperVocalCrush = HyperVocalEffect.DefaultCrush;
     private float hyperVocalWidth = HyperVocalEffect.DefaultWidth;
     private Task mixAlchemyResultWriteTask;
@@ -522,6 +525,13 @@ public sealed partial class ShowMeTheRapDemo
         if (mixAlchemyInsertEffectDropScreenRect.Contains(
                 mixAlchemyDragPointerScreen))
         {
+            if (!sfxSamplerUnlocked)
+            {
+                status = SettingsText(
+                    "音效器尚未解锁 · 完成前置任务并接下 FEAT 合作",
+                    "SFX SAMPLER LOCKED · FINISH THE EARLIER TASKS AND ACCEPT THE FEAT COLLAB");
+                return;
+            }
             if (IsReplacementVocalizerFile(file))
             {
                 status = SettingsText(
@@ -629,16 +639,20 @@ public sealed partial class ShowMeTheRapDemo
     {
         DrawAlchemyPanel(rect, beatRose);
         var inputs = CurrentAlchemyInputs();
-        var canMix = MixAlchemyInputsMeetMinimum(inputs,
-            FindMusicFile(mixAlchemyInsertEffectId));
+        var canMix = MixAlchemyInputsMeetCurrentMinimum(inputs, null);
         GUI.Label(new Rect(rect.x + 18f, rect.y + 13f,
                 rect.width - 36f, 24f),
             SettingsText($"已装入 {inputs.Count}/5 个文件",
                 $"{inputs.Count}/5 FILES LOADED"), phoneButtonLabelStyle);
         GUI.Label(new Rect(rect.x + 18f, rect.y + 41f,
                 rect.width - 36f, 35f),
-            SettingsText("装入两条普通素材，或 1 条 Beat/Vocal + 插入音效。",
-                "LOAD 2 TRACKS, OR 1 BEAT/VOCAL + INSERT SFX."),
+            producerCollabActive
+                ? SettingsText(
+                    "FEAT 可单独使用指定 Beat；其他混音仍需两条素材。",
+                    "FEAT CAN USE THE ASSIGNED BEAT ALONE; OTHER MIXES STILL NEED 2 FILES.")
+                : SettingsText(
+                    "装入两条普通素材；定时音效请在独立音效器页面添加。",
+                    "LOAD 2 REGULAR TRACKS; ADD TIMED SOUNDS IN THE SFX SAMPLER."),
             phoneNavStyle);
         var mixButton = new Rect(rect.x + 18f, rect.y + 91f,
             rect.width - 36f, 60f);
@@ -802,6 +816,9 @@ public sealed partial class ShowMeTheRapDemo
             ? new List<string> { sourceFile.id } : new List<string>();
         existing.sourceFileIds = MusicFileProvenancePolicy.CollectSources(
             new[] { sourceFile }, FindMusicFile);
+        existing.beatPattern = sourceFile != null
+            ? sourceFile.beatPattern?.Clone()
+            : BuildCurrentBeatPatternData();
         existing.emoRapTraits = renderedEmoRapTraits.TryGetValue(existing.clip, out var renderedTraits)
             ? renderedTraits.Clone() : EmoRapBeatPolicy.ReadTraits(sourceFile ?? existing);
         existing.vocalEvidence = sourceFile != null ? EnsureMusicVocalEvidence(sourceFile).Clone()
@@ -830,18 +847,10 @@ public sealed partial class ShowMeTheRapDemo
         MixGeneticsSystem.EnsureSeedGenes(existing);
         existing.musicDNA = new MusicDNA();
         MusicDNASystem.EnsureAssetDNA(existing);
-        if (BackboardBeatArrangementLocked)
-        {
-            // BACKBOARD is a complete instrumental whose editable pattern is
-            // intentionally empty. Analyze its audio/metadata like any other
-            // imported production instead of manufacturing a zero report.
-            existing.beatProduction = null;
-            existing.beatProduction = BeatProductionScoringPolicy.Analyze(
-                new[] { existing });
-        }
-        else
-            existing.beatProduction = AnalyzeCurrentPatternBeatProduction(
-                existing.clip);
+        // v3 uses the raw event snapshot for authored Beats and decoded audio
+        // as the common fallback for licensed or legacy material.
+        existing.beatProduction = BeatProductionScoringPolicy.Analyze(
+            new[] { existing });
         WriteMusicFileClip(existing);
         SaveFirstChapterMusicLibrary();
     }
@@ -876,6 +885,13 @@ public sealed partial class ShowMeTheRapDemo
         existing.lyricTranscript = transcribedLyrics ?? "";
         existing.lyricDraft = lyrics ?? "";
         existing.lyricTaskIndex = briefIndex;
+        var completedSong = briefIndex >= 0 && briefIndex < taskSongData.Length
+            ? taskSongData[briefIndex] : null;
+        existing.lyricTaskRelevanceScore = completedSong != null &&
+            completedSong.taskRelevanceScore >= 0
+                ? completedSong.taskRelevanceScore
+                : TaskLyricRelevancePolicy.ScoreCompletedDraft(
+                    briefIndex, existing.lyricDraft);
         existing.vocalEvidence = CaptureVocalEvidence(existing.id);
         existing.tags = new List<string> { "vocal", "rap" };
         if (briefIndex <= 1) existing.tags.Add("old-school");
@@ -956,6 +972,21 @@ public sealed partial class ShowMeTheRapDemo
         return type == MusicFileType.Beat || type == MusicFileType.Vocal;
     }
 
+    private bool MixAlchemyInputsMeetCurrentMinimum(
+        IReadOnlyList<MusicFileData> inputs, MusicFileData insertEffect)
+    {
+        if (producerCollabActive && insertEffect == null &&
+            inputs != null && inputs.Count == 1 && inputs[0] != null)
+        {
+            var sources = MusicFileProvenancePolicy.CollectSources(inputs,
+                FindMusicFile);
+            if (sources.Contains(
+                    MusicFileProvenancePolicy.ProducerFeatBeatId))
+                return true;
+        }
+        return MixAlchemyInputsMeetMinimum(inputs, insertEffect);
+    }
+
     private void BeginMixAlchemyRender(List<MusicFileData> inputs)
     {
         if (mixAlchemyRendering || inputs == null) return;
@@ -963,15 +994,20 @@ public sealed partial class ShowMeTheRapDemo
         for (var index = 0; index < inputs.Count; index++)
             EnsureMusicFileClip(inputs[index]);
         inputs.RemoveAll(file => file == null || file.clip == null);
-        var insertEffect = FindMusicFile(mixAlchemyInsertEffectId);
+        MusicFileData insertEffect = null;
         EnsureMusicFileClip(insertEffect);
-        if (!MixAlchemyInputsMeetMinimum(inputs, insertEffect) ||
-            inputs.Count == 1 && insertEffect.clip == null)
+        if (!MixAlchemyInputsMeetCurrentMinimum(inputs, insertEffect) ||
+            inputs.Count == 1 && insertEffect != null &&
+            insertEffect.clip == null)
         {
             PlayAlchemyClick(.72f);
             status = SettingsText(
-                "需要两条可读取素材，或 1 条 Beat/Vocal + 可读取的插入音效",
-                "LOAD 2 READABLE TRACKS, OR 1 BEAT/VOCAL + READABLE INSERT SFX");
+                producerCollabActive
+                    ? "FEAT 可单独使用 BASEMENT CHROME；其他混音需要两条可读取素材"
+                    : "需要两条可读取素材 · 定时音效请使用独立音效器",
+                producerCollabActive
+                    ? "FEAT CAN USE BASEMENT CHROME ALONE; OTHER MIXES NEED 2 READABLE FILES"
+                    : "LOAD 2 READABLE TRACKS · USE THE SFX SAMPLER FOR TIMED SOUNDS");
             return;
         }
         var replacementEffectCount = inputs.Count(IsReplacementVocalizerFile);
@@ -1249,16 +1285,22 @@ public sealed partial class ShowMeTheRapDemo
         IReadOnlyList<float> inputBpms = null)
     {
         StopAlchemySourcePreview();
+        if (!sfxSamplerUnlocked) insertEffect = null;
         for (var index = 0; index < inputs.Count; index++)
             EnsureMusicFileClip(inputs[index]);
         inputs.RemoveAll(file => file == null || file.clip == null);
         EnsureMusicFileClip(insertEffect);
-        if (!MixAlchemyInputsMeetMinimum(inputs, insertEffect) ||
-            inputs.Count == 1 && insertEffect.clip == null)
+        if (!MixAlchemyInputsMeetCurrentMinimum(inputs, insertEffect) ||
+            inputs.Count == 1 && insertEffect != null &&
+            insertEffect.clip == null)
         {
             status = SettingsText(
-                "需要两条可读取素材，或 1 条 Beat/Vocal + 可读取的插入音效",
-                "LOAD 2 READABLE TRACKS, OR 1 BEAT/VOCAL + READABLE INSERT SFX");
+                producerCollabActive
+                    ? "FEAT 可单独使用 BASEMENT CHROME；其他混音需要两条可读取素材"
+                    : "需要两条可读取素材，或 1 条 Beat/Vocal + 可读取的插入音效",
+                producerCollabActive
+                    ? "FEAT CAN USE BASEMENT CHROME ALONE; OTHER MIXES NEED 2 READABLE FILES"
+                    : "LOAD 2 READABLE TRACKS, OR 1 BEAT/VOCAL + READABLE INSERT SFX");
             return;
         }
 
@@ -1266,12 +1308,15 @@ public sealed partial class ShowMeTheRapDemo
         var seed = Environment.TickCount ^ mixAlchemyVariation * 7919;
         var analysis = AnalyzeMixAtSelectedBpms(inputs, inputBpms, seed);
         var pillFxLevel = CurrentPillFxLevel();
-        if (hyperVocalEnabled && inputs.Any(file => file != null &&
+        var applyVoiceChanger = hyperVocalEnabled && VoiceChangerUnlocked();
+        if (applyVoiceChanger && inputs.Any(file => file != null &&
             (file.type == MusicFileType.Vocal || file.type == MusicFileType.Adlib)))
         {
             analysis.chaos = Mathf.Clamp(analysis.chaos +
                 HyperVocalEffect.ChaosContribution(Mathf.Max(
-                    hyperVocalVoice, hyperVocalCrush),
+                    Mathf.Max(Mathf.Abs(hyperVocalPitchSemitones),
+                        Mathf.Abs(hyperVocalFormantSemitones)) / 12f,
+                    hyperVocalCrush),
                     hyperVocalChaosWeight), 0f, 100f);
             if (!analysis.effects.Contains("HYPER VOCAL"))
                 analysis.effects.Add("HYPER VOCAL");
@@ -1280,8 +1325,9 @@ public sealed partial class ShowMeTheRapDemo
         }
         ReplacementEffectResult catVocalizerResult;
         var clip = RenderMixAlchemyAudio(inputs, analysis, seed,
-            hyperVocalEnabled, inputVolumes, hyperVocalTune,
-            hyperVocalVoice, hyperVocalCrush, hyperVocalWidth,
+            applyVoiceChanger, inputVolumes, hyperVocalTune,
+            hyperVocalPitchSemitones, hyperVocalFormantSemitones,
+            hyperVocalCrush, hyperVocalWidth,
             out catVocalizerResult, inputBpms);
         if (clip == null)
         {
@@ -1355,6 +1401,13 @@ public sealed partial class ShowMeTheRapDemo
             .Where(index => index >= 0)
             .DefaultIfEmpty(-1)
             .First();
+        var inheritedLyricTaskRelevanceScore = inputs
+            .Where(file => file != null &&
+                ResolveMusicFileLyricTaskIndex(file) == inheritedTaskIndex)
+            .Select(file => file.lyricTaskRelevanceScore)
+            .Where(score => score >= 0)
+            .DefaultIfEmpty(-1)
+            .First();
         mixAlchemyResult = new MusicFileData
         {
             id = id,
@@ -1381,7 +1434,8 @@ public sealed partial class ShowMeTheRapDemo
                 FindMusicFile),
             mixQuality = analysis.quality,
             mixArchetype = analysis.archetype,
-            beatProduction = BuildBeatProductionScore(inputs),
+            beatProduction = BuildBeatProductionScoreAtSelectedBpms(inputs,
+                inputBpms),
             vocalProduction = BuildVocalProductionScoreAtSelectedBpms(inputs,
                 inputBpms),
             emoRapTraits = EmoRapBeatPolicy.Inherit(inputs, analysis),
@@ -1390,6 +1444,7 @@ public sealed partial class ShowMeTheRapDemo
             lyricTranscript = string.Join("\n", inheritedTranscripts),
             lyricDraft = string.Join("\n", inheritedDrafts),
             lyricTaskIndex = inheritedTaskIndex,
+            lyricTaskRelevanceScore = inheritedLyricTaskRelevanceScore,
             clip = clip
         };
         if (insertEffectApplied &&
@@ -1442,7 +1497,8 @@ public sealed partial class ShowMeTheRapDemo
     private static AudioClip RenderMixAlchemyAudio(
         IReadOnlyList<MusicFileData> inputs, MixAnalysisResult analysis,
         int seed, bool hyperEnabled, IReadOnlyList<float> inputVolumes,
-        float hyperTune, float hyperVoice, float hyperCrush, float hyperWidth,
+        float hyperTune, float hyperPitchSemitones,
+        float hyperFormantSemitones, float hyperCrush, float hyperWidth,
         out ReplacementEffectResult catVocalizerResult,
         IReadOnlyList<float> inputBpms = null)
     {
@@ -1451,8 +1507,9 @@ public sealed partial class ShowMeTheRapDemo
         var effect = inputs.FirstOrDefault(IsReplacementVocalizerFile);
         if (effect == null)
             return AudioMixProcessor.Render(inputs, analysis, seed,
-                hyperEnabled, .5f, inputVolumes, hyperTune, hyperVoice,
-                hyperCrush, hyperWidth, inputBpms);
+                hyperEnabled, .5f, inputVolumes, hyperTune,
+                HyperVocalEffect.DefaultChild, hyperCrush, hyperWidth,
+                inputBpms, hyperPitchSemitones, hyperFormantSemitones);
 
         var target = inputs.FirstOrDefault(file =>
             file != null && file.type == MusicFileType.Vocal);
@@ -1665,8 +1722,9 @@ public sealed partial class ShowMeTheRapDemo
         try
         {
             output = AudioMixProcessor.Render(renderInputs, analysis, seed,
-                hyperEnabled, .5f, inputVolumes, hyperTune, hyperVoice,
-                hyperCrush, hyperWidth, inputBpms);
+                hyperEnabled, .5f, inputVolumes, hyperTune,
+                HyperVocalEffect.DefaultChild, hyperCrush, hyperWidth,
+                inputBpms, hyperPitchSemitones, hyperFormantSemitones);
         }
         finally
         {
@@ -1994,7 +2052,21 @@ public sealed partial class ShowMeTheRapDemo
                             InternetStoreVocalExpansionCount ||
                IsJazzHipHopStoreBeatIndex(storeIndex) ||
                IsFirstChapterVocalStoreIndex(storeIndex) ||
-               storeIndex == FirstChapterWoohSfxStoreIndex;
+               storeIndex == FirstChapterWoohSfxStoreIndex ||
+               IsArcadeSfxStoreIndex(storeIndex);
+    }
+
+    private static bool IsArcadeSfxStoreIndex(int storeIndex)
+    {
+        return storeIndex >= ArcadeSfxStoreStartIndex &&
+               storeIndex < ArcadeSfxStoreStartIndex + ArcadeSfxStoreCount;
+    }
+
+    private bool VoiceChangerUnlocked()
+    {
+        return StoreVoiceChangerIndex >= 0 &&
+               StoreVoiceChangerIndex < storePurchased.Length &&
+               storePurchased[StoreVoiceChangerIndex];
     }
 
     private static bool IsFirstChapterVocalStoreIndex(int storeIndex)
@@ -2012,6 +2084,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private static int StoreMixerBeatSlot(int storeIndex)
     {
+        if (IsArcadeSfxStoreIndex(storeIndex))
+            return StoreMixerBeatCountBeforeArcadeSfx + storeIndex -
+                   ArcadeSfxStoreStartIndex;
         if (IsJazzHipHopStoreBeatIndex(storeIndex))
             return StoreMixerBeatCountBeforeJazz + storeIndex -
                    JazzHipHopStoreBeatStartIndex;
@@ -2035,6 +2110,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private static int StoreMixerBeatStoreIndex(int slot)
     {
+        if (slot >= StoreMixerBeatCountBeforeArcadeSfx)
+            return ArcadeSfxStoreStartIndex + slot -
+                   StoreMixerBeatCountBeforeArcadeSfx;
         if (slot >= StoreMixerBeatCountBeforeJazz)
             return JazzHipHopStoreBeatStartIndex + slot -
                    StoreMixerBeatCountBeforeJazz;
@@ -2084,7 +2162,9 @@ public sealed partial class ShowMeTheRapDemo
         var primaryPath = storeMixerBeatResources[slot];
         var companionPath = StoreMixerBeatCompanionResource(slot) ?? "";
         var primary = LoadStoreMixerBeatAsset(primaryPath);
-        if (primary == null || primary.length < MinimumStoreMixerBeatCatalogSeconds)
+        var minimumDuration = IsStoreOneShotSfxIndex(storeIndex)
+            ? .25f : MinimumStoreMixerBeatCatalogSeconds;
+        if (primary == null || primary.length < minimumDuration)
             return false;
 
         // Protect the catalog from future aliases as well as the retired
@@ -2457,30 +2537,37 @@ public sealed partial class ShowMeTheRapDemo
               88f, 74f, 60f, 66f, 70f, 62f, 84f, 92f, 78f, 64f,
               58f, 64f, 56f, 52f, 72f, 76f, 68f, 80f, 92f, 86f,
               74f, 72f, 74f, 62f, 86f, 68f, 62f, 58f, 62f, 76f, 72f,
-              68f }[slot];
+              68f,
+              72f, 74f, 58f, 82f, 84f, 90f, 48f, 76f, 96f, 88f }[slot];
         file.chaos = new[]
             { 22f, 15f, 30f, 18f, 28f, 20f, 22f, 18f, 16f,
               26f, 16f, 10f, 18f, 22f, 12f, 20f, 24f, 20f, 14f,
               8f, 10f, 20f, 12f, 16f, 12f, 20f, 24f, 32f, 26f,
               14f, 20f, 24f, 14f, 26f, 18f, 12f, 9f, 10f, 16f, 20f,
-              22f }[slot];
+              22f,
+              62f, 38f, 32f, 54f, 70f, 74f, 18f, 58f, 86f, 78f }[slot];
         file.darkness = new[]
             { 68f, 38f, 54f, 72f, 58f, 48f, 52f, 62f, 66f,
               54f, 66f, 48f, 58f, 62f, 72f, 46f, 50f, 68f, 64f,
               38f, 44f, 56f, 48f, 34f, 26f, 38f, 48f, 72f, 66f,
               30f, 32f, 38f, 30f, 58f, 72f, 68f, 30f, 34f, 54f, 46f,
-              34f }[slot];
+              34f,
+              46f, 22f, 62f, 56f, 72f, 76f, 28f, 68f, 70f, 42f }[slot];
         file.aggression = new[]
             { 76f, 52f, 84f, 62f, 82f, 72f, 74f, 68f, 64f,
               80f, 64f, 52f, 66f, 70f, 58f, 78f, 88f, 74f, 60f,
               42f, 48f, 38f, 34f, 44f, 38f, 50f, 76f, 88f, 82f,
               46f, 40f, 46f, 42f, 82f, 56f, 42f, 28f, 32f, 68f, 64f,
-              40f }[slot];
+              40f,
+              38f, 20f, 30f, 62f, 72f, 82f, 12f, 76f, 98f, 86f }[slot];
         file.tags = desiredType == MusicFileType.SFX
             ? storeIndex == FirstChapterWoohSfxStoreIndex
                 ? new List<string>
                     { "sfx", "one-shot", "vocal-shot", "wooh", "store" }
-                : new List<string> { "sfx", "one-shot", "internet" }
+                : IsArcadeSfxStoreIndex(storeIndex)
+                    ? new List<string>
+                        { "sfx", "one-shot", "store", "sound-effect" }
+                    : new List<string> { "sfx", "one-shot", "internet" }
             : desiredType == MusicFileType.Vocal
                 ? storeIndex == FirstChapterMaleVocalStoreIndex
                     ? new List<string>
@@ -2505,6 +2592,18 @@ public sealed partial class ShowMeTheRapDemo
             : slot >= OriginalStoreMixerBeatCount
                 ? new List<string> { "beat", "internet", "vocal-sample" }
                 : new List<string> { "beat" };
+        if (desiredType == MusicFileType.Beat ||
+            desiredType == MusicFileType.Vocal)
+        {
+            // The store's visible style label is also production data. This
+            // lets matching Beat and Vocal purchases contribute to contracts
+            // such as DREAM's required Trap style.
+            var styleTag = StoreDesktopStyleTag(storeIndex, true)
+                .Trim().ToLowerInvariant().Replace(' ', '_');
+            if (!string.IsNullOrEmpty(styleTag)) file.tags.Add(styleTag);
+            file.musicDNA = new MusicDNA();
+            MusicDNASystem.EnsureAssetDNA(file);
+        }
         file.clip = LoadStoreMixerBeatClip(storeIndex) ?? file.clip;
         file.genes = new List<AudioGene>();
         MixGeneticsSystem.EnsureSeedGenes(file);
@@ -2547,7 +2646,8 @@ public sealed partial class ShowMeTheRapDemo
                storeIndex >= InternetStoreSfxExpansionStartIndex &&
                storeIndex < InternetStoreSfxExpansionStartIndex +
                             InternetStoreSfxExpansionCount ||
-               storeIndex == FirstChapterWoohSfxStoreIndex;
+               storeIndex == FirstChapterWoohSfxStoreIndex ||
+               IsArcadeSfxStoreIndex(storeIndex);
     }
 
     private static bool IsStoreVocalHookIndex(int storeIndex)
@@ -2583,6 +2683,8 @@ public sealed partial class ShowMeTheRapDemo
             case 31: return "B";
             case 36:
             case 37: return "Eb major";
+            case StoreMixerBeatCountBeforeArcadeSfx + 3:
+                return "C# minor";
             default: return "";
         }
     }
@@ -2686,7 +2788,7 @@ public sealed partial class ShowMeTheRapDemo
     private void BeginMusicFileNaming(MusicFileData file, int context)
     {
         if (file == null) return;
-        if (context == 3)
+        if (context == 3 || context == 4)
             file.displayName = UniqueMusicFileName(
                 GameLocalization.LocalizeGeneratedMixFileName(
                     CurrentUiLanguage(), file.displayName), file.id);
@@ -2701,8 +2803,11 @@ public sealed partial class ShowMeTheRapDemo
             : context == 2
                 ? SettingsText("人声已录制 · 请为 Take 命名",
                     "VOCAL RECORDED · NAME YOUR TAKE")
-                : SettingsText("混音已完成 · 请为成品命名",
-                    "MIX COMPLETE · NAME YOUR MASTER");
+                : context == 4
+                    ? SettingsText("音效编排已完成 · 请为新成品命名",
+                        "SFX ARRANGEMENT COMPLETE · NAME YOUR NEW MASTER")
+                    : SettingsText("混音已完成 · 请为成品命名",
+                        "MIX COMPLETE · NAME YOUR MASTER");
     }
 
     private void DrawMusicFileNamingModal()
@@ -2723,7 +2828,9 @@ public sealed partial class ShowMeTheRapDemo
             ? SettingsText("BEAT 作品", "BEAT FILE")
             : pendingMusicFileNameContext == 2
                 ? SettingsText("人声录音", "VOCAL TAKE")
-                : SettingsText("混音成品", "MIXED MASTER");
+                : pendingMusicFileNameContext == 4
+                    ? SettingsText("音效成品", "SFX MASTER")
+                    : SettingsText("混音成品", "MIXED MASTER");
         GUI.Label(new Rect(panel.x + 38f, panel.y + 32f,
                 panel.width - 76f, 36f),
             SettingsText($"命名 // {typeLabel}", $"NAME // {typeLabel}"),
@@ -2837,8 +2944,11 @@ public sealed partial class ShowMeTheRapDemo
             : context == 2
                 ? SettingsText("已取消命名 · 返回录音页面",
                     "NAMING CANCELED · BACK TO RECORDING")
-                : SettingsText("已取消命名 · 返回混音页面",
-                    "NAMING CANCELED · BACK TO MIXER");
+                : context == 4
+                    ? SettingsText("已取消命名 · 返回音效器",
+                        "NAMING CANCELED · BACK TO SFX SAMPLER")
+                    : SettingsText("已取消命名 · 返回混音页面",
+                        "NAMING CANCELED · BACK TO MIXER");
         if (context == 1 && stage == Stage.Beat)
             RestartBeatFromDownbeat();
     }
@@ -2889,8 +2999,11 @@ public sealed partial class ShowMeTheRapDemo
         {
             mixAlchemyResult = file;
             SaveAlchemyResult();
-            status = SettingsText($"混音成品已命名并保存 · {file.displayName}",
-                $"MIX NAMED AND SAVED · {file.displayName}");
+            status = context == 4
+                ? SettingsText($"音效成品已命名并保存 · {file.displayName}",
+                    $"SFX MASTER NAMED AND SAVED · {file.displayName}")
+                : SettingsText($"混音成品已命名并保存 · {file.displayName}",
+                    $"MIX NAMED AND SAVED · {file.displayName}");
         }
 
         // Beat and vocal files are created before the naming step so their

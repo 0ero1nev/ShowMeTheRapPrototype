@@ -96,6 +96,11 @@ public sealed class MusicFileData
     // Render-time ancestry snapshot. Unlike parentIds, this survives removal
     // of an intermediate mix from the user's limited-capacity library.
     public List<string> sourceFileIds = new List<string>();
+    // Authored one-shot placements made in the standalone SFX Sampler.  The
+    // recipe stays with the rendered master so saves, remixes and release
+    // checks can distinguish a real timeline arrangement from a plain mix.
+    public List<SfxPlacementData> sfxPlacements =
+        new List<SfxPlacementData>();
     public float mixQuality;
     public MixArchetype mixArchetype;
     // Publication belongs to this rendered master ID, not its name or parents.
@@ -105,6 +110,11 @@ public sealed class MusicFileData
     // never inputs to this score; null marks a legacy file that needs lineage
     // backfill before release.
     public BeatProductionScoreData beatProduction;
+    // Optional raw authoring evidence for v3 Beat scoring. Store and legacy
+    // audio may not have it, in which case the scorer falls back to onsets.
+    // A flat event list is used because Unity's serializer does not support
+    // multidimensional arrays.
+    public BeatPatternData beatPattern;
     // Offline analysis for authored/library vocals. This is intentionally
     // separate from MusicVocalEvidence: it describes the supplied audio asset,
     // never a player's microphone performance.
@@ -120,6 +130,9 @@ public sealed class MusicFileData
     public string lyricTranscript;
     public string lyricDraft;
     public int lyricTaskIndex = -1;
+    // Calculated once from the completed lyric draft.  Release scoring must
+    // not replace this with a guided-mode or microphone transcript score.
+    public int lyricTaskRelevanceScore = -1;
 
     // Optional for legacy saves. The complete recipe survives parent deletion;
     // its PNG lives under the same local music-library directory.
@@ -160,28 +173,105 @@ public sealed class MusicFileData
 }
 
 [Serializable]
+public sealed class SfxPlacementData
+{
+    public string sfxFileId;
+    public float timeNormalized;
+    public float gain = .72f;
+
+    public SfxPlacementData Clone()
+    {
+        return new SfxPlacementData
+        {
+            sfxFileId = sfxFileId,
+            timeNormalized = timeNormalized,
+            gain = gain
+        };
+    }
+}
+
+[Serializable]
 public sealed class BeatProductionScoreData
 {
+    public int version;
     public int rhythm;
+    public int patternStructure;
     public int compatibility;
     public int arrangement;
     public int soundDesign;
     public int technical;
     public int total;
     public int instrumentalSourceCount;
+    // Diagnostic-only v3 evidence. It is saved for QA and score migration but
+    // is deliberately not presented as another player-facing sub-score.
+    public float randomnessScore;
+    public bool usedPatternEvents;
 
     public BeatProductionScoreData Clone()
     {
         return new BeatProductionScoreData
         {
+            version = version,
             rhythm = rhythm,
+            patternStructure = patternStructure,
             compatibility = compatibility,
             arrangement = arrangement,
             soundDesign = soundDesign,
             technical = technical,
             total = total,
-            instrumentalSourceCount = instrumentalSourceCount
+            instrumentalSourceCount = instrumentalSourceCount,
+            randomnessScore = randomnessScore,
+            usedPatternEvents = usedPatternEvents
         };
+    }
+}
+
+[Serializable]
+public sealed class BeatPatternEventData
+{
+    public int bar;
+    public int step;
+    // 0 Kick, 1 Snare, 2 Hi-hat, 3 Melody, 4 Bass. Additional tracks are
+    // accepted and treated as auxiliary rhythmic layers.
+    public int track;
+    public float velocity = 1f;
+
+    public BeatPatternEventData Clone()
+    {
+        return new BeatPatternEventData
+        {
+            bar = bar,
+            step = step,
+            track = track,
+            velocity = velocity
+        };
+    }
+}
+
+[Serializable]
+public sealed class BeatPatternData
+{
+    public int version = 1;
+    public int stepsPerBar = 16;
+    public int barCount = 4;
+    public int trackCount = 5;
+    public List<BeatPatternEventData> events =
+        new List<BeatPatternEventData>();
+
+    public BeatPatternData Clone()
+    {
+        var clone = new BeatPatternData
+        {
+            version = version,
+            stepsPerBar = stepsPerBar,
+            barCount = barCount,
+            trackCount = trackCount,
+            events = new List<BeatPatternEventData>()
+        };
+        if (events != null)
+            foreach (var item in events)
+                if (item != null) clone.events.Add(item.Clone());
+        return clone;
     }
 }
 

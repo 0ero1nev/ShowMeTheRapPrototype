@@ -207,6 +207,8 @@ public sealed class SongData
     public float originalityScore;
     public float weirdnessScore;
     public float viralScore;
+    // Stored when the four-line lyric is committed, before recording starts.
+    public int taskRelevanceScore = -1;
     public int melodyGroove;
     public int melodyEmotion;
     public int melodyCatchy;

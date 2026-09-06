@@ -101,9 +101,16 @@ public sealed partial class ShowMeTheRapDemo
             if (resolvedParent) return;
         }
 
-        if (file.type != MusicFileType.Vocal ||
-            file.vocalProduction == null ||
-            file.vocalProduction.vocalSourceCount <= 0) return;
+        if (file.type != MusicFileType.Vocal) return;
+
+        // A purchased, built-in or imported vocal does not have the live
+        // microphone measurements stored by CaptureVocalEvidence. It still
+        // deserves an honest asset-quality analysis from its decoded audio.
+        // Do not require an existing vocalProduction report here: this method
+        // is what discovers the source needed to create that report.
+        var evidence = EnsureMusicVocalEvidence(file);
+        if (evidence.takes.Any(take => take != null && take.measured))
+            return;
         EnsureMusicFileClip(file);
         if (file.clip != null) result.Add(file);
     }

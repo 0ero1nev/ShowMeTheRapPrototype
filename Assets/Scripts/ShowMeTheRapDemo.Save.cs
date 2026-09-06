@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 23;
+    private const int CareerSaveVersion = 28;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
@@ -53,6 +53,16 @@ public sealed partial class ShowMeTheRapDemo
         public NovaRadioStoryState novaRadioStory;
 
         public int cash;
+        public int oddOneCurrentRound = 1;
+        public int oddOneHighestUnlockedRound = 1;
+        public int oddOneStake;
+        public int oddOnePick;
+        public bool oddOneBetLocked;
+        public bool oddOneSettlementShown;
+        public bool oddOneLastBattleWon;
+        public int oddOneLastPayout;
+        public int oddOneLastResultRound;
+        public int oddOneOpponentProfileIndex = -1;
         public int fans;
         public int streetReputation;
         public int internetTraffic;
@@ -118,6 +128,12 @@ public sealed partial class ShowMeTheRapDemo
         public int firstReleasePhoneReviewOpeningRevealCount;
         public int firstReleasePhoneReviewResponseRevealCount;
         public bool firstReleasePhoneRewardClaimed;
+        public bool dreamReviewAvailable;
+        public bool dreamReviewUnread;
+        public bool dreamTrapRequirementMet;
+        public int dreamReviewRevealCount;
+        public bool dreamRewardClaimed;
+        public int dreamRewardPaid;
         public bool djMikeContactUnlocked;
         public bool djMikeContactNew;
         public int djMikeResponseRevealCount;
@@ -125,6 +141,8 @@ public sealed partial class ShowMeTheRapDemo
         public int djMikeBeatReviewChoice = -1;
         public int djMikeBeatReviewOpeningRevealCount;
         public int djMikeBeatReviewResponseRevealCount;
+        public bool djMikeBeatReviewRewardClaimed;
+        public int djMikeBeatReviewRewardPaid;
         public bool djMikeUsedPersonalSample;
         public bool djMikePersonalSampleStrong;
 
@@ -194,6 +212,10 @@ public sealed partial class ShowMeTheRapDemo
         public bool producerContactUnread;
         public bool producerContactAccepted;
         public bool producerFeatStoryComplete;
+        public bool sfxSamplerUnlocked;
+        public bool sfxSamplerDevicePositionCustomized;
+        public Vector2 sfxSamplerDeviceSourcePosition;
+        public bool producerCollabUsedSfx;
         public int producerFeatArchiveScore;
         public int producerFeatArchiveInternetTraffic;
         public float producerFeatArchiveVocalOffset;
@@ -217,6 +239,8 @@ public sealed partial class ShowMeTheRapDemo
     private void OnEnable()
     {
 #if UNITY_EDITOR
+        if (Application.isPlaying)
+            EnsureRoomRuntimeReady();
         UnityEditor.AssemblyReloadEvents.beforeAssemblyReload -=
             MarkCareerHotReloadPending;
         UnityEditor.AssemblyReloadEvents.beforeAssemblyReload +=
@@ -656,6 +680,16 @@ public sealed partial class ShowMeTheRapDemo
                 ? new ViralChallengeRecord()
                 : viralChallengeRecord.Clone(),
             cash = cash,
+            oddOneCurrentRound = oddOneCurrentRound,
+            oddOneHighestUnlockedRound = oddOneHighestUnlockedRound,
+            oddOneStake = oddOneStake,
+            oddOnePick = (int)oddOnePick,
+            oddOneBetLocked = oddOneBetLocked,
+            oddOneSettlementShown = oddOneSettlementShown,
+            oddOneLastBattleWon = oddOneLastBattleWon,
+            oddOneLastPayout = oddOneLastPayout,
+            oddOneLastResultRound = oddOneLastResultRound,
+            oddOneOpponentProfileIndex = oddOneOpponentProfileIndex,
             fans = fans,
             streetReputation = streetReputation,
             internetTraffic = internetTraffic,
@@ -726,6 +760,12 @@ public sealed partial class ShowMeTheRapDemo
             firstReleasePhoneReviewResponseRevealCount =
                 firstReleasePhoneReviewResponseRevealCount,
             firstReleasePhoneRewardClaimed = firstReleasePhoneRewardClaimed,
+            dreamReviewAvailable = dreamReviewAvailable,
+            dreamReviewUnread = dreamReviewUnread,
+            dreamTrapRequirementMet = dreamTrapRequirementMet,
+            dreamReviewRevealCount = dreamReviewRevealCount,
+            dreamRewardClaimed = dreamRewardClaimed,
+            dreamRewardPaid = dreamRewardPaid,
             djMikeContactUnlocked = djMikeContactUnlocked,
             djMikeContactNew = djMikeContactNew,
             djMikeResponseRevealCount = djMikeResponseRevealCount,
@@ -735,6 +775,9 @@ public sealed partial class ShowMeTheRapDemo
                 djMikeBeatReviewOpeningRevealCount,
             djMikeBeatReviewResponseRevealCount =
                 djMikeBeatReviewResponseRevealCount,
+            djMikeBeatReviewRewardClaimed =
+                djMikeBeatReviewRewardClaimed,
+            djMikeBeatReviewRewardPaid = djMikeBeatReviewRewardPaid,
             djMikeUsedPersonalSample = djMikeUsedPersonalSample,
             djMikePersonalSampleStrong = djMikePersonalSampleStrong,
             producerContact1Complete = storyFlags.producerContact1Complete,
@@ -805,6 +848,12 @@ public sealed partial class ShowMeTheRapDemo
             producerContactUnread = producerContactUnread,
             producerContactAccepted = producerContactAccepted,
             producerFeatStoryComplete = producerFeatStoryComplete,
+            sfxSamplerUnlocked = sfxSamplerUnlocked,
+            sfxSamplerDevicePositionCustomized =
+                sfxSamplerDevicePositionCustomized,
+            sfxSamplerDeviceSourcePosition =
+                sfxSamplerDeviceSourcePosition,
+            producerCollabUsedSfx = producerCollabUsedSfx,
             producerFeatArchiveScore = producerFeatArchiveScore,
             producerFeatArchiveInternetTraffic =
                 producerFeatArchiveInternetTraffic,
@@ -888,6 +937,7 @@ public sealed partial class ShowMeTheRapDemo
         phoneOpen = false;
         settingsOpen = false;
         storeOpen = false;
+        sfxSamplerDesktopOpen = false;
         notebookOpen = false;
         cityMapOpen = false;
         dissBattleOpen = false;
@@ -956,6 +1006,39 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         cash = Mathf.Max(0, data.cash);
+        oddOneCurrentRound = data.version >= 28
+            ? Mathf.Clamp(data.oddOneCurrentRound, 1,
+                OddOneBettingPolicy.RoundCount)
+            : 1;
+        oddOneHighestUnlockedRound = data.version >= 28
+            ? Mathf.Clamp(data.oddOneHighestUnlockedRound, 1,
+                OddOneBettingPolicy.RoundCount)
+            : 1;
+        oddOneCurrentRound = Mathf.Min(oddOneCurrentRound,
+            oddOneHighestUnlockedRound);
+        oddOneStake = data.version >= 28 ? Mathf.Max(0, data.oddOneStake) : 0;
+        oddOnePick = data.version >= 28 && data.oddOnePick == 1
+            ? OddOneBettingPolicy.Pick.Opponent
+            : OddOneBettingPolicy.Pick.Player;
+        oddOneBetLocked = data.version >= 28 && data.oddOneBetLocked &&
+                              oddOneStake > 0;
+        oddOneSettlementShown = data.version >= 28 &&
+                                data.oddOneSettlementShown;
+        oddOneLastBattleWon = oddOneSettlementShown &&
+                              data.oddOneLastBattleWon;
+        oddOneLastPayout = oddOneSettlementShown
+            ? Mathf.Max(0, data.oddOneLastPayout) : 0;
+        oddOneLastResultRound = oddOneSettlementShown
+            ? Mathf.Clamp(data.oddOneLastResultRound, 1,
+                OddOneBettingPolicy.RoundCount) : 0;
+        oddOneBattleActive = false;
+        oddOneLaunchRequested = false;
+        oddOneOpponentProfileIndex = data.version >= 28 &&
+                                     (oddOneBetLocked ||
+                                      oddOneSettlementShown)
+            ? Mathf.Clamp(data.oddOneOpponentProfileIndex, 0,
+                DissOpponentNames.Length - 1)
+            : -1;
         fans = Mathf.Max(0, data.fans);
         streetReputation = Mathf.Max(0, data.streetReputation);
         internetTraffic = Mathf.Max(0, data.internetTraffic);
@@ -1079,7 +1162,24 @@ public sealed partial class ShowMeTheRapDemo
         firstReleasePhoneRewardClaimed = data.version >= 23 &&
                                          data.firstReleasePhoneRewardClaimed;
         firstReleasePhoneReviewNextRevealAt = Time.unscaledTime + .34f;
-        firstReleaseKitEventPending = false;
+        dreamReviewAvailable = data.dreamReviewAvailable;
+        dreamReviewUnread = data.dreamReviewUnread;
+        dreamTrapRequirementMet = data.dreamTrapRequirementMet;
+        dreamReviewRevealCount = dreamReviewAvailable
+            ? Mathf.Clamp(data.dreamReviewRevealCount, 0,
+                DreamReviewLines().Count)
+            : 0;
+        dreamRewardClaimed = data.dreamRewardClaimed;
+        dreamRewardPaid = Mathf.Clamp(data.dreamRewardPaid, 0,
+            DreamStyleReward);
+        dreamReviewNextRevealAt = Time.unscaledTime + .34f;
+        // A completed opening contract with a still-locked sampler is an
+        // interrupted discovery sequence. This also repairs saves produced
+        // while the unlock moved from the phone card to the release result.
+        firstReleaseKitEventPending = completedTasks != null &&
+                                      completedTasks.Length > 0 &&
+                                      completedTasks[0] &&
+                                      !sampleSoundMachineUnlocked;
         firstReleaseKitEventActive = false;
         djMikeContactUnlocked = data.djMikeContactUnlocked ||
                                 completedTasks[0] &&
@@ -1095,6 +1195,17 @@ public sealed partial class ShowMeTheRapDemo
             data.djMikeBeatReviewOpeningRevealCount);
         djMikeBeatReviewResponseRevealCount = Mathf.Max(0,
             data.djMikeBeatReviewResponseRevealCount);
+        // v23 and earlier had no separate Street Story contract payment.
+        // Completed old reviews receive it once when reopened.
+        djMikeBeatReviewRewardClaimed = data.version >= 24 &&
+                                        data.djMikeBeatReviewRewardClaimed;
+        djMikeBeatReviewRewardPaid = data.version >= 25
+            ? Mathf.Max(0, data.djMikeBeatReviewRewardPaid)
+            : djMikeBeatReviewRewardClaimed
+                ? ((DjBeatReviewTier)Mathf.Clamp(
+                    data.djMikeBeatReviewTier, 0, 3) == DjBeatReviewTier.Good
+                    ? 400 : 200)
+                : 0;
         djMikeUsedPersonalSample = data.djMikeUsedPersonalSample;
         djMikePersonalSampleStrong = data.djMikePersonalSampleStrong;
         djMikeBeatReviewNextRevealAt = Time.unscaledTime + .34f;
@@ -1271,6 +1382,18 @@ public sealed partial class ShowMeTheRapDemo
         producerContactUnread = data.producerContactUnread;
         producerContactAccepted = data.producerContactAccepted;
         producerFeatStoryComplete = data.producerFeatStoryComplete;
+        sfxSamplerUnlocked = data.version >= 26
+            ? data.sfxSamplerUnlocked
+            : producerCollabActive || producerCollabReleased ||
+              producerContactAccepted || producerFeatStoryComplete ||
+              data.producerFeatDialogueStep >= 2;
+        sfxSamplerDevicePositionCustomized = data.version >= 27 &&
+            data.sfxSamplerDevicePositionCustomized;
+        sfxSamplerDeviceSourcePosition = sfxSamplerDevicePositionCustomized
+            ? data.sfxSamplerDeviceSourcePosition
+            : SfxSamplerDefaultStudioSourceRect.position;
+        producerCollabUsedSfx = data.version >= 26 &&
+                                data.producerCollabUsedSfx;
         producerFeatArchiveScore = Mathf.Clamp(
             data.producerFeatArchiveScore, 0, 100);
         producerFeatArchiveInternetTraffic = Mathf.Max(0,
@@ -1801,6 +1924,17 @@ public sealed partial class ShowMeTheRapDemo
 
         if (existing.producerFeatStoryComplete)
             current.producerFeatStoryComplete = true;
+        if (existing.sfxSamplerUnlocked)
+            current.sfxSamplerUnlocked = true;
+        if (existing.sfxSamplerDevicePositionCustomized &&
+            !current.sfxSamplerDevicePositionCustomized)
+        {
+            current.sfxSamplerDevicePositionCustomized = true;
+            current.sfxSamplerDeviceSourcePosition =
+                existing.sfxSamplerDeviceSourcePosition;
+        }
+        if (existing.producerCollabUsedSfx)
+            current.producerCollabUsedSfx = true;
         current.producerFeatArchiveScore = Math.Max(
             current.producerFeatArchiveScore,
             existing.producerFeatArchiveScore);

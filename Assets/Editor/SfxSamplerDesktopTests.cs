@@ -1,0 +1,347 @@
+using System.Collections.Generic;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+public sealed class SfxSamplerDesktopTests
+{
+    private const BindingFlags Private = BindingFlags.Instance |
+                                         BindingFlags.NonPublic;
+    private GameObject host;
+    private ShowMeTheRapDemo demo;
+    private readonly List<AudioClip> clips = new List<AudioClip>();
+
+    [SetUp]
+    public void SetUp()
+    {
+        host = new GameObject("SFX Sampler desktop test");
+        host.SetActive(false);
+        demo = host.AddComponent<ShowMeTheRapDemo>();
+        Set("suppressCareerSaveForTitleReload", true);
+        Set("firstChapterMusicLibraryLoaded", true);
+        Set("showingPrologue", false);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        foreach (var clip in clips)
+            if (clip != null) Object.DestroyImmediate(clip);
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void DeviceAppearsOnlyAfterSamplerUnlock()
+    {
+        Set("sfxSamplerUnlocked", false);
+        Assert.IsFalse((bool)Call("ShouldShowSfxSamplerDevice"));
+
+        Set("sfxSamplerUnlocked", true);
+        Assert.IsTrue((bool)Call("ShouldShowSfxSamplerDevice"));
+    }
+
+    [Test]
+    public void ProductionFlowAddsSamplerBetweenMixAndReleaseAfterUnlock()
+    {
+        Set("sfxSamplerUnlocked", false);
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 },
+            (int[])Call("StudioProductionFlowSteps"));
+
+        Set("sfxSamplerUnlocked", true);
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 4, 3 },
+            (int[])Call("StudioProductionFlowSteps"));
+    }
+
+    [Test]
+    public void DesktopDeviceCanBeDraggedAndStaysInsideRoomBounds()
+    {
+        Set("sfxSamplerDeviceDragStartSource", new Vector2(20f, 20f));
+        Set("sfxSamplerDeviceDragStartPosition", new Vector2(820f, 540f));
+
+        Call("MoveSfxSamplerStudioDevice", new Vector2(900f, 900f));
+
+        Assert.IsTrue((bool)Get("sfxSamplerDevicePositionCustomized"));
+        Assert.IsTrue((bool)Get("sfxSamplerDeviceDragMoved"));
+        Assert.AreEqual(new Vector2(1064f, 680f),
+            (Vector2)Get("sfxSamplerDeviceSourcePosition"));
+    }
+
+    [Test]
+    public void MultipleDifferentEffectsRenderAtIndependentSongPoints()
+    {
+        Set("sfxSamplerUnlocked", true);
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        var hitA = File("hit_a", MusicFileType.SFX,
+            PulseClip("Hit A", 320, .45f));
+        var hitB = File("hit_b", MusicFileType.SFX,
+            PulseClip("Hit B", 480, -.38f));
+        Library().Add(song);
+        Library().Add(hitA);
+        Library().Add(hitB);
+        var placements = new List<SfxPlacementData>
+        {
+            new SfxPlacementData
+                { sfxFileId = hitA.id, timeNormalized = .20f, gain = .72f },
+            new SfxPlacementData
+                { sfxFileId = hitB.id, timeNormalized = .70f, gain = .64f }
+        };
+
+        var result = (MusicFileData)Call("BuildSfxSamplerResult",
+            song, placements);
+
+        Assert.NotNull(result);
+        clips.Add(result.clip);
+        Assert.AreEqual(MusicFileType.FullMix, result.type);
+        Assert.AreEqual(2, result.sfxPlacements.Count);
+        CollectionAssert.Contains(result.sourceFileIds, "hit_a");
+        CollectionAssert.Contains(result.sourceFileIds, "hit_b");
+        CollectionAssert.Contains(result.tags, "inserted-sfx");
+        Assert.IsFalse(result.hasBeenReleased);
+
+        var samples = new float[result.clip.samples * result.clip.channels];
+        Assert.IsTrue(result.clip.GetData(samples, 0));
+        Assert.That(PeakAround(samples, 1600, 100), Is.GreaterThan(.05f));
+        Assert.That(PeakAround(samples, 5600, 100), Is.GreaterThan(.05f));
+        Assert.That(PeakAround(samples, 4000, 100), Is.LessThan(.001f));
+    }
+
+    [Test]
+    public void SongPreviewIncludesPendingTimelineEffectsBeforeRender()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 320, .45f));
+        Library().Add(song);
+        Library().Add(effect);
+        Set("sfxSamplerSelectedSongId", song.id);
+        var placements = (List<SfxPlacementData>)Get(
+            "sfxSamplerPlacements");
+        placements.Add(new SfxPlacementData
+            { sfxFileId = effect.id, timeNormalized = .5f, gain = .72f });
+
+        Call("ToggleSfxSamplerPreview", song, false);
+
+        var source = (AudioSource)Get("sfxSamplerPreviewSource");
+        var preview = (AudioClip)Get("sfxSamplerArrangementPreviewClip");
+        Assert.NotNull(preview);
+        Assert.AreSame(preview, source.clip);
+        Assert.AreNotSame(song.clip, source.clip);
+        var samples = new float[preview.samples * preview.channels];
+        Assert.IsTrue(preview.GetData(samples, 0));
+        Assert.That(PeakAround(samples, 4000, 180), Is.GreaterThan(.05f));
+
+        Call("StopSfxSamplerPreview");
+        Assert.IsNull(Get("sfxSamplerArrangementPreviewClip"));
+    }
+
+    [Test]
+    public void SamplerLibrarySeparatesSongsFromOwnedOneShots()
+    {
+        Library().Add(File("master", MusicFileType.FullMix,
+            SilentClip("Master", 8000)));
+        Library().Add(File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 200, .4f)));
+        Library().Add(File("beat", MusicFileType.Beat,
+            SilentClip("Beat", 8000)));
+
+        var songs = (List<MusicFileData>)Call("SfxSamplerSongs");
+        var effects = (List<MusicFileData>)Call("SfxSamplerEffects");
+
+        Assert.AreEqual(1, songs.Count);
+        Assert.AreEqual("master", songs[0].id);
+        Assert.AreEqual(1, effects.Count);
+        Assert.AreEqual("gun", effects[0].id);
+    }
+
+    [Test]
+    public void SelectingSongFromListClearsPendingArrangement()
+    {
+        var first = File("first", MusicFileType.FullMix,
+            SilentClip("First", 8000));
+        var second = File("second", MusicFileType.FullMix,
+            SilentClip("Second", 12000));
+        Library().Add(first);
+        Library().Add(second);
+        Set("sfxSamplerSelectedSongId", first.id);
+        var tracks = (List<string>)Get("sfxSamplerTrackEffectIds");
+        tracks.Add("gun");
+        var placements = (List<SfxPlacementData>)Get(
+            "sfxSamplerPlacements");
+        placements.Add(new SfxPlacementData
+            { sfxFileId = "gun", timeNormalized = .4f });
+
+        Call("SelectSfxSamplerSong", second);
+
+        Assert.AreEqual(second.id, Get("sfxSamplerSelectedSongId"));
+        Assert.AreEqual(0, tracks.Count);
+        Assert.AreEqual(0, placements.Count);
+    }
+
+    [Test]
+    public void SelectingCurrentSongKeepsPendingArrangement()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        Library().Add(song);
+        Set("sfxSamplerSelectedSongId", song.id);
+        var tracks = (List<string>)Get("sfxSamplerTrackEffectIds");
+        tracks.Add("gun");
+
+        Call("SelectSfxSamplerSong", song);
+
+        CollectionAssert.AreEqual(new[] { "gun" }, tracks);
+    }
+
+    [Test]
+    public void TimelineAcceptsAtMostFiveDifferentEffectTracks()
+    {
+        for (var index = 0; index < 6; index++)
+        {
+            var effect = File("effect_" + index, MusicFileType.SFX,
+                PulseClip("Effect " + index, 120, .2f));
+            Library().Add(effect);
+            Call("SelectSfxSamplerTrackEffect", effect);
+        }
+
+        var tracks = (List<string>)Get("sfxSamplerTrackEffectIds");
+        Assert.AreEqual(5, tracks.Count);
+        CollectionAssert.DoesNotContain(tracks, "effect_5");
+    }
+
+    [Test]
+    public void DeletingTrackAlsoDeletesEveryPointOnThatTrack()
+    {
+        var tracks = (List<string>)Get("sfxSamplerTrackEffectIds");
+        tracks.Add("gun");
+        tracks.Add("dog");
+        var placements = (List<SfxPlacementData>)Get("sfxSamplerPlacements");
+        placements.Add(new SfxPlacementData
+            { sfxFileId = "gun", timeNormalized = .1f });
+        placements.Add(new SfxPlacementData
+            { sfxFileId = "dog", timeNormalized = .4f });
+        placements.Add(new SfxPlacementData
+            { sfxFileId = "gun", timeNormalized = .8f });
+
+        Call("RemoveSfxSamplerTrack", "gun");
+
+        CollectionAssert.AreEqual(new[] { "dog" }, tracks);
+        Assert.AreEqual(1, placements.Count);
+        Assert.AreEqual("dog", placements[0].sfxFileId);
+    }
+
+    [Test]
+    public void ClickingAnExistingPointAgainRemovesIt()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 200, .4f));
+        Library().Add(song);
+        Library().Add(effect);
+        Set("sfxSamplerSelectedSongId", song.id);
+
+        Call("ToggleSfxSamplerPlacement", effect.id, .35f, .012f);
+        var placements = (List<SfxPlacementData>)Get(
+            "sfxSamplerPlacements");
+        Assert.AreEqual(1, placements.Count);
+
+        Call("ToggleSfxSamplerPlacement", effect.id, .356f, .012f);
+
+        Assert.AreEqual(0, placements.Count);
+    }
+
+    [Test]
+    public void ClickingAwayFromAnExistingPointAddsAnotherPoint()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 200, .4f));
+        Library().Add(song);
+        Library().Add(effect);
+        Set("sfxSamplerSelectedSongId", song.id);
+
+        Call("ToggleSfxSamplerPlacement", effect.id, .20f, .012f);
+        Call("ToggleSfxSamplerPlacement", effect.id, .28f, .012f);
+
+        var placements = (List<SfxPlacementData>)Get(
+            "sfxSamplerPlacements");
+        Assert.AreEqual(2, placements.Count);
+    }
+
+    [Test]
+    public void RenderProgressIndicatorAdvancesAcrossFrames()
+    {
+        Assert.AreEqual("·", Call("SfxSamplerRenderDots", 0f));
+        Assert.AreEqual("··", Call("SfxSamplerRenderDots", .26f));
+        Assert.AreEqual("···", Call("SfxSamplerRenderDots", .51f));
+        Assert.AreEqual("·", Call("SfxSamplerRenderDots", .76f));
+
+        var firstHeight = (float)Call("SfxSamplerRenderWaveHeight", 7, 0f);
+        var nextHeight = (float)Call("SfxSamplerRenderWaveHeight", 7, .17f);
+        Assert.That(firstHeight, Is.InRange(0f, 1f));
+        Assert.That(nextHeight, Is.InRange(0f, 1f));
+        Assert.That(nextHeight, Is.Not.EqualTo(firstHeight).Within(.001f));
+    }
+
+    private MusicFileData File(string id, MusicFileType type, AudioClip clip)
+    {
+        return new MusicFileData
+        {
+            id = id,
+            displayName = id + ".wav",
+            type = type,
+            clip = clip,
+            bpm = 120f,
+            tags = new List<string>(),
+            parentIds = new List<string>(),
+            sourceFileIds = new List<string>(),
+            sfxPlacements = new List<SfxPlacementData>()
+        };
+    }
+
+    private AudioClip SilentClip(string name, int sampleCount)
+    {
+        var clip = AudioClip.Create(name, sampleCount, 1, 8000, false);
+        clip.SetData(new float[sampleCount], 0);
+        clips.Add(clip);
+        return clip;
+    }
+
+    private AudioClip PulseClip(string name, int sampleCount, float value)
+    {
+        var samples = new float[sampleCount];
+        for (var index = 0; index < samples.Length; index++)
+            samples[index] = value;
+        var clip = AudioClip.Create(name, sampleCount, 1, 8000, false);
+        clip.SetData(samples, 0);
+        clips.Add(clip);
+        return clip;
+    }
+
+    private static float PeakAround(float[] samples, int center, int radius)
+    {
+        var peak = 0f;
+        for (var index = Mathf.Max(0, center - radius);
+             index < Mathf.Min(samples.Length, center + radius); index++)
+            peak = Mathf.Max(peak, Mathf.Abs(samples[index]));
+        return peak;
+    }
+
+    private List<MusicFileData> Library() =>
+        (List<MusicFileData>)typeof(ShowMeTheRapDemo)
+            .GetField("firstChapterMusicLibrary", Private).GetValue(demo);
+
+    private void Set(string field, object value) => typeof(ShowMeTheRapDemo)
+        .GetField(field, Private).SetValue(demo, value);
+
+    private object Get(string field) => typeof(ShowMeTheRapDemo)
+        .GetField(field, Private).GetValue(demo);
+
+    private object Call(string method, params object[] arguments) =>
+        typeof(ShowMeTheRapDemo).GetMethod(method, Private)
+            .Invoke(demo, arguments);
+}

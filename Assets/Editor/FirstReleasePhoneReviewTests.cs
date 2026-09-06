@@ -56,12 +56,32 @@ public sealed class FirstReleasePhoneReviewTests
     }
 
     [Test]
+    public void DreamConversationIsSeparatedFromEarlierBossMessages()
+    {
+        var history = (IList)Call("BuildBossDreamConversation");
+        object dreamOpening = null;
+        foreach (var line in history)
+        {
+            var text = (string)line.GetType().GetField("text")
+                .GetValue(line);
+            if (!text.Contains("两首了。")) continue;
+            dreamOpening = line;
+            break;
+        }
+
+        Assert.IsNotNull(dreamOpening);
+        Assert.IsTrue((bool)dreamOpening.GetType()
+            .GetField("startsNewConversation").GetValue(dreamOpening),
+            "The second boss exchange needs a visible conversation divider.");
+    }
+
+    [Test]
     public void ContractRewardPaysAfterChatAndOnlyOnce()
     {
         Set("cash", 37);
         Set("firstReleasePhoneReviewChoice", 1);
         Set("firstReleasePhoneReviewOpeningRevealCount", 4);
-        Set("firstReleasePhoneReviewResponseRevealCount", 2);
+        Set("firstReleasePhoneReviewResponseRevealCount", 1);
 
         Assert.IsTrue((bool)Call("FirstReleasePhoneReviewComplete"));
         Call("CompleteFirstReleasePhoneReview");
@@ -79,17 +99,62 @@ public sealed class FirstReleasePhoneReviewTests
     }
 
     [Test]
-    public void ContinueStartsOriginalSamplerProcessWithoutRepeatingVerdict()
+    public void DirectionMissPaysNothingAndDoesNotClaimMoney()
     {
-        Set("firstReleasePhoneRewardClaimed", true);
+        Set("cash", 37);
+        Set("firstReleaseVerdictTier",
+            ChapterOnePresentationPolicy.FirstReleaseDirectionMissed);
+        Set("firstReleaseTaskReward", 0);
+        Set("firstReleasePhoneReviewChoice", 0);
+        Set("firstReleasePhoneReviewOpeningRevealCount", 4);
+        Set("firstReleasePhoneReviewResponseRevealCount", 1);
 
-        Call("BeginFirstReleaseSamplerUnlockProcess");
+        Assert.IsTrue((bool)Call("FirstReleasePhoneReviewComplete"));
+        Call("CompleteFirstReleasePhoneReview");
+
+        Assert.AreEqual(37, Get("cash"));
+        StringAssert.Contains("无任务奖励", Get("status").ToString());
+    }
+
+    [Test]
+    public void ReviewResponseDoesNotRepeatRewardOrMachineInstructions()
+    {
+        Set("firstReleasePhoneReviewChoice", 0);
+
+        var response = (IList)Call("FirstReleasePhoneReviewResponse");
+
+        Assert.AreEqual(1, response.Count);
+        var text = (string)response[0].GetType().GetField("text")
+            .GetValue(response[0]);
+        StringAssert.DoesNotContain("新机器", text);
+        StringAssert.DoesNotContain("奖励已经", text);
+    }
+
+    [Test]
+    public void LeavingReleaseStartsOriginalSamplerProcessBeforePhoneReward()
+    {
+        Set("firstReleasePhoneRewardClaimed", false);
+
+        Call("ContinueAfterReleaseResult", true);
 
         Assert.IsTrue((bool)Get("firstReleaseKitEventActive"));
         Assert.IsTrue((bool)Get("firstReleaseVerdictComplete"),
             "The phone replaces only the old verdict; sampler phases remain.");
         Assert.AreEqual(0, Get("firstReleaseKitEventPhase"));
         Assert.IsFalse((bool)Get("sampleSoundMachineUnlocked"));
+    }
+
+    [Test]
+    public void PendingSamplerDiscoveryResumesWithoutRepeatingVerdict()
+    {
+        Set("firstReleaseKitEventPending", true);
+
+        Assert.IsTrue((bool)Call("TryBeginFirstReleaseKitEvent"));
+
+        Assert.IsTrue((bool)Get("firstReleaseKitEventActive"));
+        Assert.IsTrue((bool)Get("firstReleaseVerdictComplete"));
+        Assert.AreEqual(0, Get("firstReleaseKitEventPhase"));
+        Assert.IsFalse((bool)Get("firstReleaseKitEventPending"));
     }
 
     private void Set(string field, object value) =>

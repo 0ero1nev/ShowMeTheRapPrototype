@@ -19,6 +19,12 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect BeatSampleSoundButtonRect()
         => BeatPlateRect(1433f, 300f, 194f, 38f);
 
+    private bool CanUseSampleSoundMachine()
+    {
+        return sampleSoundMachineUnlocked && completedTasks != null &&
+               completedTasks.Length > 0 && completedTasks[0];
+    }
+
     private void DrawBeat()
     {
         HandleBeatPadGuiInput();
@@ -48,19 +54,20 @@ public sealed partial class ShowMeTheRapDemo
         DrawBeatMelodyCutIn();
         DrawBeatPerformanceKeyHints();
         GUI.enabled = controlsWereEnabled;
-        if (!tutorialRunActive && !arrangementLocked)
+        if (!arrangementLocked)
         {
             // The V4 layout removed the old top-row sampler button while the
             // recorder itself remained intact. Keep its launcher on the
             // Melody module so recording a personal sound stays discoverable.
             var sampleButton = BeatSampleSoundButtonRect();
+            var samplerAvailable = CanUseSampleSoundMachine();
             var samplerWasEnabled = GUI.enabled;
-            GUI.enabled = samplerWasEnabled && sampleSoundMachineUnlocked;
+            GUI.enabled = samplerWasEnabled && samplerAvailable;
             var samplerPressed = DrawCustomSamplerLauncher(sampleButton);
             GUI.enabled = samplerWasEnabled;
             if (samplerPressed)
                 OpenCustomMelodyRecorder();
-            if (!sampleSoundMachineUnlocked)
+            if (!samplerAvailable)
             {
                 GUI.color = new Color(.005f, .007f, .012f, .72f);
                 GUI.DrawTexture(sampleButton, whiteTexture);
@@ -76,8 +83,8 @@ public sealed partial class ShowMeTheRapDemo
                     SettingsText("采样声音 // 未启用", "SAMPLE SOUND // OFFLINE"),
                     lockedStyle);
                 GUI.Label(sampleButton, new GUIContent("",
-                    SettingsText("完成 STILL ALIVE 后启用采样音色机器。",
-                        "FINISH STILL ALIVE TO BRING THE SAMPLER MACHINE ONLINE.")),
+                    SettingsText("完成 STILL ALIVE 并找到旧采样机后才能使用。",
+                        "FINISH STILL ALIVE AND FIND THE OLD SAMPLER BEFORE USING IT.")),
                     GUIStyle.none);
                 GUI.color = Color.white;
             }
@@ -505,10 +512,10 @@ public sealed partial class ShowMeTheRapDemo
 
     private void OpenCustomMelodyRecorder()
     {
-        if (!sampleSoundMachineUnlocked)
+        if (!CanUseSampleSoundMachine())
         {
-            status = SettingsText("采样音色机器尚未启用。",
-                "SAMPLER MACHINE IS OFFLINE.");
+            status = SettingsText("完成第一个任务后才能使用采样声音。",
+                "FINISH THE FIRST JOB BEFORE USING SAMPLE SOUND.");
             return;
         }
         AcknowledgeBeatSampleGuide();

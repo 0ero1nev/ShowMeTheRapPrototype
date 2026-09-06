@@ -3,23 +3,23 @@ using NUnit.Framework;
 public sealed class ImportedBeatScoringPolicyTests
 {
     [Test]
-    public void PurchasedMasteredBeatDoesNotUseEmptyPatternScore()
+    public void PurchasedMasteredBeatDoesNotReceiveAFixedScore()
     {
-        Assert.IsTrue(ImportedBeatScoringPolicy.TryGetFixedScore(
+        Assert.IsFalse(ImportedBeatScoringPolicy.TryGetFixedScore(
             false, true, 82, out var score));
-        Assert.AreEqual(84, score);
+        Assert.AreEqual(0, score);
     }
 
     [Test]
-    public void ProducerCollaborationKeepsItsOwnVerifiedScore()
+    public void ProducerCollaborationDoesNotReceiveAFixedScore()
     {
-        Assert.IsTrue(ImportedBeatScoringPolicy.TryGetFixedScore(
+        Assert.IsFalse(ImportedBeatScoringPolicy.TryGetFixedScore(
             true, true, 82, out var score));
-        Assert.AreEqual(82, score);
+        Assert.AreEqual(0, score);
     }
 
     [Test]
-    public void PlayerAuthoredBeatStillUsesPatternScoring()
+    public void PlayerAuthoredBeatAlsoHasNoFixedScore()
     {
         Assert.IsFalse(ImportedBeatScoringPolicy.TryGetFixedScore(
             false, false, 82, out _));

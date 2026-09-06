@@ -66,12 +66,17 @@ public static class FreeListenerReactionPolicy
 
     private static readonly string[] English =
     {
-        "almost scrolled but finished it", "I played it again",
-        "not sure why but I like this one", "did not get it but I stayed",
-        "not really for me", "leaving this here for later",
-        "okay one more listen", "weird but I did not close it",
-        "finished it still deciding", "keeping this one",
-        "I might come back to this", "just passing through"
+        "ok run that back", "yeah im playing this again", "one more listen",
+        "third listen already", "why did i come back to this", "came back again",
+        "almost skipped ngl", "i almost left too early",
+        "somehow i listened to the whole thing", "wait why do i like this",
+        "ok this kinda works", "yeah this grew on me",
+        "idk what i just listened to", "still processing this one",
+        "bro what 😭", "yeah not for me", "lost me here", "i tried 😭",
+        "sending this to somebody rn", "i need someone else to hear this",
+        "leaving this here so i can come back", "saving this for later",
+        "i hate that this is growing on me",
+        "why is this getting better every listen"
     };
 
     public static string Pick(bool english, int seed, out string templateId)
@@ -114,6 +119,12 @@ public sealed class ReleaseCommentTrace
     public string identity;
     public bool metaphorAllowed;
     public bool professionalAnalysis;
+    public string englishVoiceProfile;
+    public string englishExpressionIntent;
+    public string englishCommentShape;
+    public string englishSlangToken;
+    public int englishEmojiCount;
+    public string trustedTimestamp;
     public string chosenAccount;
     public string observationId;
     public string humanObservation;
@@ -201,6 +212,7 @@ public sealed class CommentReaction
     public bool freeListenerReaction;
     public bool metaphorAllowed;
     public HumanObservation observation;
+    public EnglishInternetVoicePlan englishVoice;
 }
 
 /// <summary>

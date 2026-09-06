@@ -78,15 +78,11 @@ public sealed class DjBeatReviewPolicyTests
             Assert.Greater(introCount, 1);
 
             Set(demo, "djMikeBeatReviewTier", (int)DjBeatReviewTier.Bad);
-            Set(demo, "djMikeBeatReviewChoice", 2);
             Set(demo, "djMikeBeatReviewOpeningRevealCount", int.MaxValue);
-            Set(demo, "djMikeBeatReviewResponseRevealCount", int.MaxValue);
 
             var history = (IList)Call(demo, "BuildDjMikeContactHistory");
             var reviewLineCount =
-                DjBeatReviewDialoguePolicy.Opening(DjBeatReviewTier.Bad).Length +
-                1 + DjBeatReviewDialoguePolicy.Response(
-                    DjBeatReviewTier.Bad, 2).Length;
+                ((IList)Call(demo, "CurrentDjMikeReviewOpening")).Count;
             Assert.AreEqual(introCount + reviewLineCount, history.Count,
                 "A beat review must preserve the completed job conversation.");
 
@@ -96,6 +92,29 @@ public sealed class DjBeatReviewPolicyTests
                 "The first review message should visibly separate exchanges.");
             StringAssert.Contains("Yo", (string)lineType.GetField("text")
                 .GetValue(history[0]));
+        }
+        finally
+        {
+            Object.DestroyImmediate(host);
+        }
+    }
+
+    [Test]
+    public void ReviewEndsAfterSampleBasedOpeningWithoutReplyOptions()
+    {
+        var host = new GameObject("DJ Mike reply option test");
+        host.SetActive(false);
+        var demo = host.AddComponent<ShowMeTheRapDemo>();
+        try
+        {
+            Set(demo, "suppressCareerSaveForTitleReload", true);
+            Set(demo, "djMikeBeatReviewTier", (int)DjBeatReviewTier.Good);
+            var opening = (IList)Call(demo, "CurrentDjMikeReviewOpening");
+            Set(demo, "djMikeBeatReviewOpeningRevealCount", opening.Count);
+
+            Assert.IsFalse((bool)Call(demo,
+                "DjMikeBeatReviewOptionsVisible"));
+            Assert.IsTrue((bool)Call(demo, "DjMikeBeatReviewComplete"));
         }
         finally
         {
@@ -120,6 +139,76 @@ public sealed class DjBeatReviewPolicyTests
                 "PhoneContactShouldOpenAtBottom", 1, false),
                 "Reopening an already-read review must recover the latest " +
                 "message instead of returning to the oldest transcript line.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(host);
+        }
+    }
+
+    [TestCase(false, false, "A", 0)]
+    [TestCase(true, true, "S", 400)]
+    [TestCase(true, true, "A", 400)]
+    [TestCase(true, true, "B", 400)]
+    [TestCase(true, true, "C", 200)]
+    [TestCase(true, true, "D", 200)]
+    [TestCase(true, false, "A", 200)]
+    public void CompletedReviewRewardUsesPersonalSampleResult(
+        bool usedPersonalSample, bool strongPersonalSample, string grade,
+        int expected)
+    {
+        var host = new GameObject("DJ Mike reward test");
+        host.SetActive(false);
+        var demo = host.AddComponent<ShowMeTheRapDemo>();
+        try
+        {
+            Set(demo, "suppressCareerSaveForTitleReload", true);
+            Set(demo, "cash", 50);
+            Set(demo, "djMikeBeatReviewTier", 0);
+            Set(demo, "djMikeUsedPersonalSample", usedPersonalSample);
+            Set(demo, "djMikePersonalSampleStrong", strongPersonalSample);
+            ((string[])Get(demo, "completedTaskGrades"))[1] = grade;
+            Set(demo, "djMikeBeatReviewOpeningRevealCount", int.MaxValue);
+
+            Assert.IsTrue((bool)Call(demo, "DjMikeBeatReviewComplete"));
+            Call(demo, "CompleteDjMikeBeatReviewReward");
+            Assert.AreEqual(50 + expected, Get(demo, "cash"));
+            Assert.IsTrue((bool)Get(demo,
+                "djMikeBeatReviewRewardClaimed"));
+
+            Call(demo, "CompleteDjMikeBeatReviewReward");
+            Assert.AreEqual(50 + expected, Get(demo, "cash"),
+                "Reopening the phone must not pay twice.");
+        }
+        finally
+        {
+            Object.DestroyImmediate(host);
+        }
+    }
+
+    [Test]
+    public void StrongSampleOnlyReceivesDifferenceFromOldTwoHundredReward()
+    {
+        var host = new GameObject("DJ Mike reward migration test");
+        host.SetActive(false);
+        var demo = host.AddComponent<ShowMeTheRapDemo>();
+        try
+        {
+            Set(demo, "suppressCareerSaveForTitleReload", true);
+            Set(demo, "cash", 50);
+            Set(demo, "djMikeBeatReviewTier", 0);
+            Set(demo, "djMikeUsedPersonalSample", true);
+            Set(demo, "djMikePersonalSampleStrong", true);
+            ((string[])Get(demo, "completedTaskGrades"))[1] = "B";
+            Set(demo, "djMikeBeatReviewOpeningRevealCount", int.MaxValue);
+            Set(demo, "djMikeBeatReviewRewardClaimed", true);
+            Set(demo, "djMikeBeatReviewRewardPaid", 200);
+
+            Call(demo, "CompleteDjMikeBeatReviewReward");
+
+            Assert.AreEqual(250, Get(demo, "cash"));
+            Assert.AreEqual(400, Get(demo,
+                "djMikeBeatReviewRewardPaid"));
         }
         finally
         {

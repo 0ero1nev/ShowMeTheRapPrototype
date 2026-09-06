@@ -58,4 +58,17 @@ public sealed class StudioOverlayLayoutTests
         Assert.Greater(card.xMin, launcher.xMax);
         AssertInsideStudioCanvas(card);
     }
+
+    [Test]
+    public void CurrentTaskBarSitsBelowStoreInTheHomeRoom()
+    {
+        var launcher = CallRect("StudioStoreLauncherRect");
+        var card = CallRect("StudioCurrentTaskBarRect", true);
+        var productionRack = CallRect("StudioProductionRackRect");
+
+        Assert.AreEqual(launcher.xMin, card.xMin);
+        Assert.Greater(card.yMin, launcher.yMax);
+        Assert.Less(card.yMax, productionRack.yMin);
+        AssertInsideStudioCanvas(card);
+    }
 }

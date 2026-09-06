@@ -349,10 +349,11 @@ public sealed partial class ShowMeTheRapDemo
         ReleaseDesktopPanel(rect, fill,
             selected ? ReleaseDesktopBlue : new Color(.52f, .46f, .60f));
 
-        var cover = new Rect(rect.x + 8f, rect.y + 8f, rect.width - 16f,
-            rect.height * .50f);
+        var cover = StoreDesktopProductCoverRect(rect);
         DrawStoreDesktopCover(cover, storeIndex, false);
 
+        var displayName = StoreDisplayName(storeIndex);
+        var nameRect = StoreDesktopProductNameRect(rect);
         var nameStyle = new GUIStyle(releaseDesktopSmall)
         {
             fontStyle = FontStyle.Bold,
@@ -360,23 +361,96 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.UpperLeft,
             clipping = TextClipping.Clip
         };
-        ReleaseDesktopLabel(new Rect(rect.x + 10f, cover.yMax + 7f,
-                rect.width - 20f, 39f), StoreDisplayName(storeIndex), nameStyle,
+        for (var fontSize = nameStyle.fontSize; fontSize > 10; fontSize--)
+        {
+            nameStyle.fontSize = fontSize;
+            if (nameStyle.CalcHeight(new GUIContent(displayName),
+                    nameRect.width) <= nameRect.height) break;
+        }
+        ReleaseDesktopLabel(nameRect, displayName, nameStyle,
             ReleaseDesktopInk);
-        ReleaseDesktopLabel(new Rect(rect.x + 10f, rect.yMax - 54f,
-                rect.width - 20f, 22f), StoreDesktopItemMeta(storeIndex),
-            releaseDesktopTiny, new Color(.34f, .28f, .42f));
+        var cardMetaRect = StoreDesktopProductMetaRect(rect);
+        if (StoreDesktopHasCreativeMeta(storeIndex))
+        {
+            var rowHeight = (cardMetaRect.height - 2f) * .5f;
+            var styleRect = new Rect(cardMetaRect.x, cardMetaRect.y,
+                cardMetaRect.width, rowHeight);
+            var moodRect = new Rect(cardMetaRect.x,
+                styleRect.yMax + 2f, cardMetaRect.width, rowHeight);
+            var styleMeta = StoreDesktopStyleMeta(storeIndex);
+            var moodMeta = StoreDesktopMoodMeta(storeIndex);
+            ReleaseDesktopLabel(styleRect, styleMeta,
+                FitStoreSingleLineStyle(releaseDesktopTiny, styleRect,
+                    styleMeta, 8, 0), ReleaseDesktopBlue);
+            ReleaseDesktopLabel(moodRect, moodMeta,
+                FitStoreSingleLineStyle(releaseDesktopTiny, moodRect,
+                    moodMeta, 8, 0), new Color(.36f, .25f, .48f));
+        }
+        else if (StoreDesktopIsGear(storeIndex))
+        {
+            var rowHeight = (cardMetaRect.height - 2f) * .5f;
+            var categoryRect = new Rect(cardMetaRect.x, cardMetaRect.y,
+                cardMetaRect.width, rowHeight);
+            var effectRect = new Rect(cardMetaRect.x,
+                categoryRect.yMax + 2f, cardMetaRect.width, rowHeight);
+            var categoryMeta = StoreDesktopItemMeta(storeIndex);
+            var effectMeta = StoreDesktopGearEffectMeta(storeIndex);
+            ReleaseDesktopLabel(categoryRect, categoryMeta,
+                FitStoreSingleLineStyle(releaseDesktopTiny, categoryRect,
+                    categoryMeta, 8, 0), new Color(.34f, .28f, .42f));
+            ReleaseDesktopLabel(effectRect, effectMeta,
+                FitStoreSingleLineStyle(releaseDesktopTiny, effectRect,
+                    effectMeta, 8, 0), ReleaseDesktopBlue);
+        }
+        else
+        {
+            var itemMeta = StoreDesktopItemMeta(storeIndex);
+            ReleaseDesktopLabel(cardMetaRect, itemMeta,
+                FitStoreSingleLineStyle(releaseDesktopTiny, cardMetaRect,
+                    itemMeta, 8, 0), new Color(.34f, .28f, .42f));
+        }
 
         var owned = storePurchased[storeIndex];
-        var priceText = owned ? SettingsText("已拥有", "OWNED") :
-            $"¥{storePrices[storeIndex]}";
-        ReleaseDesktopLabel(new Rect(rect.x + 10f, rect.yMax - 29f,
-                rect.width - 20f, 23f), priceText, releaseDesktopSmall,
+        var priceText = owned && StoreDesktopIsGear(storeIndex)
+            ? gearEquipped[storeIndex - StoreGearStartIndex]
+                ? SettingsText("已装备", "EQUIPPED")
+                : SettingsText("已拥有 · 未装备", "OWNED · UNEQUIPPED")
+            : owned ? SettingsText("已拥有", "OWNED") :
+                $"¥{storePrices[storeIndex]}";
+        ReleaseDesktopLabel(StoreDesktopProductPriceRect(rect), priceText,
+            releaseDesktopSmall,
             owned ? new Color(.16f, .40f, .19f) : ReleaseDesktopBlue);
 
         if (hovered) UseHandCursor(rect);
         if (UiButton(rect, GUIContent.none, GUIStyle.none))
             storeSelectedItem = storeIndex;
+    }
+
+    private static Rect StoreDesktopProductCoverRect(Rect rect)
+    {
+        // Leave enough vertical room for three-line localized product names.
+        return new Rect(rect.x + 8f, rect.y + 8f, rect.width - 16f,
+            rect.height * .39f);
+    }
+
+    private static Rect StoreDesktopProductNameRect(Rect rect)
+    {
+        var cover = StoreDesktopProductCoverRect(rect);
+        var meta = StoreDesktopProductMetaRect(rect);
+        return new Rect(rect.x + 10f, cover.yMax + 6f,
+            rect.width - 20f, Mathf.Max(0f, meta.y - cover.yMax - 10f));
+    }
+
+    private static Rect StoreDesktopProductMetaRect(Rect rect)
+    {
+        return new Rect(rect.x + 10f, rect.yMax - 62f,
+            rect.width - 20f, 32f);
+    }
+
+    private static Rect StoreDesktopProductPriceRect(Rect rect)
+    {
+        return new Rect(rect.x + 10f, rect.yMax - 27f,
+            rect.width - 20f, 21f);
     }
 
     private void DrawStoreDesktopPreview(int storeIndex)
@@ -416,13 +490,30 @@ public sealed partial class ShowMeTheRapDemo
         ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 488f, 335f, 67f),
             StoreDisplayDescription(storeIndex), descriptionStyle,
             new Color(.29f, .24f, .37f));
-        ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 557f, 335f, 25f),
-            StoreDesktopItemMeta(storeIndex), releaseDesktopTiny,
-            ReleaseDesktopBlue);
+        var creativeMeta = StoreDesktopCreativeMeta(storeIndex);
+        if (!string.IsNullOrEmpty(creativeMeta))
+        {
+            ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 557f, 335f, 21f),
+                StoreDesktopStyleMeta(storeIndex), releaseDesktopTiny,
+                ReleaseDesktopBlue);
+            ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 580f, 335f, 21f),
+                StoreDesktopMoodMeta(storeIndex), releaseDesktopTiny,
+                new Color(.36f, .25f, .48f));
+        }
+        else
+        {
+            ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 557f, 335f, 23f),
+                StoreDesktopItemMeta(storeIndex), releaseDesktopTiny,
+                new Color(.34f, .28f, .42f));
+            if (StoreDesktopIsGear(storeIndex))
+                ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 580f, 335f, 21f),
+                    StoreDesktopGearEffectMeta(storeIndex), releaseDesktopTiny,
+                    ReleaseDesktopBlue);
+        }
 
-        DrawStoreDesktopWaveform(ReleaseDesktopRect(1200f, 589f, 335f, 70f),
+        DrawStoreDesktopWaveform(ReleaseDesktopRect(1200f, 609f, 335f, 70f),
             storeIndex);
-        DrawStoreDesktopPreviewProgress(ReleaseDesktopRect(1200f, 668f, 335f, 22f),
+        DrawStoreDesktopPreviewProgress(ReleaseDesktopRect(1200f, 684f, 335f, 22f),
             storeIndex);
 
         var canPreview = StoreDesktopCanPreview(storeIndex);
@@ -568,6 +659,8 @@ public sealed partial class ShowMeTheRapDemo
         for (var index = 0; index < storeNames.Length; index++)
         {
             if (index >= storePrices.Length || storePrices[index] <= 0) continue;
+            if (!sfxSamplerUnlocked && IsStoreOneShotSfxIndex(index))
+                continue;
             if (IsStoreMixerBeatIndex(index) &&
                 !StoreMixerBeatVisibleInCatalog(index)) continue;
             var belongsToSecondChapter =
@@ -577,17 +670,23 @@ public sealed partial class ShowMeTheRapDemo
                 index != StoreDogVocalizerIndex &&
                 !IsJazzHipHopStoreBeatIndex(index) &&
                 !IsFirstChapterVocalStoreIndex(index) &&
-                index != FirstChapterWoohSfxStoreIndex;
+                index != FirstChapterWoohSfxStoreIndex &&
+                !IsArcadeSfxStoreIndex(index) &&
+                index != StoreVoiceChangerIndex;
             if (belongsToSecondChapter != internetStudioActive) continue;
             items.Add(index);
         }
         if (!internetStudioActive)
             items.Sort((left, right) =>
             {
-                var leftOrganic = IsStoreMixerBeatIndex(left) &&
-                                  left >= OrganicHipHopStoreItemStartIndex;
-                var rightOrganic = IsStoreMixerBeatIndex(right) &&
-                                   right >= OrganicHipHopStoreItemStartIndex;
+                var leftOrganic =
+                    left >= OrganicHipHopStoreItemStartIndex &&
+                    left < OrganicHipHopStoreItemStartIndex +
+                           OrganicHipHopStoreItemCount;
+                var rightOrganic =
+                    right >= OrganicHipHopStoreItemStartIndex &&
+                    right < OrganicHipHopStoreItemStartIndex +
+                            OrganicHipHopStoreItemCount;
                 if (leftOrganic == rightOrganic) return left.CompareTo(right);
                 return leftOrganic ? -1 : 1;
             });
@@ -605,6 +704,8 @@ public sealed partial class ShowMeTheRapDemo
                 StoreDisplayName(index).IndexOf(query,
                     StringComparison.OrdinalIgnoreCase) < 0 &&
                 StoreDisplayDescription(index).IndexOf(query,
+                    StringComparison.OrdinalIgnoreCase) < 0 &&
+                StoreDesktopCreativeMeta(index).IndexOf(query,
                     StringComparison.OrdinalIgnoreCase) < 0)
                 continue;
             filtered.Add(index);
@@ -635,6 +736,7 @@ public sealed partial class ShowMeTheRapDemo
         if (storeIndex >= StoreGearStartIndex && storeIndex <= StoreGearEndIndex)
             return StoreDesktopCategoryGear;
         if (storeIndex == StoreAutoToneIndex ||
+            storeIndex == StoreVoiceChangerIndex ||
             storeIndex == StoreCatVocalizerIndex ||
             storeIndex == StoreGrumpyCatVocalizerIndex ||
             storeIndex == StoreOiiaVocalizerIndex ||
@@ -676,6 +778,9 @@ public sealed partial class ShowMeTheRapDemo
             case StoreDesktopCategoryGear:
                 return SettingsText("行头 · 永久道具", "GEAR · PERMANENT ITEM");
             case StoreDesktopCategoryEffects:
+                if (storeIndex == StoreVoiceChangerIndex)
+                    return SettingsText("人声效果器 · 永久解锁",
+                        "VOCAL EFFECT · PERMANENT UNLOCK");
                 if (storeIndex == StoreCatVocalizerIndex ||
                     storeIndex == StoreGrumpyCatVocalizerIndex ||
                     storeIndex == StoreOiiaVocalizerIndex ||
@@ -698,6 +803,148 @@ public sealed partial class ShowMeTheRapDemo
                 return SettingsText("音效 · 单发", "SFX · ONE-SHOT");
             default:
                 return SettingsText("音色包", "SOUND PACK");
+        }
+    }
+
+    private static bool StoreDesktopHasCreativeMeta(int storeIndex)
+    {
+        var category = StoreDesktopItemCategory(storeIndex);
+        return category == StoreDesktopCategoryBeats ||
+               category == StoreDesktopCategoryVocals;
+    }
+
+    private static bool StoreDesktopIsGear(int storeIndex)
+    {
+        return storeIndex >= StoreGearStartIndex &&
+               storeIndex <= StoreGearEndIndex;
+    }
+
+    private string StoreDesktopGearEffectMeta(int storeIndex)
+    {
+        if (!StoreDesktopIsGear(storeIndex)) return "";
+        var effect = GearEffectText(storeIndex - StoreGearStartIndex);
+        return SettingsText($"效果 // {effect}", $"EFFECT // {effect}");
+    }
+
+    private string StoreDesktopStyleMeta(int storeIndex)
+    {
+        return SettingsText(
+            $"风格 // {StoreDesktopStyleTag(storeIndex, false)}",
+            $"STYLE // {StoreDesktopStyleTag(storeIndex, true)}");
+    }
+
+    private string StoreDesktopMoodMeta(int storeIndex)
+    {
+        return SettingsText(
+            $"情感 // {StoreDesktopMoodTag(storeIndex, false)}",
+            $"MOOD // {StoreDesktopMoodTag(storeIndex, true)}");
+    }
+
+    private string StoreDesktopCreativeMeta(int storeIndex)
+    {
+        if (!StoreDesktopHasCreativeMeta(storeIndex)) return "";
+        return SettingsText(
+            $"风格 {StoreDesktopStyleTag(storeIndex, false)} · 情感 {StoreDesktopMoodTag(storeIndex, false)}",
+            $"STYLE {StoreDesktopStyleTag(storeIndex, true)} · MOOD {StoreDesktopMoodTag(storeIndex, true)}");
+    }
+
+    private static string StoreDesktopStyleTag(int storeIndex, bool english)
+    {
+        switch (storeIndex)
+        {
+            case 2: return english ? "TRAP" : "TRAP";
+            case StoreBackboardBeatIndex: return english ? "BOUNCE HIP-HOP" : "弹跳 HIP-HOP";
+            case 13: return english ? "DARK TRAP" : "暗黑 TRAP";
+            case 14: return english ? "BOUNCE HIP-HOP" : "弹跳 HIP-HOP";
+            case 15: return english ? "HIGH-SPEED TRAP" : "高速 TRAP";
+            case 16: return english ? "LO-FI HIP-HOP" : "LO-FI HIP-HOP";
+            case 17: return english ? "GLITCH TRAP" : "故障 TRAP";
+            case 18: return english ? "TRAP BOUNCE" : "TRAP BOUNCE";
+            case 19: return english ? "CYBER TRAP" : "赛博 TRAP";
+            case 20: return english ? "DARK TRAP" : "暗黑 TRAP";
+            case 21: return english ? "AMBIENT TRAP" : "氛围 TRAP";
+            case 22: return english ? "BASS TRAP" : "低音 TRAP";
+            case 23: return english ? "AMBIENT TRAP" : "氛围 TRAP";
+            case 25: return english ? "TRAP HOOK" : "TRAP HOOK";
+            case 26: return english ? "HYPERPOP TRAP" : "HYPERPOP TRAP";
+            case 27: return english ? "CLOUD TRAP" : "CLOUD TRAP";
+            case 28: return english ? "MELODIC TRAP" : "旋律 TRAP";
+            case 29: return english ? "SUB-BASS TRAP" : "SUB-BASS TRAP";
+            case 30: return english ? "GLITCH TRAP" : "故障 TRAP";
+            case 31: return english ? "LO-FI TRAP" : "LO-FI TRAP";
+            case 32: return english ? "JAZZ HIP-HOP" : "JAZZ HIP-HOP";
+            case 33: return english ? "SOUL HIP-HOP" : "SOUL HIP-HOP";
+            case 34: return english ? "BOOM BAP" : "BOOM BAP";
+            case 35: return english ? "LO-FI HIP-HOP" : "LO-FI HIP-HOP";
+            case 42: return english ? "HARD HIP-HOP" : "硬派 HIP-HOP";
+            case 43:
+            case 44: return english ? "INDUSTRIAL TRAP" : "工业 TRAP";
+            case 47: return english ? "MELODIC HIP-HOP" : "旋律 HIP-HOP";
+            case 48: return english ? "ELECTRONIC HIP-HOP" : "电子 HIP-HOP";
+            case 50: return english ? "HARDCORE RAP" : "HARDCORE RAP";
+            case 51: return english ? "EMO RAP" : "EMO RAP";
+            case 52: return english ? "MELODIC EMO RAP" : "旋律 EMO RAP";
+            case 53: return english ? "JAZZ HIP-HOP" : "JAZZ HIP-HOP";
+            case 54: return english ? "BOOM BAP / JAZZ" : "BOOM BAP / JAZZ";
+            case FirstChapterMaleVocalStoreIndex:
+                return english ? "BOOM BAP VOCAL" : "BOOM BAP 人声";
+            case FirstChapterClubVocalStoreIndex:
+                return english ? "CLUB RAP" : "俱乐部 RAP";
+            default:
+                return StoreDesktopItemCategory(storeIndex) ==
+                       StoreDesktopCategoryVocals
+                    ? english ? "RAP VOCAL" : "RAP 人声"
+                    : english ? "HIP-HOP" : "HIP-HOP";
+        }
+    }
+
+    private static string StoreDesktopMoodTag(int storeIndex, bool english)
+    {
+        switch (storeIndex)
+        {
+            case 2: return english ? "COLD / DARK" : "冷酷 / 阴暗";
+            case StoreBackboardBeatIndex: return english ? "RELAXED / PLAYFUL" : "松弛 / 俏皮";
+            case 13: return english ? "TENSE / AGGRESSIVE" : "紧张 / 强势";
+            case 14: return english ? "PLAYFUL / ENERGETIC" : "俏皮 / 活力";
+            case 15: return english ? "URGENT / CONFIDENT" : "急迫 / 自信";
+            case 16: return english ? "NOCTURNAL / INTROSPECTIVE" : "夜色 / 内省";
+            case 17: return english ? "FRANTIC / EXPERIMENTAL" : "躁动 / 实验";
+            case 18: return english ? "ENERGETIC / CATCHY" : "活力 / 抓耳";
+            case 19: return english ? "FUTURISTIC / CONFIDENT" : "未来 / 自信";
+            case 20: return english ? "OMINOUS / INTENSE" : "压迫 / 强烈";
+            case 21: return english ? "SPACIOUS / MELANCHOLIC" : "空旷 / 忧郁";
+            case 22: return english ? "RAW / AGGRESSIVE" : "粗粝 / 侵略";
+            case 23: return english ? "SPACIOUS / MOODY" : "空旷 / 情绪化";
+            case 25: return english ? "PLAYFUL / CONFIDENT" : "俏皮 / 自信";
+            case 26: return english ? "BRIGHT / EUPHORIC" : "明亮 / 兴奋";
+            case 27: return english ? "DREAMY / MELANCHOLIC" : "梦幻 / 忧郁";
+            case 28: return english ? "BRIGHT / CATCHY" : "明亮 / 抓耳";
+            case 29: return english ? "BROODING / RESTRAINED" : "深沉 / 克制";
+            case 30: return english ? "CHAOTIC / EXPERIMENTAL" : "混乱 / 实验";
+            case 31: return english ? "INTROSPECTIVE / MELANCHOLIC" : "内省 / 忧郁";
+            case 32: return english ? "WARM / RELAXED" : "温暖 / 松弛";
+            case 33: return english ? "SOULFUL / GROUNDED" : "深情 / 沉稳";
+            case 34: return english ? "RAW / LAID-BACK" : "粗粝 / 松弛";
+            case 35: return english ? "DREAMY / NOCTURNAL" : "梦幻 / 夜色";
+            case 42: return english ? "FORCEFUL / ENERGETIC" : "有力 / 活力";
+            case 43: return english ? "AGGRESSIVE / TENSE" : "侵略 / 紧张";
+            case 44: return english ? "DARK / MECHANICAL" : "阴暗 / 机械";
+            case 47: return english ? "UPBEAT / PLAYFUL" : "轻快 / 俏皮";
+            case 48: return english ? "BRIGHT / FUTURISTIC" : "明亮 / 未来";
+            case 50: return english ? "AGGRESSIVE / INTENSE" : "侵略 / 强烈";
+            case 51: return english ? "VULNERABLE / MELANCHOLIC" : "脆弱 / 忧郁";
+            case 52: return english ? "EMOTIONAL / YEARNING" : "感性 / 渴望";
+            case 53: return english ? "WARM / RELAXED" : "温暖 / 松弛";
+            case 54: return english ? "MELLOW / SOULFUL" : "柔和 / 深情";
+            case FirstChapterMaleVocalStoreIndex:
+                return english ? "RAW / CONFIDENT" : "粗粝 / 自信";
+            case FirstChapterClubVocalStoreIndex:
+                return english ? "BOLD / PROVOCATIVE" : "大胆 / 挑衅";
+            default:
+                return StoreDesktopItemCategory(storeIndex) ==
+                       StoreDesktopCategoryVocals
+                    ? english ? "EXPRESSIVE" : "有表现力"
+                    : english ? "VERSATILE" : "多面";
         }
     }
 

@@ -517,17 +517,15 @@ public sealed class BeatKeyboardGuideTests
     }
 
     [Test]
-    public void SampleHintFollowsSoundSwitchAndCannotSkipAhead()
+    public void SampleHintAppearsImmediatelyAfterFirstTaskUnlock()
     {
         Assert.IsFalse(SampleHintVisible);
         Call("AcknowledgeBeatSampleGuide");
         Assert.IsFalse(Get<bool>("beatSampleGuideCompleted"));
         PrepareSoundHint();
+        MarkFirstTaskComplete();
         Set("sampleSoundMachineUnlocked", true);
-        Assert.IsFalse(SampleHintVisible);
-        Call("AcknowledgeBeatSoundGuide");
         Assert.IsTrue(SampleHintVisible);
-        Assert.IsFalse(SoundHintVisible);
     }
 
     [Test]
@@ -658,18 +656,36 @@ public sealed class BeatKeyboardGuideTests
     public void SampleHintWaitsUntilSamplerMachineIsUnlocked()
     {
         PrepareSoundHint();
-        Set("beatSoundGuideCompleted", true);
+        MarkFirstTaskComplete();
         Set("sampleSoundMachineUnlocked", false);
         Assert.IsFalse(SampleHintVisible);
         Call("UnlockSampleSoundMachine");
         Assert.IsTrue(SampleHintVisible);
     }
 
+    [Test]
+    public void SamplerStaysUnavailableUntilFirstTaskIsComplete()
+    {
+        Set("sampleSoundMachineUnlocked", true);
+        Assert.IsFalse((bool)Call("CanUseSampleSoundMachine"));
+        Call("OpenCustomMelodyRecorder");
+        Assert.IsFalse(Get<bool>("customMelodyRecorderOpen"));
+
+        MarkFirstTaskComplete();
+        Assert.IsTrue((bool)Call("CanUseSampleSoundMachine"));
+    }
+
     private void PrepareSampleHint()
     {
         PrepareSoundHint();
-        Set("beatSoundGuideCompleted", true);
+        MarkFirstTaskComplete();
         Set("sampleSoundMachineUnlocked", true);
+    }
+
+    private void MarkFirstTaskComplete()
+    {
+        var tasks = Get<bool[]>("completedTasks");
+        tasks[0] = true;
     }
 
     [TestCase(0, 60f, 0f, false)]

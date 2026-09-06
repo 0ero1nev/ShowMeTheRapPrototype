@@ -11,6 +11,8 @@ using UnityEngine.Networking;
 public sealed partial class ShowMeTheRapDemo
 {
     private AudioClip studioProductionFlowClickClip;
+    private int studioProductionFlowPressedStep = -1;
+    private Rect studioProductionFlowPressedRect;
 
     private static Rect SettingsButtonRect()
     {
@@ -907,16 +909,19 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStudioCurrentTaskBar()
     {
-        if (!EmoRapBeatTaskActive && (!studioTaskAccepted || briefIndex < 0 ||
+        var producerFeatTask = producerCollabActive;
+        if (!EmoRapBeatTaskActive && !producerFeatTask &&
+            (!studioTaskAccepted || briefIndex < 0 ||
             briefIndex >= completedTasks.Length || completedTasks[briefIndex]))
             return;
 
-        // Keep the task card on the right rail, directly below the store and
-        // phone launchers. It no longer reads as a second row of the four
-        // production shortcuts.
         var stillAliveTask = !EmoRapBeatTaskActive && briefIndex == 0;
-        var bar = new Rect(978f, 208f, 178f,
-            stillAliveTask ? 224f : 112f);
+        var streetStoryTask = !EmoRapBeatTaskActive && briefIndex == 1;
+        var dreamTask = !EmoRapBeatTaskActive && briefIndex == 2;
+        var bar = StudioCurrentTaskBarRect(stillAliveTask);
+        if (streetStoryTask) bar.height = 146f;
+        if (dreamTask) bar.height = 146f;
+        if (producerFeatTask) bar.height = 176f;
         DrawBeatChassisPanel(bar, true);
         var screen = new Rect(bar.x + 9f, bar.y + 8f,
             bar.width - 18f, bar.height - 16f);
@@ -973,6 +978,65 @@ public sealed partial class ShowMeTheRapDemo
                     "RECOMMENDED // JAZZ PIANO\nVINYL SAMPLE\nBOOM BAP DRUMS · BASS"),
                 requirementStyle);
         }
+        else if (streetStoryTask)
+        {
+            GUI.color = beatLavender;
+            GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
+                    screen.width - 20f, 28f),
+                SettingsText($"方向：{CurrentBriefMood()}",
+                    $"MOOD: {CurrentBriefMood()}"), moodStyle);
+            var requirementStyle = new GUIStyle(moodStyle)
+            {
+                fontSize = 10,
+                fontStyle = FontStyle.Bold
+            };
+            GUI.color = beatIce;
+            GUI.Label(new Rect(screen.x + 10f, screen.y + 96f,
+                    screen.width - 20f, 27f),
+                SettingsText("要求：采样自己的声音",
+                    "REQUIRED: SAMPLE YOUR OWN VOICE"),
+                requirementStyle);
+        }
+        else if (dreamTask)
+        {
+            var requirementStyle = new GUIStyle(moodStyle)
+            {
+                fontSize = 10,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.UpperLeft
+            };
+            GUI.color = beatLavender;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 66f,
+                    screen.width - 22f, 22f),
+                SettingsText("主题 // DREAM", "THEME // DREAM"),
+                requirementStyle);
+            GUI.color = beatIce;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 94f,
+                    screen.width - 22f, 24f),
+                SettingsText("指定风格 // TRAP",
+                    "REQUIRED STYLE // TRAP"), requirementStyle);
+        }
+        else if (producerFeatTask)
+        {
+            GUI.color = beatLavender;
+            GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
+                    screen.width - 20f, 36f),
+                SettingsText("使用指定 Beat 制作成品",
+                    "CREATE A MASTER WITH THE ASSIGNED BEAT"),
+                moodStyle);
+            var requirementStyle = new GUIStyle(moodStyle)
+            {
+                fontSize = 9,
+                fontStyle = FontStyle.Bold
+            };
+            GUI.color = beatIce;
+            GUI.Label(new Rect(screen.x + 10f, screen.y + 103f,
+                    screen.width - 20f, 51f),
+                SettingsText(
+                    "唯一要求：成品包含 BASEMENT CHROME\n无需歌词、录音、音效或等级",
+                    "ONLY RULE: INCLUDE BASEMENT CHROME\nNO LYRICS, RECORDING, SFX, OR GRADE REQUIRED"),
+                requirementStyle);
+        }
         else
         {
             GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
@@ -982,6 +1046,13 @@ public sealed partial class ShowMeTheRapDemo
                         $"MOOD: {CurrentBriefMood()}"), moodStyle);
         }
         GUI.color = Color.white;
+    }
+
+    private static Rect StudioCurrentTaskBarRect(bool expanded)
+    {
+        var height = expanded ? 224f : 112f;
+        var store = StudioStoreLauncherRect();
+        return new Rect(store.x, store.yMax + 14f, 178f, height);
     }
 
     private bool DrawProductionExitButton(Rect rect)
@@ -2044,9 +2115,19 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStudioProductionFlow()
     {
-        if (tutorialRunActive) return;
-        var cnLabels = new[] { "制作 BEAT", "写词+录音", "混音", "发布" };
-        var enLabels = new[] { "MAKE BEAT", "WRITE+REC", "MIX", "RELEASE" };
+        if (showingPrologue || stage != Stage.Brief || tutorialRunActive ||
+            phoneOpen || storeOpen || notebookOpen || microphoneInspectOpen ||
+            cityMapOpen || settingsOpen || dissBattleOpen ||
+            feyaArrivalActive || internetEpilogueActive ||
+            internetStudioIntroActive)
+            return;
+        var steps = StudioProductionFlowSteps();
+        var cnLabels = sfxSamplerUnlocked
+            ? new[] { "制作 BEAT", "写词+录音", "混音", "插入音效", "发布" }
+            : new[] { "制作 BEAT", "写词+录音", "混音", "发布" };
+        var enLabels = sfxSamplerUnlocked
+            ? new[] { "MAKE BEAT", "WRITE+REC", "MIX", "INSERT SFX", "RELEASE" }
+            : new[] { "MAKE BEAT", "WRITE+REC", "MIX", "RELEASE" };
         var labels = UsesEnglishContent() ? enLabels : cnLabels;
         // The flow belongs to the studio hub. It sits on the empty right-hand
         // wall, immediately left of the shop and phone launchers.
@@ -2102,7 +2183,7 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b,
                 hovered || guided ? 1f : .76f);
             DrawProductionFlowIcon(new Rect(screen.center.x - 10f, screen.y + 5f,
-                20f, 20f), i, stateColor);
+                20f, 20f), steps[i], stateColor);
 
             // The state-lamp tint must not multiply the text colour. Without
             // this reset, inactive captions become almost black on the CRT.
@@ -2126,21 +2207,95 @@ public sealed partial class ShowMeTheRapDemo
                 : $"进入{labels[i]}页面";
             if (UiButton(screen, new GUIContent("", tooltip), GUIStyle.none))
             {
-                OpenStudioProductionStep(i);
+                OpenStudioProductionStep(steps[i]);
                 GUI.color = Color.white;
                 return;
             }
         }
         GUI.color = Color.white;
-        // The home-room layout keeps its right wall for the growing collection
-        // shelves. Tasks and contacts remain one click away on the phone rail.
-        if (studioHomeRoomTexture == null)
-            DrawStudioCurrentTaskBar();
+        DrawStudioCurrentTaskBar();
+    }
+
+    private int[] StudioProductionFlowSteps()
+    {
+        return sfxSamplerUnlocked
+            ? new[] { 0, 1, 2, 4, 3 }
+            : new[] { 0, 1, 2, 3 };
+    }
+
+    private bool HandleStudioProductionFlowInput(Event input)
+    {
+        if (input == null) return false;
+
+        var canInteract = !showingPrologue && stage == Stage.Brief &&
+                          !tutorialRunActive && !phoneOpen && !storeOpen &&
+                          !notebookOpen && !microphoneInspectOpen &&
+                          !cityMapOpen && !settingsOpen && !dissBattleOpen &&
+                          !feyaArrivalActive && !internetEpilogueActive &&
+                          !internetStudioIntroActive;
+        if (!canInteract)
+        {
+            if (input.type == EventType.MouseUp && input.button == 0)
+                studioProductionFlowPressedStep = -1;
+            return false;
+        }
+
+        var steps = StudioProductionFlowSteps();
+        var rack = StudioProductionRackRect();
+        var totalW = rack.width - 20f;
+        var gap = 5f;
+        var segmentWidth = (totalW - (steps.Length - 1) * gap) / steps.Length;
+        var pointer = input.mousePosition;
+
+        if (input.type == EventType.MouseDown && input.button == 0)
+        {
+            for (var index = 0; index < steps.Length; index++)
+            {
+                var rect = new Rect(rack.x + 10f + index * (segmentWidth + gap),
+                    rack.y + 8f, segmentWidth, 48f);
+                if (!rect.Contains(pointer)) continue;
+
+                // Lock the semantic step at MouseDown. The optional SFX item
+                // can change the number of segments between MouseDown and
+                // MouseUp; resolving the route again on release can otherwise
+                // turn the first Beat button into the Lyrics button.
+                studioProductionFlowPressedStep = steps[index];
+                studioProductionFlowPressedRect = rect;
+                input.Use();
+                return true;
+            }
+        }
+
+        if (studioProductionFlowPressedStep < 0) return false;
+
+        if (input.type == EventType.MouseDrag)
+        {
+            input.Use();
+            return true;
+        }
+
+        if (input.type == EventType.MouseUp && input.button == 0)
+        {
+            var step = studioProductionFlowPressedStep;
+            var releasedInside = studioProductionFlowPressedRect.Contains(pointer);
+            studioProductionFlowPressedStep = -1;
+            input.Use();
+            if (releasedInside)
+                OpenStudioProductionStep(step);
+            return true;
+        }
+
+        return false;
     }
 
     private void OpenStudioProductionStep(int step)
     {
-        step = Mathf.Clamp(step, 0, 3);
+        step = Mathf.Clamp(step, 0, 4);
+        if (step == 4)
+        {
+            OpenSfxSamplerDesktop();
+            return;
+        }
         StopUiButtonSfxLayer();
         if (studioProductionFlowClickClip == null)
             studioProductionFlowClickClip = LoadBundledAudioClip(
@@ -2174,7 +2329,7 @@ public sealed partial class ShowMeTheRapDemo
             case 2:
                 StartMix();
                 break;
-            default:
+            case 3:
                 StopTakePreview();
                 isMixing = false;
                 // A saved take may still be receiving its final local ASR
@@ -2224,6 +2379,14 @@ public sealed partial class ShowMeTheRapDemo
                         column == 1 ? rect.y + 12f : rect.y + 8f;
                     GUI.DrawTexture(new Rect(x - 2f, knobY, 6f, 4f), whiteTexture);
                 }
+                break;
+            case 4: // Insert SFX: a one-shot marker over a short timeline.
+                GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 10f,
+                    18f, 2f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 9f, rect.y + 4f,
+                    3f, 14f), whiteTexture);
+                GUI.DrawTexture(new Rect(rect.x + 6f, rect.y + 7f,
+                    9f, 7f), whiteTexture);
                 break;
             default: // Release: upload arrow leaving the finished master.
                 GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 15f, 15f, 4f), whiteTexture);

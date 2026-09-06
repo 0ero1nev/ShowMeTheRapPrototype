@@ -333,6 +333,10 @@ public sealed partial class ShowMeTheRapDemo
             releaseDesktopHeading, new Color(.18f, .08f, .49f));
         ReleaseDesktopLabel(ReleaseDesktopRect(61, 718, 800, 38),
             ReleaseMasterAlreadyPublished(selectedMix) ? ReleaseAlreadyPublishedMessage()
+                : producerCollabActive && IsTaskReleaseRoute()
+                    ? SettingsText(
+                        "FEAT 只要求成品包含指定 Beat；无需歌词或录音。",
+                        "FEAT ONLY REQUIRES THE ASSIGNED BEAT IN THE MASTER; LYRICS AND RECORDING ARE OPTIONAL.")
                 : SettingsText("任务发布需要先完成写词、录音的任务模式。",
                     "COMPLETE LYRICS AND RECORDING IN TASK MODE BEFORE A TASK RELEASE."),
             new GUIStyle(releaseDesktopSmall) { wordWrap = true });
@@ -675,11 +679,11 @@ public sealed partial class ShowMeTheRapDemo
         if (releaseTaskRelevanceScore < 0) return "";
         if (releaseTaskRelevanceScore < 60)
             return SettingsText(
-                "已根据完整识别歌词评定 · 整段与任务主题的联系较弱，相关度限制综合等级",
-                "FULL TRANSCRIPT REVIEWED · THE VERSE HAS TOO LITTLE CONNECTION TO THE TASK THEME · RELEVANCE CAPS THE GRADE");
+                "已根据完成歌词整体评定 · 整段与任务主题的联系较弱，相关度限制综合等级",
+                "COMPLETED LYRIC REVIEWED · THE VERSE HAS TOO LITTLE CONNECTION TO THE TASK THEME · RELEVANCE CAPS THE GRADE");
         return SettingsText(
-            "已根据完整识别歌词评定 · 整段歌词回应了任务主题",
-            "FULL TRANSCRIPT REVIEWED · THE VERSE ANSWERS THE TASK THEME");
+            "已根据完成歌词整体评定 · 整段歌词回应了任务主题",
+            "COMPLETED LYRIC REVIEWED · THE VERSE ANSWERS THE TASK THEME");
     }
 
     private static Rect ReleaseDesktopScoreLabelRect(Rect row)

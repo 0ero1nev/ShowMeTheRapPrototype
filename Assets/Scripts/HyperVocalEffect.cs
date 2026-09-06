@@ -42,17 +42,58 @@ public sealed class HyperVocalEffect
         {
             tune = Mathf.Clamp01(tune); voice = Mathf.Clamp01(voice);
             crush = Mathf.Clamp01(crush); width = Mathf.Clamp01(width);
+            return Build(tune, ChildMap(voice, false),
+                ChildMap(voice, true), crush, width,
+                Mathf.Clamp01(voice / .85f), voice > .001f);
+        }
+
+        /// <summary>Builds the general voice-mod chain from signed pitch and
+        /// formant shifts. Negative values create deeper/larger voices while
+        /// positive values create brighter/smaller voices.</summary>
+        public static Parameters ForVoiceControls(float tune,
+            float pitchSemitones, float formantSemitones, float crush,
+            float width)
+        {
+            tune = Mathf.Clamp01(tune);
+            pitchSemitones = Mathf.Clamp(pitchSemitones,
+                MinimumPitchSemitones, MaximumPitchSemitones);
+            formantSemitones = Mathf.Clamp(formantSemitones,
+                MinimumFormantSemitones, MaximumFormantSemitones);
+            crush = Mathf.Clamp01(crush); width = Mathf.Clamp01(width);
+            var tone = Mathf.Clamp01(Mathf.Max(
+                Mathf.Abs(pitchSemitones) / 2.55f,
+                Mathf.Abs(formantSemitones) / 4.25f));
+            var transformsCenter = tune > .001f ||
+                Mathf.Abs(pitchSemitones) > .001f ||
+                Mathf.Abs(formantSemitones) > .001f;
+            var parameters = Build(tune, pitchSemitones,
+                formantSemitones, crush, width, tone, transformsCenter);
+            if (formantSemitones < -.001f)
+            {
+                // A lowered formant should feel broader and darker rather
+                // than inheriting the child preset's presence lift.
+                parameters.nasalDb = -.5f * tone;
+                parameters.presenceDb = -.75f * tone;
+                parameters.edgeDb = -.75f * tone;
+                parameters.shelfDb = -1.5f * tone;
+            }
+            return parameters;
+        }
+
+        private static Parameters Build(float tune, float pitchSemitones,
+            float formantSemitones, float crush, float width, float tone,
+            bool transformsCenter)
+        {
             var texture = Mathf.Clamp01(crush / .55f);
             var extraTexture = Mathf.InverseLerp(.55f, 1f, crush);
-            var tone = Mathf.Clamp01(voice / .85f);
             return new Parameters
             {
                 tuneStrength = tune,
                 retuneMs = Mathf.Lerp(35f, 5f, tune),
-                pitch = ChildMap(voice, false),
-                formant = ChildMap(voice, true),
+                pitch = pitchSemitones,
+                formant = formantSemitones,
                 spectralTiltDb = 0f,
-                transformedWet = voice > .001f ? 1f : 0f,
+                transformedWet = transformsCenter ? 1f : 0f,
                 drive = Mathf.Lerp(1f, 1.5f, texture) + extraTexture * .5f,
                 saturationWet = Mathf.Lerp(0f, .15f, texture) +
                     extraTexture * .15f,
@@ -87,6 +128,12 @@ public sealed class HyperVocalEffect
     public const float DefaultSmoothingSeconds = .05f;
     public const float DefaultTune = 0f;
     public const float DefaultChild = .8f;
+    public const float DefaultPitchSemitones = 2.4f;
+    public const float DefaultFormantSemitones = 4f;
+    public const float MinimumPitchSemitones = -12f;
+    public const float MaximumPitchSemitones = 12f;
+    public const float MinimumFormantSemitones = -12f;
+    public const float MaximumFormantSemitones = 12f;
     public const float DefaultCrush = 0f;
     public const float DefaultWidth = 0f;
     private static readonly float[] ChildStops =
@@ -115,8 +162,10 @@ public sealed class HyperVocalEffect
     private float[] pitchHz = Array.Empty<float>();
     private float[] pitchConfidence = Array.Empty<float>();
     private int doublerWrite, chorusWrite, echoWrite, crushPhase, keyPitchClass;
-    private float currentTune, currentVoice, currentCrush, currentWidth;
-    private float targetTune, targetVoice, targetCrush, targetWidth;
+    private float currentTune, currentPitchSemitones,
+        currentFormantSemitones, currentCrush, currentWidth;
+    private float targetTune, targetPitchSemitones,
+        targetFormantSemitones, targetCrush, targetWidth;
     private bool chromatic = true, minorScale = true;
     private bool useDebugParameters;
     private Parameters debugParameters;
@@ -180,6 +229,13 @@ public sealed class HyperVocalEffect
     }
     public void SetControls(float tune, float voice, float crush, float width)
     {
+        var child = Parameters.ForControls(tune, voice, crush, width);
+        SetVoiceControls(tune, child.pitch, child.formant, crush, width);
+    }
+
+    public void SetVoiceControls(float tune, float pitchSemitones,
+        float formantSemitones, float crush, float width)
+    {
         useDebugParameters = false;
         // Current clean production path leaves Formant Base on Signalsmith's
         // default estimator.  We do not push detector values per frame/block.
@@ -190,7 +246,11 @@ public sealed class HyperVocalEffect
         signalsmithOutputGain = DbGain(-6f);
         signalsmithCompensatePitch = true;
         loudnessCompensationEnabled = true;
-        targetTune = Mathf.Clamp01(tune); targetVoice = Mathf.Clamp01(voice);
+        targetTune = Mathf.Clamp01(tune);
+        targetPitchSemitones = Mathf.Clamp(pitchSemitones,
+            MinimumPitchSemitones, MaximumPitchSemitones);
+        targetFormantSemitones = Mathf.Clamp(formantSemitones,
+            MinimumFormantSemitones, MaximumFormantSemitones);
         targetCrush = Mathf.Clamp01(crush); targetWidth = Mathf.Clamp01(width);
         Bypass = CleanChildProductionBypass(targetTune, targetCrush,
             targetWidth);
@@ -306,7 +366,9 @@ public sealed class HyperVocalEffect
 
     public void SetChildDiagnostic(float pitchSemitones, float formantAmount) =>
         SetSignalsmithDiagnostic(pitchSemitones, formantAmount, true);
-    public float Amount => Mathf.Max(Mathf.Max(targetTune, targetVoice),
+    public float Amount => Mathf.Max(Mathf.Max(targetTune,
+            Mathf.Max(Mathf.Abs(targetPitchSemitones),
+                Mathf.Abs(targetFormantSemitones)) / 12f),
         Mathf.Max(targetCrush, targetWidth));
 
     public void SetTuning(string keyAndScale)
@@ -382,7 +444,9 @@ public sealed class HyperVocalEffect
         LastMakeupGainDb = 0f;
         currentMakeupGain = 1f;
         makeupGainInitialized = false;
-        currentTune = targetTune; currentVoice = targetVoice;
+        currentTune = targetTune;
+        currentPitchSemitones = targetPitchSemitones;
+        currentFormantSemitones = targetFormantSemitones;
         currentCrush = targetCrush; currentWidth = targetWidth;
     }
 
@@ -391,7 +455,9 @@ public sealed class HyperVocalEffect
     {
         if (!Enabled || buffer == null || sampleCount <= 0) return;
         if (!useDebugParameters && Amount <= .0001f && currentTune <= .0001f &&
-            currentVoice <= .0001f && currentCrush <= .0001f &&
+            Mathf.Abs(currentPitchSemitones) <= .0001f &&
+            Mathf.Abs(currentFormantSemitones) <= .0001f &&
+            currentCrush <= .0001f &&
             currentWidth <= .0001f) return;
         sampleCount = Mathf.Min(sampleCount, Mathf.Min(buffer.Length, source.Length));
         var frames = Mathf.Min(maximumFrames, sampleCount / channels);
@@ -405,8 +471,8 @@ public sealed class HyperVocalEffect
         }
         FormantInvocationCount = 0;
         var mapped = useDebugParameters ? debugParameters :
-            Parameters.ForControls(targetTune, targetVoice,
-                targetCrush, targetWidth);
+            Parameters.ForVoiceControls(targetTune, targetPitchSemitones,
+                targetFormantSemitones, targetCrush, targetWidth);
         if (Bypass.pitchCorrection) mapped.tuneStrength = 0f;
         var fixedPitchSemitones = Bypass.pitch ? 0f : mapped.pitch;
         var formantSemitones = Bypass.formant ? 0f : mapped.formant;
@@ -448,11 +514,15 @@ public sealed class HyperVocalEffect
         for (var frame = 0; frame < frames; frame++)
         {
             currentTune += (targetTune - currentTune) * smoothing;
-            currentVoice += (targetVoice - currentVoice) * smoothing;
+            currentPitchSemitones += (targetPitchSemitones -
+                currentPitchSemitones) * smoothing;
+            currentFormantSemitones += (targetFormantSemitones -
+                currentFormantSemitones) * smoothing;
             currentCrush += (targetCrush - currentCrush) * smoothing;
             currentWidth += (targetWidth - currentWidth) * smoothing;
             var p = useDebugParameters ? debugParameters :
-                Parameters.ForControls(currentTune, currentVoice,
+                Parameters.ForVoiceControls(currentTune,
+                    currentPitchSemitones, currentFormantSemitones,
                     currentCrush, currentWidth);
             for (var c = 0; c < channels; c++)
             {

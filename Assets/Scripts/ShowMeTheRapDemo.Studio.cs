@@ -208,6 +208,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var notebook = new Rect(970, 452 + StudioBackgroundShiftY, 205, 142);
         var blocked = phoneOpen || storeOpen || notebookOpen ||
                       microphoneInspectOpen || cityMapOpen;
+        HandleSfxSamplerStudioDeviceInput(blocked);
 
         if (!blocked)
         {
@@ -241,6 +242,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (microphoneInspectOpen)
             DrawMicrophoneInspection();
 
+        DrawSfxSamplerStudioDevice(blocked);
+
         if (!string.IsNullOrEmpty(studioToast) && Time.unscaledTime < studioToastUntil &&
             !phoneOpen && !storeOpen && !notebookOpen && !microphoneInspectOpen)
             DrawStudioToast(acid);
@@ -249,15 +252,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void DrawStudioHomeRoomInteractables()
     {
         DrawRoomPlacementEditLauncher();
-        HandleRoomPlacementEditInput();
         var blocked = phoneOpen || storeOpen || notebookOpen ||
                       microphoneInspectOpen || cityMapOpen || settingsOpen;
+        // The sampler is a player-positioned desktop device. Give it first
+        // chance at pointer events so room placement mode cannot swallow its
+        // drag before the device sees it.
+        HandleSfxSamplerStudioDeviceInput(blocked, roomPlacementEditMode);
+        HandleRoomPlacementEditInput();
         DrawStudioHomeDecorationVisuals();
         DrawStudioHomeEquipmentVisuals();
         DrawStudioHomeRoomAmbientMotion();
         DrawStudioReleaseCollectionShelf(blocked || roomPlacementEditMode);
         if (roomPlacementEditMode)
         {
+            DrawSfxSamplerStudioDevice(blocked);
             DrawStudioHomePlacementDebug();
             DrawRoomPlacementSelection();
             DrawRoomPlacementEditPanel();
@@ -280,6 +288,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 SettingsText("制作 BEAT", "MAKE BEAT"), 0, acid);
             DrawStudioHomeCat();
         }
+
+        DrawSfxSamplerStudioDevice(blocked);
 
         if (StudioAdditionalCollectionShelvesEnabled)
             DrawStudioGrowthShelves(blocked);
@@ -771,6 +781,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         else
         {
             modularRoomController.SetAllPlacementEditItemsVisible();
+            // Leaving placement mode is a commit point. This also covers
+            // keyboard nudges or an interrupted drag before the next launch.
+            modularRoomController.SavePlacementEdits();
             modularRoomController.RoomPlacementDebug =
                 roomPlacementDebugBeforeEdit;
             roomPlacementSelectedKey = "";
@@ -4253,6 +4266,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             case 5: DrawPhoneArchive(phone); break;
             case 6: DrawPhoneTop50(phone); break;
             case 7: DrawSoundreinPlayerProfile(phone); break;
+            case 8: DrawOddOneApp(phone); break;
             default: DrawPhoneHome(phone); break;
         }
         DrawPhoneDock(phone);
@@ -4409,7 +4423,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   novaRadioStory.unread
                     ? SettingsText("NOVA 私聊", "NOVA DM")
                 : phoneMessagePopupContact == ProducerContactIndex
-                ? SettingsText("新合作消息", "NEW COLLAB MESSAGE")
+                ? producerFeatStoryComplete
+                    ? SettingsText("FEAT 反馈", "FEAT FEEDBACK")
+                    : SettingsText("新合作消息", "NEW COLLAB MESSAGE")
                 : phoneMessagePopupContact == InternetChallengeContactIndex
                     ? Loc("contact.challenge.popup_tag")
                 : phoneMessagePopupContact == UnknownContactIndex
@@ -4422,6 +4438,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     ? emoBoyRequest.unlocked && emoBoyRequest.unread
                         ? SettingsText("老客户的新消息", "RETURNING CLIENT MESSAGE")
                         : SettingsText("来自听众的新消息", "NEW LISTENER MESSAGE")
+                : phoneMessagePopupContact == 0 && dreamReviewUnread &&
+                  DreamReviewExists()
+                    ? SettingsText("DREAM 反馈", "DREAM REVIEW")
                 : Loc(phoneMessagePopupContact == 0
                 ? "phone.contact.new_message"
                 : "phone.contact.new"), popupTagStyle);
@@ -4436,8 +4455,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   novaRadioStory.unread
                     ? NovaRadioPreview()
                 : phoneMessagePopupContact == ProducerContactIndex
-                ? SettingsText("给你发了个 Beat。聊聊？",
-                    "SENT YOU A BEAT. TALK?")
+                ? producerFeatStoryComplete
+                    ? SettingsText("成品听完了。聊聊？",
+                        "HEARD THE MASTER. TALK?")
+                    : SettingsText("给你发了个 Beat。聊聊？",
+                        "SENT YOU A BEAT. TALK?")
                 : phoneMessagePopupContact == InternetChallengeContactIndex
                     ? Loc("contact.challenge.preview")
                 : phoneMessagePopupContact == UnknownContactIndex
@@ -4457,6 +4479,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? firstReleasePhoneReviewUnread && FirstReleasePhoneReviewExists()
                     ? SettingsText("第一首歌听完了。聊聊？",
                         "HEARD THE FIRST TRACK. LET'S TALK.")
+                    : dreamReviewUnread && DreamReviewExists()
+                    ? SettingsText("听了。聊聊？", "LISTENED. TALK?")
                     : DreamMessagePending()
                     ? SettingsText("两首了。聊聊？",
                         "TWO TRACKS IN. LET'S TALK.")
@@ -4505,7 +4529,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (phoneMessagePopupContact == 1)
             djMikeContactNew = false;
         if (phoneMessagePopupContact == 0)
+        {
             firstReleasePhoneReviewUnread = false;
+            dreamReviewUnread = false;
+        }
         if (phoneMessagePopupContact == UnknownContactIndex)
             anonymousContactUnread = false;
         if (phoneMessagePopupContact == ListenerContactIndex)
@@ -4731,6 +4758,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             case 5: return SettingsText("作品档案 // 已完成", "ARCHIVE // COMPLETED");
             case 6: return "SOUNDREIN // TOP 50";
             case 7: return "RAPPER PROFILE";
+            case 8: return "ODD ONE // LIVE";
             default: return "UNDERGO // PHONE";
         }
     }
@@ -4853,8 +4881,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(contentX, phone.y + 130, contentWidth, 34),
             LocFormat("phone.home.greeting", DisplayPlayerId()), subtitleStyle);
 
-        var appGap = 14f;
-        var appWidth = (contentWidth - appGap * 2f) / 3f;
+        var appGap = 8f;
+        var appWidth = (contentWidth - appGap * 3f) / 4f;
         DrawPhoneAppIcon(new Rect(contentX, phone.y + 184, appWidth, 112),
             "☎", Loc("phone.app.contacts"), () =>
             {
@@ -4870,6 +4898,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             });
         DrawPhoneAppIcon(new Rect(contentX + (appWidth + appGap) * 2f, phone.y + 184, appWidth, 112),
             "♪", "SOUNDREIN", () => phoneAppPage = 3);
+        DrawPhoneAppIcon(new Rect(contentX + (appWidth + appGap) * 3f, phone.y + 184, appWidth, 112),
+            "//", "ODD ONE", () => phoneAppPage = 8);
 
         GUI.color = new Color(.12f, .08f, .18f);
         GUI.DrawTexture(new Rect(contentX, phone.y + 326, contentWidth, 126), whiteTexture);
@@ -5190,6 +5220,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                   FirstReleasePhoneReviewExists()
                 ? SettingsText("新消息：第一首歌听完了。",
                     "NEW MESSAGE: HEARD THE FIRST TRACK.")
+                : i == 0 && dreamReviewUnread && DreamReviewExists()
+                ? SettingsText("新消息：听了。", "NEW MESSAGE: LISTENED.")
                 : i == 0 && DreamMessagePending()
                 ? SettingsText("新消息：两首了。聊聊？",
                     "NEW MESSAGE: TWO TRACKS IN. LET'S TALK.")
@@ -5230,6 +5262,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 if (i == 0)
                 {
                     firstReleasePhoneReviewUnread = false;
+                    dreamReviewUnread = false;
                     taskUnread = AnyPhoneMessageUnread();
                     contactsUnread = taskUnread;
                     phoneNotificationWasPending = false;
@@ -5391,9 +5424,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
 
             GUI.color = Color.white;
-            var producerPreview = careerEventPending && !careerEventResolved
-                ? SettingsText("新消息：给你发了一个指定 Beat。",
-                    "NEW: SENT YOU AN ASSIGNED BEAT.")
+            var producerPreview = producerFeatStoryComplete
+                ? SettingsText("成品听完了 · 合作费已转",
+                    "MASTER HEARD · COLLAB FEE PAID")
+                : careerEventPending && !careerEventResolved
+                    ? SettingsText("新消息：给你发了一个指定 Beat。",
+                        "NEW: SENT YOU AN ASSIGNED BEAT.")
                 : producerCollabActive
                     ? SettingsText("合作进行中：Basement Chrome",
                         "COLLAB ACTIVE: BASEMENT CHROME")
@@ -5506,7 +5542,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (contact == ProducerContactIndex) return producerContactUnread;
         if (contact == DissContactIndex) return dissContactNew;
         if (contact == 0)
-            return firstReleasePhoneReviewUnread || DreamMessagePending();
+            return firstReleasePhoneReviewUnread || dreamReviewUnread ||
+                   DreamMessagePending();
         if (contact == 1) return djMikeContactNew;
         return contact == ListenerContactIndex &&
                (listenerContactNew || emoBoyRequest.unread);
@@ -5519,8 +5556,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // pass. Keep completed review threads anchored to their latest exchange
         // too, so a player affected by the old y=0 behavior can reopen the
         // contact and immediately see the message that prompted the badge.
-        if (contact == 0) return FirstReleasePhoneReviewExists();
+        if (contact == 0)
+            return FirstReleasePhoneReviewExists() || DreamReviewExists();
         if (contact == 1) return DjMikeBeatReviewExists();
+        if (contact == ProducerContactIndex)
+            return producerFeatStoryComplete;
         if (contact == RadioContactIndex) return novaRadioStory.unlocked;
         return contact == ListenerContactIndex &&
                (HeartbreakReviewExists() || emoBoyRequest.unlocked);
@@ -5660,6 +5700,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             (!firstReleasePhoneRewardClaimed || !DreamAssignmentUnlocked()))
         {
             DrawBossFirstReleasePhoneReview(phone, contentX, contentWidth);
+            return;
+        }
+
+        if (selectedPublisher == 0 && DreamReviewExists())
+        {
+            DrawBossDreamReview(phone, contentX, contentWidth);
             return;
         }
 
@@ -6266,8 +6312,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(card.x + 91f, card.y + 15f,
                 card.width - 104f, 26f),
             enabled
-                ? SettingsText($"新歌 // {BriefTitleAt(job)}",
-                    $"NEW SONG // {BriefTitleAt(job)}")
+                ? job == 2
+                    ? SettingsText("NEW TRACK // DREAM // 梦想",
+                        "NEW TRACK // DREAM")
+                    : SettingsText($"新歌 // {BriefTitleAt(job)}",
+                        $"NEW SONG // {BriefTitleAt(job)}")
                 : Loc("phone.contact.no_jobs"), titleStyle);
         GUI.color = enabled ? new Color(.78f, .76f, .82f) :
             new Color(.34f, .32f, .38f);
@@ -6299,6 +6348,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var beatReview = DjMikeBeatReviewExists();
         if (beatReview) UpdateDjMikeBeatReviewReveal();
         else UpdateDjMikeDialogueReveal();
+        if (beatReview && DjMikeBeatReviewComplete() &&
+            (!djMikeBeatReviewRewardClaimed ||
+             djMikeBeatReviewRewardPaid < DjMikeBeatReviewReward()))
+            CompleteDjMikeBeatReviewReward();
+        var reviewComplete = beatReview && DjMikeBeatReviewComplete();
         var conversation = BuildDjMikeContactHistory();
         var continuationReply = !beatReview &&
                                 DjMikeContinuationReplyPending();
@@ -6306,7 +6360,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             ? DjMikeBeatReviewSequencePending()
             : DjMikeAutomatedResponsePending();
         var optionsVisible = beatReview
-            ? DjMikeBeatReviewOptionsVisible()
+            ? false
             : continuationReply ||
               djMikeDialogueStep < 3 && !DjMikeResponsePending();
         // Keep both states inside the same phone content bounds. The longer
@@ -6340,6 +6394,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             heights[index] = Mathf.Max(48f, textHeight + 21f);
             viewHeight += heights[index] + 10f;
         }
+        if (reviewComplete)
+            viewHeight += 136f;
         viewHeight = Mathf.Max(viewport.height, viewHeight + 4f);
         phoneScroll = BeginFunctionalVerticalScrollView(viewport, phoneScroll,
             new Rect(0f, 0f, viewWidth, viewHeight));
@@ -6372,6 +6428,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 message.text, style);
             messageY += bubble.height + 10f;
         }
+        if (reviewComplete)
+        {
+            DrawDjMikeBeatReviewRewardCard(new Rect(8f, messageY + 2f,
+                viewWidth - 16f, 120f));
+            messageY += 130f;
+        }
         EndFunctionalVerticalScrollView(viewport, ref phoneScroll, viewHeight);
 
         if (waitingForReply)
@@ -6393,9 +6455,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (optionsVisible)
         {
-            var options = beatReview
-                ? DjMikeBeatReviewReplyOptions()
-                : continuationReply
+            var options = continuationReply
                     ? new[] { DjMikeContinuationReplyOption() }
                     : DjMikeReplyOptions(djMikeDialogueStep);
             var optionY = phone.y + 489f;
@@ -6405,10 +6465,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     contentWidth, 38f);
                 if (DrawDjMikeReplyButton(rect, options[option], option))
                 {
-                    if (beatReview)
-                        SelectDjMikeBeatReviewReply(option,
-                            options[option].tone);
-                    else if (continuationReply)
+                    if (continuationReply)
                         SelectDjMikeContinuationReply();
                     else
                         SelectDjMikeReply(option, options[option].tone);
@@ -6419,15 +6476,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         if (beatReview)
-        {
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(contentX, phone.y + 535f,
-                    contentWidth, 30f),
-                SettingsText("BEAT 反馈已保存", "BEAT FEEDBACK SAVED"),
-                phoneNavStyle);
-            GUI.color = Color.white;
             return;
-        }
 
         var job = NextAvailableTaskForPublisher(1);
         DrawPhoneContactMissionCard(new Rect(contentX, phone.y + 489f,
@@ -6467,6 +6516,51 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);
         return UiButton(rect, GUIContent.none, GUIStyle.none);
+    }
+
+    private void DrawDjMikeBeatReviewRewardCard(Rect card)
+    {
+        DrawPhoneInsetPanel(card, new Color(.040f, .055f, .043f),
+            false, false);
+        GUI.color = acid;
+        GUI.DrawTexture(new Rect(card.x + 4f, card.y + 4f, 3f,
+            card.height - 8f), whiteTexture);
+        var titleStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 14,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.color = beatIce;
+        GUI.Label(new Rect(card.x + 16f, card.y + 8f,
+                card.width - 32f, 22f),
+            SettingsText($"任务完成 // {DjMikeBeatReviewEvaluation()}",
+                $"JOB COMPLETE // {DjMikeBeatReviewEvaluation()}"),
+            titleStyle);
+        GUI.color = acid;
+        GUI.Label(new Rect(card.x + 16f, card.y + 36f,
+                120f, 31f), DjMikeBeatReviewReward() > 0
+                ? $"${DjMikeBeatReviewReward()}"
+                : SettingsText("无奖励", "NO REWARD"), titleStyle);
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(card.x + 138f, card.y + 38f,
+                card.width - 154f, 25f),
+            DjMikeBeatReviewReward() > 0
+                ? SettingsText("任务奖励已到账", "JOB REWARD PAID")
+                : SettingsText("未使用自己的声音", "OWN VOICE NOT USED"),
+            phoneNavStyle);
+        GUI.color = new Color(.75f, .73f, .80f);
+        GUI.Label(new Rect(card.x + 16f, card.y + 77f,
+                card.width - 32f, 34f),
+            DjMikeBeatReviewReward() > 0
+                ? SettingsText("独立于歌曲发布收入 · 评价结束后发放",
+                    "SEPARATE FROM RELEASE REVENUE · PAID AFTER THE REVIEW")
+                : SettingsText("任务要求：采样自己的声音",
+                    "REQUIRED: SAMPLE YOUR OWN VOICE"),
+            new GUIStyle(phoneNavStyle) { wordWrap = true, fontSize = 9 });
+        GUI.color = Color.white;
     }
 
     private sealed class DjMikeChatLine
@@ -8298,6 +8392,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var viewHeight = 4f;
         for (var index = 0; index < conversation.Count; index++)
         {
+            if (conversation[index].startsNewConversation)
+                viewHeight += PhoneConversationDividerHeight;
             var textHeight = style.CalcHeight(
                 new GUIContent(conversation[index].text), bubbleWidth - 24f);
             heights[index] = Mathf.Max(48f, textHeight + 21f);
@@ -8310,6 +8406,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         for (var index = 0; index < conversation.Count; index++)
         {
             var message = conversation[index];
+            if (message.startsNewConversation)
+            {
+                DrawPhoneConversationDivider(messageY, viewWidth);
+                messageY += PhoneConversationDividerHeight;
+            }
             var bubbleX = message.mine ? viewWidth - bubbleWidth - 5f : 42f;
             var bubble = new Rect(bubbleX, messageY, bubbleWidth,
                 heights[index]);
@@ -8391,9 +8492,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 text = Loc(oldMessages[index].Substring(split + 1))
             });
         }
-        AddDjMikeLine(result, false,
+        var dreamConversation = new List<DjMikeChatLine>();
+        AddDjMikeLine(dreamConversation, false,
             "两首了。\n居然真有人听。",
             "TWO TRACKS IN.\nSOMEHOW, PEOPLE ARE ACTUALLY LISTENING.");
+        AppendPhoneConversation(result, dreamConversation);
         if (dreamDialogueStep <= 0) return result;
         AddDreamChoice(result, 0);
         var firstSequence = DreamFirstResponseLines(dreamDialogueChoices[0]);
@@ -8487,6 +8590,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         AddDjMikeLine(lines, false, "行。\n别跟我吹了。",
             "ALRIGHT.\nQUIT TALKING.");
         AddDjMikeLine(lines, false, "写进歌里。", "PUT IT IN A TRACK.");
+        AddDjMikeLine(lines, false, "这次做首 Trap。",
+            "THIS TIME, MAKE IT TRAP.");
+        AddDjMikeLine(lines, true, "怎么才算 Trap？",
+            "WHAT MAKES IT TRAP?");
+        AddDjMikeLine(lines, false, "先从 Beat 挑。",
+            "START WITH THE BEAT.");
+        AddDjMikeLine(lines, false,
+            "商店里的东西都有风格标签。\n找标着 Trap 的。",
+            "EVERYTHING IN THE SHOP HAS A STYLE TAG.\nFIND SOMETHING MARKED TRAP.");
+        AddDjMikeLine(lines, true, "照标签买就行？",
+            "SO I JUST BUY THE TAG?");
+        AddDjMikeLine(lines, false, "至少不会做成爵士。",
+            "AT LEAST YOU WON'T MAKE JAZZ.");
+        AddDjMikeLine(lines, true, "要求还挺多。",
+            "THAT'S A LOT OF RULES.");
+        AddDjMikeLine(lines, false, "现在才一个。",
+            "THAT'S ONE.");
         return lines;
     }
 
@@ -8610,6 +8730,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return Loc("phone.contact.job.still_alive");
         if (job == 1)
             return Loc("phone.contact.job.street_story");
+        if (job == 2)
+            return SettingsText("主题 // DREAM\n指定风格 // TRAP",
+                "THEME // DREAM\nREQUIRED STYLE // TRAP");
         return BriefDescriptionAt(job);
     }
 
@@ -8647,6 +8770,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawDissContactChat(Rect phone)
     {
+        if (!specialDissActive &&
+            (oddOneBetLocked || oddOneSettlementShown) &&
+            OddOneOpponentOwnsSharedProfile)
+            dissOpponentProfilePrepared = false;
         if (!specialDissActive && !dissOpponentProfilePrepared)
             SelectDissOpponentProfile();
         RefreshDissWeaknessDisplayData();
@@ -8892,7 +9019,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void StartDissBattle()
     {
-        if (!completedTasks[2])
+        if (!oddOneLaunchRequested && !completedTasks[2])
         {
             status = SettingsText(
                 "先完成第三首任务《DREAM》，地下擂台才会开放。",
@@ -8900,8 +9027,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
+        if (oddOneLaunchRequested)
+        {
+            dissOpponentProfileIndex = oddOneOpponentProfileIndex;
+            dissOpponentProfilePrepared = true;
+        }
+        else if (!specialDissActive &&
+                 (oddOneBetLocked || oddOneSettlementShown) &&
+                 OddOneOpponentOwnsSharedProfile)
+        {
+            // A locked ODD ONE card owns its opponent independently. A normal
+            // contact battle must still perform its own matchmaking.
+            dissOpponentProfilePrepared = false;
+        }
         if (!specialDissActive && !dissOpponentProfilePrepared)
             SelectDissOpponentProfile();
+        oddOneBattleActive = oddOneLaunchRequested && oddOneBetLocked;
         RefreshDissWeaknessDisplayData();
         EnsureDissFighterVisualResources();
 
@@ -8953,6 +9094,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void CloseDissBattle()
     {
+        var closingOddOne = oddOneBattleActive;
         dissBattleGeneration++;
         dissSemanticAnalysisGeneration++;
         dissSemanticAnalysisPending = false;
@@ -8967,12 +9109,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissBattleOpen = false;
         dissBattlePhase = 0;
         dissChainCeremonyStartedAt = -10f;
-        if (!specialDissActive)
+        if (!specialDissActive && !closingOddOne)
             dissOpponentProfilePrepared = false;
         phoneOpen = true;
-        phoneAppPage = 1;
-        selectedPublisher = listenerContactNew
-            ? ListenerContactIndex : DissContactIndex;
+        if (closingOddOne)
+        {
+            oddOneBattleActive = false;
+            phoneAppPage = 8;
+            selectedPublisher = -1;
+        }
+        else
+        {
+            phoneAppPage = 1;
+            selectedPublisher = listenerContactNew
+                ? ListenerContactIndex : DissContactIndex;
+        }
         phoneScroll = Vector2.zero;
         status = SettingsText("已离开地下擂台 · 节目组正在剪掉最危险的部分",
             "LEFT THE ARENA · THE CREW IS CUTTING THE MOST DANGEROUS PARTS");
@@ -11998,6 +12149,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             voiceKey = opponentKey + "_kayo";
             opponentBar = Loc("diss.opponent." + opponentKey + ".kayo");
             damage = dissOpponentProfileIndex == 2 ? 33 : 32;
+            damage = ApplyOddOneOpponentDamage(damage);
             return;
         }
 
@@ -12034,6 +12186,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         voiceKey = opponentKey + "_" + trigger;
         opponentBar = Loc("diss.opponent." + opponentKey + "." + trigger);
         damage = OpponentDissDamage(opponentKey, trigger);
+        damage = ApplyOddOneOpponentDamage(damage);
     }
 
     private bool HasConsecutiveLowDissRatings()
@@ -12307,6 +12460,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 DissDefeatHostLinesChinese[dissResultHostLineIndex],
                 DissDefeatHostLinesEnglish[dissResultHostLineIndex]);
         }
+        if (oddOneBattleActive)
+        {
+            ResolveOddOneBattleSettlement(won);
+            dissRewardClaimed = true;
+            return;
+        }
         if (dissRewardClaimed) return;
         dissRewardClaimed = true;
         if (!dissStoryComplete)
@@ -12558,7 +12717,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return DissContactWasTriggered();
         if (contact == ProducerContactIndex)
             return careerEventSeen[ProducerInviteEventIndex] ||
-                   producerCollabActive;
+                   producerContactAccepted || producerCollabActive ||
+                   producerCollabReleased || producerFeatStoryComplete;
         if (!completedTasks[1])
             return false;
         return contact >= 0 && contact < publisherFanRequirements.Length &&
@@ -13681,10 +13841,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = new Color(.18f, .10f, .23f);
         GUI.DrawTexture(new Rect(x - 3f, y - 3f, width + 6f, 1f), whiteTexture);
         GUI.color = Color.white;
-        var tabWidth = width / 3f;
+        var tabWidth = width / 4f;
         DrawPhoneDockTab(new Rect(x, y, tabWidth - 2f, 40), "HOME", 0);
         DrawPhoneDockTab(new Rect(x + tabWidth, y, tabWidth - 2f, 40), "CONTACTS", 1);
-        DrawPhoneDockTab(new Rect(x + tabWidth * 2f, y, tabWidth, 40), "SOUNDREIN", 3);
+        DrawPhoneDockTab(new Rect(x + tabWidth * 2f, y, tabWidth - 2f, 40), "ODD//ONE", 8);
+        DrawPhoneDockTab(new Rect(x + tabWidth * 3f, y, tabWidth, 40), "SOUNDREIN", 3);
     }
 
     private void DrawPhoneDockTab(Rect rect, string label, int page)
@@ -13876,9 +14037,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             GUI.color = producerContactAccepted ? acid : beatLavender;
             GUI.Label(new Rect(contentX, phone.y + 535f, contentWidth, 30f),
-                producerCollabActive
-                    ? SettingsText("FEAT 进行中 // 客座 VERSE",
-                        "FEAT ACTIVE // FEATURE VERSE")
+                producerFeatStoryComplete
+                    ? SettingsText("FEAT 已交付 // 合作费已结算",
+                        "FEAT DELIVERED // FEE PAID")
+                    : producerCollabActive
+                    ? SettingsText("FEAT 进行中 // 指定 BEAT",
+                        "FEAT ACTIVE // ASSIGNED BEAT")
                     : SettingsText("FEAT 消息已处理", "FEAT MESSAGE COMPLETE"),
                 phoneNavStyle);
             GUI.color = Color.white;
@@ -13915,6 +14079,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             producerFeatDialogueChoices[1]);
         AddRevealedDjMikeLines(result, second,
             producerFeatResponseRevealCount);
+        if (producerFeatStoryComplete)
+        {
+            AddDjMikeLine(result, true, "成品发你了。", "MASTER SENT.");
+            result.Add(new DjMikeChatLine
+            {
+                mine = false,
+                text = ProducerFeatFollowUpText()
+            });
+        }
         return result;
     }
 
@@ -13980,13 +14153,33 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 AddDjMikeLine(lines, true, "状态好的时候更严重。",
                     "WORSE ON A GOOD DAY.");
             }
+            AddDjMikeLine(lines, false, "不过你那首还是太规矩了。",
+                "BUT THAT TRACK WAS STILL TOO CONVENTIONAL.");
+            AddDjMikeLine(lines, true, "这也算问题？",
+                "THAT'S A PROBLEM?");
             AddDjMikeLine(lines, false,
-                "我手里有个 Beat。\n本来给另一个 Rapper 留的。",
-                "GOT A BEAT SITTING AROUND.\nMADE IT FOR ANOTHER RAPPER.");
+                "歌里又没规定只能放 Beat 和人声。",
+                "NO RULE SAYS A SONG CAN ONLY HAVE A BEAT AND VOCALS.");
+            AddDjMikeLine(lines, false,
+                "枪声、狗叫、警笛。\n甚至楼上掉了把椅子。",
+                "GUNSHOTS, DOG BARKS, SIRENS.\nEVEN A CHAIR DROPPING UPSTAIRS.");
+            AddDjMikeLine(lines, false, "放对地方，都能算音乐。",
+                "PUT IT IN THE RIGHT PLACE AND IT ALL COUNTS AS MUSIC.");
+            AddDjMikeLine(lines, true, "楼上的人同意吗？",
+                "DID THE GUY UPSTAIRS AGREE?");
+            AddDjMikeLine(lines, false, "他没参与制作。",
+                "HE WASN'T INVOLVED IN THE PRODUCTION.");
+            AddDjMikeLine(lines, false,
+                "我这有个以前用的音效器。\n你拿去。",
+                "I'VE GOT AN OLD SFX SAMPLER.\nYOU CAN HAVE IT.");
+            AddDjMikeLine(lines, false,
+                "正好我手里还有个 Beat。\n本来给另一个 Rapper 留的。",
+                "I'VE ALSO GOT A BEAT SITTING AROUND.\nMADE IT FOR ANOTHER RAPPER.");
             AddDjMikeLine(lines, false, "他没接住。",
                 "HE COULDN'T HANDLE IT.");
-            AddDjMikeLine(lines, false, "你要不要试试？",
-                "WANNA TAKE A SHOT?");
+            AddDjMikeLine(lines, false,
+                "Beat 叫 Basement Chrome。\n你要不要试试？",
+                "THE BEAT IS CALLED BASEMENT CHROME.\nWANNA TAKE A SHOT?");
             return lines;
         }
 
@@ -14007,15 +14200,36 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         else
         {
-            AddDjMikeLine(lines, false, "没有。", "NO.");
+            AddDjMikeLine(lines, false, "没做好，没有。",
+                "NOT IF YOU MESS IT UP.");
             AddDjMikeLine(lines, true, "那看来是真正的艺术。",
                 "REAL ART, THEN.");
         }
-        AddDjMikeLine(lines, false, "Beat 放进你的素材库了。\n可以二次混音，但交来的歌必须用上它。",
-            "THE BEAT IS IN YOUR LIBRARY.\nREMIX IT IF YOU WANT, BUT USE IT IN THE SONG YOU SEND BACK.");
+        AddDjMikeLine(lines, false, "Beat 放进你的素材库了。",
+            "THE BEAT IS IN YOUR LIBRARY.");
+        AddDjMikeLine(lines, false, "音效器也给你了。",
+            "THE SFX SAMPLER IS YOURS TOO.");
         AddDjMikeLine(lines, false,
-            "给我留下一段值得留着的 Verse。",
-            "GIVE ME A VERSE WORTH KEEPING.");
+            "它自己不会变出声音。\n想往里面塞什么，你自己去买。",
+            "IT WON'T INVENT SOUNDS BY ITSELF.\nBUY WHATEVER YOU WANT TO LOAD INTO IT.");
+        AddDjMikeLine(lines, false, "枪声、猫叫、爆炸声，随你。",
+            "GUNSHOTS, CAT MEOWS, EXPLOSIONS. YOUR CALL.");
+        AddDjMikeLine(lines, false,
+            "买回来以后装进去，混音的时候就能决定它在哪一秒响。",
+            "LOAD IT AFTER YOU BUY IT, THEN CHOOSE THE EXACT SECOND IT HITS IN THE MIX.");
+        AddDjMikeLine(lines, false, "还有——", "ONE MORE THING—");
+        AddDjMikeLine(lines, false,
+            "别因为刚拿到新玩具，就每四秒开一枪。",
+            "DON'T FIRE A GUN EVERY FOUR SECONDS JUST BECAUSE YOU GOT A NEW TOY.");
+        AddDjMikeLine(lines, true, "三秒呢？", "WHAT ABOUT THREE?");
+        AddDjMikeLine(lines, false, "我开始后悔了。",
+            "I'M STARTING TO REGRET THIS.");
+        AddDjMikeLine(lines, false,
+            "交来的歌必须用 Basement Chrome。",
+            "THE SONG YOU SEND BACK MUST USE BASEMENT CHROME.");
+        AddDjMikeLine(lines, false,
+            "歌词、录音、音效都随你。把做好的版本发回来。",
+            "LYRICS, RECORDING, AND SFX ARE UP TO YOU. SEND BACK THE MASTER.");
         return lines;
     }
 
@@ -14054,9 +14268,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         PlayReleaseSfx(releaseTickClip,
             .93f + producerFeatResponseRevealCount * .02f, .30f);
         if (ProducerFeatDialogueSequencePending()) return;
+        var unlockedSamplerNow = producerFeatDialogueStep >= 2 &&
+                                 !sfxSamplerUnlocked;
+        if (unlockedSamplerNow)
+        {
+            sfxSamplerUnlocked = true;
+            SaveCareerProgress();
+        }
         status = producerFeatDialogueStep >= 2
-            ? SettingsText("NEW COLLAB // FEAT // BASEMENT CHROME",
-                "NEW COLLAB // FEAT // BASEMENT CHROME")
+            ? unlockedSamplerNow
+                ? SettingsText(
+                    "新设备已解锁 // 可拖动音效器已放到桌面 · 音效商店现已开放",
+                    "NEW DEVICE UNLOCKED // DRAGGABLE SFX SAMPLER ON DESK · SFX STORE OPEN")
+                : SettingsText("NEW COLLAB // FEAT // BASEMENT CHROME",
+                    "NEW COLLAB // FEAT // BASEMENT CHROME")
             : SettingsText("@808档案室等你回答。",
                 "@808ARCHIVE IS WAITING.");
     }
@@ -14099,8 +14324,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         };
         GUI.Label(new Rect(drawn.x + 15f, drawn.y + 49f,
                 drawn.width - 30f, 31f),
-            SettingsText("任务 Beat 将加入素材库。\n允许二次混音；提交成品必须包含它。",
-                "TASK BEAT ADDED TO YOUR LIBRARY.\nREMIXING ALLOWED; THE FINAL SONG MUST USE IT."),
+            SettingsText(
+                "成品包含 Basement Chrome 即可\n无需歌词或录音 · ¥120 / 粉丝 +12",
+                "INCLUDE BASEMENT CHROME IN THE MASTER\nNO LYRICS OR RECORDING · ¥120 / FANS +12"),
             missionCopyStyle);
         GUI.color = Color.white;
         if (DrawPhoneActionButton(new Rect(drawn.x + 14f,
@@ -14115,6 +14341,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void StartProducerFeatVerse()
     {
         PlayDialogueChoiceConfirm();
+        sfxSamplerUnlocked = true;
         careerEventPending = false;
         careerEventResolved = false;
         producerContactUnread = false;
@@ -14122,6 +14349,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         selectedPublisher = -1;
         freeSessionMode = false;
         tutorialRunActive = false;
+        studioTaskAccepted = true;
+        chapterOneFlowDirectEntry = false;
         briefIndex = 3;
         EnsureFirstChapterMusicLibrary();
         ResetLyricBuilderSession();
@@ -14138,6 +14367,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         phoneOpen = false;
         selectedPublisher = -1;
         freeSessionMode = false;
+        studioTaskAccepted = true;
+        chapterOneFlowDirectEntry = false;
         stage = Stage.Brief;
         EnsureFirstChapterMusicLibrary();
         status = SettingsText(
@@ -14349,6 +14580,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             producerContactAccepted = true;
             producerCollabActive = true;
+            sfxSamplerUnlocked = true;
             producerCollabReleased = false;
             producerCollabSucceeded = false;
             EnsureFirstChapterMusicLibrary();
@@ -14812,7 +15044,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (IsStoreMixerBeatIndex(index))
             return StoreMixerBeatPreviewing(index)
                 ? SettingsText("停止试听", "STOP PREVIEW")
-                : SettingsText("试听 Beat", "PREVIEW BEAT");
+                : IsStoreOneShotSfxIndex(index)
+                    ? SettingsText("试听音效", "PREVIEW SFX")
+                    : IsStoreVocalHookIndex(index)
+                        ? SettingsText("试听人声", "PREVIEW VOCAL")
+                        : SettingsText("试听 Beat", "PREVIEW BEAT");
         if (index == StoreHulusiIndex || index == StoreNeonDustIndex)
             return SettingsText("切换旋律", "SELECT MELODY");
         if (index == StoreAutoToneIndex)
@@ -14924,6 +15160,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (index >= StoreGearStartIndex && index <= StoreGearEndIndex)
         {
             gearEquipped[index - StoreGearStartIndex] = true;
+            SaveCareerProgress();
             var gearDisplayName = StoreDisplayName(index);
             status = SettingsText(
                 $"{storeNames[index]} 已装备 · {GearEffectText(index - StoreGearStartIndex)}",
@@ -14963,6 +15200,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             autoToneClip = null;
             status = SettingsText("AUTO TUNE 已解锁并启用 · 录音页可随时 A/B 对比",
                 "AUTO TUNE UNLOCKED AND ENABLED · A/B IT ANY TIME ON THE RECORD PAGE");
+            return;
+        }
+        if (index == StoreVoiceChangerIndex)
+        {
+            hyperVocalEnabled = false;
+            SaveCareerProgress();
+            status = SettingsText(
+                "地下变音器已解锁 · Mixer 的声音变化现在可用",
+                "VOICE CHANGER UNLOCKED · VOICE MOD IS NOW AVAILABLE IN MIXER");
             return;
         }
         if (index == StoreCatVocalizerIndex ||
@@ -15026,6 +15272,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (gearIndex < 0 || gearIndex >= gearEquipped.Length ||
             !storePurchased[gearIndex + StoreGearStartIndex]) return;
         gearEquipped[gearIndex] = !gearEquipped[gearIndex];
+        SaveCareerProgress();
         var storeIndex = gearIndex + StoreGearStartIndex;
         status = gearEquipped[gearIndex]
             ? SettingsText($"{storeNames[storeIndex]} 已装备 · {GearEffectText(gearIndex)}",

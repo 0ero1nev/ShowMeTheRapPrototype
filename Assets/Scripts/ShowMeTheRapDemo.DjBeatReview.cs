@@ -10,6 +10,8 @@ public sealed partial class ShowMeTheRapDemo
     private float djMikeBeatReviewNextRevealAt;
     private bool djMikeUsedPersonalSample;
     private bool djMikePersonalSampleStrong;
+    private bool djMikeBeatReviewRewardClaimed;
+    private int djMikeBeatReviewRewardPaid;
 
     private bool DjMikeBeatReviewExists() => djMikeBeatReviewTier >= 0;
 
@@ -18,30 +20,6 @@ public sealed partial class ShowMeTheRapDemo
 
     private void PrepareDjMikeBeatReview(MusicFileData master)
     {
-        var totalCells = pattern.GetLength(0) * pattern.GetLength(1);
-        var hitCount = 0;
-        var activeLayers = 0;
-        for (var track = 0; track < pattern.GetLength(0); track++)
-        {
-            var active = false;
-            for (var step = 0; step < pattern.GetLength(1); step++)
-            {
-                if (!pattern[track, step]) continue;
-                hitCount++;
-                active = true;
-            }
-            if (active) activeLayers++;
-        }
-
-        var sourceVariety = master?.beatProduction?.instrumentalSourceCount ?? 0;
-        if (master?.sourceFileIds != null)
-            sourceVariety = Mathf.Max(sourceVariety,
-                master.sourceFileIds.Count);
-        var signals = new DjBeatReviewSignals(
-            rating,
-            master?.chaos ?? 0f,
-            totalCells > 0 ? hitCount / (float)totalCells : 0f,
-            activeLayers + sourceVariety);
         djMikeUsedPersonalSample =
             melodyInstrument >= CustomMelodyInstrumentStart &&
             HasActiveMelodyStep();
@@ -58,10 +36,15 @@ public sealed partial class ShowMeTheRapDemo
                     master.musicDNA.Get("rawness")));
             }
         }
-        djMikeBeatReviewTier = (int)DjBeatReviewPolicy.Evaluate(signals);
+        // This field remains the persisted "review exists" sentinel. Street
+        // Story's verdict now depends only on its authored personal-sample
+        // requirement, not the old four-band production score.
+        djMikeBeatReviewTier = 0;
         djMikeBeatReviewChoice = -1;
         djMikeBeatReviewOpeningRevealCount = 0;
         djMikeBeatReviewResponseRevealCount = 0;
+        djMikeBeatReviewRewardClaimed = false;
+        djMikeBeatReviewRewardPaid = 0;
         djMikeBeatReviewNextRevealAt = Time.unscaledTime + .72f;
         djMikeContactNew = true;
     }
@@ -102,22 +85,11 @@ public sealed partial class ShowMeTheRapDemo
     private List<DjMikeChatLine> BuildDjMikeBeatReviewConversation()
     {
         var result = new List<DjMikeChatLine>();
-        var tier = CurrentDjMikeBeatReviewTier();
         var opening = CurrentDjMikeReviewOpening();
         for (var index = 0;
              index < Mathf.Min(djMikeBeatReviewOpeningRevealCount,
                  opening.Length); index++)
             AddDjMikeBeatReviewLine(result, opening[index]);
-
-        if (djMikeBeatReviewChoice < 0) return result;
-        AddDjMikeBeatReviewLine(result,
-            DjBeatReviewDialoguePolicy.Options(tier)[djMikeBeatReviewChoice]);
-        var response = DjBeatReviewDialoguePolicy.Response(tier,
-            djMikeBeatReviewChoice);
-        for (var index = 0;
-             index < Mathf.Min(djMikeBeatReviewResponseRevealCount,
-                 response.Length); index++)
-            AddDjMikeBeatReviewLine(result, response[index]);
         return result;
     }
 
@@ -144,53 +116,65 @@ public sealed partial class ShowMeTheRapDemo
         });
     }
 
-    private DjMikeReplyOption[] DjMikeBeatReviewReplyOptions()
-    {
-        var source = DjBeatReviewDialoguePolicy.Options(
-            CurrentDjMikeBeatReviewTier());
-        return new[]
-        {
-            DjMikeReply(ProtagonistReplyTone.Savage,
-                source[0].chinese, source[0].english),
-            DjMikeReply(ProtagonistReplyTone.Deadpan,
-                source[1].chinese, source[1].english),
-            DjMikeReply(ProtagonistReplyTone.Weird,
-                source[2].chinese, source[2].english)
-        };
-    }
-
     private bool DjMikeBeatReviewSequencePending()
     {
         if (!DjMikeBeatReviewExists()) return false;
-        var openingCount = CurrentDjMikeReviewOpening().Length;
-        if (djMikeBeatReviewOpeningRevealCount < openingCount) return true;
-        if (djMikeBeatReviewChoice < 0) return false;
-        return djMikeBeatReviewResponseRevealCount <
-            DjBeatReviewDialoguePolicy.Response(CurrentDjMikeBeatReviewTier(),
-                djMikeBeatReviewChoice).Length;
+        return djMikeBeatReviewOpeningRevealCount <
+               CurrentDjMikeReviewOpening().Length;
     }
 
-    private bool DjMikeBeatReviewOptionsVisible() =>
-        DjMikeBeatReviewExists() &&
-        djMikeBeatReviewOpeningRevealCount >=
-        CurrentDjMikeReviewOpening().Length &&
-        djMikeBeatReviewChoice < 0;
+    private bool DjMikeBeatReviewOptionsVisible() => false;
 
-    private void SelectDjMikeBeatReviewReply(int option,
-        ProtagonistReplyTone tone)
+    private bool DjMikeBeatReviewComplete()
     {
-        if (!DjMikeBeatReviewOptionsVisible() || option < 0 || option > 2)
+        return DjMikeBeatReviewExists() &&
+               !DjMikeBeatReviewSequencePending();
+    }
+
+    private int DjMikeBeatReviewReward()
+    {
+        if (!djMikeUsedPersonalSample) return 0;
+        return djMikePersonalSampleStrong &&
+               DjMikeBeatReviewHasExcellentGrade() ? 400 : 200;
+    }
+
+    private bool DjMikeBeatReviewHasExcellentGrade()
+    {
+        const int streetStoryTask = 1;
+        if (streetStoryTask >= completedTaskGrades.Length) return false;
+        var grade = completedTaskGrades[streetStoryTask];
+        return grade == "S" || grade == "A" || grade == "B";
+    }
+
+    private string DjMikeBeatReviewEvaluation()
+    {
+        if (!djMikeUsedPersonalSample)
+            return SettingsText("要求未完成", "REQUIREMENT MISSED");
+        return DjMikeBeatReviewReward() == 400
+            ? SettingsText("优秀", "EXCELLENT")
+            : SettingsText("完成", "COMPLETE");
+    }
+
+    private void CompleteDjMikeBeatReviewReward()
+    {
+        if (!DjMikeBeatReviewComplete())
             return;
-        PlayDialogueChoiceConfirm();
-        djMikeBeatReviewChoice = option;
-        djMikeBeatReviewResponseRevealCount = 0;
-        djMikeBeatReviewNextRevealAt = Time.unscaledTime + .62f;
-        if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
-        else if (tone == ProtagonistReplyTone.Weird) protagonistWeird++;
-        else protagonistSavage++;
+        var reward = DjMikeBeatReviewReward();
+        var unpaid = Mathf.Max(0, reward - djMikeBeatReviewRewardPaid);
+        if (djMikeBeatReviewRewardClaimed && unpaid <= 0)
+            return;
+        cash += unpaid;
+        djMikeBeatReviewRewardPaid = Mathf.Max(
+            djMikeBeatReviewRewardPaid, reward);
+        djMikeBeatReviewRewardClaimed = true;
+        status = reward > 0
+            ? SettingsText(
+                $"STREET STORY 任务奖励已到账 · ${reward}",
+                $"STREET STORY JOB REWARD PAID · ${reward}")
+            : SettingsText(
+                "STREET STORY 未使用自己的声音 · 无任务奖励",
+                "STREET STORY DID NOT USE YOUR OWN VOICE · NO JOB REWARD");
         phoneScroll = new Vector2(0f, 99999f);
-        status = SettingsText("DJ 老麦正在输入……",
-            "DJ MIKE IS TYPING...");
         SaveCareerProgress();
     }
 
@@ -198,20 +182,14 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (!DjMikeBeatReviewSequencePending() ||
             Time.unscaledTime < djMikeBeatReviewNextRevealAt) return;
-        var openingCount = CurrentDjMikeReviewOpening().Length;
-        if (djMikeBeatReviewOpeningRevealCount < openingCount)
-            djMikeBeatReviewOpeningRevealCount++;
-        else
-            djMikeBeatReviewResponseRevealCount++;
+        djMikeBeatReviewOpeningRevealCount++;
         djMikeBeatReviewNextRevealAt = Time.unscaledTime + .78f;
         phoneScroll = new Vector2(0f, 99999f);
         PlayReleaseSfx(releaseTickClip,
             .94f + djMikeBeatReviewResponseRevealCount * .025f, .30f);
         if (DjMikeBeatReviewSequencePending()) return;
-        status = djMikeBeatReviewChoice < 0
-            ? SettingsText("DJ 老麦等你回答。", "DJ MIKE IS WAITING.")
-            : SettingsText("DJ 老麦已听完这首 Beat。",
-                "DJ MIKE FINISHED REVIEWING THE BEAT.");
+        status = SettingsText("DJ 老麦已听完这首 Beat。",
+            "DJ MIKE FINISHED REVIEWING THE BEAT.");
         SaveCareerProgress();
     }
 }

@@ -288,8 +288,12 @@ public static class SongDNAEvaluationPolicy
         if (song.Get("boom_bap") >= 65 && song.Get("rawness") >= 65)
             result.feedbackKeys.Add("drums_alive_real_room");
         if (song.Get("jazz_hiphop") >= 60) result.feedbackKeys.Add("interesting_sample_choice");
-        if (song.Get("trap") >= 60 && song.Get("boom_bap") < 50)
+        if (task.taskId == "still_alive" && song.Get("trap") >= 60 &&
+            song.Get("boom_bap") < 50)
             result.feedbackKeys.Add("wrong_sound_trap");
+        if (task.taskId == "dream")
+            result.feedbackKeys.Add(song.Get("trap") >= 60
+                ? "trap_style_match" : "trap_style_missing");
         if (song.Get("struggle") >= 60 && song.Get("authenticity") >= 60)
             result.feedbackKeys.Add("lived_this");
         if (song.Get("commercial") >= 60 && song.Get("struggle") < 40)
@@ -313,6 +317,12 @@ public static class SongDNAEvaluationPolicy
             else if (key == "wrong_sound_trap") lines.Add(english
                 ? "It's not bad. But this isn't the sound we were looking for."
                 : "不差，但这不是我们要找的声音。");
+            else if (key == "trap_style_match") lines.Add(english
+                ? "The Trap direction is clear. The Beat and Vocal fit the brief."
+                : "Trap 方向很明确，Beat 和 Vocal 都贴合任务要求。");
+            else if (key == "trap_style_missing") lines.Add(english
+                ? "The Dream is there, but the track still needs a clearer Trap identity."
+                : "梦想写进去了，但整首歌还需要更明确的 Trap 风格。");
             else if (key == "lived_this") lines.Add(english
                 ? "That's what I wanted. It feels like someone actually lived this."
                 : "这就是我想要的。听起来像是真的有人经历过这些。");
@@ -351,6 +361,14 @@ public static class ChapterOneDNATasks
                 T("personal_sample",100,1.8f,10),
                 T("rawness",70,1.05f,30),
                 T("nostalgia",60,.9f,35)
+            }
+        };
+        if (index == 2) return new SongTaskDNA
+        {
+            taskId = "dream", title = "DREAM",
+            targets = new List<SongDNATarget>
+            {
+                T("trap",75,1.8f,25)
             }
         };
         return null;

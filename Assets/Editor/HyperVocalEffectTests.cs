@@ -39,6 +39,36 @@ public sealed class HyperVocalEffectTests
     }
 
     [Test]
+    public void GeneralVoiceControlsSupportDeepAndBrightDirections()
+    {
+        var deep = HyperVocalEffect.Parameters.ForVoiceControls(
+            .35f, -5f, -7f, .2f, .4f);
+        var bright = HyperVocalEffect.Parameters.ForVoiceControls(
+            .35f, 5f, 7f, .2f, .4f);
+
+        Assert.That(deep.pitch, Is.EqualTo(-5f).Within(.0001f));
+        Assert.That(deep.formant, Is.EqualTo(-7f).Within(.0001f));
+        Assert.That(deep.shelfDb, Is.LessThan(0f));
+        Assert.That(deep.transformedWet, Is.EqualTo(1f).Within(.0001f));
+        Assert.That(bright.pitch, Is.EqualTo(5f).Within(.0001f));
+        Assert.That(bright.formant, Is.EqualTo(7f).Within(.0001f));
+        Assert.That(bright.shelfDb, Is.GreaterThan(0f));
+        Assert.That(bright.transformedWet, Is.EqualTo(1f).Within(.0001f));
+    }
+
+    [Test]
+    public void GeneralVoiceControlsClampToSafeSemitoneRange()
+    {
+        var mapped = HyperVocalEffect.Parameters.ForVoiceControls(
+            0f, -30f, 30f, 0f, 0f);
+
+        Assert.That(mapped.pitch, Is.EqualTo(
+            HyperVocalEffect.MinimumPitchSemitones).Within(.0001f));
+        Assert.That(mapped.formant, Is.EqualTo(
+            HyperVocalEffect.MaximumFormantSemitones).Within(.0001f));
+    }
+
+    [Test]
     public void PlasticChildDefaultsMatchPreset()
     {
         var preset = HyperVocalEffect.Parameters.ForControls(

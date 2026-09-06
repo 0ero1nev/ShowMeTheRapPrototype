@@ -14,6 +14,15 @@ public sealed class TaskLyricRelevancePolicyTests
     }
 
     [Test]
+    public void RelevanceOnlyExistsAfterACompleteLyricDraft()
+    {
+        Assert.That(TaskLyricRelevancePolicy.ScoreCompletedDraft(
+            0, "还活着"), Is.EqualTo(-1));
+        Assert.That(TaskLyricRelevancePolicy.ScoreCompletedDraft(
+            0, "还活着\n地下室\n名字\n声音"), Is.GreaterThan(0));
+    }
+
+    [Test]
     public void APassingAudioScoreStillFallsToDWhenTheSongIsOffBrief()
     {
         Assert.That(TaskLyricRelevancePolicy.ApplyToTaskRating(72, 0),
@@ -73,7 +82,7 @@ public sealed class TaskLyricRelevancePolicyTests
     }
 
     [Test]
-    public void CompletedRecordingUsesRecognizedLyricsForTaskScoring()
+    public void LegacyTextSelectionStillPrefersRecognizedLyrics()
     {
         const string transcript = "The basement is still standing";
         const string draft = "The label is still alive";

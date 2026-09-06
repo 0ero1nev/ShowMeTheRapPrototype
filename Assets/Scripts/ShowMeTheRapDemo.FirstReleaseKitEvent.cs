@@ -196,51 +196,37 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (!firstReleaseKitEventPending || sampleSoundMachineUnlocked)
             return false;
-        // Normally the release timeline has already stopped the song. Keep a
-        // defensive stop here for skipped presentations and restored saves.
+        // A safe load always returns to the studio, so resume the sampler
+        // discovery explicitly instead of leaving a completed first contract
+        // in a locked state. The verdict now lives in the later phone thread.
         StopReleaseSongPlayback();
+        if (!FirstReleasePhoneReviewExists())
+            PrepareFirstReleasePhoneReview();
         firstReleaseKitEventPending = false;
-        firstReleaseKitEventActive = true;
-        firstReleaseKitEventPhase = 0;
-        firstReleaseKitEventPhaseAt = Time.unscaledTime;
-        firstReleaseVerdictStep = 0;
-        firstReleaseVerdictComplete = false;
-        if (firstReleaseVerdictTier < 0)
-        {
-            var master = SelectedReleaseMusicFile();
-            firstReleaseVerdictTier =
-                ChapterOnePresentationPolicy.FirstReleaseVerdict(
-                    master?.evaluationResult?.taskScore ?? 0,
-                    master?.mixQuality ?? 0f,
-                    ReleaseBeatScore());
-        }
-        if (firstReleaseTaskReward < 0)
-            firstReleaseTaskReward =
-                ChapterOnePresentationPolicy.FirstReleaseReward(
-                    firstReleaseVerdictTier);
-        oldSchoolKitCleanBlingPlayed = false;
-        ResetFirstReleaseKitDialogueReveal();
-        PlayReleaseSfx(releaseRevealClip, .78f, .82f);
-        return true;
+        BeginFirstReleaseSamplerUnlockProcess();
+        return firstReleaseKitEventActive;
     }
 
     private void ContinueAfterReleaseResult(bool returnToStudio)
     {
-        // The first release no longer branches into a separate full-screen
-        // verdict/kit ending. Convert any already-armed runtime state into the
-        // phone exchange, then use the same return path as every other job.
-        if (firstReleaseKitEventActive)
+        // Leaving the first release result immediately starts the original
+        // sampler-discovery animation. Only its old verdict/result prelude has
+        // moved into the later boss phone conversation.
+        if (FirstReleasePhoneReviewExists() && !sampleSoundMachineUnlocked &&
+            !firstReleaseKitEventActive)
         {
-            firstReleaseKitEventActive = false;
-            firstReleaseKitEventPending = false;
-            if (!FirstReleasePhoneReviewExists())
-                PrepareFirstReleasePhoneReview();
+            BeginFirstReleaseSamplerUnlockProcess();
+            return;
         }
+        if (firstReleaseKitEventActive)
+            return;
         else if (firstReleaseKitEventPending)
         {
             firstReleaseKitEventPending = false;
             if (!FirstReleasePhoneReviewExists())
                 PrepareFirstReleasePhoneReview();
+            BeginFirstReleaseSamplerUnlockProcess();
+            return;
         }
         if (ChapterOneStoryPolicy.ShouldCommitCareerCheckpointAfterRelease(
                 returnToStudio, freeSessionMode, producerCollabReleased))
@@ -298,6 +284,11 @@ public sealed partial class ShowMeTheRapDemo
         firstReleaseKitEventActive = false;
         ReturnToStudioAfterRelease();
         UnlockDjMikeContact();
+        // The boss's first-song verdict is the next authored interaction.
+        // DJ Mike remains unlocked/unread underneath it, but must not replace
+        // the boss notification that follows the sampler discovery.
+        if (firstReleasePhoneReviewUnread)
+            ShowPhoneMessagePopup(0);
         status = SettingsText("采样音色机器已启用 · BEAT 页面已解锁采样声音",
             "SAMPLER MACHINE ONLINE · SAMPLE SOUND UNLOCKED IN BEAT MAKER");
         SaveCareerProgress();

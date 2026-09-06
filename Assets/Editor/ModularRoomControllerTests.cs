@@ -49,6 +49,31 @@ public sealed class ModularRoomControllerTests
     }
 
     [Test]
+    public void InitializeRepairsFurnitureCachesAfterHotReload()
+    {
+        var flags = System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.NonPublic;
+        var slots = (System.Collections.IDictionary)typeof(
+            ModularRoomController).GetField("slots", flags).GetValue(
+                controller);
+        var decorations = (System.Collections.IDictionary)typeof(
+            ModularRoomController).GetField("decorations", flags).GetValue(
+                controller);
+        slots.Clear();
+        decorations.Clear();
+
+        Assert.IsFalse(controller.RuntimeDataReady);
+        controller.Initialize();
+
+        Assert.IsTrue(controller.RuntimeDataReady);
+        Assert.NotNull(controller.GetSlot("ComputerSlot"));
+        Assert.NotNull(controller.GetSlot(
+            ModularRoomController.MidiPlacementKey));
+        Assert.NotNull(controller.GetDecorationTexture(
+            ModularRoomController.ChairPlacementKey));
+    }
+
+    [Test]
     public void EquippingKeepsSlotTransformFixed()
     {
         var slot = controller.GetSlot("MicrophoneSlot");
@@ -194,23 +219,29 @@ public sealed class ModularRoomControllerTests
     }
 
     [Test]
-    public void RuntimePlacementEditCannotChangeLockedCat()
+    public void RuntimePlacementEditCanMoveAndResetCat()
     {
         var original = controller.CatResolvedPlacement;
         var editedPosition = original.slotAnchor + new Vector2(7f, -3f);
 
-        Assert.IsTrue(controller.IsPlacementLocked(
+        Assert.IsFalse(controller.IsPlacementLocked(
             ModularRoomController.CatPlacementKey));
-        Assert.IsFalse(controller.ApplyPlacementEdit(
+        Assert.IsTrue(controller.ApplyPlacementEdit(
             ModularRoomController.CatPlacementKey,
             editedPosition, 1.12f, 31, true));
-        Assert.IsFalse(controller.ResetPlacementEdit(
+        var edited = controller.CatResolvedPlacement;
+        Assert.AreEqual(editedPosition, edited.slotAnchor);
+        Assert.That(edited.scale, Is.EqualTo(1.12f).Within(.001f));
+        Assert.AreEqual(31, edited.sortingOrder);
+        Assert.IsTrue(controller.CatEditHidden);
+
+        Assert.IsTrue(controller.ResetPlacementEdit(
             ModularRoomController.CatPlacementKey));
-        var unchanged = controller.CatResolvedPlacement;
-        Assert.AreEqual(original.slotAnchor, unchanged.slotAnchor);
-        Assert.That(unchanged.scale,
+        var reset = controller.CatResolvedPlacement;
+        Assert.AreEqual(original.slotAnchor, reset.slotAnchor);
+        Assert.That(reset.scale,
             Is.EqualTo(original.scale).Within(.001f));
-        Assert.AreEqual(original.sortingOrder, unchanged.sortingOrder);
+        Assert.AreEqual(original.sortingOrder, reset.sortingOrder);
         Assert.IsFalse(controller.CatEditHidden);
     }
 
@@ -219,7 +250,7 @@ public sealed class ModularRoomControllerTests
     {
         var workstationKeys = new[]
         {
-            "MicrophoneSlot", "ComputerSlot", "MidiSlot",
+            "MicrophoneSlot", "ComputerSlot",
             "SpeakerLeftSlot", "SpeakerRightSlot"
         };
 
@@ -260,10 +291,39 @@ public sealed class ModularRoomControllerTests
             Assert.IsFalse(reset.hidden, workstationKeys[i]);
         }
 
-        Assert.IsTrue(controller.IsPlacementLocked(
+        Assert.IsFalse(controller.IsPlacementLocked(
             ModularRoomController.CatPlacementKey));
         Assert.IsTrue(controller.IsPlacementLocked(
             ModularRoomController.CollectionShelfPlacementKey));
+    }
+
+    [Test]
+    public void MidiKeyboardAndChairCanBeMoved()
+    {
+        var movableKeys = new[]
+        {
+            ModularRoomController.MidiPlacementKey,
+            ModularRoomController.ChairPlacementKey
+        };
+
+        for (var i = 0; i < movableKeys.Length; i++)
+        {
+            RoomPlacementEditItem before;
+            Assert.IsTrue(controller.TryGetPlacementEditItem(
+                movableKeys[i], out before), movableKeys[i]);
+            Assert.IsFalse(controller.IsPlacementLocked(movableKeys[i]),
+                movableKeys[i]);
+
+            var moved = before.position + new Vector2(18f, -12f);
+            Assert.IsTrue(controller.ApplyPlacementEdit(movableKeys[i],
+                moved, before.scale, before.sortingOrder, false),
+                movableKeys[i]);
+
+            RoomPlacementEditItem edited;
+            Assert.IsTrue(controller.TryGetPlacementEditItem(
+                movableKeys[i], out edited));
+            Assert.AreEqual(moved, edited.position, movableKeys[i]);
+        }
     }
 
     [Test]
@@ -325,17 +385,22 @@ public sealed class ModularRoomControllerTests
     {
         var before = controller.CapturePlacementEditState();
         var requested = System.Array.Find(before.items,
-            entry => entry.key == ModularRoomController.CatPlacementKey);
+            entry => entry.key == "ComputerSlot");
+        var original = controller.GetSlot("ComputerSlot");
+        var originalPosition = original.AnchorPoint;
+        var originalScale = original.ResolvedScale;
+        var originalOrder = original.ResolvedSortingOrder;
         requested.position = new Vector2(930f, 604f);
         requested.scale = .72f;
         requested.sortingOrder = 12;
         requested.hidden = true;
         controller.ApplyPlacementEditState(before);
-        var cat = controller.CatResolvedPlacement;
-        Assert.AreNotEqual(requested.position, cat.slotAnchor);
-        Assert.That(cat.scale, Is.Not.EqualTo(requested.scale).Within(.001f));
-        Assert.AreNotEqual(requested.sortingOrder, cat.sortingOrder);
-        Assert.IsFalse(controller.CatEditHidden);
+        var computer = controller.GetSlot("ComputerSlot");
+        Assert.AreEqual(originalPosition, computer.AnchorPoint);
+        Assert.That(computer.ResolvedScale,
+            Is.EqualTo(originalScale).Within(.001f));
+        Assert.AreEqual(originalOrder, computer.ResolvedSortingOrder);
+        Assert.IsFalse(computer.EditHidden);
     }
 
     [Test]

@@ -63,6 +63,45 @@ public sealed class MusicDNASystemTests
     }
 
     [Test]
+    public void Dream_TrapTaggedBeatAndVocalMatchRequiredStyle()
+    {
+        var beat = new MusicFileData
+        {
+            type = MusicFileType.Beat,
+            tags = new List<string> { "beat", "dark_trap" }
+        };
+        var vocal = new MusicFileData
+        {
+            type = MusicFileType.Vocal,
+            tags = new List<string> { "vocal", "trap_hook" }
+        };
+
+        var song = MusicDNASystem.Combine(new[] { beat, vocal });
+        var result = SongDNAEvaluationPolicy.Evaluate(song, 140,
+            ChapterOneDNATasks.ForIndex(2));
+
+        Assert.That(song.Get("trap"), Is.GreaterThanOrEqualTo(75));
+        Assert.That(result.styleMatch, Is.GreaterThanOrEqualTo(95));
+        CollectionAssert.Contains(result.feedbackKeys, "trap_style_match");
+        CollectionAssert.DoesNotContain(result.feedbackKeys,
+            "wrong_sound_trap");
+    }
+
+    [Test]
+    public void Dream_NonTrapSourcesReceiveMissingStyleFeedback()
+    {
+        var song = new MusicDNA();
+        song.Set("jazz_hiphop", 85);
+        song.Set("boom_bap", 80);
+
+        var result = SongDNAEvaluationPolicy.Evaluate(song, 92,
+            ChapterOneDNATasks.ForIndex(2));
+
+        Assert.That(result.styleMatch, Is.LessThan(25));
+        CollectionAssert.Contains(result.feedbackKeys, "trap_style_missing");
+    }
+
+    [Test]
     public void LyricsDna_UsesNarrativeAndSpecificityForStruggleVerse()
     {
         var analysis = LyricsDNAAnalyzer.Analyze(

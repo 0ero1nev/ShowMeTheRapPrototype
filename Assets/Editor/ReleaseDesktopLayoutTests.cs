@@ -327,8 +327,8 @@ public sealed class ReleaseDesktopLayoutTests
         finally { Object.DestroyImmediate(host); }
     }
 
-    [TestCase(0, "已根据完整识别歌词评定", "限制综合等级")]
-    [TestCase(1, "FULL TRANSCRIPT REVIEWED", "CAPS THE GRADE")]
+    [TestCase(0, "已根据完成歌词整体评定", "限制综合等级")]
+    [TestCase(1, "COMPLETED LYRIC REVIEWED", "CAPS THE GRADE")]
     public void TaskRelevanceHintExplainsWholeLyricReviewAndGradeCap(
         int language, string expectedReview, string expectedConsequence)
     {

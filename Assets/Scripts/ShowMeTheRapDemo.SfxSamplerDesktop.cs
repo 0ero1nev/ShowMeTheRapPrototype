@@ -1,0 +1,1521 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+public sealed partial class ShowMeTheRapDemo
+{
+    private const int SfxSamplerMaximumPlacements = 16;
+    private const int SfxSamplerMaximumTracks = 5;
+    private const int SfxSamplerSongPageSize = 6;
+    private const int SfxSamplerEffectPageSize = 6;
+    private static readonly Rect SfxSamplerDefaultStudioSourceRect =
+        new Rect(841f, 550f, 116f, 80f);
+
+    private bool sfxSamplerDesktopOpen;
+    private Texture2D sfxSamplerDeviceTexture;
+    private AudioSource sfxSamplerPreviewSource;
+    private AudioClip sfxSamplerArrangementPreviewClip;
+    private string sfxSamplerPreviewFileId = "";
+    private string sfxSamplerSelectedSongId = "";
+    private string sfxSamplerSelectedEffectId = "";
+    private int sfxSamplerSongPage;
+    private int sfxSamplerEffectPage;
+    private readonly List<SfxPlacementData> sfxSamplerPlacements =
+        new List<SfxPlacementData>();
+    private readonly List<string> sfxSamplerTrackEffectIds =
+        new List<string>();
+    private readonly float[] sfxSamplerWaveform = new float[96];
+    private string sfxSamplerWaveformFileId = "";
+    private Vector2 sfxSamplerDeviceSourcePosition =
+        SfxSamplerDefaultStudioSourceRect.position;
+    private bool sfxSamplerDevicePositionCustomized;
+    private bool sfxSamplerDeviceDragging;
+    private bool sfxSamplerDeviceDragMoved;
+    private Vector2 sfxSamplerDeviceDragStartSource;
+    private Vector2 sfxSamplerDeviceDragStartPosition;
+    private bool sfxSamplerRenderInProgress;
+    private float sfxSamplerRenderProgress;
+    private float sfxSamplerRenderStartedAt;
+    private Coroutine sfxSamplerRenderRoutine;
+
+    private bool ShouldShowSfxSamplerDevice()
+    {
+        return sfxSamplerUnlocked && stage == Stage.Brief &&
+               !showingPrologue && !internetStudioActive;
+    }
+
+    private void EnsureSfxSamplerDeviceTexture()
+    {
+        if (sfxSamplerDeviceTexture != null) return;
+        sfxSamplerDeviceTexture =
+            LoadBundledTexture("UI/SfxSamplerDevice");
+        if (sfxSamplerDeviceTexture == null) return;
+        sfxSamplerDeviceTexture.filterMode = FilterMode.Point;
+        sfxSamplerDeviceTexture.wrapMode = TextureWrapMode.Clamp;
+    }
+
+    private Rect SfxSamplerStudioSourceRect()
+    {
+        var position = sfxSamplerDevicePositionCustomized
+            ? sfxSamplerDeviceSourcePosition
+            : SfxSamplerDefaultStudioSourceRect.position;
+        return new Rect(position, SfxSamplerDefaultStudioSourceRect.size);
+    }
+
+    private Rect SfxSamplerStudioGuiRect()
+    {
+        return studioHomeRoomTexture != null
+            ? StudioHomeSourcePixelRectToGuiRect(SfxSamplerStudioSourceRect())
+            : new Rect(sfxSamplerDevicePositionCustomized
+                    ? sfxSamplerDeviceSourcePosition
+                    : new Vector2(812f, 493f),
+                new Vector2(276f, 138f));
+    }
+
+    private void HandleSfxSamplerStudioDeviceInput(bool blocked,
+        bool placementOnly = false)
+    {
+        if (!ShouldShowSfxSamplerDevice() || blocked || Event.current == null)
+            return;
+        var currentEvent = Event.current;
+        var device = SfxSamplerStudioGuiRect();
+
+        if (currentEvent.type == EventType.MouseDown &&
+            currentEvent.button == 0 && device.Contains(currentEvent.mousePosition))
+        {
+            sfxSamplerDeviceDragging = true;
+            sfxSamplerDeviceDragMoved = false;
+            sfxSamplerDeviceDragStartSource = studioHomeRoomTexture != null
+                ? StudioHomeGuiPointToSourcePoint(currentEvent.mousePosition)
+                : currentEvent.mousePosition;
+            sfxSamplerDeviceDragStartPosition =
+                SfxSamplerStudioSourceRect().position;
+            currentEvent.Use();
+            return;
+        }
+
+        if (currentEvent.type == EventType.MouseDrag &&
+            currentEvent.button == 0 && sfxSamplerDeviceDragging)
+        {
+            MoveSfxSamplerStudioDevice(currentEvent.mousePosition);
+            currentEvent.Use();
+            return;
+        }
+
+        if (currentEvent.type != EventType.MouseUp ||
+            currentEvent.button != 0 || !sfxSamplerDeviceDragging)
+            return;
+
+        if (sfxSamplerDeviceDragMoved)
+        {
+            status = SettingsText(
+                "音效器位置已保存 · 可继续拖动调整",
+                "SFX SAMPLER POSITION SAVED · DRAG AGAIN TO ADJUST");
+            nextCareerAutosaveAt = 0f;
+            PlayAlchemyClick(.92f);
+        }
+        else if (!placementOnly && device.Contains(currentEvent.mousePosition))
+        {
+            OpenSfxSamplerDesktop();
+        }
+        else if (placementOnly)
+        {
+            status = SettingsText("按住并拖动音效器来调整位置",
+                "HOLD AND DRAG THE SFX SAMPLER TO REPOSITION IT");
+        }
+        sfxSamplerDeviceDragging = false;
+        sfxSamplerDeviceDragMoved = false;
+        currentEvent.Use();
+    }
+
+    private void MoveSfxSamplerStudioDevice(Vector2 guiPoint)
+    {
+        var sourcePoint = studioHomeRoomTexture != null
+            ? StudioHomeGuiPointToSourcePoint(guiPoint)
+            : guiPoint;
+        var delta = sourcePoint - sfxSamplerDeviceDragStartSource;
+        if (!sfxSamplerDeviceDragMoved && delta.sqrMagnitude < 16f) return;
+
+        var sourceWidth = studioHomeRoomTexture != null
+            ? studioHomeRoomTexture.width : 1180f;
+        var sourceHeight = studioHomeRoomTexture != null
+            ? studioHomeRoomTexture.height : 760f;
+        var size = SfxSamplerDefaultStudioSourceRect.size;
+        sfxSamplerDeviceSourcePosition = new Vector2(
+            Mathf.Round(Mathf.Clamp(sfxSamplerDeviceDragStartPosition.x + delta.x,
+                0f, Mathf.Max(0f, sourceWidth - size.x))),
+            Mathf.Round(Mathf.Clamp(sfxSamplerDeviceDragStartPosition.y + delta.y,
+                0f, Mathf.Max(0f, sourceHeight - size.y))));
+        sfxSamplerDevicePositionCustomized = true;
+        sfxSamplerDeviceDragMoved = true;
+    }
+
+    private void DrawSfxSamplerStudioDevice(bool blocked)
+    {
+        if (!ShouldShowSfxSamplerDevice()) return;
+        EnsureSfxSamplerDeviceTexture();
+        if (sfxSamplerDeviceTexture == null) return;
+
+        var device = SfxSamplerStudioGuiRect();
+        var hovered = !blocked && device.Contains(Event.current.mousePosition);
+        if (hovered)
+        {
+            var pulse = .13f + .05f * Mathf.Sin(Time.unscaledTime * 4.2f);
+            GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
+            GUI.DrawTexture(new Rect(device.x - 7f, device.y - 5f,
+                device.width + 14f, device.height + 10f), whiteTexture);
+        }
+        GUI.color = blocked
+            ? new Color(.48f, .45f, .52f, .78f) : Color.white;
+        GUI.DrawTexture(device, sfxSamplerDeviceTexture,
+            ScaleMode.ScaleToFit, true);
+        GUI.color = Color.white;
+
+        if (blocked) return;
+        UseHandCursor(device);
+        GUI.Label(device, new GUIContent("", SettingsText(
+                roomPlacementEditMode
+                    ? "拖动音效器调整位置"
+                    : "拖动摆放 · 点击打开音效器",
+                roomPlacementEditMode
+                    ? "DRAG THE SFX SAMPLER TO REPOSITION"
+                    : "DRAG TO POSITION · CLICK TO OPEN SFX SAMPLER")),
+            GUIStyle.none);
+    }
+
+    private void OpenSfxSamplerDesktop()
+    {
+        if (!sfxSamplerUnlocked) return;
+        EnsureFirstChapterMusicLibrary();
+        phoneOpen = false;
+        storeOpen = false;
+        notebookOpen = false;
+        microphoneInspectOpen = false;
+        cityMapOpen = false;
+        settingsOpen = false;
+        sfxSamplerDesktopOpen = true;
+        sfxSamplerPlacements.Clear();
+        sfxSamplerTrackEffectIds.Clear();
+        sfxSamplerSongPage = 0;
+        sfxSamplerEffectPage = 0;
+        EnsureSfxSamplerSelections();
+        status = SettingsText(
+            "音效器已打开 · 选择音效后点击歌曲时间轴放置",
+            "SFX SAMPLER OPEN · SELECT A SOUND, THEN CLICK THE SONG TIMELINE");
+        PlayAlchemyClick(1.06f);
+    }
+
+    private void CloseSfxSamplerDesktop()
+    {
+        if (sfxSamplerRenderInProgress)
+        {
+            status = SettingsText("正在生成音效成品 · 请稍候",
+                "RENDERING SFX MASTER · PLEASE WAIT");
+            return;
+        }
+        StopSfxSamplerPreview();
+        sfxSamplerDesktopOpen = false;
+        sfxSamplerPlacements.Clear();
+        sfxSamplerTrackEffectIds.Clear();
+        status = SettingsText("音效器已关闭", "SFX SAMPLER CLOSED");
+    }
+
+    private List<MusicFileData> SfxSamplerSongs()
+    {
+        EnsureFirstChapterMusicLibrary();
+        return firstChapterMusicLibrary
+            .Where(file => MusicFileRecordIsVisible(file) &&
+                           file.type == MusicFileType.FullMix)
+            .OrderByDescending(file => file.generation)
+            .ThenBy(file => file.displayName)
+            .ToList();
+    }
+
+    private List<MusicFileData> SfxSamplerEffects()
+    {
+        EnsureFirstChapterMusicLibrary();
+        return firstChapterMusicLibrary
+            .Where(file => MusicFileRecordIsVisible(file) &&
+                           file.type == MusicFileType.SFX &&
+                           !IsReplacementVocalizerFile(file))
+            .OrderBy(file => file.displayName)
+            .ToList();
+    }
+
+    private void EnsureSfxSamplerSelections()
+    {
+        var songs = SfxSamplerSongs();
+        if (!songs.Any(file => file.id == sfxSamplerSelectedSongId))
+            sfxSamplerSelectedSongId = songs.Count > 0 ? songs[0].id : "";
+        var effects = SfxSamplerEffects();
+        if (!effects.Any(file => file.id == sfxSamplerSelectedEffectId))
+            sfxSamplerSelectedEffectId = effects.Count > 0
+                ? effects[0].id : "";
+        sfxSamplerSongPage = Mathf.Clamp(sfxSamplerSongPage, 0,
+            SfxSamplerPageCount(songs.Count, SfxSamplerSongPageSize) - 1);
+        sfxSamplerEffectPage = Mathf.Clamp(sfxSamplerEffectPage, 0,
+            SfxSamplerPageCount(effects.Count, SfxSamplerEffectPageSize) - 1);
+    }
+
+    private static int SfxSamplerPageCount(int count, int pageSize)
+    {
+        return Mathf.Max(1, (count + pageSize - 1) / pageSize);
+    }
+
+    private void DrawSfxSamplerDesktop()
+    {
+        if (Event.current.type == EventType.KeyDown &&
+            Event.current.keyCode == KeyCode.Escape)
+        {
+            Event.current.Use();
+            if (sfxSamplerRenderInProgress)
+                status = SettingsText("正在生成音效成品 · 请稍候",
+                    "RENDERING SFX MASTER · PLEASE WAIT");
+            else
+                CloseSfxSamplerDesktop();
+            return;
+        }
+        if (sfxSamplerRenderInProgress &&
+            (Event.current.isMouse || Event.current.isKey))
+            Event.current.Use();
+
+        var previousEnabled = GUI.enabled;
+        var previousColor = GUI.color;
+        var previousContentColor = GUI.contentColor;
+        var previousMatrix = GUI.matrix;
+        try
+        {
+            GUI.enabled = true;
+            GUI.color = GUI.contentColor = Color.white;
+            EnsureReleaseDesktopStyles();
+            EnsureSfxSamplerDeviceTexture();
+            EnsureSfxSamplerSelections();
+            if (releaseForumPlateTexture != null)
+                GUI.DrawTexture(ReleaseDesktopMonitorRect(),
+                    releaseForumPlateTexture, ScaleMode.StretchToFill);
+            else
+                ReleaseDesktopFill(new Rect(0f, 0f, 1180f, 708f),
+                    ReleaseDesktopInk);
+
+            GUI.matrix = previousMatrix * ReleaseDesktopScreenMatrix();
+            GUI.BeginGroup(new Rect(0f, 0f, 1180f, 708f));
+            try
+            {
+                DrawSfxSamplerShell();
+                var songs = SfxSamplerSongs();
+                var effects = SfxSamplerEffects();
+                DrawSfxSamplerSongLibrary(songs);
+                DrawSfxSamplerEffectLibrary(effects);
+                DrawSfxSamplerTrackWorkspace(songs);
+                DrawSfxSamplerTransport();
+                DrawSfxSamplerStatus(songs.Count, effects.Count);
+            }
+            finally
+            {
+                GUI.EndGroup();
+            }
+        }
+        finally
+        {
+            GUI.matrix = previousMatrix;
+            GUI.enabled = previousEnabled;
+            GUI.color = previousColor;
+            GUI.contentColor = previousContentColor;
+        }
+    }
+
+    private void DrawSfxSamplerShell()
+    {
+        ReleaseDesktopFill(ReleaseDesktopRect(0f, 0f, 1600f, 900f),
+            new Color(.025f, .012f, .048f));
+        ReleaseDesktopPanel(ReleaseDesktopRect(10f, 17f, 1580f, 866f),
+            new Color(.82f, .78f, .86f), new Color(.96f, .38f, .72f));
+        ReleaseDesktopFill(ReleaseDesktopRect(17f, 25f, 1566f, 48f),
+            new Color(.30f, .025f, .25f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(34f, 25f, 760f, 48f),
+            "SFX SAMPLER // MULTI-POINT EDITOR",
+            releaseDesktopTitleBarText, Color.white);
+        ReleaseDesktopLabel(ReleaseDesktopRect(895f, 25f, 560f, 48f),
+            SettingsText("选择歌曲 → 选择音效 → 点击时间轴 → 生成新成品",
+                "SELECT SONG → SELECT SFX → PLACE IT → RENDER"),
+            releaseDesktopTitleBarSmall, Color.white);
+        if (ReleaseDesktopButton(ReleaseDesktopRect(1535f, 34f, 34f, 28f),
+                "×", !sfxSamplerRenderInProgress))
+            CloseSfxSamplerDesktop();
+
+        ReleaseDesktopFill(ReleaseDesktopRect(18f, 78f, 1564f, 43f),
+            new Color(.90f, .86f, .91f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(36f, 78f, 1050f, 43f),
+            SettingsText(
+                "点击空白处添加音效点；再次点击已有音效点即可删除",
+                "CLICK EMPTY SPACE TO ADD; CLICK AN EXISTING SFX POINT TO REMOVE"),
+            releaseDesktopSmall, ReleaseDesktopInk);
+        if (ReleaseDesktopButton(ReleaseDesktopRect(1320f, 84f, 225f, 31f),
+                SettingsText("清空全部音效点", "CLEAR ALL POINTS"),
+                sfxSamplerPlacements.Count > 0 &&
+                !sfxSamplerRenderInProgress))
+        {
+            StopSfxSamplerPreview();
+            sfxSamplerPlacements.Clear();
+            PlayAlchemyClick(.86f);
+        }
+    }
+
+    private void DrawSfxSamplerSongLibrary(List<MusicFileData> songs)
+    {
+        var panel = ReleaseDesktopRect(26f, 132f, 270f, 668f);
+        ReleaseDesktopPanel(panel, new Color(.09f, .052f, .14f),
+            new Color(.43f, .32f, .56f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(40f, 143f, 242f, 35f),
+            SettingsText("① 选择歌曲", "① SELECT A SONG"),
+            releaseDesktopHeading, new Color(.82f, .70f, .92f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(40f, 183f, 242f, 31f),
+            SettingsText("可插入音效的成品", "AVAILABLE MASTERS"),
+            releaseDesktopSmall, new Color(.72f, .63f, .83f));
+
+        if (songs.Count == 0)
+        {
+            var empty = new GUIStyle(releaseDesktopSmall)
+            {
+                wordWrap = true,
+                alignment = TextAnchor.MiddleCenter
+            };
+            ReleaseDesktopLabel(ReleaseDesktopRect(42f, 270f, 238f, 190f),
+                SettingsText("还没有完成的歌曲\n请先完成并保存混音",
+                    "NO FINISHED SONGS\nCOMPLETE AND SAVE A MIX FIRST"),
+                empty, new Color(.62f, .53f, .69f));
+            return;
+        }
+
+        var durationStyle = new GUIStyle(releaseDesktopTiny)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 10,
+            padding = new RectOffset(0, 0, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0),
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        var first = sfxSamplerSongPage * SfxSamplerSongPageSize;
+        for (var row = 0; row < SfxSamplerSongPageSize &&
+             first + row < songs.Count; row++)
+        {
+            var song = songs[first + row];
+            EnsureMusicFileClip(song);
+            var selected = song.id == sfxSamplerSelectedSongId;
+            var rect = ReleaseDesktopRect(40f, 221f + row * 72f,
+                242f, 62f);
+            ReleaseDesktopPanel(rect,
+                selected ? new Color(.15f, .065f, .19f) :
+                    new Color(.075f, .050f, .12f),
+                selected ? new Color(1f, .48f, .83f) :
+                    new Color(.29f, .23f, .39f));
+            ReleaseDesktopLabel(new Rect(rect.x + 12f, rect.y + 4f,
+                    rect.width - 24f, 27f),
+                MixDesktopShortName(song.displayName, rect.width - 26f,
+                    releaseDesktopSmall), releaseDesktopSmall,
+                selected ? new Color(1f, .42f, .76f) : Color.white);
+            ReleaseDesktopLabel(new Rect(rect.x + 12f, rect.y + 32f,
+                    rect.width - 24f, 18f),
+                song.clip == null ? "--:--" :
+                    StoreDesktopTime(song.clip.length),
+                durationStyle, new Color(.66f, .56f, .77f));
+            if (UiButton(rect, new GUIContent("", SettingsText(
+                        "选择这首歌曲插入音效",
+                        "SELECT THIS SONG FOR SFX EDITING")), GUIStyle.none))
+                SelectSfxSamplerSong(song);
+        }
+        DrawSfxSamplerPager(ReleaseDesktopRect(48f, 659f, 226f, 34f),
+            ref sfxSamplerSongPage,
+            SfxSamplerPageCount(songs.Count, SfxSamplerSongPageSize));
+    }
+
+    private void DrawSfxSamplerEffectLibrary(List<MusicFileData> effects)
+    {
+        var panel = ReleaseDesktopRect(308f, 132f, 270f, 668f);
+        ReleaseDesktopPanel(panel, new Color(.10f, .055f, .15f),
+            new Color(.47f, .34f, .59f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(322f, 143f, 242f, 35f),
+            SettingsText("② 选择音效", "② SELECT AN SFX"),
+            releaseDesktopHeading, new Color(.82f, .70f, .92f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(322f, 183f, 242f, 31f),
+            SettingsText("已拥有的音效", "OWNED SFX"),
+            releaseDesktopSmall, new Color(.72f, .63f, .83f));
+        if (effects.Count == 0)
+        {
+            var empty = new GUIStyle(releaseDesktopSmall)
+            {
+                wordWrap = true,
+                alignment = TextAnchor.MiddleCenter
+            };
+            ReleaseDesktopLabel(ReleaseDesktopRect(324f, 270f, 238f, 190f),
+                SettingsText("还没有音效\n请先去商店购买",
+                    "NO SFX OWNED\nBUY SOME FROM THE STORE FIRST"),
+                empty, new Color(.62f, .53f, .69f));
+        }
+        else
+        {
+            var first = sfxSamplerEffectPage * SfxSamplerEffectPageSize;
+            for (var row = 0; row < SfxSamplerEffectPageSize &&
+                 first + row < effects.Count; row++)
+            {
+                var effect = effects[first + row];
+                var selected = effect.id == sfxSamplerSelectedEffectId;
+                var rect = ReleaseDesktopRect(322f, 221f + row * 72f,
+                    242f, 62f);
+                var accent = SfxSamplerPlacementColor(effect.id);
+                ReleaseDesktopPanel(rect,
+                    selected ? new Color(.15f, .065f, .19f) :
+                        new Color(.085f, .055f, .13f),
+                    selected ? new Color(1f, .48f, .83f) :
+                        new Color(.31f, .24f, .42f));
+                DrawSfxSamplerGlyph(new Rect(rect.x + 11f, rect.y + 12f,
+                    38f, 38f), effect, accent);
+                ReleaseDesktopLabel(new Rect(rect.x + 59f, rect.y,
+                        rect.width - 67f, rect.height),
+                    SfxSamplerFriendlyName(effect), releaseDesktopSmall,
+                    selected ? new Color(1f, .36f, .70f) : accent);
+                if (!UiButton(rect, new GUIContent("", SettingsText(
+                        "加入音效轨并试听",
+                        "ADD TO AN SFX TRACK AND PREVIEW")), GUIStyle.none))
+                    continue;
+                SelectSfxSamplerTrackEffect(effect);
+            }
+            DrawSfxSamplerPager(ReleaseDesktopRect(330f, 659f, 226f, 34f),
+                ref sfxSamplerEffectPage,
+                SfxSamplerPageCount(effects.Count,
+                    SfxSamplerEffectPageSize));
+        }
+
+        var store = ReleaseDesktopRect(322f, 710f, 242f, 69f);
+        ReleaseDesktopPanel(store, new Color(.095f, .06f, .145f),
+            new Color(.43f, .34f, .56f));
+        ReleaseDesktopLabel(new Rect(store.x + 12f, store.y,
+                44f, store.height), "+", new GUIStyle(releaseDesktopHeading)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 29
+            }, new Color(.65f, .53f, .80f));
+        var storeTitleStyle = new GUIStyle(releaseDesktopSmall)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 13,
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        var storeHintStyle = new GUIStyle(releaseDesktopTiny)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 10,
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        ReleaseDesktopLabel(new Rect(store.x + 59f, store.y + 7f,
+                store.width - 70f, 27f),
+            SettingsText("更多音效", "MORE SFX"),
+            storeTitleStyle, new Color(.69f, .58f, .82f));
+        ReleaseDesktopLabel(new Rect(store.x + 59f, store.y + 35f,
+                store.width - 70f, 21f),
+            SettingsText("打开商店", "OPEN STORE"),
+            storeHintStyle, new Color(.62f, .54f, .72f));
+        if (UiButton(store, new GUIContent("", SettingsText(
+                "打开商店的音效分类", "OPEN THE STORE SFX CATEGORY")),
+                GUIStyle.none))
+        {
+            StopSfxSamplerPreview();
+            sfxSamplerDesktopOpen = false;
+            storeOpen = true;
+            storePage = 0;
+            storeCategory = StoreDesktopCategorySfx;
+            storeSelectedItem = -1;
+            storeSearch = "";
+            status = SettingsText("商店音效分类已打开",
+                "STORE SFX CATEGORY OPEN");
+            PlayAlchemyClick(1.02f);
+        }
+    }
+
+    private void SelectSfxSamplerTrackEffect(MusicFileData effect)
+    {
+        if (effect == null) return;
+        if (!sfxSamplerTrackEffectIds.Contains(effect.id))
+        {
+            if (sfxSamplerTrackEffectIds.Count >= SfxSamplerMaximumTracks)
+            {
+                status = SettingsText(
+                    "最多使用 5 条不同的音效轨 · 请先删除一轨",
+                    "MAXIMUM 5 DIFFERENT SFX TRACKS · REMOVE A TRACK FIRST");
+                PlayAlchemyClick(.68f);
+                return;
+            }
+            sfxSamplerTrackEffectIds.Add(effect.id);
+        }
+        sfxSamplerSelectedEffectId = effect.id;
+        ToggleSfxSamplerPreview(effect, true);
+        status = SettingsText(
+            $"已选择音效 · {SfxSamplerFriendlyName(effect)} · 点击对应轨道放置",
+            $"SFX SELECTED · {SfxSamplerFriendlyName(effect)} · CLICK ITS TRACK TO PLACE");
+        PlayAlchemyClick(1.08f);
+    }
+
+    private static string SfxSamplerFriendlyName(MusicFileData effect)
+    {
+        var name = (effect?.displayName ?? "SFX").ToUpperInvariant();
+        if (name.Contains("MACHINE GUN") || name.Contains("GUNSHOT"))
+            return "GUNSHOT";
+        if (name.Contains("DOG") || name.Contains("BARK")) return "DOG BARK";
+        if (name.Contains("CAT") || name.Contains("MEOW")) return "CAT MEOW";
+        if (name.Contains("SIREN")) return "SIREN";
+        if (name.Contains("ROCKET") || name.Contains("FIREWORK")) return "ROCKET";
+        if (name.Contains("GLASS")) return "GLASS BREAK";
+        if (name.Contains("GAME OVER")) return "GAME OVER";
+        if (name.Contains("HAPPY RETRO")) return "ARCADE UP";
+        if (name.Contains("GLITCH")) return "GLITCH";
+        if (name.Contains("SYNTH")) return "SYNTH FX";
+        if (name.Contains("WOOH")) return "WOOH";
+        return Path.GetFileNameWithoutExtension(effect?.displayName ?? "SFX")
+            .ToUpperInvariant();
+    }
+
+    private void DrawSfxSamplerGlyph(Rect rect, MusicFileData effect,
+        Color accent)
+    {
+        var label = SfxSamplerFriendlyName(effect);
+        var centerY = rect.center.y;
+        if (label == "GUNSHOT")
+        {
+            ReleaseDesktopFill(new Rect(rect.x + 5f, rect.y + 12f,
+                29f, 11f), accent);
+            ReleaseDesktopFill(new Rect(rect.x + 14f, rect.y + 22f,
+                10f, 15f), accent);
+        }
+        else if (label == "DOG BARK" || label == "CAT MEOW")
+        {
+            ReleaseDesktopFill(new Rect(rect.x + 8f, rect.y + 15f,
+                25f, 18f), accent);
+            ReleaseDesktopFill(new Rect(rect.x + 27f, rect.y + 9f,
+                11f, 15f), accent);
+            ReleaseDesktopFill(new Rect(rect.x + 11f, rect.y + 31f,
+                5f, 9f), accent);
+            ReleaseDesktopFill(new Rect(rect.x + 27f, rect.y + 31f,
+                5f, 9f), accent);
+        }
+        else if (label == "SIREN")
+        {
+            ReleaseDesktopFill(new Rect(rect.x + 9f, rect.y + 28f,
+                27f, 8f), accent);
+            ReleaseDesktopFill(new Rect(rect.x + 14f, rect.y + 15f,
+                17f, 14f), accent);
+            ReleaseDesktopFill(new Rect(rect.center.x - 1f, rect.y + 5f,
+                2f, 8f), accent);
+        }
+        else if (label == "ROCKET")
+        {
+            ReleaseDesktopFill(new Rect(rect.x + 18f, rect.y + 7f,
+                10f, 27f), accent);
+            ReleaseDesktopFill(new Rect(rect.x + 12f, rect.y + 25f,
+                22f, 7f), accent);
+            ReleaseDesktopFill(new Rect(rect.x + 20f, rect.y + 35f,
+                6f, 7f), new Color(1f, .50f, .16f));
+        }
+        else
+        {
+            for (var bar = 0; bar < 7; bar++)
+            {
+                var height = 8f + Mathf.Abs(3 - bar) * 4f;
+                ReleaseDesktopFill(new Rect(rect.x + 5f + bar * 5f,
+                    centerY - height * .5f, 3f, height), accent);
+            }
+        }
+    }
+
+    private void DrawSfxSamplerTrackWorkspace(List<MusicFileData> songs)
+    {
+        var song = FindMusicFile(sfxSamplerSelectedSongId);
+        EnsureMusicFileClip(song);
+        var duration = song?.clip == null ? 0f : song.clip.length;
+        var panel = ReleaseDesktopRect(590f, 132f, 982f, 558f);
+        ReleaseDesktopPanel(panel, new Color(.075f, .042f, .115f),
+            new Color(.42f, .30f, .54f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(605f, 141f, 920f, 36f),
+            SettingsText("③ 在时间轴放置音效（最多 5 轨）",
+                "③ PLACE SFX ON TIMELINE (MAX 5 TRACKS)"),
+            releaseDesktopHeading, new Color(1f, .54f, .84f));
+
+        var songBar = ReleaseDesktopRect(604f, 183f, 954f, 45f);
+        ReleaseDesktopPanel(songBar, new Color(.075f, .055f, .12f),
+            new Color(.34f, .27f, .46f));
+        ReleaseDesktopLabel(new Rect(songBar.x + 11f, songBar.y,
+                82f, songBar.height), SettingsText("歌曲：", "SONG:"),
+            releaseDesktopSmall, Color.white);
+        ReleaseDesktopLabel(new Rect(songBar.x + 91f, songBar.y,
+                songBar.width - 350f, songBar.height), song == null
+                ? SettingsText("未选择", "UNTITLED")
+                : MixDesktopShortName(song.displayName,
+                    songBar.width - 370f,
+                    releaseDesktopSmall), releaseDesktopSmall,
+            new Color(.72f, .62f, .82f));
+        var rightStyle = new GUIStyle(releaseDesktopSmall)
+            { alignment = TextAnchor.MiddleRight };
+        ReleaseDesktopLabel(new Rect(songBar.xMax - 245f, songBar.y,
+                125f, songBar.height), SettingsText("长度", "LENGTH"),
+            rightStyle, new Color(.74f, .64f, .84f));
+        ReleaseDesktopLabel(new Rect(songBar.xMax - 112f, songBar.y,
+                98f, songBar.height), duration > 0f
+                ? StoreDesktopTime(duration) : "--:--",
+            rightStyle, Color.white);
+
+        var ruler = ReleaseDesktopRect(830f, 231f, 666f, 53f);
+        DrawSfxSamplerTimeRuler(ruler, duration);
+
+        for (var track = 0; track < SfxSamplerMaximumTracks; track++)
+            DrawSfxSamplerTrack(track, duration);
+
+        if (duration > 0f && SfxSamplerPreviewing(song))
+        {
+            var progress = Mathf.Clamp01(sfxSamplerPreviewSource.time /
+                                         Mathf.Max(.01f, duration));
+            var trackStart = ReleaseDesktopRect(830f, 284f, 666f, 395f);
+            var x = Mathf.Lerp(trackStart.x, trackStart.xMax, progress);
+            ReleaseDesktopFill(new Rect(x - 1f, trackStart.y - 13f,
+                2f, trackStart.height + 13f), Color.white);
+            ReleaseDesktopFill(new Rect(x - 6f, trackStart.y - 13f,
+                12f, 7f), Color.white);
+        }
+
+        if (sfxSamplerRenderInProgress)
+            DrawSfxSamplerRenderWaveform(
+                ReleaseDesktopRect(760f, 342f, 640f, 230f));
+    }
+
+    private void DrawSfxSamplerRenderWaveform(Rect rect)
+    {
+        var elapsed = Mathf.Max(0f,
+            Time.realtimeSinceStartup - sfxSamplerRenderStartedAt);
+        var lime = new Color(.70f, 1f, .06f);
+        ReleaseDesktopFill(ReleaseDesktopRect(590f, 132f, 982f, 558f),
+            new Color(.025f, .012f, .048f, .72f));
+        ReleaseDesktopPanel(rect, new Color(.075f, .035f, .13f), lime);
+        ReleaseDesktopLabel(new Rect(rect.x + 26f, rect.y + 15f,
+                rect.width - 52f, 34f),
+            SettingsText("正在合成音效成品", "SYNTHESIZING SFX MASTER"),
+            releaseDesktopHeading, lime);
+
+        const int barCount = 28;
+        const float gap = 7f;
+        var waveform = new Rect(rect.x + 28f, rect.y + 63f,
+            rect.width - 56f, 92f);
+        var barWidth = (waveform.width - gap * (barCount - 1)) / barCount;
+        for (var bar = 0; bar < barCount; bar++)
+        {
+            var amount = SfxSamplerRenderWaveHeight(bar, elapsed);
+            var height = 10f + amount * (waveform.height - 10f);
+            var alpha = .48f + amount * .46f;
+            ReleaseDesktopFill(new Rect(
+                waveform.x + bar * (barWidth + gap),
+                waveform.center.y - height * .5f,
+                Mathf.Max(2f, barWidth), height),
+                new Color(lime.r, lime.g, lime.b, alpha));
+        }
+
+        var percent = Mathf.RoundToInt(
+            Mathf.Clamp01(sfxSamplerRenderProgress) * 100f);
+        ReleaseDesktopLabel(new Rect(rect.x + 26f, rect.yMax - 58f,
+                rect.width - 52f, 34f),
+            SettingsText(
+                $"混合 {sfxSamplerPlacements.Count} 个音效点 · {percent}%",
+                $"MIXING {sfxSamplerPlacements.Count} SFX POINTS · {percent}%"),
+            releaseDesktopSmall, Color.white);
+    }
+
+    private float SfxSamplerRenderWaveHeight(int bar, float elapsed)
+    {
+        var first = Mathf.Abs(Mathf.Sin(elapsed * 8.7f + bar * .79f));
+        var second = Mathf.Abs(Mathf.Sin(elapsed * 5.1f + bar * 1.37f));
+        var pulse = .68f + .32f * Mathf.Sin(elapsed * 3.8f + bar * .21f);
+        return Mathf.Clamp01((.18f + first * .48f + second * .34f) * pulse);
+    }
+
+    private void SelectSfxSamplerSong(MusicFileData song)
+    {
+        if (song == null || song.id == sfxSamplerSelectedSongId) return;
+        StopSfxSamplerPreview();
+        sfxSamplerSelectedSongId = song.id;
+        sfxSamplerPlacements.Clear();
+        sfxSamplerTrackEffectIds.Clear();
+        sfxSamplerWaveformFileId = "";
+        status = SettingsText(
+            $"已选择歌曲 · {song.displayName}",
+            $"SONG SELECTED · {song.displayName}");
+        PlayAlchemyClick(1f);
+    }
+
+    private void DrawSfxSamplerTimeRuler(Rect ruler, float duration)
+    {
+        for (var tick = 0; tick <= 24; tick++)
+        {
+            var x = Mathf.Lerp(ruler.x, ruler.xMax, tick / 24f);
+            var major = tick % 4 == 0;
+            ReleaseDesktopFill(new Rect(x, ruler.yMax -
+                (major ? 15f : 9f), 1f, major ? 15f : 9f),
+                new Color(.55f, .43f, .68f, .72f));
+            if (!major) continue;
+            var label = duration > 0f
+                ? StoreDesktopTime(duration * tick / 24f) : "--:--";
+            var style = new GUIStyle(releaseDesktopTiny)
+                { alignment = tick == 0 ? TextAnchor.MiddleLeft :
+                    tick == 24 ? TextAnchor.MiddleRight :
+                    TextAnchor.MiddleCenter };
+            ReleaseDesktopLabel(new Rect(x - 37f, ruler.y,
+                74f, 28f), label, style,
+                new Color(.70f, .61f, .80f));
+        }
+    }
+
+    private void DrawSfxSamplerTrack(int track, float duration)
+    {
+        var rowY = 284f + track * 79f;
+        var number = ReleaseDesktopRect(596f, rowY, 42f, 72f);
+        var info = ReleaseDesktopRect(644f, rowY, 180f, 72f);
+        var timeline = ReleaseDesktopRect(830f, rowY, 666f, 72f);
+        var remove = ReleaseDesktopRect(1502f, rowY, 56f, 72f);
+        var hasTrack = track < sfxSamplerTrackEffectIds.Count;
+        var effect = hasTrack
+            ? FindMusicFile(sfxSamplerTrackEffectIds[track]) : null;
+        if (hasTrack && effect == null)
+        {
+            sfxSamplerTrackEffectIds.RemoveAt(track);
+            return;
+        }
+
+        var accent = effect == null
+            ? new Color(.48f, .41f, .59f)
+            : SfxSamplerPlacementColor(effect.id);
+        ReleaseDesktopPanel(number, new Color(.08f, .055f, .13f),
+            new Color(.34f, .27f, .45f));
+        var numberStyle = new GUIStyle(releaseDesktopHeading)
+            { alignment = TextAnchor.MiddleCenter, fontSize = 21 };
+        ReleaseDesktopLabel(number, (track + 1).ToString(), numberStyle,
+            hasTrack ? accent : new Color(.54f, .46f, .65f));
+
+        if (!hasTrack)
+        {
+            var empty = Rect.MinMaxRect(info.x, info.y,
+                remove.xMax, info.yMax);
+            ReleaseDesktopPanel(empty, new Color(.065f, .052f, .105f),
+                new Color(.31f, .28f, .42f));
+            ReleaseDesktopLabel(new Rect(empty.x + 18f, empty.y,
+                    empty.width - 36f, empty.height),
+                SettingsText("＋ 添加音效", "+  ADD SFX"),
+                releaseDesktopSmall, new Color(.49f, .42f, .61f));
+            if (UiButton(empty, new GUIContent("", SettingsText(
+                    "使用左侧当前选中的音效建立新轨",
+                    "ADD THE CURRENTLY SELECTED SFX AS A NEW TRACK")),
+                    GUIStyle.none))
+            {
+                SelectSfxSamplerTrackEffect(
+                    FindMusicFile(sfxSamplerSelectedEffectId));
+            }
+            return;
+        }
+
+        ReleaseDesktopPanel(info, new Color(.065f, .043f, .105f),
+            new Color(.24f, .19f, .34f));
+        DrawSfxSamplerGlyph(new Rect(info.x + 10f, info.y + 17f,
+            36f, 36f), effect, accent);
+        ReleaseDesktopLabel(new Rect(info.x + 55f, info.y,
+                info.width - 63f, info.height),
+            SfxSamplerFriendlyName(effect), releaseDesktopSmall, accent);
+        UseHandCursor(info);
+        if (UiButton(info, new GUIContent("", SettingsText(
+                    "点击试听该音效", "CLICK TO PREVIEW THIS SFX")),
+                GUIStyle.none))
+        {
+            sfxSamplerSelectedEffectId = effect.id;
+            ToggleSfxSamplerPreview(effect, true);
+            status = SettingsText(
+                $"正在试听 · {SfxSamplerFriendlyName(effect)}",
+                $"PREVIEWING · {SfxSamplerFriendlyName(effect)}");
+        }
+
+        ReleaseDesktopPanel(timeline, new Color(.04f, .037f, .077f),
+            new Color(.22f, .18f, .31f));
+        for (var grid = 0; grid <= 24; grid++)
+        {
+            var x = Mathf.Lerp(timeline.x, timeline.xMax, grid / 24f);
+            ReleaseDesktopFill(new Rect(x, timeline.y + 1f, 1f,
+                timeline.height - 2f), new Color(.27f, .24f, .39f,
+                grid % 4 == 0 ? .68f : .35f));
+        }
+        ReleaseDesktopFill(new Rect(timeline.x, timeline.center.y,
+            timeline.width, 1.5f), new Color(accent.r, accent.g,
+            accent.b, .62f));
+        for (var index = 0; index < sfxSamplerPlacements.Count; index++)
+        {
+            var placement = sfxSamplerPlacements[index];
+            if (placement.sfxFileId != effect.id) continue;
+            var x = Mathf.Lerp(timeline.x + 4f, timeline.xMax - 4f,
+                Mathf.Clamp01(placement.timeNormalized));
+            ReleaseDesktopFill(new Rect(x - 1f, timeline.center.y,
+                2f, timeline.height * .40f), accent);
+            ReleaseDesktopFill(new Rect(x - 6f, timeline.center.y - 6f,
+                12f, 12f), accent);
+        }
+        if (duration > 0f && timeline.Contains(Event.current.mousePosition))
+        {
+            UseHandCursor(timeline);
+            if (Event.current.type == EventType.MouseDown &&
+                Event.current.button == 0)
+            {
+                var normalized = Mathf.Clamp01(
+                    (Event.current.mousePosition.x - timeline.x) /
+                    timeline.width);
+                sfxSamplerSelectedEffectId = effect.id;
+                ToggleSfxSamplerPlacement(effect.id, normalized,
+                    10f / Mathf.Max(1f, timeline.width));
+                Event.current.Use();
+            }
+        }
+
+        ReleaseDesktopPanel(remove, new Color(.065f, .043f, .105f),
+            new Color(.24f, .19f, .34f));
+        if (ReleaseDesktopButton(new Rect(remove.x + 11f,
+                remove.y + 17f, 34f, 38f), "×", true))
+            RemoveSfxSamplerTrack(effect.id);
+    }
+
+    private void RemoveSfxSamplerTrack(string effectId)
+    {
+        StopSfxSamplerPreview();
+        sfxSamplerTrackEffectIds.Remove(effectId);
+        sfxSamplerPlacements.RemoveAll(placement =>
+            placement != null && placement.sfxFileId == effectId);
+        if (sfxSamplerSelectedEffectId == effectId)
+            sfxSamplerSelectedEffectId = sfxSamplerTrackEffectIds.Count > 0
+                ? sfxSamplerTrackEffectIds[0] : "";
+        status = SettingsText("音效轨已删除", "SFX TRACK REMOVED");
+        PlayAlchemyClick(.84f);
+    }
+
+    private void DrawSfxSamplerTransport()
+    {
+        var song = FindMusicFile(sfxSamplerSelectedSongId);
+        EnsureMusicFileClip(song);
+        var duration = song?.clip == null ? 0f : song.clip.length;
+        var playing = SfxSamplerPreviewing(song);
+        var elapsed = playing && sfxSamplerPreviewSource != null
+            ? Mathf.Clamp(sfxSamplerPreviewSource.time, 0f, duration) : 0f;
+        var panel = ReleaseDesktopRect(590f, 704f, 982f, 96f);
+        ReleaseDesktopPanel(panel, new Color(.10f, .055f, .14f),
+            new Color(.37f, .25f, .48f));
+
+        var play = ReleaseDesktopRect(605f, 718f, 70f, 70f);
+        var canPlay = song?.clip != null;
+        var playClicked = ReleaseDesktopButton(play, "", canPlay,
+            new Color(.08f, .045f, .12f));
+        var playIconStyle = new GUIStyle(releaseDesktopHeading)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = playing ? 20 : 27,
+            padding = new RectOffset(playing ? 0 : 3, 0, 0, 0)
+        };
+        ReleaseDesktopLabel(play, playing ? "■" : "▶", playIconStyle,
+            canPlay ? new Color(1f, .32f, .70f) :
+                new Color(.43f, .37f, .49f));
+        if (playClicked)
+            ToggleSfxSamplerPreview(song);
+        ReleaseDesktopLabel(ReleaseDesktopRect(690f, 721f, 250f, 35f),
+            $"{StoreDesktopTime(elapsed)}  /  " +
+            (duration > 0f ? StoreDesktopTime(duration) : "--:--"),
+            releaseDesktopHeading, Color.white);
+        var progress = ReleaseDesktopRect(690f, 766f, 390f, 12f);
+        ReleaseDesktopFill(progress, new Color(.24f, .19f, .34f));
+        if (duration > 0f)
+            ReleaseDesktopFill(new Rect(progress.x, progress.y,
+                progress.width * Mathf.Clamp01(elapsed / duration),
+                progress.height), new Color(1f, .46f, .82f));
+
+        var oldButtonSize = releaseDesktopText.fontSize;
+        releaseDesktopText.fontSize = 14;
+        try
+        {
+            var renderRect = ReleaseDesktopRect(1110f, 724f, 447f, 57f);
+            if (sfxSamplerRenderInProgress)
+                DrawSfxSamplerRenderProgress(renderRect);
+            else if (ReleaseDesktopButton(renderRect,
+                         SettingsText("生成音效成品", "RENDER SFX MASTER"),
+                         song?.clip != null &&
+                         sfxSamplerPlacements.Count > 0,
+                         new Color(1f, .36f, .65f)))
+                RenderSfxSamplerArrangement();
+        }
+        finally
+        {
+            releaseDesktopText.fontSize = oldButtonSize;
+        }
+    }
+
+    private void DrawSfxSamplerRenderProgress(Rect rect)
+    {
+        var elapsed = Mathf.Max(0f,
+            Time.realtimeSinceStartup - sfxSamplerRenderStartedAt);
+        var pulse = .5f + .5f * Mathf.Sin(elapsed * 7f);
+        var baseColor = Color.Lerp(new Color(.68f, .10f, .43f),
+            new Color(1f, .34f, .68f), .35f + pulse * .22f);
+        ReleaseDesktopPanel(rect, baseColor,
+            new Color(1f, .76f, .91f));
+
+        var sweepWidth = Mathf.Max(20f, rect.width * .18f);
+        var sweepTravel = rect.width + sweepWidth;
+        var sweepX = rect.x - sweepWidth +
+            Mathf.Repeat(elapsed * rect.width * 1.15f, sweepTravel);
+        var clippedX = Mathf.Max(rect.x, sweepX);
+        var clippedMax = Mathf.Min(rect.xMax, sweepX + sweepWidth);
+        if (clippedMax > clippedX)
+            ReleaseDesktopFill(new Rect(clippedX, rect.y + 2f,
+                clippedMax - clippedX, rect.height - 7f),
+                new Color(1f, 1f, 1f, .13f));
+
+        var label = SettingsText(
+            "正在生成" + SfxSamplerRenderDots(elapsed),
+            "RENDERING" + SfxSamplerRenderDots(elapsed));
+        ReleaseDesktopLabel(new Rect(rect.x, rect.y + 1f,
+            rect.width, rect.height - 10f), label,
+            releaseDesktopText, Color.white);
+        var track = new Rect(rect.x + 8f, rect.yMax - 8f,
+            rect.width - 16f, 4f);
+        ReleaseDesktopFill(track, new Color(.20f, .035f, .16f, .68f));
+        ReleaseDesktopFill(new Rect(track.x, track.y,
+            track.width * Mathf.Clamp01(sfxSamplerRenderProgress),
+            track.height), Color.white);
+    }
+
+    private string SfxSamplerRenderDots(float elapsed)
+    {
+        return new string('·', 1 + Mathf.FloorToInt(
+            Mathf.Max(0f, elapsed) * 4f) % 3);
+    }
+
+    private void DrawSfxSamplerWaveform(Rect timeline, MusicFileData song)
+    {
+        EnsureSfxSamplerWaveform(song);
+        var center = timeline.center.y + 2f;
+        var barWidth = timeline.width / sfxSamplerWaveform.Length;
+        for (var index = 0; index < sfxSamplerWaveform.Length; index++)
+        {
+            var amount = Mathf.Clamp01(sfxSamplerWaveform[index]);
+            var height = 4f + amount * (timeline.height * .64f);
+            var color = index % 2 == 0
+                ? new Color(.96f, .19f, .69f, .80f)
+                : new Color(.70f, .24f, .92f, .66f);
+            ReleaseDesktopFill(new Rect(timeline.x + index * barWidth,
+                center - height * .5f, Mathf.Max(1f, barWidth - 1f), height),
+                color);
+        }
+
+        var duration = song?.clip == null ? 0f : song.clip.length;
+        ReleaseDesktopLabel(new Rect(timeline.x + 8f, timeline.yMax - 25f,
+                80f, 20f), "0:00", releaseDesktopTiny, Color.white);
+        var oldAlignment = releaseDesktopTiny.alignment;
+        releaseDesktopTiny.alignment = TextAnchor.MiddleRight;
+        ReleaseDesktopLabel(new Rect(timeline.xMax - 88f,
+                timeline.yMax - 25f, 80f, 20f),
+            duration > 0f ? StoreDesktopTime(duration) : "--:--",
+            releaseDesktopTiny, Color.white);
+        releaseDesktopTiny.alignment = oldAlignment;
+    }
+
+    private void EnsureSfxSamplerWaveform(MusicFileData song)
+    {
+        if (song != null && song.id == sfxSamplerWaveformFileId) return;
+        Array.Clear(sfxSamplerWaveform, 0, sfxSamplerWaveform.Length);
+        sfxSamplerWaveformFileId = song?.id ?? "";
+        EnsureMusicFileClip(song);
+        if (song?.clip == null || song.clip.samples <= 0) return;
+
+        var channels = Mathf.Max(1, song.clip.channels);
+        var frames = Mathf.Max(8, Mathf.Min(64,
+            song.clip.samples / sfxSamplerWaveform.Length));
+        var scratch = new float[frames * channels];
+        for (var bar = 0; bar < sfxSamplerWaveform.Length; bar++)
+        {
+            var offset = Mathf.Clamp(Mathf.RoundToInt(
+                    (song.clip.samples - frames) *
+                    (bar / (float)Mathf.Max(1,
+                        sfxSamplerWaveform.Length - 1))),
+                0, Mathf.Max(0, song.clip.samples - frames));
+            Array.Clear(scratch, 0, scratch.Length);
+            if (!song.clip.GetData(scratch, offset)) continue;
+            var peak = 0f;
+            for (var sample = 0; sample < scratch.Length; sample++)
+                peak = Mathf.Max(peak, Mathf.Abs(scratch[sample]));
+            sfxSamplerWaveform[bar] = Mathf.Sqrt(Mathf.Clamp01(peak * 1.7f));
+        }
+    }
+
+    private void DrawSfxSamplerEffectBank(List<MusicFileData> effects)
+    {
+        var panel = ReleaseDesktopRect(400f, 519f, 1168f, 264f);
+        ReleaseDesktopPanel(panel, ReleaseDesktopPaper,
+            new Color(.44f, .20f, .48f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(422f, 527f, 765f, 31f),
+            SettingsText("③ 选择已购买的音效", "③ SELECT AN OWNED SFX"),
+            releaseDesktopHeading, ReleaseDesktopBlue);
+        if (effects.Count == 0)
+        {
+            ReleaseDesktopLabel(ReleaseDesktopRect(530f, 625f, 900f, 55f),
+                SettingsText("还没有音效 · 请先去商店购买",
+                    "NO SFX OWNED · BUY SOME FROM THE STORE FIRST"),
+                releaseDesktopHeading, new Color(.42f, .34f, .46f));
+            return;
+        }
+
+        var first = sfxSamplerEffectPage * SfxSamplerEffectPageSize;
+        for (var cell = 0; cell < SfxSamplerEffectPageSize &&
+             first + cell < effects.Count; cell++)
+        {
+            var effect = effects[first + cell];
+            var selected = effect.id == sfxSamplerSelectedEffectId;
+            var column = cell % 5;
+            var row = cell / 5;
+            var rect = ReleaseDesktopRect(421f + column * 220f,
+                567f + row * 78f, 205f, 65f);
+            var accent = SfxSamplerPlacementColor(effect.id);
+            ReleaseDesktopPanel(rect,
+                selected ? Color.Lerp(Color.white, accent, .22f) : Color.white,
+                selected ? accent : new Color(.56f, .49f, .61f));
+            ReleaseDesktopFill(new Rect(rect.x, rect.y, 5f, rect.height),
+                accent);
+            ReleaseDesktopLabel(new Rect(rect.x + 12f, rect.y + 4f,
+                    rect.width - 20f, 28f),
+                MixDesktopShortName(effect.displayName, rect.width - 24f,
+                    releaseDesktopTiny), releaseDesktopTiny,
+                ReleaseDesktopInk);
+            EnsureMusicFileClip(effect);
+            ReleaseDesktopLabel(new Rect(rect.x + 12f, rect.y + 33f,
+                    rect.width - 20f, 23f),
+                effect.clip == null ? SettingsText("不可读取", "UNAVAILABLE") :
+                SettingsText("点击选择并试听", "SELECT + PREVIEW"),
+                releaseDesktopTiny, new Color(.40f, .32f, .44f));
+            if (UiButton(rect, new GUIContent("", effect.displayName),
+                    GUIStyle.none))
+            {
+                sfxSamplerSelectedEffectId = effect.id;
+                ToggleSfxSamplerPreview(effect, true);
+                PlayAlchemyClick(1.08f);
+            }
+        }
+        DrawSfxSamplerPager(ReleaseDesktopRect(1220f, 718f, 315f, 46f),
+            ref sfxSamplerEffectPage,
+            SfxSamplerPageCount(effects.Count, SfxSamplerEffectPageSize));
+    }
+
+    private void DrawSfxSamplerPager(Rect rect, ref int page, int pages)
+    {
+        if (pages <= 1) return;
+        var buttonWidth = rect.width * .30f;
+        if (ReleaseDesktopButton(new Rect(rect.x, rect.y,
+                buttonWidth, rect.height), "‹", page > 0))
+        {
+            page--;
+            PlayAlchemyClick(.94f);
+        }
+        var style = new GUIStyle(releaseDesktopSmall)
+            { alignment = TextAnchor.MiddleCenter };
+        ReleaseDesktopLabel(new Rect(rect.x + buttonWidth, rect.y,
+                rect.width - buttonWidth * 2f, rect.height),
+            $"{page + 1}/{pages}", style, ReleaseDesktopInk);
+        if (ReleaseDesktopButton(new Rect(rect.xMax - buttonWidth, rect.y,
+                buttonWidth, rect.height), "›", page + 1 < pages))
+        {
+            page++;
+            PlayAlchemyClick(1.04f);
+        }
+    }
+
+    private void DrawSfxSamplerStatus(int songCount, int effectCount)
+    {
+        ReleaseDesktopFill(ReleaseDesktopRect(18f, 806f, 1564f, 58f),
+            new Color(.25f, .025f, .21f));
+        ReleaseDesktopLabel(ReleaseDesktopRect(38f, 806f, 1110f, 58f),
+            status, releaseDesktopSmall, Color.white);
+        ReleaseDesktopLabel(ReleaseDesktopRect(1180f, 806f, 370f, 58f),
+            SettingsText($"歌曲 {songCount} · 音效 {effectCount}",
+                $"SONGS {songCount} · SFX {effectCount}"),
+            releaseDesktopSmall, new Color(1f, .66f, .90f));
+    }
+
+    private void AddSfxSamplerPlacement(string effectId, float normalized)
+    {
+        if (sfxSamplerPlacements.Count >= SfxSamplerMaximumPlacements)
+        {
+            status = SettingsText(
+                $"一首歌最多放置 {SfxSamplerMaximumPlacements} 个音效点",
+                $"MAXIMUM {SfxSamplerMaximumPlacements} SFX POINTS PER SONG");
+            PlayAlchemyClick(.68f);
+            return;
+        }
+        var effect = FindMusicFile(effectId);
+        var song = FindMusicFile(sfxSamplerSelectedSongId);
+        EnsureMusicFileClip(song);
+        if (effect == null || song?.clip == null) return;
+        normalized = Mathf.Clamp01(normalized);
+        sfxSamplerPlacements.Add(new SfxPlacementData
+        {
+            sfxFileId = effectId,
+            timeNormalized = normalized,
+            gain = .72f
+        });
+        sfxSamplerPlacements.Sort((left, right) =>
+            left.timeNormalized.CompareTo(right.timeNormalized));
+        status = SettingsText(
+            $"已添加 {effect.displayName} · {StoreDesktopTime(song.clip.length * normalized)}",
+            $"PLACED {effect.displayName} · {StoreDesktopTime(song.clip.length * normalized)}");
+        ToggleSfxSamplerPreview(effect, true);
+        PlayAlchemyClick(1.13f);
+    }
+
+    private void ToggleSfxSamplerPlacement(string effectId,
+        float normalized, float hitToleranceNormalized)
+    {
+        normalized = Mathf.Clamp01(normalized);
+        var nearest = -1;
+        var nearestDistance = Mathf.Max(0f, hitToleranceNormalized);
+        for (var index = 0; index < sfxSamplerPlacements.Count; index++)
+        {
+            var placement = sfxSamplerPlacements[index];
+            if (placement == null || placement.sfxFileId != effectId)
+                continue;
+            var distance = Mathf.Abs(placement.timeNormalized - normalized);
+            if (distance > nearestDistance) continue;
+            nearest = index;
+            nearestDistance = distance;
+        }
+
+        if (nearest < 0)
+        {
+            AddSfxSamplerPlacement(effectId, normalized);
+            return;
+        }
+
+        var removed = sfxSamplerPlacements[nearest];
+        var song = FindMusicFile(sfxSamplerSelectedSongId);
+        var effect = FindMusicFile(effectId);
+        StopSfxSamplerPreview();
+        sfxSamplerPlacements.RemoveAt(nearest);
+        status = SettingsText(
+            $"已删除 {effect?.displayName ?? "音效"} · " +
+            $"{StoreDesktopTime((song?.clip?.length ?? 0f) * removed.timeNormalized)}",
+            $"REMOVED {effect?.displayName ?? "SFX"} · " +
+            $"{StoreDesktopTime((song?.clip?.length ?? 0f) * removed.timeNormalized)}");
+        PlayAlchemyClick(.78f);
+    }
+
+    private void RenderSfxSamplerArrangement()
+    {
+        if (sfxSamplerRenderInProgress) return;
+        StopSfxSamplerPreview();
+        var source = FindMusicFile(sfxSamplerSelectedSongId);
+        EnsureMusicFileClip(source);
+        if (source?.clip == null || sfxSamplerPlacements.Count == 0)
+        {
+            ShowSfxSamplerRenderFailure();
+            return;
+        }
+
+        var placements = sfxSamplerPlacements
+            .Where(placement => placement != null)
+            .Select(placement => placement.Clone()).ToList();
+        sfxSamplerRenderInProgress = true;
+        sfxSamplerRenderProgress = .08f;
+        sfxSamplerRenderStartedAt = Time.realtimeSinceStartup;
+        status = SettingsText("正在生成音效成品 · 混合时间轴音效",
+            "RENDERING SFX MASTER · MIXING TIMELINE EFFECTS");
+        PlayMixAlchemyProcessSfx(false);
+        sfxSamplerRenderRoutine = StartCoroutine(
+            RenderSfxSamplerArrangementRoutine(source, placements));
+    }
+
+    private System.Collections.IEnumerator RenderSfxSamplerArrangementRoutine(
+        MusicFileData source, IReadOnlyList<SfxPlacementData> placements)
+    {
+        // Give the waveform enough visible motion to acknowledge the click
+        // before main-thread AudioClip reads begin.
+        var revealStartedAt = Time.realtimeSinceStartup;
+        while (Time.realtimeSinceStartup - revealStartedAt < .18f)
+        {
+            sfxSamplerRenderProgress = Mathf.Lerp(.08f, .24f,
+                (Time.realtimeSinceStartup - revealStartedAt) / .18f);
+            yield return null;
+        }
+        sfxSamplerRenderProgress = .24f;
+
+        MusicFileData rendered = null;
+        try
+        {
+            rendered = BuildSfxSamplerResult(source, placements);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"SFX sampler render failed: {exception.Message}");
+        }
+        if (rendered == null)
+        {
+            ShowSfxSamplerRenderFailure();
+            yield break;
+        }
+
+        status = SettingsText("音效混合完成 · 正在准备成品",
+            "SFX MIX COMPLETE · PREPARING MASTER");
+        var finishStartedAt = Time.realtimeSinceStartup;
+        while (Time.realtimeSinceStartup - finishStartedAt < .28f)
+        {
+            sfxSamplerRenderProgress = Mathf.Lerp(.82f, .98f,
+                (Time.realtimeSinceStartup - finishStartedAt) / .28f);
+            yield return null;
+        }
+
+        mixAlchemyResult = rendered;
+        BeginMusicFileNaming(rendered, 4);
+        sfxSamplerRenderProgress = 1f;
+        status = SettingsText("音效成品已生成 · 请命名",
+            "SFX MASTER READY · NAME YOUR FILE");
+        yield return null;
+
+        BeginMixAlchemyResultWrite(rendered);
+        sfxSamplerPlacements.Clear();
+        sfxSamplerTrackEffectIds.Clear();
+        sfxSamplerWaveformFileId = "";
+        sfxSamplerRenderInProgress = false;
+        sfxSamplerRenderRoutine = null;
+        PlayMixAlchemyProcessSfx(true);
+    }
+
+    private void ShowSfxSamplerRenderFailure()
+    {
+        sfxSamplerRenderInProgress = false;
+        sfxSamplerRenderProgress = 0f;
+        sfxSamplerRenderRoutine = null;
+        status = SettingsText(
+            "音效渲染失败 · 请确认歌曲和音效都可以试听",
+            "SFX RENDER FAILED · CHECK THAT THE SONG AND SOUNDS CAN PLAY");
+        PlayAlchemyClick(.66f);
+    }
+
+    private MusicFileData BuildSfxSamplerResult(MusicFileData source,
+        IReadOnlyList<SfxPlacementData> requestedPlacements)
+    {
+        EnsureMusicFileClip(source);
+        if (source?.clip == null || requestedPlacements == null ||
+            requestedPlacements.Count == 0) return null;
+
+        var candidates = requestedPlacements
+            .Where(placement => placement != null &&
+                   !string.IsNullOrWhiteSpace(placement.sfxFileId))
+            .Select(placement => placement.Clone())
+            .OrderBy(placement => placement.timeNormalized)
+            .Take(SfxSamplerMaximumPlacements)
+            .ToList();
+        var allowedEffectIds = new HashSet<string>();
+        var valid = new List<SfxPlacementData>();
+        foreach (var placement in candidates)
+        {
+            if (!allowedEffectIds.Contains(placement.sfxFileId) &&
+                allowedEffectIds.Count >= SfxSamplerMaximumTracks)
+                continue;
+            allowedEffectIds.Add(placement.sfxFileId);
+            valid.Add(placement);
+        }
+        var renderedClip = source.clip;
+        var applied = new List<SfxPlacementData>();
+        foreach (var placement in valid)
+        {
+            var effect = FindMusicFile(placement.sfxFileId);
+            if (effect == null || effect.type != MusicFileType.SFX ||
+                IsReplacementVocalizerFile(effect)) continue;
+            EnsureMusicFileClip(effect);
+            if (effect.clip == null) continue;
+            placement.timeNormalized = Mathf.Clamp01(
+                placement.timeNormalized);
+            placement.gain = Mathf.Clamp(placement.gain, .05f, 1f);
+            var next = AudioMixProcessor.InsertOneShot(renderedClip,
+                effect.clip, source.clip.length * placement.timeNormalized,
+                placement.gain);
+            if (next == null || next == renderedClip) continue;
+            if (renderedClip != source.clip)
+                DestroyTransientAlchemyClip(renderedClip);
+            renderedClip = next;
+            applied.Add(placement);
+        }
+        if (applied.Count == 0) return null;
+
+        var clone = JsonUtility.FromJson<MusicFileData>(
+            JsonUtility.ToJson(source)) ?? new MusicFileData();
+        clone.id = NewMusicFileId("sfxmix");
+        clone.displayName = UniqueMusicFileName(
+            Path.GetFileNameWithoutExtension(source.displayName) +
+            "_SFX.wav");
+        clone.type = MusicFileType.FullMix;
+        clone.audioPath = "";
+        clone.clip = renderedClip;
+        clone.hasBeenReleased = false;
+        clone.reactionProfile = null;
+        clone.reactionProfileJson = "";
+        clone.evaluationResult = null;
+        clone.parentIds = new List<string> { source.id };
+        clone.sourceFileIds = source.sourceFileIds == null
+            ? new List<string>() : new List<string>(source.sourceFileIds);
+        if (!clone.sourceFileIds.Contains(source.id))
+            clone.sourceFileIds.Add(source.id);
+        clone.tags = source.tags == null
+            ? new List<string>() : new List<string>(source.tags);
+        if (!clone.tags.Contains("inserted-sfx"))
+            clone.tags.Add("inserted-sfx");
+        clone.tags.RemoveAll(tag => tag != null &&
+            tag.StartsWith("sfx-points:", StringComparison.Ordinal));
+        clone.tags.Add($"sfx-points:{applied.Count}");
+        clone.sfxPlacements = source.sfxPlacements == null
+            ? new List<SfxPlacementData>()
+            : source.sfxPlacements.Where(item => item != null)
+                .Select(item => item.Clone()).ToList();
+        clone.sfxPlacements.AddRange(applied.Select(item => item.Clone()));
+        if (clone.mixHistory == null)
+            clone.mixHistory = new List<MixHistoryEvent>();
+        foreach (var placement in applied)
+        {
+            if (!clone.sourceFileIds.Contains(placement.sfxFileId))
+                clone.sourceFileIds.Add(placement.sfxFileId);
+            clone.mixHistory.Add(new MixHistoryEvent
+            {
+                action = "timeline_sfx",
+                targetId = placement.sfxFileId,
+                time = source.clip.length * placement.timeNormalized,
+                value = placement.gain
+            });
+        }
+        clone.chaos = Mathf.Clamp(clone.chaos +
+            Mathf.Min(8f, applied.Count * 1.15f), 0f, 100f);
+        clone.weirdness = Mathf.Clamp(clone.weirdness +
+            Mathf.Min(10f, applied.Count * 1.4f), 0f, 100f);
+        return clone;
+    }
+
+    private static Color SfxSamplerPlacementColor(string id)
+    {
+        unchecked
+        {
+            var hash = 17;
+            foreach (var character in id ?? "") hash = hash * 31 + character;
+            var colors = new[]
+            {
+                new Color(1f, .18f, .58f), new Color(.72f, .20f, 1f),
+                new Color(1f, .45f, .12f), new Color(.18f, .82f, .93f),
+                new Color(.72f, 1f, .08f)
+            };
+            return colors[Mathf.Abs(hash % colors.Length)];
+        }
+    }
+
+    private AudioSource EnsureSfxSamplerPreviewSource()
+    {
+        if (sfxSamplerPreviewSource != null) return sfxSamplerPreviewSource;
+        sfxSamplerPreviewSource = gameObject.AddComponent<AudioSource>();
+        sfxSamplerPreviewSource.playOnAwake = false;
+        sfxSamplerPreviewSource.loop = false;
+        sfxSamplerPreviewSource.spatialBlend = 0f;
+        sfxSamplerPreviewSource.ignoreListenerPause = true;
+        return sfxSamplerPreviewSource;
+    }
+
+    private bool SfxSamplerPreviewing(MusicFileData file)
+    {
+        return file != null && sfxSamplerPreviewSource != null &&
+               sfxSamplerPreviewSource.isPlaying &&
+               sfxSamplerPreviewFileId == file.id;
+    }
+
+    private void ToggleSfxSamplerPreview(MusicFileData file,
+        bool restart = false)
+    {
+        EnsureMusicFileClip(file);
+        if (file?.clip == null) return;
+        var source = EnsureSfxSamplerPreviewSource();
+        if (!restart && source.isPlaying &&
+            sfxSamplerPreviewFileId == file.id)
+        {
+            StopSfxSamplerPreview();
+            return;
+        }
+        StopSfxSamplerPreview();
+        var previewClip = file.clip;
+        var arrangementPointCount = 0;
+        if (file.type == MusicFileType.FullMix &&
+            sfxSamplerPlacements.Count > 0)
+        {
+            var preview = BuildSfxSamplerResult(file,
+                sfxSamplerPlacements);
+            if (preview?.clip == null)
+            {
+                status = SettingsText(
+                    "预览失败 · 请确认歌曲和所选音效可以播放",
+                    "PREVIEW FAILED · CHECK THAT THE SONG AND SELECTED SFX CAN PLAY");
+                return;
+            }
+            sfxSamplerArrangementPreviewClip = preview.clip;
+            previewClip = sfxSamplerArrangementPreviewClip;
+            arrangementPointCount = preview.sfxPlacements?.Count ?? 0;
+        }
+        if (beatSource != null) beatSource.Stop();
+        if (vocalSource != null) vocalSource.Stop();
+        source.clip = previewClip;
+        source.volume = file.type == MusicFileType.SFX ? .82f : .92f;
+        source.pitch = 1f;
+        source.time = 0f;
+        sfxSamplerPreviewFileId = file.id;
+        source.Play();
+        if (arrangementPointCount > 0)
+            status = SettingsText(
+                $"正在预览歌曲与 {arrangementPointCount} 个音效点 · 尚未保存",
+                $"PREVIEWING SONG WITH {arrangementPointCount} SFX POINTS · NOT SAVED");
+    }
+
+    private void StopSfxSamplerPreview()
+    {
+        if (sfxSamplerPreviewSource != null)
+        {
+            sfxSamplerPreviewSource.Stop();
+            sfxSamplerPreviewSource.clip = null;
+        }
+        if (sfxSamplerArrangementPreviewClip != null)
+        {
+            DestroyTransientAlchemyClip(sfxSamplerArrangementPreviewClip);
+            sfxSamplerArrangementPreviewClip = null;
+        }
+        sfxSamplerPreviewFileId = "";
+    }
+
+#if UNITY_EDITOR
+    [UnityEditor.MenuItem("Show Me The Rap/Debug/Open SFX Sampler")]
+    private static void OpenSfxSamplerDebugPreview()
+    {
+        if (!Application.isPlaying) return;
+        var demos = FindObjectsByType<ShowMeTheRapDemo>(
+            FindObjectsInactive.Include, FindObjectsSortMode.None);
+        if (demos == null || demos.Length == 0) return;
+        for (var index = 0; index < demos.Length; index++)
+        {
+            var demo = demos[index];
+            if (demo == null || !demo.gameObject.activeInHierarchy) continue;
+            demo.enabled = true;
+            demo.titleScreenOpen = false;
+            demo.showingPrologue = false;
+            demo.stage = Stage.Brief;
+            demo.internetStudioActive = false;
+            demo.sfxSamplerUnlocked = true;
+            demo.OpenSfxSamplerDesktop();
+        }
+    }
+#endif
+}

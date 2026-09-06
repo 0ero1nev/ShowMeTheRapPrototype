@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 
 public enum ReleaseAudienceCommentPurpose
 {
@@ -27,7 +28,9 @@ public enum ReleaseAudienceLengthBand
 {
     Short,
     Medium,
-    Long
+    Long,
+    // Appended to preserve the serialized values of the existing bands.
+    Micro
 }
 
 /// <summary>
@@ -177,14 +180,107 @@ public static class ReleaseAudienceCommentPolicy
         ReleaseAudienceLengthBand band, bool englishMode)
     {
         var length = AudienceUnitCount(comment, englishMode);
+        if (englishMode)
+        {
+            switch (band)
+            {
+                case ReleaseAudienceLengthBand.Micro:
+                    return length >= 1 && length <= 4;
+                case ReleaseAudienceLengthBand.Short:
+                    return length >= 3 && length <= 9;
+                case ReleaseAudienceLengthBand.Medium:
+                    return length >= 7 && length <= 16;
+                default:
+                    return length >= 12 && length <= 28;
+            }
+        }
         switch (band)
         {
+            case ReleaseAudienceLengthBand.Micro:
+                return length >= 1 && length <= 4;
             case ReleaseAudienceLengthBand.Short:
                 return length >= 2 && length <= 7;
             case ReleaseAudienceLengthBand.Medium:
                 return length >= 8 && length <= 15;
             default:
                 return length >= 16 && length <= 30;
+        }
+    }
+
+    public static bool LooksLikeMeaninglessEnglishNounNumber(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment) || comment.Contains(":"))
+            return false;
+        var words = Regex.Matches(comment.Trim(), @"[A-Za-z]+|\d+");
+        return words.Count == 2 &&
+               Regex.IsMatch(words[0].Value, @"^[A-Za-z]+$") &&
+               Regex.IsMatch(words[1].Value, @"^\d+$");
+    }
+
+    public static bool UsesOnlyTrustedTimestamp(string comment,
+        string trustedTimestamp)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return false;
+        var matches = Regex.Matches(comment, @"\b\d{1,2}:\d{2}\b");
+        if (matches.Count == 0) return true;
+        if (string.IsNullOrWhiteSpace(trustedTimestamp)) return false;
+        foreach (Match match in matches)
+            if (!string.Equals(match.Value, trustedTimestamp.Trim(),
+                    StringComparison.Ordinal))
+                return false;
+        return true;
+    }
+
+    public static int EnglishSlangCount(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return 0;
+        var count = 0;
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "ngl", "tho", "fr", "nah", "bro", "yall", "kinda", "lowkey",
+            "idk", "rn"
+        };
+        foreach (Match word in Regex.Matches(comment, @"[A-Za-z]+"))
+            if (allowed.Contains(word.Value)) count++;
+        return count;
+    }
+
+    public static int EmojiCount(string comment)
+    {
+        if (string.IsNullOrEmpty(comment)) return 0;
+        var count = 0;
+        foreach (var emoji in new[] { "😭", "🔥", "💀", "😵‍💫" })
+            count += CountOccurrences(comment, emoji);
+        return count;
+    }
+
+    public static bool IsHighGenericnessEnglish(string comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return true;
+        var normalized = Regex.Replace(comment.ToLowerInvariant(),
+            @"[^a-z]+", " ").Trim();
+        switch (normalized)
+        {
+            case "i like this":
+            case "i like this one":
+            case "interesting":
+            case "not really for me":
+            case "yeah not for me":
+            case "this is good":
+            case "this is pretty good":
+            case "pretty good":
+            case "hook stayed with me":
+            case "nice song":
+            case "good track":
+            case "good song":
+            case "nice track":
+            case "i enjoyed this":
+            case "i enjoyed this one":
+            case "this is interesting":
+                return true;
+            default:
+                return Regex.IsMatch(normalized,
+                    @"^(i think )?(this|it)( is|s)? (really )?(good|nice|interesting)$");
         }
     }
 
@@ -811,12 +907,15 @@ public static class ReleaseAudienceCommentPolicy
             }
             else
             {
-                if (!char.IsWhiteSpace(character) &&
-                    !char.IsPunctuation(character)) units++;
+                // Emoji decorate an English reaction; they are not words and
+                // must not push a micro comment into another length band.
                 insideWord = false;
             }
         }
-        return units;
+        // Emoji-only reactions are a legitimate English-feed micro shape.
+        // Treat the whole reaction as one unit instead of padding it with a
+        // fake English word merely to satisfy the length validator.
+        return units == 0 && EmojiCount(value) > 0 ? 1 : units;
     }
 
     private static bool ContainsAny(string value, string[] terms,

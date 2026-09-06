@@ -26,6 +26,17 @@ public sealed partial class ShowMeTheRapDemo
             ? SavedLyricScore(EnsureMusicVocalEvidence(ReleaseEvidenceMaster),
                 ReleaseLyricDraft)
             : CurrentLyricDraftScore();
+
+    private int ReleaseCompletedLyricRelevanceScore(MusicFileData master,
+        string draft)
+    {
+        if (!ScoresStandardTaskTheme()) return -1;
+        if (master != null &&
+            ResolveMusicFileLyricTaskIndex(master) == briefIndex &&
+            master.lyricTaskRelevanceScore >= 0)
+            return Mathf.Clamp(master.lyricTaskRelevanceScore, 0, 100);
+        return TaskLyricRelevancePolicy.ScoreCompletedDraft(briefIndex, draft);
+    }
     private bool ReleaseLyricScoreAvailable => ReleaseUsesRecognizedLyricsOnly
         ? !string.IsNullOrWhiteSpace(ReleaseTranscript)
         : !string.IsNullOrWhiteSpace(ReleaseLyricDraft) ||

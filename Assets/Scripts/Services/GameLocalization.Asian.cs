@@ -66,7 +66,7 @@ public static partial class GameLocalization
             { "phone.contact.start_making", new AsianEntry("制作を始める  >", "제작 시작  >") },
             { "phone.contact.wait_message", new AsianEntry("次のメッセージを待とう。", "다음 메시지를 기다리자.") },
             { "phone.contact.job.still_alive", new AsianEntry("ここがまだ生きていると伝えろ。", "이곳이 아직 살아 있다고 알려.") },
-            { "phone.contact.job.street_story", new AsianEntry("地下室の物語を書け。", "지하실의 이야기를 써.") },
+            { "phone.contact.job.street_story", new AsianEntry("地下室の物語を書け。必須：自分の声をサンプリングする。", "지하실 이야기를 써. 필수: 자신의 목소리를 샘플링할 것.") },
             { "phone.job.new_song", new AsianEntry("新曲", "새 곡") },
             { "phone.job.direction", new AsianEntry("方向 // {0}", "방향 // {0}") },
             { "phone.contact.no_jobs", new AsianEntry("新しい依頼はまだない", "아직 새 의뢰가 없습니다") },

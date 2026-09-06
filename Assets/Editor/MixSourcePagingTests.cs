@@ -198,7 +198,7 @@ public sealed class MixSourcePagingTests
     public void DesktopFilesAndSlotsHaveSeparateUnclippedHitTargets()
     {
         var files = Call<Rect>("MixDesktopRect", 236f, 170f, 760f, 392f);
-        var slots = Call<Rect>("MixDesktopRect", 1016f, 170f, 390f, 392f);
+        var slots = Call<Rect>("MixDesktopSlotsPanelRect");
         var paging = Call<Rect>("MixDesktopRect", 253f, 515f, 724f, 35f);
         var hits = new List<Rect>();
         for (var i = 0; i < 6; i++)
@@ -217,6 +217,27 @@ public sealed class MixSourcePagingTests
             Assert.GreaterOrEqual(hit.height, 36f);
             foreach (var previous in hits) Assert.IsFalse(hit.Overlaps(previous));
             hits.Add(hit);
+        }
+    }
+
+    [Test]
+    public void DesktopSlotControlsHaveDedicatedNonOverlappingColumns()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            var row = Call<Rect>("MixDesktopSlotRect", i);
+            var name = Call<Rect>("MixDesktopSlotNameRect", i);
+            var descriptor = Call<Rect>("MixDesktopSlotDescriptorRect", i,
+                true);
+            var bpm = Call<Rect>("MixDesktopSlotBpmRect", i);
+            var volume = Call<Rect>("MixDesktopSlotVolumeRect", i, true);
+            var remove = Call<Rect>("MixDesktopSlotRemoveRect", i);
+
+            Assert.IsTrue(row.Contains(name.min) && row.Contains(name.max));
+            Assert.LessOrEqual(descriptor.xMax, bpm.xMin);
+            Assert.LessOrEqual(bpm.xMax, volume.xMin);
+            Assert.LessOrEqual(volume.xMax, remove.xMin);
+            Assert.IsTrue(row.Contains(remove.min) && row.Contains(remove.max));
         }
     }
 

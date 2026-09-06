@@ -64,8 +64,8 @@ public sealed partial class ShowMeTheRapDemo
                 ? SettingsText("请先在手机中接取任务\n接取后才能使用任务模式\n也可以直接选择自由模式",
                     "ACCEPT A TASK FROM THE PHONE FIRST\nTASK MODE UNLOCKS AFTER ACCEPTANCE\nFREE MODE IS STILL AVAILABLE")
                 : producerCollabActive
-                ? SettingsText("任务 Beat 已在 BEAT 素材库\n成品必须包含它，允许二次混音\n仅录人声或试听过 Beat 不算使用",
-                    "TASK BEAT IS IN THE BEAT LIBRARY\nINCLUDE IT IN THE MASTER; REMIXES COUNT\nVOCAL-ONLY OR PREVIEWING DOES NOT COUNT")
+                ? SettingsText("写词与录音为可选步骤\n任务只校验成品是否包含指定 Beat\n仅试听过 Beat 不算使用",
+                    "LYRICS AND RECORDING ARE OPTIONAL\nTHE TASK ONLY CHECKS THAT THE MASTER INCLUDES ITS BEAT\nPREVIEWING THE BEAT DOES NOT COUNT")
                 : SettingsText("围绕任务主题写词\n录音会作为任务曲素材\n选择“发行任务曲”后推进任务",
                     "WRITE TO THE ACTIVE BRIEF\nTHE VOCAL BELONGS TO THE TASK SONG\nTASK RELEASE ADVANCES THE JOB"),
             taskModeAvailable);

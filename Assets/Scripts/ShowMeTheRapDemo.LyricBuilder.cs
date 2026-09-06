@@ -3897,6 +3897,8 @@ public sealed partial class ShowMeTheRapDemo
             originalityScore = lyricBuilderAnalysis.originalityScore,
             weirdnessScore = lyricBuilderAnalysis.weirdnessScore,
             viralScore = lyricBuilderAnalysis.viralScore,
+            taskRelevanceScore = TaskLyricRelevancePolicy.ScoreCompletedDraft(
+                briefIndex, lyrics),
             melodyGroove = melodyGrooveScore,
             melodyEmotion = melodyEmotionScore,
             melodyCatchy = melodyCatchyScore,

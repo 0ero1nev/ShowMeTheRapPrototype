@@ -20,6 +20,7 @@ public sealed class StoreBeatCatalogTests
         host.SetActive(false);
         demo = host.AddComponent<ShowMeTheRapDemo>();
         Set("suppressCareerSaveForTitleReload", true);
+        Set("sfxSamplerUnlocked", true);
     }
 
     [TearDown]
@@ -140,6 +141,74 @@ public sealed class StoreBeatCatalogTests
         Assert.AreEqual(MusicFileType.SFX,
             Call<MusicFileType>("StoreMixerMusicFileType", storeIndex));
         Assert.That(clip.length, Is.EqualTo(3f).Within(.02f));
+    }
+
+    [Test]
+    public void ImportedArcadeAndSceneEffectsAreVisibleSfxProducts()
+    {
+        const int firstStoreIndex = 58;
+        const int productCount = 10;
+        var catalog = Call<List<int>>("BuildStoreCatalogItems");
+
+        for (var offset = 0; offset < productCount; offset++)
+        {
+            var storeIndex = firstStoreIndex + offset;
+            var slot = Call<int>("StoreMixerBeatSlot", storeIndex);
+            var clip = Call<AudioClip>("LoadStoreMixerBeatClip", storeIndex);
+
+            Assert.IsTrue(Call<bool>("StoreMixerBeatVisibleInCatalog",
+                    storeIndex),
+                $"Imported SFX store item {storeIndex} should be visible.");
+            Assert.Contains(storeIndex, catalog,
+                $"Imported SFX store item {storeIndex} should be sold in " +
+                "the current chapter shop.");
+            Assert.AreEqual(MusicFileType.SFX,
+                Call<MusicFileType>("StoreMixerMusicFileType", storeIndex));
+            Assert.AreEqual(3,
+                Call<int>("StoreDesktopItemCategory", storeIndex));
+            Assert.IsTrue(Call<bool>("StoreDesktopCanPreview", storeIndex));
+            Assert.AreEqual(storeIndex,
+                Call<int>("StoreMixerBeatStoreIndex", slot));
+            Assert.IsNotNull(clip);
+            Assert.GreaterOrEqual(clip.length, .25f);
+            Assert.DoesNotThrow(() =>
+                Call<bool>("RegisterPurchasedStoreMixerBeatLoaded",
+                    storeIndex));
+        }
+    }
+
+    [Test]
+    public void SfxProductsStayHiddenUntilFeatUnlocksTheSampler()
+    {
+        Set("sfxSamplerUnlocked", false);
+        var catalog = Call<List<int>>("BuildStoreCatalogItems");
+
+        foreach (var storeIndex in catalog)
+            Assert.IsFalse(Call<bool>("IsStoreOneShotSfxIndex", storeIndex));
+        Assert.IsFalse(catalog.Contains(58));
+
+        Set("sfxSamplerUnlocked", true);
+        catalog = Call<List<int>>("BuildStoreCatalogItems");
+        Assert.Contains(58, catalog);
+    }
+
+    [Test]
+    public void StoreCatalogArraysStayAlignedAfterSfxExpansion()
+    {
+        Assert.AreEqual(69, Get<string[]>("storeNames").Length);
+        Assert.AreEqual(69, Get<string[]>("storeNamesEnglish").Length);
+        Assert.AreEqual(69, Get<string[]>("storeDescriptions").Length);
+        Assert.AreEqual(69,
+            Get<string[]>("storeDescriptionsEnglish").Length);
+        Assert.AreEqual(69, Get<int[]>("storePrices").Length);
+        Assert.AreEqual(69, Get<bool[]>("storePurchased").Length);
+        Assert.AreEqual(50,
+            Call<int>("StoreMixerBeatSlot", 67));
+        Assert.AreEqual(51,
+            Get<string[]>("storeMixerBeatResources").Length);
+        Assert.AreEqual(51,
+            Get<string[]>("storeMixerBeatFileNames").Length);
+        Assert.AreEqual(51, Get<int[]>("storeMixerBeatBpms").Length);
     }
 
     [Test]

@@ -12,6 +12,8 @@ public sealed class ModularRoomController : MonoBehaviour
     private const string PlacementSaveKey =
         "ShowMeTheRap.RoomPlacementEdit.v1";
     public const string CatPlacementKey = "CatSlot";
+    public const string MidiPlacementKey = "MidiSlot";
+    public const string ChairPlacementKey = "DecorChairOffice";
     public const string CollectionShelfPlacementKey =
         "CollectionShelfSlot";
     public const string ReleaseShelfDisplayPlacementKey =
@@ -68,6 +70,11 @@ public sealed class ModularRoomController : MonoBehaviour
         get => RoomPlacementDebug;
         set => RoomPlacementDebug = value;
     }
+    public bool RuntimeDataReady => initialized && roomRoot != null &&
+                                    definitions.Count > 0 &&
+                                    slots.Count > 0 &&
+                                    decorations.Count > 0 &&
+                                    StaticBackground != null;
     public bool PlacementsLocked => true;
     public bool HasEditablePlacements => true;
     public Rect DeskSurfaceSourcePixelRect => Rect.MinMaxRect(
@@ -107,9 +114,14 @@ public sealed class ModularRoomController : MonoBehaviour
 
     private void Awake() => Initialize();
 
+    private void OnEnable() => Initialize();
+
     public void Initialize()
     {
-        if (initialized) return;
+        // Script hot reload rebuilds non-serialized dictionaries without
+        // replaying Awake. Treat missing runtime caches as uninitialized even
+        // if Unity happened to preserve the old flag.
+        if (RuntimeDataReady) return;
         initialized = true;
         EnsureHierarchy();
         LoadVisualResources();
@@ -198,11 +210,22 @@ public sealed class ModularRoomController : MonoBehaviour
 
     public bool IsPlacementLocked(string key)
     {
-        if (string.Equals(key, ReleaseShelfDisplayPlacementKey,
-                StringComparison.Ordinal))
+        if (IsPlayerMovablePlacement(key))
             return false;
         RoomPlacementEditItem item;
         return PlacementsLocked && TryGetPlacementEditItem(key, out item);
+    }
+
+    private static bool IsPlayerMovablePlacement(string key)
+    {
+        return string.Equals(key, CatPlacementKey,
+                   StringComparison.Ordinal) ||
+               string.Equals(key, MidiPlacementKey,
+                   StringComparison.Ordinal) ||
+               string.Equals(key, ChairPlacementKey,
+                   StringComparison.Ordinal) ||
+               string.Equals(key, ReleaseShelfDisplayPlacementKey,
+                   StringComparison.Ordinal);
     }
 
     public bool ApplyPlacementEdit(string key, Vector2 position,
@@ -525,7 +548,7 @@ public sealed class ModularRoomController : MonoBehaviour
         AddDecoration("DecorStickerHeart", "sticker-07-dripping-heart",
             new Vector2(1274f, 440f), .65f, -42);
 
-        AddDecoration("DecorChairOffice", "chair-office-draped",
+        AddDecoration(ChairPlacementKey, "chair-office-draped",
             new Vector2(792f, 778f), .66f, 60);
     }
 
@@ -601,7 +624,7 @@ public sealed class ModularRoomController : MonoBehaviour
                 20, RoomPlacementSurface.Desk,
                 default(Rect),
                 new Vector2(260f, 190f), new Vector2(0f, -78f)));
-        EnsureSlot(deskSlotsRoot, "MidiSlot", "MidiSlot",
+        EnsureSlot(deskSlotsRoot, MidiPlacementKey, MidiPlacementKey,
             RoomEquipmentSlotType.Midi,
             RoomSlotPlacement.Create(new Vector2(997f, 597f), 1f,
                 30, RoomPlacementSurface.Desk,

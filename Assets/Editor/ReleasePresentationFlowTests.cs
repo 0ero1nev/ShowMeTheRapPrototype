@@ -121,6 +121,13 @@ public sealed class ProducerFeatReleaseCommentTests
             .Invoke(demo, new[] { persona, grade });
     }
 
+    private string ProducerComment()
+    {
+        return (string)typeof(ShowMeTheRapDemo).GetMethod(
+                "ProducerFeatReleaseCommentText", Private)
+            .Invoke(demo, null);
+    }
+
     [TestCase(0, "B", "Feat")]
     [TestCase(0, "D", "Feat")]
     [TestCase(1, "B", "feature")]
@@ -150,6 +157,34 @@ public sealed class ProducerFeatReleaseCommentTests
         Set("producerCollabReleased", false);
 
         StringAssert.Contains("地下室", TaskComment("B"));
+    }
+
+    [Test]
+    public void SuccessfulFeatWithSfxUsesTheSamplerResponse()
+    {
+        Set("uiLanguageIndex", 0);
+        Set("gameLanguageIndex", 0);
+        Set("producerCollabSucceeded", true);
+        Set("producerCollabUsedSfx", true);
+
+        var comment = ProducerComment();
+
+        StringAssert.Contains("那个声音放得不错", comment);
+        StringAssert.Contains("合作费已转", comment);
+    }
+
+    [Test]
+    public void SuccessfulFeatWithoutSfxKeepsTheFingerprintResponse()
+    {
+        Set("uiLanguageIndex", 0);
+        Set("gameLanguageIndex", 0);
+        Set("producerCollabSucceeded", true);
+        Set("producerCollabUsedSfx", false);
+
+        var comment = ProducerComment();
+
+        StringAssert.Contains("留了指纹", comment);
+        StringAssert.DoesNotContain("那个声音", comment);
     }
 }
 
@@ -710,7 +745,7 @@ public sealed class ReleaseVocalEvidenceTests
 
     [TestCase(0)]
     [TestCase(1)]
-    public void LegacyVocalMasterIsRecognizedWithNoCurrentRecordingOrTranscript(int language)
+    public void UnmeasuredVocalMasterReceivesAssetQualityWithoutFabricatingPerformance(int language)
     {
         Set("uiLanguageIndex", language); Set("gameLanguageIndex", language);
         var vocal = File("voice", MusicFileType.Vocal); vocal.lyricDraft = Draft;
@@ -724,18 +759,57 @@ public sealed class ReleaseVocalEvidenceTests
         Assert.GreaterOrEqual((int)Call("ReleaseDisplayedVocalScore", 6), 0);
         Assert.AreEqual(language == 0 ? "词作" : "WRITING", Property<string>("ReleaseLyricScoreLabel"));
         Assert.IsFalse(Get<bool>("recordingLyricsAccuracyAvailable"), "A notebook is not an actual transcript");
-        Assert.AreEqual(-1, Call("ReleaseDisplayedVocalScore", 0), "Do not fabricate old live timing metrics");
+        Assert.IsFalse(Property<bool>("ReleaseHasMeasuredVocal"));
+        Assert.IsTrue(Property<bool>("ReleaseUsesAuthoredVocalScore"));
+        Assert.IsTrue(Property<bool>("ReleaseOverallGradeAvailable"));
+        Assert.GreaterOrEqual((int)Call("ReleaseDisplayedVocalScore", 0), 0,
+            "Unmeasured audio should receive asset-quality metrics, not fake live counters");
+        Assert.AreEqual(language == 0 ? "Vocal 素材评分" :
+            "VOCAL ASSET QUALITY", Property<string>("ReleaseVocalScoreHeading"));
         Set("rating", 69);
-        Assert.AreEqual(-1, Call("ReleaseRecordingScore"), "No default 50-point vocal contribution");
-        Assert.AreEqual("--", Call("ReleaseGrade"), "A stale B cannot override missing performance records");
-        Assert.AreEqual(-1, Property<int>("ReleaseOverallScore"));
-        StringAssert.Contains(language == 0 ? "暂无法评级" : "NOT RATED", Property<string>("ReleaseOverallGradeNote"));
-        StringAssert.DoesNotContain("69/100", Property<string>("ReleaseOverallPromptEvidence"));
+        Assert.Greater((int)Call("ReleaseRecordingScore"), 0);
+        Assert.AreEqual("B", Call("ReleaseGrade"));
+        Assert.AreEqual(69, Property<int>("ReleaseOverallScore"));
+        Assert.IsEmpty(Property<string>("ReleaseOverallGradeNote"));
+        StringAssert.Contains("69/100", Property<string>("ReleaseOverallPromptEvidence"));
         Call("BeginReleaseComments");
         var comments = string.Join("\n", Get<List<string>>("liveComments"));
         foreach (var bad in new[] { "麦没开", "人声没来", "空拍", "没听见你", "No vocal", "zero vocals", "was there supposed to be a vocal" })
             StringAssert.DoesNotContain(bad, comments);
         StringAssert.DoesNotContain("一句人声都没有", (string)Call("PickBossReview"));
+    }
+
+    [Test]
+    public void MixerDoesNotReclassifyMeasuredPlayerTakeAsAuthoredVocal()
+    {
+        var vocal = File("measured-player-take", MusicFileType.Vocal);
+        vocal.vocalEvidence = new MusicVocalEvidence
+        {
+            version = 1,
+            takes = new List<MusicVocalTake>
+            {
+                new MusicVocalTake
+                {
+                    sourceId = vocal.id,
+                    kind = ReleaseVocalEvidence.Usable,
+                    measured = true,
+                    rhythm = 73,
+                    flow = 74,
+                    timing = 75,
+                    energy = 76,
+                    pronunciation = 77,
+                    emotion = 78,
+                    performance = 79,
+                    overall = 80
+                }
+            }
+        };
+
+        var score = Call("BuildVocalProductionScore",
+            (object)new List<MusicFileData> { vocal });
+
+        Assert.IsNull(score,
+            "A player recording must keep its measured performance scores instead of receiving asset metrics");
     }
 
     [TestCase(0)]
@@ -1153,6 +1227,35 @@ public sealed class ReleaseVocalEvidenceTests
         Assert.IsTrue(Property<bool>("ReleaseOverallGradeAvailable"));
         Assert.AreEqual(0, Call("ReleaseDisplayedVocalScore", 0));
         Assert.AreEqual("D", Call("ReleaseGrade"));
+    }
+
+    [Test]
+    public void QuietTakeUsesMeasuredVocalScoreInsteadOfLyricProxy()
+    {
+        var vocal = File("quiet", MusicFileType.Vocal);
+        vocal.lyricDraft = Draft;
+        vocal.vocalEvidence = new MusicVocalEvidence
+        {
+            version = 1,
+            takes = new List<MusicVocalTake>
+            {
+                new MusicVocalTake
+                {
+                    sourceId = vocal.id,
+                    kind = ReleaseVocalEvidence.Quiet,
+                    measured = true,
+                    overall = 8,
+                    lyricScore = 88,
+                    draft = Draft,
+                    transcript = Draft
+                }
+            }
+        };
+        var master = Mix("quiet-master", vocal, File("beat", MusicFileType.Beat));
+        Select(master);
+
+        Assert.AreEqual(8, Call("ReleaseRecordingScore"));
+        Assert.AreEqual(57, Call("ApplyVocalPerformanceCeiling", 95, 8));
     }
 
     [TestCase(0)]
