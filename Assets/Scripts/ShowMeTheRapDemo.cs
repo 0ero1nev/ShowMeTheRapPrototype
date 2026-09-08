@@ -204,7 +204,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "制作一首能够代表地下厂牌精神的老派嘻哈作品。",
         "记录地下室曾经存在过的故事。必须录制自己的声音，并把它作为采样实际用于 Beat。",
         "现在什么都没有。那就写写以后想拥有什么。",
-        "人走了。有些东西还留在原地。",
+        "做一首失恋的歌，而且人声不能太干净。要有一种“声音已经坏掉了”的感觉。",
         "做首简单的。鼓别塞满，Melody 也别绕。让我听听你现在到底会不会留空间。",
         "妈妈问你最近过得怎么样。你看了一眼欠租通知，回复“挺好的”。把所有没说出口的话写进歌里。",
         "你被外卖员拉黑了。写一首过度深情的歌挽回他。",
@@ -271,7 +271,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Create an old-school hip-hop track that represents the spirit of an underground label.",
         "Document the basement's story. Record your own voice and use it as a sample in the beat.",
         "You got nothing right now. Write about what you plan to have someday.",
-        "Someone left. Some things stayed behind.",
+        "Make a heartbreak song, but do not let the vocal sound too clean. It should feel like the voice itself is breaking.",
         "Make something simple. Do not fill the drums. Do not make the Melody wander. Show me you know how to leave space.",
         "Mom asks how you're doing. You look at the overdue rent notice and type “fine.” Put everything you didn't send into the song.",
         "Your delivery driver blocked you. Write an unnecessarily sincere song to win them back.",
@@ -478,6 +478,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string playerId = "";
     private bool phoneOpen;
     private bool settingsOpen;
+    [SerializeField, Min(1f)]
+    private float secondsPerGameDay = EconomyGameClock.DefaultSecondsPerGameDay;
+    private readonly EconomyGameClock economyGameClock =
+        new EconomyGameClock();
+    private bool economyClockApplicationPaused;
+    private bool economyClockSkipNextDelta;
     private bool cityMapOpen;
     private string cityMapMessage = "";
     private bool internetStudioActive;
@@ -598,7 +604,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int stillAliveDialogueRevealCount;
     private float stillAliveDialogueNextRevealAt;
     private int heartbreakDialogueStep;
-    private readonly int[] heartbreakDialogueChoices = { -1, -1, -1 };
+    private readonly int[] heartbreakDialogueChoices = { -1, -1, -1, -1 };
     private int heartbreakDialogueRevealCount;
     private float heartbreakDialogueNextRevealAt;
     private Vector2 phoneScroll;
@@ -635,6 +641,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int dissScoreBreakdownStep = -1;
     private float dissScoreBreakdownStepStartedAt;
     private DissVerseAnalysis dissPreviewAnalysis;
+    private bool dissWeaknessDebugOpen;
+    private string dissWeaknessFeedbackStatus = "";
     private int dissSemanticAnalysisGeneration;
     private bool dissSemanticAnalysisPending;
     private float dissSemanticJudgementStartedAt = -10f;
@@ -997,7 +1005,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "僵尸犬吠 // 怪物音效",
         "机关枪连射 // 武器音效",
         "烟花火箭 // 爆炸音效",
-        "地下变音器 // 综合声音变化"
+        "VOICE FX // 变音器"
     };
     private readonly string[] storeDescriptions =
     {
@@ -1069,7 +1077,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "时长：1.43 秒　｜　僵尸犬连续吠叫，适合恐怖氛围和侵略性转场。",
         "时长：2.12 秒　｜　机关枪连续射击音效，适合密集节奏切片和强势段落。",
         "时长：2.19 秒　｜　烟花升空并爆开的火箭音效，适合高潮、结尾和 Drop。",
-        "永久解锁 Mixer 的「综合变音」：修音、音高、音色、破音与加宽。购买后可立即使用。"
+        "改变人声的质感。"
     };
     private readonly string[] storeNamesEnglish =
     {
@@ -1129,7 +1137,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "ZOMBIE DOGS // MONSTER BARK",
         "MACHINE GUN // WEAPON BURST",
         "FIREWORK ROCKET // EXPLOSION SFX",
-        "UNDERGROUND VOICE CHANGER // VOICE MOD"
+        "VOICE FX // VOICE CHANGER"
     };
     private readonly string[] storeDescriptionsEnglish =
     {
@@ -1201,7 +1209,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Length: 1.43 sec  |  Zombie-dog bark sequence for horror texture and aggressive transitions.",
         "Length: 2.12 sec  |  Machine-gun burst for dense rhythmic chops and hard sections.",
         "Length: 2.19 sec  |  Rising and exploding firework rocket for climaxes, endings, and drops.",
-        "Permanently unlocks Mixer's Voice Mod controls: tuning, pitch, formant, drive, and width."
+        "Change the texture of vocals."
     };
     private readonly int[] storePrices =
         { 0, 0, 0, 0, 0, 0, 0, 0, 0, 150, 100, 0, 100,
@@ -1533,6 +1541,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int releaseAiCommentSlots;
     private int releaseCommentFirstVisible;
     private bool localAiEnabled = true;
+    private LocalAiState localAiState = LocalAiState.Starting;
     private bool aiGenerating;
     private string aiCommentStatus = "厂牌舆情组待机";
     private int releaseGeneration;
@@ -1542,6 +1551,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private static readonly bool DebugTriggerHeartbreakAtCareerStart = false;
     private static readonly bool DebugTriggerProducerFeatAtCareerStart = false;
     private const int ProducerInviteEventIndex = 3;
+    private const int ProducerFeatTaskRewardCash = 120;
     private readonly bool[] careerEventSeen = new bool[4];
     private bool careerEventPending;
     private bool careerEventResolved;
@@ -1929,12 +1939,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         titleMenuSelection = careerSaveAvailable ? 0 : 1;
         if (titleScreenOpen)
             StartTitleScreenMusicImmediately();
+        localAiState = localAiEnabled
+            ? LocalAiState.Starting : LocalAiState.Disabled;
         StartBundledOllamaServer();
         StartCoroutine(WarmupLocalAi());
     }
 
     private void OnDestroy()
     {
+        StopLivehousePerformance();
         StopSfxSamplerPreview();
         if (!suppressCareerSaveForTitleReload &&
             !CareerSaveSuppressedForHotReload())
@@ -2019,7 +2032,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (roomAnimationController != null)
             roomAnimationController.SetRoomVisible(
                 !showingPrologue && stage == Stage.Brief &&
-                !internetStudioActive && studioHomeRoomTexture != null);
+                !internetStudioActive && !livehouseActive && !recordStoreOpen &&
+                studioHomeRoomTexture != null);
         // New Game is requested from an IMGUI event. Defer scene loading until
         // Update so the current GUI pass can finish before its objects vanish.
         if (freshCareerReloadPending)
@@ -2027,6 +2041,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             ReloadFreshCareerSceneIfPending();
             return;
         }
+        UpdateEconomyGameClock();
+        UpdateRecordStoreWeeklySettlement();
 #if UNITY_EDITOR
         // Let F9 jump straight into the influencer live challenge from the
         // title screen as well as from the studio during Play Mode debugging.
@@ -2044,6 +2060,33 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             UpdateTitleScreenMotion();
             UpdateLobbyBgm();
             UpdateTitleScreenInput();
+            return;
+        }
+        if (livehouseSongPickerOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+                livehouseSongPickerOpen = false;
+            return;
+        }
+        if (livehouseActive)
+        {
+            UpdateLivehousePerformance();
+            if (Input.GetKeyDown(KeyCode.Escape))
+                ExitLivehouse();
+            return;
+        }
+        if (recordStoreOpen)
+        {
+            UpdateRecordStoreCustomers();
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                if (recordStorePlacementEditMode)
+                    SetRecordStorePlacementEditMode(false);
+                else if (recordStorePage != RecordStorePageFloor)
+                    BackFromRecordStorePage();
+                else
+                    CloseRecordStore();
+            }
             return;
         }
         if (TryBeginFirstReleaseKitEvent())
@@ -2116,10 +2159,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            if (ShouldShowDreamStyleGuide())
+            if (ShouldShowHeartbreakVoiceFxGuide())
+                AcknowledgeHeartbreakVoiceFxGuide();
+            else if (ShouldShowDreamStyleGuide())
                 AcknowledgeDreamStyleGuide();
             else if (firstStudioBossGreetingActive)
                 CompleteFirstStudioBossGreeting();
+            else if (recordStoreOwnerEventActive)
+                return;
             else if (ShouldShowBeatKeyboardGuide())
                 AcknowledgeBeatKeyboardGuide();
             else if (customMelodyRecorderOpen)
@@ -2189,12 +2236,28 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnApplicationPause(bool paused)
     {
+        economyClockApplicationPaused = paused;
+        if (!paused) economyClockSkipNextDelta = true;
         if (paused) SaveCareerProgress();
     }
 
     private void OnApplicationQuit()
     {
         SaveCareerProgress();
+    }
+
+    private void UpdateEconomyGameClock()
+    {
+        if (economyClockSkipNextDelta)
+        {
+            economyClockSkipNextDelta = false;
+            return;
+        }
+        var gameIsRunning = !economyClockApplicationPaused &&
+                            !titleScreenOpen && !showingPrologue &&
+                            !settingsOpen;
+        economyGameClock.Advance(Time.unscaledDeltaTime,
+            secondsPerGameDay, gameIsRunning);
     }
 
 
@@ -2292,6 +2355,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var pending = taskUnread && !phoneOpen && !showingPrologue &&
                       !firstStudioBossGreetingActive &&
+                      !recordStoreOwnerEventActive &&
                       !dissBattleOpen && !viralChallengeOpen && stage == Stage.Brief;
         if (pending && !phoneNotificationWasPending)
         {
@@ -2451,18 +2515,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 #if UNITY_EDITOR
         ReopenReturningClientDebugConversationIfReady();
 #endif
-        var studioHub = !showingPrologue && stage == Stage.Brief;
-        if (studioHub && track05InvitePending && !phoneOpen)
+        var studioHub = !showingPrologue && stage == Stage.Brief &&
+                        !livehouseActive && !recordStoreOpen;
+        if (studioHub && recordStoreOwnerEventPending && !phoneOpen &&
+            !recordStoreOwnerEventActive)
+            TryBeginRecordStoreOwnerIntroduction();
+        if (studioHub && track05InvitePending && !phoneOpen &&
+            !recordStoreOwnerEventActive)
             ActivateTrack05Invite();
         if (studioHub && feyaArrivalPending && !phoneOpen &&
-            !feyaArrivalActive)
+            !feyaArrivalActive && !recordStoreOwnerEventActive)
             BeginFeyaArrival();
         if (studioHub && internetEpiloguePending && !phoneOpen &&
-            !feyaArrivalActive && !internetEpilogueActive)
+            !feyaArrivalActive && !internetEpilogueActive &&
+            !recordStoreOwnerEventActive)
             BeginInternetEpilogue();
         if (studioHub && internetStudioActive && !internetStudioIntroSeen &&
             !internetStudioIntroActive && !internetEpilogueActive &&
-            !feyaArrivalActive)
+            !feyaArrivalActive && !recordStoreOwnerEventActive)
             BeginInternetStudioIntro();
         var freestylePage = !showingPrologue && stage == Stage.Freestyle;
         var productionFlowPage = !showingPrologue &&
@@ -2495,6 +2565,31 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
+        if (livehouseActive)
+        {
+            DrawLivehouseView();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
+            GUI.matrix = oldMatrix;
+            return;
+        }
+
+        if (livehouseSongPickerOpen)
+        {
+            DrawBackground();
+            DrawLivehouseSongPicker();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
+            GUI.matrix = oldMatrix;
+            return;
+        }
+
+        if (recordStoreOpen)
+        {
+            DrawRecordStoreView();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
+            GUI.matrix = oldMatrix;
+            return;
+        }
+
         // The feedback card is a true modal: skip the interactive scene so
         // clicks cannot leak through to the studio or phone behind it.
         if (surveyFeedbackPromptOpen)
@@ -2506,7 +2601,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
-        if (HandleDreamStyleGuideInput(Event.current) ||
+        if (HandleHeartbreakVoiceFxGuideInput(Event.current) ||
+            HandleDreamStyleGuideInput(Event.current) ||
             HandleBeatKeyboardGuideInput(Event.current) ||
             HandleFirstSongProductionGuideInput(Event.current) ||
             HandleStudioProductionFlowInput(Event.current))
@@ -2587,6 +2683,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             {
                 if (firstStudioBossGreetingActive)
                     DrawFirstStudioBossGreeting();
+                else if (recordStoreOwnerEventActive)
+                    DrawRecordStoreOwnerIntroduction();
                 else if (internetEpilogueActive)
                     DrawInternetEpilogueEvent();
                 else if (feyaArrivalActive)
@@ -2598,11 +2696,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 else
                     DrawStudioHubInteractables();
                 if (!firstStudioBossGreetingActive &&
+                    !recordStoreOwnerEventActive &&
                     !feyaArrivalActive && !internetEpilogueActive &&
                     !internetStudioIntroActive)
                 {
                     DrawStudioCareerHud();
                     DrawStudioSurveyLauncher();
+                    DrawLivehouseLauncher();
+                    DrawRecordStoreLauncher();
                 }
             }
         }
@@ -2649,6 +2750,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         if (studioHub && stage == Stage.Brief && !firstStudioBossGreetingActive &&
+            !recordStoreOwnerEventActive &&
             !phoneOpen && !storeOpen && !notebookOpen &&
             !microphoneInspectOpen && !cityMapOpen && !dissBattleOpen &&
             !feyaArrivalActive && !internetEpilogueActive &&
@@ -2667,7 +2769,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawCustomMelodyRecorder();
 
         if (!showingPrologue && stage == Stage.Brief &&
-            !firstStudioBossGreetingActive && !dissBattleOpen &&
+            !firstStudioBossGreetingActive && !recordStoreOwnerEventActive &&
+            !dissBattleOpen &&
             !cityMapOpen && !feyaArrivalActive && !internetEpilogueActive &&
             !internetStudioIntroActive)
             DrawPhone();
@@ -2679,6 +2782,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             GUI.enabled = !tutorialRunActive;
             if (!firstStudioBossGreetingActive &&
+                !recordStoreOwnerEventActive &&
                 !feyaArrivalActive && !internetEpilogueActive &&
                 !internetStudioIntroActive)
                 DrawStore();
@@ -2698,12 +2802,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (!showingPrologue && !fullHardwarePage)
             {
                 GUI.enabled = !tutorialRunActive;
+                var aiLabel = !localAiEnabled
+                    ? "舆情 // OFF"
+                    : localAiState == LocalAiState.Online
+                        ? "舆情 // ONLINE"
+                        : localAiState == LocalAiState.Starting
+                            ? "舆情 // STARTING"
+                            : "舆情 // OFFLINE";
                 var aiClicked = UiButton(new Rect(780, 704, 126, 34),
-                    localAiEnabled ? "舆情 // ON" : "舆情 // OFF", buttonStyle);
+                    aiLabel, buttonStyle);
                 if (aiClicked)
                 {
                     localAiEnabled = !localAiEnabled;
-                    aiCommentStatus = localAiEnabled ? "厂牌舆情组已上线" : "厂牌舆情组已下班";
+                    localAiState = localAiEnabled
+                        ? LocalAiState.Starting : LocalAiState.Disabled;
+                    aiCommentStatus = localAiEnabled
+                        ? "厂牌舆情组正在连接" : "厂牌舆情组已下班";
+                    if (localAiEnabled) StartCoroutine(WarmupLocalAi());
                 }
                 GUI.enabled = true;
             }
@@ -2721,6 +2836,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawSurveyFeedbackPrompt();
         else if (!settingsOpen)
             DrawTooltip();
+        DrawHeartbreakVoiceFxGuide();
         DrawDreamStyleGuide();
 
         DrawGlobalPillVisualFx(1180f, canvasHeight);

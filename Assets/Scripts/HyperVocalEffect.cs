@@ -14,6 +14,36 @@ public enum HyperVocalDebugPreset
     PlasticChild
 }
 
+[Serializable]
+public sealed class VoiceFxRenderSettings
+{
+    public bool enabled;
+    public float correctionMacro;
+    public float textureMacro;
+    public float spaceMacro;
+
+    // Keep the resolved legacy controls with every render. They are not
+    // player-facing, but preserve an upgrade path for a future Advanced FX UI.
+    public float tuneStrength;
+    public float pitchSemitones;
+    public float formantSemitones;
+    public float crush;
+    public float width;
+
+    public VoiceFxRenderSettings Clone() => new VoiceFxRenderSettings
+    {
+        enabled = enabled,
+        correctionMacro = correctionMacro,
+        textureMacro = textureMacro,
+        spaceMacro = spaceMacro,
+        tuneStrength = tuneStrength,
+        pitchSemitones = pitchSemitones,
+        formantSemitones = formantSemitones,
+        crush = crush,
+        width = width
+    };
+}
+
 /// <summary>Local Plastic Child / Digicore vocal insert. Setup owns all buffers;
 /// ProcessAudio performs no managed allocation. Pitch correction consumes a
 /// YIN curve and uses short-window overlap/add resynthesis.</summary>
@@ -32,7 +62,7 @@ public sealed class HyperVocalEffect
             saturationWet, clip, clipWet, doublerWet, nasalDb, presenceDb,
             edgeDb, shelfDb,
             delayMix, chorusWet, spectralTiltDb, compressionAmount,
-            transformedWet;
+            transformedWet, gritWet, noiseTexture;
         public int bits, downsample;
         public static Parameters At(float amount) =>
             ForControls(amount, amount, amount, amount);
@@ -78,6 +108,58 @@ public sealed class HyperVocalEffect
                 parameters.shelfDb = -1.5f * tone;
             }
             return parameters;
+        }
+
+        public static Parameters ForMacros(float correction, float texture,
+            float space)
+        {
+            correction = Mathf.Clamp01(correction);
+            texture = Mathf.Clamp01(texture);
+            space = Mathf.Clamp01(space);
+            var correctionStrength = Piecewise(correction,
+                0f, 0f, .5f, .55f, 1f, 1f);
+            var parameters = Build(correctionStrength, 0f, 0f, texture,
+                space, 0f, correction > .001f || texture > .001f);
+
+            // Texture is intentionally authored in four audible regions, not
+            // as one linear drive knob. 50-70% adds an envelope-following
+            // surface layer before the chain enters deliberate damage.
+            parameters.retuneMs = Piecewise(correction,
+                0f, 58f, .5f, 25f, 1f, 5f);
+            parameters.drive = Piecewise(texture,
+                0f, 1f, .25f, 1.10f, .5f, 1.35f, .75f, 1.62f, 1f, 2.25f);
+            parameters.saturationWet = Piecewise(texture,
+                0f, 0f, .25f, .10f, .5f, .30f, .75f, .50f, 1f, .80f);
+            parameters.gritWet = Piecewise(texture,
+                0f, 0f, .25f, .05f, .5f, .35f, .75f, .65f, 1f, 1f);
+            parameters.noiseTexture = Piecewise(texture,
+                0f, 0f, .25f, .008f, .5f, .032f, .75f, .070f, 1f, .14f);
+            parameters.compressionAmount = Piecewise(texture,
+                0f, 0f, .25f, .10f, .5f, .40f, .75f, .68f, 1f, 1f);
+            parameters.clipWet = Piecewise(texture,
+                0f, 0f, .25f, 0f, .5f, .08f, .75f, .20f, 1f, .58f);
+            parameters.clip = Piecewise(texture,
+                0f, 1f, .25f, 1f, .5f, .86f, .75f, .70f, 1f, .48f);
+            parameters.shelfDb = Piecewise(texture,
+                0f, 0f, .25f, 0f, .5f, -.8f, .75f, -2f, 1f, -5f);
+            parameters.presenceDb = Piecewise(texture,
+                0f, 0f, .25f, 0f, .5f, -.15f, .75f, -.55f, 1f, -1.5f);
+            parameters.edgeDb = Piecewise(texture,
+                0f, 0f, .25f, 0f, .5f, -.15f, .75f, -.75f, 1f, -2f);
+            parameters.doublerWet = space * .08f;
+            parameters.chorusWet = Mathf.InverseLerp(.2f, 1f, space) * .025f;
+            parameters.delayMix = 0f;
+            return parameters;
+        }
+
+        private static float Piecewise(float value, params float[] points)
+        {
+            value = Mathf.Clamp01(value);
+            for (var index = 0; index < points.Length - 2; index += 2)
+                if (value <= points[index + 2])
+                    return Mathf.Lerp(points[index + 1], points[index + 3],
+                        Mathf.InverseLerp(points[index], points[index + 2], value));
+            return points[points.Length - 1];
         }
 
         private static Parameters Build(float tune, float pitchSemitones,
@@ -136,6 +218,9 @@ public sealed class HyperVocalEffect
     public const float MaximumFormantSemitones = 12f;
     public const float DefaultCrush = 0f;
     public const float DefaultWidth = 0f;
+    public const float DefaultCorrectionMacro = .65f;
+    public const float DefaultTextureMacro = .58f;
+    public const float DefaultSpaceMacro = .70f;
     private static readonly float[] ChildStops =
         { 0f, .25f, .5f, .75f, .8f, .85f, 1f };
     private static readonly float[] ChildPitch =
@@ -157,7 +242,8 @@ public sealed class HyperVocalEffect
         distortionHpX, distortionHpY, deEssLow, deEssEnvelope,
         dynamicLow4500, dynamicLow7000, dynamicEnvelope, expanderEnvelope,
         delayLow, delayHpX, delayHpY, held, limiterEnvelope,
-        makeupLimiterEnvelope;
+        makeupLimiterEnvelope, gritEnvelope, gritLow, gritNoiseHigh,
+        gritNoiseLow;
     private float[] pitchTimes = Array.Empty<float>();
     private float[] pitchHz = Array.Empty<float>();
     private float[] pitchConfidence = Array.Empty<float>();
@@ -167,6 +253,10 @@ public sealed class HyperVocalEffect
     private float targetTune, targetPitchSemitones,
         targetFormantSemitones, targetCrush, targetWidth;
     private bool chromatic = true, minorScale = true;
+    private bool macroMode;
+    private float targetCorrectionMacro, targetTextureMacro, targetSpaceMacro;
+    private float currentCorrectionMacro, currentTextureMacro, currentSpaceMacro;
+    private uint gritNoiseState = 0x6D2B79F5u;
     private bool useDebugParameters;
     private Parameters debugParameters;
     private float formantBaseHz = 175f;
@@ -218,6 +308,8 @@ public sealed class HyperVocalEffect
         expanderEnvelope = State(); delayLow = State(); delayHpX = State();
         delayHpY = State(); held = State();
         limiterEnvelope = State(); makeupLimiterEnvelope = State();
+        gritEnvelope = State(); gritLow = State();
+        gritNoiseHigh = State(); gritNoiseLow = State();
     }
 
     private float[] State() => new float[channels];
@@ -229,6 +321,7 @@ public sealed class HyperVocalEffect
     }
     public void SetControls(float tune, float voice, float crush, float width)
     {
+        macroMode = false;
         var child = Parameters.ForControls(tune, voice, crush, width);
         SetVoiceControls(tune, child.pitch, child.formant, crush, width);
     }
@@ -236,6 +329,7 @@ public sealed class HyperVocalEffect
     public void SetVoiceControls(float tune, float pitchSemitones,
         float formantSemitones, float crush, float width)
     {
+        macroMode = false;
         useDebugParameters = false;
         // Current clean production path leaves Formant Base on Signalsmith's
         // default estimator.  We do not push detector values per frame/block.
@@ -256,8 +350,72 @@ public sealed class HyperVocalEffect
             targetWidth);
     }
 
+    public void SetMacroControls(float correction, float texture, float space)
+    {
+        macroMode = true;
+        useDebugParameters = false;
+        targetCorrectionMacro = Mathf.Clamp01(correction);
+        targetTextureMacro = Mathf.Clamp01(texture);
+        targetSpaceMacro = Mathf.Clamp01(space);
+        var mapped = Parameters.ForMacros(targetCorrectionMacro,
+            targetTextureMacro, targetSpaceMacro);
+        targetTune = mapped.tuneStrength;
+        targetPitchSemitones = mapped.pitch;
+        targetFormantSemitones = mapped.formant;
+        targetCrush = targetTextureMacro;
+        targetWidth = targetSpaceMacro;
+        signalsmithUseDefaultFormantBase = true;
+        signalsmithOutputGain = DbGain(-6f);
+        signalsmithCompensatePitch = true;
+        loudnessCompensationEnabled = true;
+        Bypass = MacroProductionBypass(targetCorrectionMacro,
+            targetTextureMacro, targetSpaceMacro);
+    }
+
+    public static VoiceFxRenderSettings ResolveMacros(bool enabled,
+        float correction, float texture, float space)
+    {
+        correction = Mathf.Clamp01(correction);
+        texture = Mathf.Clamp01(texture);
+        space = Mathf.Clamp01(space);
+        var mapped = Parameters.ForMacros(correction, texture, space);
+        return new VoiceFxRenderSettings
+        {
+            enabled = enabled,
+            correctionMacro = correction,
+            textureMacro = texture,
+            spaceMacro = space,
+            tuneStrength = mapped.tuneStrength,
+            pitchSemitones = mapped.pitch,
+            formantSemitones = mapped.formant,
+            crush = texture,
+            width = space
+        };
+    }
+
+    public static VoiceFxRenderSettings MacrosFromLegacy(bool enabled,
+        float tune, float pitch, float formant, float crush, float width)
+    {
+        var correction = Mathf.Clamp01(tune);
+        var toneContribution = Mathf.Clamp01(Mathf.Max(Mathf.Abs(pitch),
+            Mathf.Abs(formant)) / 12f) * .45f;
+        var texture = Mathf.Clamp01(Mathf.Max(crush, toneContribution));
+        return ResolveMacros(enabled, correction, texture, width);
+    }
+
+    public static float EstimateVocalClarity(float texture)
+    {
+        texture = Mathf.Clamp01(texture);
+        if (texture <= .70f) return Mathf.Lerp(1f, .86f, texture / .70f);
+        if (texture <= .85f) return Mathf.Lerp(.86f, .67f,
+            Mathf.InverseLerp(.70f, .85f, texture));
+        return Mathf.Lerp(.67f, .35f,
+            Mathf.InverseLerp(.85f, 1f, texture));
+    }
+
     public void SetDebugPreset(HyperVocalDebugPreset preset)
     {
+        macroMode = false;
         useDebugParameters = true;
         signalsmithUseDefaultFormantBase = true;
         signalsmithOutputGain = DbGain(-6f);
@@ -328,6 +486,7 @@ public sealed class HyperVocalEffect
     public void SetSignalsmithDiagnostic(float pitchSemitones,
         float formantSemitones, bool compensatePitch)
     {
+        macroMode = false;
         useDebugParameters = true;
         debugParameters = Parameters.ForControls(DefaultTune, DefaultChild,
             DefaultCrush, 0f);
@@ -349,6 +508,7 @@ public sealed class HyperVocalEffect
     public void SetBuzzDiagnostic(float pitchSemitones,
         float formantSemitones)
     {
+        macroMode = false;
         useDebugParameters = true;
         debugParameters = Parameters.ForControls(0f, 0f, 0f, 0f);
         debugParameters.pitch = Mathf.Clamp(pitchSemitones, 0f, 5f);
@@ -442,12 +602,16 @@ public sealed class HyperVocalEffect
         LastSignalsmithResultCode = 0;
         LastSignalsmithDiagnostics = default;
         LastMakeupGainDb = 0f;
+        gritNoiseState = 0x6D2B79F5u;
         currentMakeupGain = 1f;
         makeupGainInitialized = false;
         currentTune = targetTune;
         currentPitchSemitones = targetPitchSemitones;
         currentFormantSemitones = targetFormantSemitones;
         currentCrush = targetCrush; currentWidth = targetWidth;
+        currentCorrectionMacro = targetCorrectionMacro;
+        currentTextureMacro = targetTextureMacro;
+        currentSpaceMacro = targetSpaceMacro;
     }
 
     public void ProcessAudio(float[] buffer) => ProcessAudio(buffer, buffer?.Length ?? 0);
@@ -470,8 +634,10 @@ public sealed class HyperVocalEffect
             source[index] = buffer[index] = expanded;
         }
         FormantInvocationCount = 0;
-        var mapped = useDebugParameters ? debugParameters :
-            Parameters.ForVoiceControls(targetTune, targetPitchSemitones,
+        var mapped = useDebugParameters ? debugParameters : macroMode
+            ? Parameters.ForMacros(targetCorrectionMacro, targetTextureMacro,
+                targetSpaceMacro)
+            : Parameters.ForVoiceControls(targetTune, targetPitchSemitones,
                 targetFormantSemitones, targetCrush, targetWidth);
         if (Bypass.pitchCorrection) mapped.tuneStrength = 0f;
         var fixedPitchSemitones = Bypass.pitch ? 0f : mapped.pitch;
@@ -520,8 +686,16 @@ public sealed class HyperVocalEffect
                 currentFormantSemitones) * smoothing;
             currentCrush += (targetCrush - currentCrush) * smoothing;
             currentWidth += (targetWidth - currentWidth) * smoothing;
-            var p = useDebugParameters ? debugParameters :
-                Parameters.ForVoiceControls(currentTune,
+            currentCorrectionMacro += (targetCorrectionMacro -
+                currentCorrectionMacro) * smoothing;
+            currentTextureMacro += (targetTextureMacro -
+                currentTextureMacro) * smoothing;
+            currentSpaceMacro += (targetSpaceMacro - currentSpaceMacro) *
+                                 smoothing;
+            var p = useDebugParameters ? debugParameters : macroMode
+                ? Parameters.ForMacros(currentCorrectionMacro,
+                    currentTextureMacro, currentSpaceMacro)
+                : Parameters.ForVoiceControls(currentTune,
                     currentPitchSemitones, currentFormantSemitones,
                     currentCrush, currentWidth);
             for (var c = 0; c < channels; c++)
@@ -538,6 +712,9 @@ public sealed class HyperVocalEffect
                 if (!Bypass.brightEq && centerActive)
                     x = BrightEq(x, c, p.nasalDb, p.presenceDb, p.edgeDb,
                         p.shelfDb);
+                if (macroMode && p.gritWet > .001f)
+                    x = ApplyEnvelopeGrit(x, source[index], c, p.gritWet,
+                        p.noiseTexture);
                 if (!Bypass.saturation && textureActive)
                     x = ParallelSaturate(x, p.drive, p.saturationWet,
                         p.clip, Bypass.clipper ? 0f : p.clipWet);
@@ -584,7 +761,8 @@ public sealed class HyperVocalEffect
         var sourceRms = Mathf.Sqrt((float)(sourceEnergy / sampleCount));
         var outputRms = Mathf.Sqrt((float)(outputEnergy / sampleCount));
         var targetGain = sourceRms >= .001f && outputRms >= .0001f
-            ? Mathf.Clamp(sourceRms / outputRms, 1f, DbGain(6f))
+            ? Mathf.Clamp(sourceRms / outputRms,
+                macroMode ? DbGain(-3f) : 1f, DbGain(6f))
             : 1f;
         LastMakeupGainDb = 20f * Mathf.Log10(Mathf.Max(.0001f, targetGain));
         if (!makeupGainInitialized)
@@ -796,6 +974,44 @@ public sealed class HyperVocalEffect
         return Mathf.Lerp(saturated, clipped, hardClipBlend);
     }
 
+    private float ApplyEnvelopeGrit(float x, float dry, int channel,
+        float gritAmount, float noiseAmount)
+    {
+        var level = Mathf.Abs(dry);
+        var envelopeCoefficient = level > gritEnvelope[channel]
+            ? 1f - Mathf.Exp(-1f / (.004f * sampleRate))
+            : 1f - Mathf.Exp(-1f / (.085f * sampleRate));
+        gritEnvelope[channel] += (level - gritEnvelope[channel]) *
+                                 envelopeCoefficient;
+        gritLow[channel] += (dry - gritLow[channel]) * OnePole(1800f);
+        var vocalEdge = dry - gritLow[channel];
+        var edgeActivity = Mathf.Clamp01(Mathf.Abs(vocalEdge) /
+            Mathf.Max(.012f, gritEnvelope[channel] * .55f));
+        var gate = Mathf.InverseLerp(.0025f, .025f, gritEnvelope[channel]);
+
+        // A driven copy of the vocal high band supplies consonant/breath
+        // roughness. Because it is derived from the source, it cannot hiss in
+        // a silent gap and becomes more audible on S/T sounds and vocal tails.
+        var gritDrive = Mathf.Lerp(2.5f, 9f, gritAmount);
+        var drivenEdge = (float)Math.Tanh(vocalEdge * gritDrive);
+        x += drivenEdge * gritAmount * Mathf.Lerp(.025f, .11f,
+            edgeActivity);
+
+        // Deterministic band-limited noise is multiplied by the vocal
+        // envelope. It fades to effectively zero when nobody is singing.
+        gritNoiseState = gritNoiseState * 1664525u + 1013904223u;
+        var white = ((gritNoiseState >> 8) & 0x00FFFFFFu) /
+                    8388607.5f - 1f;
+        gritNoiseHigh[channel] += (white - gritNoiseHigh[channel]) *
+                                  OnePole(7200f);
+        gritNoiseLow[channel] += (white - gritNoiseLow[channel]) *
+                                 OnePole(1400f);
+        var filteredNoise = gritNoiseHigh[channel] - gritNoiseLow[channel];
+        var envelopeNoise = filteredNoise * gritEnvelope[channel] * gate *
+            noiseAmount * Mathf.Lerp(.45f, 1.35f, edgeActivity);
+        return x + envelopeNoise;
+    }
+
     private static float Clip(float x, float threshold, float wet)
     {
         if (wet <= 0f || threshold >= .999f) return x;
@@ -840,8 +1056,9 @@ public sealed class HyperVocalEffect
             var second = (first + 1) % delayFrames;
             var doubled = Mathf.Lerp(doublerDelay[first * channels + c],
                 doublerDelay[second * channels + c], readPosition - first);
-            buffer[index] += doubled * DbGain(-20f) *
-                             Mathf.Clamp01(wet / .05f);
+            // Legacy WIDTH=.05 still resolves to the original -20 dB copy;
+            // the macro path can reach a slightly stronger -16 dB shadow.
+            buffer[index] += doubled * .16f * Mathf.Clamp01(wet / .08f);
         }
         doublerWrite = (doublerWrite + 1) % delayFrames;
     }
@@ -973,6 +1190,24 @@ public sealed class HyperVocalEffect
         return bypass;
     }
 
+    private static StageBypass MacroProductionBypass(float correction,
+        float texture, float space)
+    {
+        var bypass = BypassEverything();
+        bypass.pitchCorrection = correction <= .001f;
+        if (texture > .001f)
+        {
+            bypass.compressor = false;
+            bypass.brightEq = false;
+            bypass.saturation = false;
+            bypass.clipper = false;
+        }
+        if (texture > .92f) bypass.bitCrusher = false;
+        if (space > .001f) bypass.doubler = false;
+        bypass.limiter = false;
+        return bypass;
+    }
+
     private void ClearStates()
     {
         var states = new[] { envelope, envelopeB, hpX, hpY,
@@ -982,7 +1217,8 @@ public sealed class HyperVocalEffect
             distortionLow, distortionHpX, distortionHpY, deEssLow,
             deEssEnvelope, dynamicLow4500, dynamicLow7000, dynamicEnvelope,
             expanderEnvelope, delayLow, delayHpX, delayHpY, held,
-            limiterEnvelope, makeupLimiterEnvelope };
+            limiterEnvelope, makeupLimiterEnvelope, gritEnvelope, gritLow,
+            gritNoiseHigh, gritNoiseLow };
         foreach (var state in states) Array.Clear(state, 0, state.Length);
     }
 }

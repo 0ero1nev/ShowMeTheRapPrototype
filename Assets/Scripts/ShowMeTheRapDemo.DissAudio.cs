@@ -28,6 +28,7 @@ public sealed partial class ShowMeTheRapDemo
 
         if (beatSource.clip == null) return;
         beatSource.loop = true;
+        beatSource.pitch = 1f;
         beatSource.volume = .55f;
         beatSource.time = 0f;
         beatSource.Play();
@@ -41,6 +42,7 @@ public sealed partial class ShowMeTheRapDemo
         if (beatClips != null && beatIndex >= 0 && beatIndex < beatClips.Length)
             beatSource.clip = beatClips[beatIndex];
         beatSource.loop = true;
+        beatSource.pitch = 1f;
         beatSource.volume = .55f;
         beatSource.time = 0f;
     }

@@ -254,9 +254,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawRoomPlacementEditLauncher();
         var blocked = phoneOpen || storeOpen || notebookOpen ||
                       microphoneInspectOpen || cityMapOpen || settingsOpen;
-        // The sampler is a player-positioned desktop device. Give it first
-        // chance at pointer events so room placement mode cannot swallow its
-        // drag before the device sees it.
+        // The sampler has a fixed desk position and is not part of room
+        // decoration placement mode.
         HandleSfxSamplerStudioDeviceInput(blocked, roomPlacementEditMode);
         HandleRoomPlacementEditInput();
         DrawStudioHomeDecorationVisuals();
@@ -265,7 +264,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawStudioReleaseCollectionShelf(blocked || roomPlacementEditMode);
         if (roomPlacementEditMode)
         {
-            DrawSfxSamplerStudioDevice(blocked);
+            DrawSfxSamplerStudioDevice(true);
             DrawStudioHomePlacementDebug();
             DrawRoomPlacementSelection();
             DrawRoomPlacementEditPanel();
@@ -2421,7 +2420,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void EnsureInternetChallengeDebugAccess()
     {
-        if (internetChallengeDebugAccessInitialized || showingPrologue) return;
+        if (internetChallengeDebugAccessInitialized || showingPrologue ||
+            !InternetChallengeContactIsUnlocked()) return;
         internetChallengeDebugAccessInitialized = true;
         internetChallengeDebugInviteUnread = true;
         taskUnread = true;
@@ -2432,14 +2432,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool InternetChallengeContactIsUnlocked()
     {
-#if UNITY_EDITOR
-        // Keep the influencer live challenge available for Play Mode debugging
-        // even when the distributable demo is locked to chapter one.
-        return true;
-#else
+        // This contact belongs to chapter two. Editor-only challenge shortcuts
+        // may still open the feature directly, but must not leak the task into
+        // a chapter-one phone inbox.
         return ChapterOneStoryPolicy.CanAccessInternetChapter(
             internetChallengeContactUnlocked, false);
-#endif
     }
 
     private bool InternetChallengeContactHasUnread()
@@ -4246,7 +4243,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // conversation. Other legacy career events still use the standalone
         // event page until their senders are migrated as well.
         if (careerEventPending && !producerMessagePending &&
-            careerEventIndex != 0)
+            careerEventIndex != 0 && !dissProgramDossierPending &&
+            !oddOneDossierPending)
         {
             DrawCareerEventPhone(phone);
             GUI.color = Color.black;
@@ -4315,6 +4313,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (!phoneMessagePopupActive || phoneMessagePopupContact < 0)
             return;
+        if (!IsPhoneContactUnlocked(phoneMessagePopupContact))
+        {
+            phoneMessagePopupActive = false;
+            phoneMessagePopupContact = -1;
+            return;
+        }
         if (Time.unscaledTime >= phoneMessagePopupUntil)
         {
             phoneMessagePopupActive = false;
@@ -4598,6 +4602,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             screen.y + screen.height * .145f,
             screen.width * .225f,
             screen.height * .185f);
+        var oddOne = new Rect(
+            screen.x + screen.width * .255f,
+            screen.y + screen.height * .345f,
+            screen.width * .225f,
+            screen.height * .175f);
         var jobs = new Rect(
             screen.x + screen.width * .745f,
             screen.y + screen.height * .345f,
@@ -4612,10 +4621,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawContactsAppIcon(contacts);
         DrawDesktopAppHover(contacts);
         DrawDesktopAppHover(soundrein);
+        DrawDesktopAppHover(oddOne);
         DrawDesktopAppHover(jobs);
         DrawDesktopAppHover(archive);
         DrawDesktopAppLabel(contacts, SettingsText("通讯录", "CONTACTS"));
         DrawDesktopAppLabel(soundrein, "SOUNDREIN");
+        DrawDesktopAppLabel(oddOne, "ODD//ONE");
         DrawDesktopAppLabel(jobs, SettingsText("任务消息", "BRIEFS"));
         DrawDesktopAppLabel(archive, SettingsText("作品档案", "ARCHIVE"));
         if (UiButton(contacts,
@@ -4633,6 +4644,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             phoneAppPage = 3;
             phoneScroll = Vector2.zero;
             status = Loc("phone.desktop.soundrein.status");
+        }
+        if (UiButton(oddOne,
+                new GUIContent("", SettingsText(
+                    "打开 ODD ONE 地下 DISS 预测",
+                    "OPEN ODD ONE UNDERGROUND DISS PREDICTIONS")),
+                GUIStyle.none))
+        {
+            phoneAppPage = 8;
+            phoneScroll = Vector2.zero;
+            status = SettingsText("ODD ONE 已打开",
+                "ODD ONE OPENED");
         }
         if (UiButton(jobs,
                 new GUIContent("", Loc("phone.desktop.jobs.tooltip")),
@@ -4753,7 +4775,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             case 1: return Loc("phone.app.contacts");
             case 2: return Loc("phone.app.contacts");
-            case 3: return "SOUNDREIN // BBS";
+            case 3: return SettingsText("SOUNDREIN // 论坛",
+                "SOUNDREIN // BBS");
             case 4: return SettingsText("消息 // 对话", "MESSAGES // CHAT");
             case 5: return SettingsText("作品档案 // 已完成", "ARCHIVE // COMPLETED");
             case 6: return "SOUNDREIN // TOP 50";
@@ -5532,7 +5555,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool PhoneContactHasNewMessage(int contact)
     {
-        if (contact == PillSellerContactIndex) return pillSellerContactUnread;
+        if (contact == PillSellerContactIndex)
+            return PillSellerContactIsUnlocked() && pillSellerContactUnread;
         if (contact == EmoBoyContactIndex) return emoBoyRequest.unread;
         if (contact == InternetChallengeContactIndex)
             return InternetChallengeContactHasUnread();
@@ -5603,6 +5627,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawPhoneContactChat(Rect phone)
     {
+        if (!IsPhoneContactUnlocked(selectedPublisher))
+        {
+            selectedPublisher = -1;
+            phoneAppPage = 1;
+            phoneScroll = Vector2.zero;
+            return;
+        }
         if (selectedPublisher == PillSellerContactIndex)
         {
             DrawPillSellerContactChat(phone);
@@ -5616,14 +5647,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 DrawFreestyleRadioContactChat(phone);
             return;
         }
-        if (!IsPhoneContactUnlocked(selectedPublisher))
-        {
-            selectedPublisher = -1;
-            phoneAppPage = 1;
-            phoneScroll = Vector2.zero;
-            return;
-        }
-
         if (selectedPublisher == DissContactIndex)
         {
             DrawDissContactChat(phone);
@@ -7867,7 +7890,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         RepairInvalidHeartbreakDialogueState();
         var review = HeartbreakReviewExists();
-        if (review) UpdateHeartbreakReviewReveal();
+        if (review)
+        {
+            UpdateHeartbreakReviewReveal();
+            if (HeartbreakReviewComplete())
+                CompleteHeartbreakReviewReward();
+        }
         else UpdateHeartbreakDialogueReveal();
         var conversation = BuildHeartbreakConversation();
         var waitingForReply = review
@@ -7875,7 +7903,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             : HeartbreakResponsePending();
         var optionsVisible = review
             ? HeartbreakReviewOptionsVisible()
-            : heartbreakDialogueStep < 3 && !waitingForReply;
+            : heartbreakDialogueStep < 4 && !waitingForReply;
         DrawPhoneBranchTranscript(phone, contentX, contentWidth, conversation,
             ListenerContactIndex);
 
@@ -7909,17 +7937,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         if (review)
-        {
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(contentX, phone.y + 535f,
-                    contentWidth, 30f),
-                SettingsText("HEARTBREAK 反馈已保存",
-                    "HEARTBREAK FEEDBACK SAVED"), phoneNavStyle);
-            GUI.color = Color.white;
-        }
+            DrawHeartbreakMissionResultCard(new Rect(contentX,
+                phone.y + 489f, contentWidth, 112f));
         else if (HeartbreakIntroComplete())
             DrawHeartbreakMissionCard(new Rect(contentX, phone.y + 489f,
-                contentWidth, 126f), NextAvailableTaskForPublisher(
+                contentWidth, 136f), NextAvailableTaskForPublisher(
                     ListenerContactIndex));
     }
 
@@ -8064,8 +8086,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (heartbreakDialogueStep <= 2) return result;
         AddHeartbreakChoice(result, 2);
+        var thirdResponse = HeartbreakResponseLines(2,
+            heartbreakDialogueChoices[2]);
+        AddRevealedDjMikeLines(result, thirdResponse,
+            heartbreakDialogueStep == 3
+                ? heartbreakDialogueRevealCount : thirdResponse.Count);
+
+        if (heartbreakDialogueStep <= 3) return result;
+        AddHeartbreakChoice(result, 3);
         AddRevealedDjMikeLines(result,
-            HeartbreakResponseLines(2, heartbreakDialogueChoices[2]),
+            HeartbreakResponseLines(3, heartbreakDialogueChoices[3]),
             heartbreakDialogueRevealCount);
         AppendHeartbreakReviewConversation(result);
         return result;
@@ -8159,13 +8189,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return lines;
         }
 
-        if (choice == 0)
+        if (step == 2 && choice == 0)
         {
             AddDjMikeLine(lines, false, "所以，能做？",
                 "SO, CAN YOU DO IT?");
             AddDjMikeLine(lines, true, "发要求。", "SEND THE BRIEF.");
         }
-        else if (choice == 1)
+        else if (step == 2 && choice == 1)
         {
             AddDjMikeLine(lines, false, "……我刚失恋。",
                 "...I JUST GOT DUMPED.");
@@ -8175,7 +8205,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "SO, CAN YOU DO IT?");
             AddDjMikeLine(lines, true, "发要求。", "SEND THE BRIEF.");
         }
-        else
+        else if (step == 2)
         {
             AddDjMikeLine(lines, false,
                 "我刚才是在讲四年的人生。",
@@ -8186,6 +8216,42 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "...CAN YOU DO IT?");
             AddDjMikeLine(lines, true, "发要求。", "SEND THE BRIEF.");
         }
+        if (step == 2)
+        {
+            AddDjMikeLine(lines, false, "还有一个要求。",
+                "ONE MORE THING.");
+            AddDjMikeLine(lines, false, "人声别太干净。",
+                "DON'T MAKE THE VOCAL TOO CLEAN.");
+            AddDjMikeLine(lines, true, "什么叫别太干净？",
+                "WHAT DO YOU MEAN, NOT TOO CLEAN?");
+            AddDjMikeLine(lines, false, "我不知道怎么说。",
+                "I DON'T KNOW HOW TO PUT IT.");
+            AddDjMikeLine(lines, false,
+                "就是……别像一个正常人在正常唱歌。",
+                "JUST... DON'T MAKE IT SOUND LIKE A NORMAL PERSON SINGING NORMALLY.");
+            return lines;
+        }
+
+        if (choice == 0)
+        {
+            AddDjMikeLine(lines, false, "我已经尽量说人话了。",
+                "I'M EXPLAINING IT AS NORMALLY AS I CAN.");
+        }
+        else if (choice == 1)
+        {
+            AddDjMikeLine(lines, false, "像凌晨两点还没睡的人。",
+                "LIKE SOMEONE WHO'S STILL AWAKE AT TWO IN THE MORNING.");
+        }
+        else
+        {
+            AddDjMikeLine(lines, false, "对。", "YEAH.");
+            AddDjMikeLine(lines, false, "最好像声音也分手了。",
+                "LIKE THE VOICE GOT DUMPED TOO.");
+        }
+        AddDjMikeLine(lines, false, "有点失真，有点碎。别太严重。",
+            "A LITTLE DISTORTED. A LITTLE BROKEN. DON'T OVERDO IT.");
+        AddDjMikeLine(lines, false, "但我不想听起来像在录遗言。",
+            "BUT I DON'T WANT IT TO SOUND LIKE A LAST MESSAGE.");
         return lines;
     }
 
@@ -8213,21 +8279,31 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 DjMikeReply(ProtagonistReplyTone.Weird,
                     "那你还剩什么？", "SO WHAT'D SHE LEAVE YOU WITH?")
             };
+        if (step == 2)
+            return new[]
+            {
+                DjMikeReply(ProtagonistReplyTone.Weird,
+                    "这个能写。", "I CAN WORK WITH THAT."),
+                DjMikeReply(ProtagonistReplyTone.Savage,
+                    "终于说到重点了。", "FINALLY. THAT'S THE POINT."),
+                DjMikeReply(ProtagonistReplyTone.Deadpan,
+                    "早这么说能省不少字。",
+                    "COULD'VE SAVED US A LOT OF WORDS.")
+            };
         return new[]
         {
-            DjMikeReply(ProtagonistReplyTone.Weird,
-                "这个能写。", "I CAN WORK WITH THAT."),
-            DjMikeReply(ProtagonistReplyTone.Savage,
-                "终于说到重点了。", "FINALLY. THAT'S THE POINT."),
             DjMikeReply(ProtagonistReplyTone.Deadpan,
-                "早这么说能省不少字。",
-                "COULD'VE SAVED US A LOT OF WORDS.")
+                "你要求还挺具体。", "THAT'S PRETTY SPECIFIC."),
+            DjMikeReply(ProtagonistReplyTone.Weird,
+                "那要像什么？", "WHAT SHOULD IT SOUND LIKE?"),
+            DjMikeReply(ProtagonistReplyTone.Savage,
+                "坏一点？", "A LITTLE BROKEN?")
         };
     }
 
     private void SelectHeartbreakReply(int option, ProtagonistReplyTone tone)
     {
-        if (heartbreakDialogueStep < 0 || heartbreakDialogueStep >= 3) return;
+        if (heartbreakDialogueStep < 0 || heartbreakDialogueStep >= 4) return;
         PlayDialogueChoiceConfirm();
         heartbreakDialogueChoices[heartbreakDialogueStep] = option;
         if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
@@ -8252,7 +8328,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         PlayReleaseSfx(releaseTickClip,
             .94f + heartbreakDialogueRevealCount * .018f, .30f);
         if (HeartbreakResponsePending()) return;
-        status = heartbreakDialogueStep >= 3
+        status = heartbreakDialogueStep >= 4
             ? SettingsText("新点歌已送达：HEARTBREAK",
                 "NEW REQUEST RECEIVED: HEARTBREAK")
             : SettingsText("@凌晨两点在线等你回答。",
@@ -8262,12 +8338,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool HeartbreakIntroComplete()
     {
         return HeartbreakDialogueStateIsValid() &&
-               heartbreakDialogueStep >= 3 && !HeartbreakResponsePending();
+               heartbreakDialogueStep >= 4 && !HeartbreakResponsePending();
     }
 
     private bool HeartbreakDialogueStateIsValid()
     {
-        if (heartbreakDialogueStep < 0 || heartbreakDialogueStep > 3)
+        if (heartbreakDialogueStep < 0 || heartbreakDialogueStep > 4)
             return false;
         for (var step = 0; step < heartbreakDialogueStep; step++)
         {
@@ -8341,7 +8417,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = enabled ? beatRose : new Color(.38f, .36f, .42f);
         GUI.Label(new Rect(card.x + 16f, card.y + 8f,
                 card.width - 32f, 22f),
-            SettingsText("NEW REQUEST // HEARTBREAK · 失恋",
+            SettingsText("新任务 // HEARTBREAK · 失恋",
                 "NEW REQUEST // HEARTBREAK"), requestTitleStyle);
         GUI.color = enabled ? Color.white : new Color(.38f, .36f, .42f);
         GUI.Label(new Rect(card.x + 16f, card.y + 31f,
@@ -8354,10 +8430,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 card.width - 32f, 18f),
             SettingsText("失去 // 回忆 // 放下",
                 "LOSS // MEMORY // LETTING GO"), requestBodyStyle);
+        GUI.color = enabled ? acid : new Color(.34f, .33f, .39f);
+        GUI.Label(new Rect(card.x + 16f, card.y + 69f,
+                card.width - 32f, 15f),
+            SettingsText("特殊要求", "SPECIAL REQUEST"),
+            requestBodyStyle);
+        GUI.color = enabled ? Color.white : new Color(.38f, .36f, .42f);
+        GUI.Label(new Rect(card.x + 16f, card.y + 84f,
+                card.width - 32f, 16f),
+            SettingsText("让人声产生失真效果",
+                "GIVE THE VOCAL A DISTORTED TEXTURE"), requestBodyStyle);
         GUI.color = Color.white;
         GUI.enabled = enabled;
-        if (DrawPhoneActionButton(new Rect(card.x + 14f, card.y + 78f,
-                card.width - 28f, 38f),
+        if (DrawPhoneActionButton(new Rect(card.x + 14f, card.y + 99f,
+                card.width - 28f, 33f),
                 SettingsText("接入任务 >", "ACCEPT TASK >"), true))
             AcceptPhoneTaskToStudio(3);
         GUI.enabled = true;
@@ -8733,6 +8819,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (job == 2)
             return SettingsText("主题 // DREAM\n指定风格 // TRAP",
                 "THEME // DREAM\nREQUIRED STYLE // TRAP");
+        if (job == 3)
+            return SettingsText(
+                "主题 // HEARTBREAK\n特殊要求 // 让人声产生失真效果",
+                "THEME // HEARTBREAK\nSPECIAL REQUEST // DISTORT THE VOCAL");
         return BriefDescriptionAt(job);
     }
 
@@ -8768,13 +8858,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = Color.white;
     }
 
+    private bool dissProgramDossierPending;
+
     private void DrawDissContactChat(Rect phone)
     {
-        if (!specialDissActive &&
-            (oddOneBetLocked || oddOneSettlementShown) &&
-            OddOneOpponentOwnsSharedProfile)
-            dissOpponentProfilePrepared = false;
-        if (!specialDissActive && !dissOpponentProfilePrepared)
+        if (OddOneDissUnlocked)
+        {
+            if (PrepareOddOneOpponent())
+                SaveCareerProgress();
+        }
+        else if (!specialDissActive && !dissOpponentProfilePrepared)
             SelectDissOpponentProfile();
         RefreshDissWeaknessDisplayData();
         var contentX = phone.x + 30f;
@@ -8782,6 +8875,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (DrawPhoneActionButton(new Rect(contentX, phone.y + 106f, 92f, 34f),
                 Loc("phone.contact.back")))
         {
+            if (oddOneDossierPending)
+            {
+                oddOneDossierPending = false;
+                phoneAppPage = 8;
+                selectedPublisher = -1;
+                phoneScroll = Vector2.zero;
+                status = SettingsText("下注仍已锁定。", "BET REMAINS LOCKED.");
+                return;
+            }
+            if (dissProgramDossierPending)
+            {
+                // Return to the invitation so the player can reconsider instead
+                // of losing the still-pending story event in an unavailable contact.
+                dissProgramDossierPending = false;
+                phoneScroll = Vector2.zero;
+                return;
+            }
             phoneAppPage = 1;
             phoneScroll = Vector2.zero;
             return;
@@ -8875,12 +8985,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 dissWeakPointLabels[i], dossierStyle);
         }
 
+        var actionLabel = oddOneDossierPending
+            ? SettingsText("开始战斗 →", "START BATTLE →")
+            : dissProgramDossierPending
+            ? Loc("contact.diss.accept")
+            : dissStoryComplete
+                ? SettingsText("进入 DISS 战 >", "ENTER DISS BATTLE >")
+                : Loc("contact.diss.accept");
         if (DrawPhoneActionButton(new Rect(contentX, phone.y + 514f,
-                contentWidth, 48f), dissStoryComplete
-                    ? SettingsText("进入 DISS 战 >",
-                        "ENTER DISS BATTLE >")
-                    : Loc("contact.diss.accept"), true))
-            StartDissBattle();
+                contentWidth, 48f), actionLabel, true))
+        {
+            if (oddOneDossierPending)
+                LaunchOddOneBattle();
+            else if (dissProgramDossierPending)
+                StartDissProgram();
+            else
+                StartDissBattle();
+        }
     }
 
     private void DrawDissDossierCopy(Rect rect, string text, GUIStyle style)
@@ -9027,20 +9148,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
-        if (oddOneLaunchRequested)
+        if (OddOneDissUnlocked)
         {
-            dissOpponentProfileIndex = oddOneOpponentProfileIndex;
-            dissOpponentProfilePrepared = true;
+            if (PrepareOddOneOpponent())
+                SaveCareerProgress();
         }
-        else if (!specialDissActive &&
-                 (oddOneBetLocked || oddOneSettlementShown) &&
-                 OddOneOpponentOwnsSharedProfile)
-        {
-            // A locked ODD ONE card owns its opponent independently. A normal
-            // contact battle must still perform its own matchmaking.
-            dissOpponentProfilePrepared = false;
-        }
-        if (!specialDissActive && !dissOpponentProfilePrepared)
+        else if (!specialDissActive && !dissOpponentProfilePrepared)
             SelectDissOpponentProfile();
         oddOneBattleActive = oddOneLaunchRequested && oddOneBetLocked;
         RefreshDissWeaknessDisplayData();
@@ -9086,6 +9199,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissResultTrafficDelta = 0;
         dissResultHostLineIndex = -1;
         dissRewardClaimed = false;
+        ResetDissFinalComeback();
         StartDissBattleMusic();
         // Diss battles are text-only. Do not reserve or warm up the microphone.
         status = SettingsText("地下 DISS 战已开始 · 完成本场后继续主线",
@@ -9102,6 +9216,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissInvalidSubmitPopupUntil = 0f;
         dissScoreBreakdownActive = false;
         dissScoreBreakdownStep = -1;
+        ResetDissFinalComeback();
         StopOpponentDissVoice();
         CancelDissRecording();
         RestoreStudioBeatAfterDiss();
@@ -9162,6 +9277,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (dissSemanticAnalysisPending)
             DrawDissSemanticJudgementAnimation();
         DrawDissScoreBreakdownAnimation();
+        DrawDissWeaknessDebugPanel();
 
         var exit = DissPlateRect(13f, 12f, 54f, 46f);
         var exitStyle = new GUIStyle(phoneNavStyle)
@@ -9171,11 +9287,111 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             normal = { textColor = new Color(.86f, .72f, .66f) }
         };
         GUI.Label(exit, "×", exitStyle);
-        UseHandCursor(exit);
-        if (UiButton(exit, new GUIContent("", SettingsText(
+        if (!DissComebackBlocksBattleUi) UseHandCursor(exit);
+        if (!DissComebackBlocksBattleUi && UiButton(exit, new GUIContent("", SettingsText(
                 "离开地下擂台", "LEAVE THE UNDERGROUND BATTLE")), GUIStyle.none))
             CloseDissBattle();
         DrawDissInvalidSubmissionPopup();
+        GUI.color = Color.white;
+    }
+
+    private void DrawDissWeaknessDebugPanel()
+    {
+        if (DissComebackBlocksBattleUi ||
+            !Application.isEditor && !Debug.isDebugBuild) return;
+        var toggle = DissPlateRect(1452f, 14f, 190f, 42f);
+        if (UiButton(toggle,
+                dissWeaknessDebugOpen ? "DISS DEBUG ×" : "DISS DEBUG",
+                buttonStyle))
+            dissWeaknessDebugOpen = !dissWeaknessDebugOpen;
+        if (!dissWeaknessDebugOpen) return;
+
+        var panel = DissPlateRect(980f, 112f, 650f, 760f);
+        GUI.color = new Color(.01f, .015f, .025f, .97f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(.28f, 1f, .64f, .95f);
+        DrawOutline(panel, 2f);
+        var titleStyle = new GUIStyle(buttonStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 17,
+            normal = { textColor = new Color(.28f, 1f, .64f) }
+        };
+        var bodyStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 13,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            normal = { textColor = Color.white }
+        };
+        GUI.Label(new Rect(panel.x + 22f, panel.y + 16f,
+            panel.width - 44f, 30f), "DISS WEAKNESS DEBUG", titleStyle);
+        GUI.Label(new Rect(panel.x + 22f, panel.y + 48f,
+            panel.width - 44f, 42f),
+            "AI: " + localAiState + "  //  Rule + Concept + Example + AI",
+            bodyStyle);
+        if (dissPreviewAnalysis == null ||
+            dissPreviewAnalysis.weaknessMatches.Count == 0)
+        {
+            GUI.Label(new Rect(panel.x + 22f, panel.y + 98f,
+                panel.width - 44f, 50f), "NO ANALYSIS YET", bodyStyle);
+            GUI.color = Color.white;
+            return;
+        }
+
+        var y = panel.y + 94f;
+        for (var index = 0;
+             index < dissPreviewAnalysis.weaknessMatches.Count; index++)
+        {
+            var match = dissPreviewAnalysis.weaknessMatches[index];
+            var row = new Rect(panel.x + 18f, y,
+                panel.width - 36f, 190f);
+            GUI.color = new Color(.07f, .09f, .13f, .96f);
+            GUI.DrawTexture(row, whiteTexture);
+            GUI.color = match.IsHit ? acid :
+                match.state == WeaknessHitState.PossibleHit
+                    ? new Color(1f, .72f, .18f)
+                    : new Color(.75f, .78f, .84f);
+            GUI.Label(new Rect(row.x + 12f, row.y + 8f,
+                    row.width - 24f, 25f),
+                $"{match.weaknessId}   {match.finalScore:0.00}   " +
+                $"{match.state.ToString().ToUpperInvariant()}", titleStyle);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(row.x + 12f, row.y + 36f,
+                    row.width - 24f, 72f),
+                $"RULE {match.legacyRuleScore:0.00}   " +
+                $"CONCEPT {match.conceptScore:0.00}   " +
+                $"EXAMPLE {match.exampleScore:0.00}   " +
+                $"AI {(match.aiAvailable ? match.aiScore.ToString("0.00") : "N/A")}\n" +
+                $"TARGET {match.targetScore:0.00}   " +
+                $"WEAKNESS {match.weaknessScore:0.00}   " +
+                $"DIRECTION {match.opponentDirectedScore:0.00}   " +
+                $"CONTRADICTION {match.contradictionPenalty:0.00}\n" +
+                $"BEST: {match.bestWindow}", bodyStyle);
+            var correct = new Rect(row.x + 12f, row.yMax - 48f,
+                184f, 34f);
+            var incorrect = new Rect(correct.xMax + 10f, correct.y,
+                210f, 34f);
+            if (UiButton(correct, "✓ 应该命中", buttonStyle))
+            {
+                DissWeaknessFeedbackLog.RecordCorrection(
+                    dissPreviewAnalysis.sourceText, match, true);
+                dissWeaknessFeedbackStatus = match.weaknessId +
+                                             " // EXPECTED HIT SAVED";
+            }
+            if (UiButton(incorrect, "✗ 不应该命中", buttonStyle))
+            {
+                DissWeaknessFeedbackLog.RecordCorrection(
+                    dissPreviewAnalysis.sourceText, match, false);
+                dissWeaknessFeedbackStatus = match.weaknessId +
+                                             " // EXPECTED MISS SAVED";
+            }
+            y += 204f;
+        }
+        if (!string.IsNullOrWhiteSpace(dissWeaknessFeedbackStatus))
+            GUI.Label(new Rect(panel.x + 22f, panel.yMax - 34f,
+                panel.width - 44f, 24f), dissWeaknessFeedbackStatus,
+                bodyStyle);
         GUI.color = Color.white;
     }
 
@@ -9202,12 +9418,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(opponentName, DissOpponent + " // " + DissOpponentTag,
             nameStyle);
 
-        DrawDissStageHealth(DissPlateRect(65f, 111f, 468f, 39f),
+        var playerHealthRect = DissPlateRect(65f, 111f, 468f, 39f);
+        playerHealthRect.position += DissComebackHeroShake();
+        DrawDissStageHealth(playerHealthRect,
             dissPlayerCrowd, new Color(.16f, .74f, .86f),
-            Time.unscaledTime < dissPlayerHitUntil);
+            DissBattleVisualTime < dissPlayerHitUntil);
         DrawDissStageHealth(DissPlateRect(1120f, 111f, 492f, 39f),
             dissOpponentCrowd, new Color(.86f, .14f, .25f),
-            Time.unscaledTime < dissOpponentHitUntil);
+            DissBattleVisualTime < dissOpponentHitUntil);
 
         var roundRect = DissPlateRect(746f, 252f, 181f, 60f);
         GUI.color = new Color(.025f, .006f, .011f, .96f);
@@ -9221,9 +9439,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             alignment = TextAnchor.MiddleCenter,
             normal = { textColor = warning }
         };
-        GUI.Label(roundRect, dissBattlePhase == 2
-            ? SettingsText("结果", "RESULT")
-            : $"ROUND {dissBattleRound + 1}", roundStyle);
+        GUI.Label(roundRect, DissBattleRoundHeader(), roundStyle);
     }
 
     private void DrawDissStageHealth(Rect rect, int value, Color fill,
@@ -9241,7 +9457,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var segment = new Rect(rect.x + inset + index * (width + gap),
                 rect.y + 5f, width, rect.height - 10f);
             GUI.color = index < lit
-                ? hit && Mathf.Repeat(Time.unscaledTime * 12f, 1f) > .5f
+                ? hit && Mathf.Repeat(DissBattleVisualTime * 12f, 1f) > .5f
                     ? Color.Lerp(fill, Color.white, .36f)
                     : fill
                 : new Color(.055f, .065f, .075f, .92f);
@@ -9332,13 +9548,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         bool active, float hitUntil)
     {
         if (sheet == null) return;
-        var hit = Time.unscaledTime < hitUntil;
+        var visualTime = DissBattleVisualTime;
+        var hit = visualTime < hitUntil;
         var speed = active ? 7.2f : 2.1f;
-        var frame = Mathf.FloorToInt(Time.unscaledTime * speed +
+        var frame = Mathf.FloorToInt(visualTime * speed +
                                     (player ? 0f : 1f)) % 4;
-        var bob = active ? Mathf.Round(Mathf.Sin(Time.unscaledTime * speed) * 2f) : 0f;
+        var bob = active ? Mathf.Round(Mathf.Sin(visualTime * speed) * 2f) : 0f;
         var hitProgress = hit
-            ? 1f - Mathf.Clamp01((hitUntil - Time.unscaledTime) / .62f)
+            ? 1f - Mathf.Clamp01((hitUntil - visualTime) / .62f)
             : 0f;
         var recoilCurve = hit ? Mathf.Sin(hitProgress * Mathf.PI) : 0f;
         var recoil = recoilCurve * (player ? -24f : 24f);
@@ -9346,10 +9563,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             ? Mathf.Sin(hitProgress * Mathf.PI * 8f) * (1f - hitProgress) * 8f
             : 0f;
         var squash = hit ? 1f - recoilCurve * .07f : 1f;
-        var fighter = new Rect(slot.x + recoil + shake,
-            slot.y + bob + recoilCurve * 12f, slot.width,
+        var comebackShake = player ? DissComebackHeroShake() : Vector2.zero;
+        var fighter = new Rect(slot.x + recoil + shake + comebackShake.x,
+            slot.y + bob + recoilCurve * 12f + comebackShake.y, slot.width,
             slot.height * squash);
-        GUI.color = hit && Mathf.Repeat(Time.unscaledTime * 14f, 1f) > .5f
+        GUI.color = hit && Mathf.Repeat(visualTime * 14f, 1f) > .5f
             ? new Color(1f, .70f, .70f)
             : Color.white;
         GUI.DrawTextureWithTexCoords(fighter, sheet,
@@ -9621,9 +9839,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (dissForegroundCrowdFramesTexture == null) return;
         var energy = isRecording || dissBattlePhase == 1 ? 6.2f : 3.5f;
-        var frame = Mathf.FloorToInt(Time.unscaledTime * energy) % 4;
+        var visualTime = DissBattleVisualTime;
+        var frame = Mathf.FloorToInt(visualTime * energy) % 4;
         var bob = Mathf.Round(Mathf.Max(0f,
-            Mathf.Sin(Time.unscaledTime * energy)) * 3f);
+            Mathf.Sin(visualTime * energy)) * 3f);
         GUI.color = new Color(1f, 1f, 1f, .97f);
         for (var group = 0; group < 3; group++)
         {
@@ -10475,11 +10694,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (dissBattleStagePlateTexture != null)
         {
             DrawDissStageBattle();
+            DrawDissFinalComebackOverlay();
             return;
         }
         if (dissBattleRuntimePlateTexture == null)
         {
             DrawLegacyDissBattle();
+            DrawDissFinalComebackOverlay();
             return;
         }
 
@@ -10513,9 +10734,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         };
 
         GUI.Label(DissPlateRect(1302f, 28f, 236f, 62f),
-            dissBattlePhase == 2
-                ? SettingsText("结果", "RESULT")
-                : $"ROUND {dissBattleRound + 1}", roundStyle);
+            DissBattleRoundHeader(), roundStyle);
         DrawDissRotatedLabel(DissPlateRect(328f, 187f, 405f, 45f),
             $"{DisplayPlayerId()} // UNDERGO", cyanHeader, 6f);
         DrawDissRotatedLabel(DissPlateRect(1010f, 187f, 424f, 45f),
@@ -10542,7 +10761,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Keep the runtime bars inside the dark glass wells painted into the
         // battle plate. The previous full-size rectangles covered the bezel
         // and the opponent bar visibly escaped its skewed panel.
-        DrawDissCrowdBar(DissPlateRect(350f, 309f, 310f, 27f),
+        var playerCrowdRect = DissPlateRect(350f, 309f, 310f, 27f);
+        playerCrowdRect.position += DissComebackHeroShake();
+        DrawDissCrowdBar(playerCrowdRect,
             dissPlayerCrowd, new Color(.10f, .70f, .82f), 6f);
         DrawDissCrowdBar(DissPlateRect(1024f, 312f, 292f, 27f),
             dissOpponentCrowd, new Color(.72f, .10f, .24f), -6f);
@@ -10578,11 +10799,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var exit = DissPlateRect(22f, 18f, 205f, 96f);
         GUI.Label(DissPlateRect(66f, 78f, 116f, 22f),
             SettingsText("退出", "EXIT"), phoneNavStyle);
-        UseHandCursor(exit);
-        if (UiButton(exit, new GUIContent("", SettingsText(
+        if (!DissComebackBlocksBattleUi) UseHandCursor(exit);
+        if (!DissComebackBlocksBattleUi && UiButton(exit, new GUIContent("", SettingsText(
                 "离开地下擂台", "LEAVE THE UNDERGROUND BATTLE")), GUIStyle.none))
             CloseDissBattle();
         DrawDissInvalidSubmissionPopup();
+        DrawDissFinalComebackOverlay();
         GUI.color = Color.white;
     }
 
@@ -10624,9 +10846,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (dissCrowdFramesTexture == null) return;
         var energy = isRecording || dissBattlePhase == 1 ? 1f : .66f;
-        var frame = Mathf.FloorToInt(Time.unscaledTime * (3.2f + energy * 2.4f)) % 4;
+        var visualTime = DissBattleVisualTime;
+        var frame = Mathf.FloorToInt(visualTime * (3.2f + energy * 2.4f)) % 4;
         var bob = Mathf.Round(Mathf.Max(0f,
-            Mathf.Sin(Time.unscaledTime * 5.4f)) * 3f);
+            Mathf.Sin(visualTime * 5.4f)) * 3f);
         var crowd = DissPlateRect(570f, 154f - bob, 535f, 238f);
 
         // Generated sheets contain generous transparent padding. Crop to the
@@ -10647,11 +10870,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawDissFighterFrame(dissPlayerFramesTexture,
             DissPlateRect(48f, 157f, 236f, 242f), true,
             dissBattlePhase == 0,
-            Time.unscaledTime < dissPlayerHitUntil, 6f);
+            DissBattleVisualTime < dissPlayerHitUntil, 6f);
         DrawDissFighterFrame(dissOpponentFramesTexture,
             DissPlateRect(1395f, 153f, 232f, 244f), false,
             dissBattlePhase == 1,
-            Time.unscaledTime < dissOpponentHitUntil, -6f);
+            DissBattleVisualTime < dissOpponentHitUntil, -6f);
     }
 
     private void DrawDissFighterFrame(Texture2D sheet, Rect screen,
@@ -10659,14 +10882,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (sheet == null) return;
         var speed = active ? 7.5f : 2.2f;
-        var frame = Mathf.FloorToInt(Time.unscaledTime * speed +
+        var visualTime = DissBattleVisualTime;
+        var frame = Mathf.FloorToInt(visualTime * speed +
                                     (player ? 0f : 1f)) % 4;
         var bob = active
-            ? Mathf.Round(Mathf.Sin(Time.unscaledTime * speed) * 2f)
+            ? Mathf.Round(Mathf.Sin(visualTime * speed) * 2f)
             : 0f;
         var shake = hit
-            ? Mathf.Round(Mathf.Sin(Time.unscaledTime * 48f) * 5f)
+            ? Mathf.Round(Mathf.Sin(visualTime * 48f) * 5f)
             : 0f;
+        var comebackShake = player ? DissComebackHeroShake() : Vector2.zero;
         var oldMatrix = GUI.matrix;
         GUIUtility.RotateAroundPivot(rotation, screen.center);
 
@@ -10685,10 +10910,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var fighterHeight = screen.height * .92f;
         var fighterWidth = fighterHeight * .62f;
         var fighter = new Rect(
-            Mathf.Round(screen.center.x - fighterWidth * .5f + shake),
-            Mathf.Round(screen.yMax - fighterHeight - 4f + bob),
+            Mathf.Round(screen.center.x - fighterWidth * .5f + shake +
+                comebackShake.x),
+            Mathf.Round(screen.yMax - fighterHeight - 4f + bob +
+                comebackShake.y),
             fighterWidth, fighterHeight);
-        GUI.color = hit && Mathf.Repeat(Time.unscaledTime * 12f, 1f) > .5f
+        GUI.color = hit && Mathf.Repeat(visualTime * 12f, 1f) > .5f
             ? new Color(1f, .72f, .72f, 1f)
             : Color.white;
         GUI.DrawTextureWithTexCoords(fighter, sheet,
@@ -11164,8 +11391,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(62f, 45f, 720f, 44f),
             "UNDERGROUND DISS // CROWD BATTLE", titleStyle);
         GUI.Label(new Rect(850f, 52f, 240f, 30f),
-            dissBattlePhase == 2 ? "RESULT" : $"ROUND {dissBattleRound + 1}",
-            subtitleStyle);
+            DissBattleRoundHeader(), subtitleStyle);
 
         var opponentCard = new Rect(670f, 96f, 430f, 154f);
         DrawPhoneInsetPanel(opponentCard, new Color(.070f, .022f, .046f),
@@ -11593,7 +11819,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "TRANSCRIPT LOCKED. A TOPIC MENTION IS NOT A WEAKNESS HIT; RHYME AND TIMING STILL DEAL DAMAGE.");
     }
 
-    private void PrepareDissDamagePreview(bool refineWithLocalAi = true)
+    private void PrepareDissDamagePreview(bool refineWithLocalAi = false)
     {
         dissPreviewAnalysis = DissWeaknessAnalyzer.Analyze(dissBattleBars,
             dissOpponentProfileIndex);
@@ -11615,7 +11841,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         var semanticGeneration = ++dissSemanticAnalysisGeneration;
-        if (refineWithLocalAi && localAiEnabled)
+        if (refineWithLocalAi && localAiEnabled &&
+            localAiState == LocalAiState.Online)
             StartCoroutine(RefineDissSemanticAnalysisRoutine(
                 semanticGeneration, dissPreviewAnalysis));
         dissTranscriptReady = true;
@@ -11717,7 +11944,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Text entry should not require literal weakness keywords. Run the
         // semantic judge once, at submit time, so metaphors and paraphrases can
         // hit by meaning without firing an AI request on every keystroke.
-        if (localAiEnabled && dissPreviewAnalysis != null &&
+        if (localAiEnabled && localAiState == LocalAiState.Online &&
+            dissPreviewAnalysis != null &&
             dissPreviewAnalysis.lines.Count > 0)
         {
             dissSemanticAnalysisPending = true;
@@ -11767,6 +11995,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (!dissLastSubmissionRepeated && verseKey.Length > 0)
             dissSubmittedVerseKeys.Add(verseKey);
 
+        if (!dissLastSubmissionRepeated)
+            DissWeaknessFeedbackLog.RecordAnalysis(dissPreviewAnalysis);
+
         dissLastWeakHits = dissLastSubmissionRepeated ? 0 : dissPreviewWeakHits;
         dissLastRhymeHits = dissLastSubmissionRepeated ? 0 : dissPreviewRhymeHits;
         dissLastDamage = dissLastSubmissionRepeated ? 0 : dissPreviewDamage;
@@ -11785,7 +12016,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         StopMicrophoneInput();
         dissScoreBreakdownActive = !dissLastSubmissionRepeated;
         dissScoreBreakdownStep = -1;
-        StartCoroutine(ResolveDissRoundRoutine(dissBattleGeneration));
+        if (dissFinalComebackActive)
+            StartCoroutine(ResolveDissFinalVerseRoutine(dissBattleGeneration));
+        else
+            StartCoroutine(ResolveDissRoundRoutine(dissBattleGeneration));
     }
 
     private int CountDissWeakPointHits(string bars)
@@ -11834,117 +12068,146 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                       $"\nConfidence: {line.confidence:0.00}" +
                       $"\nReason: {line.reason}");
         }
-    }
-
-    [Serializable]
-    private sealed class DissSemanticAiEnvelope
-    {
-        public DissSemanticAiMatch[] matches =
-            Array.Empty<DissSemanticAiMatch>();
-        public int rhymeHits;
-        public float rhymeConfidence;
-    }
-
-    [Serializable]
-    private sealed class DissSemanticAiMatch
-    {
-        public int lineIndex;
-        public string weaknessId;
-        public float semanticScore;
-        public bool hit;
-        public bool creativeBonus;
-        public float confidence;
-        public string reason;
+        for (var index = 0; index < analysis.weaknessMatches.Count; index++)
+        {
+            var match = analysis.weaknessMatches[index];
+            Debug.Log($"[DISS WEAKNESS]\nSource: {source}" +
+                      $"\nWeakness: {match.weaknessId}" +
+                      $"\nInput: {analysis.sourceText}" +
+                      $"\nBest Window: {match.bestWindow}" +
+                      $"\nLegacyRuleScore: {match.legacyRuleScore:0.00}" +
+                      $"\nConceptScore: {match.conceptScore:0.00}" +
+                      $"\nExampleScore: {match.exampleScore:0.00}" +
+                      $"\nAI: available={match.aiAvailable.ToString().ToLowerInvariant()} score={match.aiScore:0.00}" +
+                      $"\nTargetScore: {match.targetScore:0.00}" +
+                      $"\nWeaknessScore: {match.weaknessScore:0.00}" +
+                      $"\nOpponentDirected: {match.opponentDirectedScore:0.00}" +
+                      $"\nNegativeIntent: {match.negativeIntentScore:0.00}" +
+                      $"\nContradiction: {match.contradictionPenalty:0.00}" +
+                      $"\nConcepts: {string.Join(", ", match.matchedConcepts.ToArray())}" +
+                      $"\nTerms: {string.Join(", ", match.matchedTerms.ToArray())}" +
+                      $"\nAI Reason: {match.aiReason}" +
+                      $"\nFinal: {match.finalScore:0.00}" +
+                      $"\nResult: {match.state.ToString().ToUpperInvariant()}" +
+                      $"\nCounts As Hit: {match.IsHit.ToString().ToUpperInvariant()}");
+        }
     }
 
     private IEnumerator RefineDissSemanticAnalysisRoutine(int generation,
         DissVerseAnalysis analysis)
     {
         if (analysis == null || analysis.lines.Count == 0) yield break;
-        var prompt = BuildDissSemanticAnalysisPrompt(analysis);
-        var requestData = new OllamaRequest
-        {
-            prompt = prompt,
-            options = new OllamaOptions { temperature = .10f, num_predict = 420 }
-        };
-        using (var request = CreateOllamaRequest(requestData, 8))
-        {
-            yield return request.SendWebRequest();
-            if (generation != dissSemanticAnalysisGeneration ||
-                !dissBattleOpen || dissBattlePhase != 0 ||
-                !ReferenceEquals(analysis, dissPreviewAnalysis))
-                yield break;
-            if (request.result != UnityWebRequest.Result.Success)
-            {
-                Debug.Log($"[DISS ANALYSIS]\nSource: Ollama fallback" +
-                          $"\nReason: {request.error}");
-                yield break;
-            }
-
-            DissSemanticAiEnvelope envelope = null;
-            try
-            {
-                var response = JsonUtility.FromJson<OllamaResponse>(
-                    request.downloadHandler.text);
-                envelope = JsonUtility.FromJson<DissSemanticAiEnvelope>(
-                    ExtractDissSemanticJson(response != null
-                        ? response.response : ""));
-            }
-            catch (Exception exception)
-            {
-                Debug.Log($"[DISS ANALYSIS]\nSource: Ollama rejected" +
-                          $"\nReason: {exception.Message}");
-            }
-            if (envelope == null || envelope.matches == null) yield break;
-            var profile = DissWeaknessCatalog.GetProfile(
-                dissOpponentProfileIndex);
-            for (var index = 0; index < envelope.matches.Length; index++)
-                ApplyDissSemanticAiMatch(analysis, profile,
-                    envelope.matches[index]);
-            analysis.RebuildHits();
-            ApplyDissPreviewAnalysis(analysis);
-            if (envelope.rhymeConfidence >= .55f)
-            {
-                // The pronunciation dictionaries remain the deterministic
-                // baseline. The semantic judge may recover slang, names and
-                // intentionally bent sounds that are absent from a lexicon.
-                dissPreviewRhymeHits = Mathf.Clamp(Mathf.Max(
-                    dissPreviewRhymeHits, envelope.rhymeHits), 0, 6);
-                RecalculateDissWordplayAndDamage(analysis);
-            }
-            LogDissAnalysis(analysis, "Ollama semantic refinement");
-            dissBattleLog = dissPreviewWeakHits > 0
-                ? SettingsText(
-                    $"语义分析完成。命中 {dissPreviewWeakHits} 个真正弱点。",
-                    $"SEMANTIC CHECK COMPLETE. {dissPreviewWeakHits} WEAKNESSES HIT.")
-                : SettingsText(
-                    "语义分析完成。提到了话题，但还没有真正攻击到弱点。",
-                    "SEMANTIC CHECK COMPLETE. TOPICS FOUND, BUT NO WEAKNESS ATTACKED.");
-        }
-    }
-
-    private string BuildDissSemanticAnalysisPrompt(DissVerseAnalysis analysis)
-    {
         var profile = DissWeaknessCatalog.GetProfile(
             dissOpponentProfileIndex);
+        var aiDeadline = Time.realtimeSinceStartup +
+                         DissWeaknessScoringConfig.Default.aiTimeBudgetSeconds;
+        for (var matchIndex = 0;
+             matchIndex < analysis.weaknessMatches.Count; matchIndex++)
+        {
+            if (Time.realtimeSinceStartup >= aiDeadline) break;
+            var match = analysis.weaknessMatches[matchIndex];
+            if (match == null || !match.ShouldRunAi) continue;
+            DissWeakness weakness = null;
+            for (var weaknessIndex = 0;
+                 weaknessIndex < profile.weaknesses.Length; weaknessIndex++)
+                if (string.Equals(profile.weaknesses[weaknessIndex].id,
+                        match.weaknessId, StringComparison.OrdinalIgnoreCase))
+                {
+                    weakness = profile.weaknesses[weaknessIndex];
+                    break;
+                }
+            if (weakness == null) continue;
+
+            var requestData = new OllamaRequest
+            {
+                prompt = BuildDissSemanticAnalysisPrompt(weakness, match),
+                options = new OllamaOptions
+                    { temperature = .10f, num_predict = 180 }
+            };
+            using (var request = CreateOllamaRequest(requestData, 1))
+            {
+                var operation = request.SendWebRequest();
+                while (!operation.isDone &&
+                       Time.realtimeSinceStartup < aiDeadline)
+                    yield return null;
+                if (generation != dissSemanticAnalysisGeneration ||
+                    !dissBattleOpen || dissBattlePhase != 0 ||
+                    !ReferenceEquals(analysis, dissPreviewAnalysis))
+                    yield break;
+                if (!operation.isDone)
+                {
+                    request.Abort();
+                    Debug.Log($"[DISS ANALYSIS]\nSource: Ollama fallback" +
+                              $"\nWeakness: {match.weaknessId}" +
+                              "\nReason: 800ms submission budget exceeded");
+                    break;
+                }
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    localAiState = LocalAiState.Offline;
+                    Debug.Log($"[DISS ANALYSIS]\nSource: Ollama fallback" +
+                              $"\nWeakness: {match.weaknessId}" +
+                              $"\nReason: {request.error}");
+                    break;
+                }
+
+                AiWeaknessJudgement judgement = null;
+                try
+                {
+                    var response = JsonUtility.FromJson<OllamaResponse>(
+                        request.downloadHandler.text);
+                    var json = ExtractDissSemanticJson(response != null
+                        ? response.response : "");
+                    if (!IsCompleteAiWeaknessJson(json))
+                        throw new FormatException(
+                            "AI response did not contain the required fields.");
+                    judgement = JsonUtility.FromJson<AiWeaknessJudgement>(json);
+                }
+                catch (Exception exception)
+                {
+                    Debug.Log($"[DISS ANALYSIS]\nSource: Ollama rejected" +
+                              $"\nWeakness: {match.weaknessId}" +
+                              $"\nReason: {exception.Message}");
+                }
+                if (judgement != null)
+                    DissWeaknessAnalyzer.ApplyAiJudgement(analysis,
+                        weakness.id, judgement);
+            }
+        }
+        analysis.RebuildHits();
+        ApplyDissPreviewAnalysis(analysis);
+        RecalculateDissWordplayAndDamage(analysis);
+        LogDissAnalysis(analysis, "Evidence fusion + Ollama");
+        dissBattleLog = dissPreviewWeakHits > 0
+            ? SettingsText(
+                $"语义分析完成。命中 {dissPreviewWeakHits} 个真正弱点。",
+                $"SEMANTIC CHECK COMPLETE. {dissPreviewWeakHits} WEAKNESSES HIT.")
+            : SettingsText(
+                "语义分析完成。提到了话题，但还没有真正攻击到弱点。",
+                "SEMANTIC CHECK COMPLETE. TOPICS FOUND, BUT NO WEAKNESS ATTACKED.");
+    }
+
+    private string BuildDissSemanticAnalysisPrompt(DissWeakness weakness,
+        WeaknessMatchResult match)
+    {
         var prompt = new StringBuilder();
         prompt.AppendLine("/no_think");
-        prompt.AppendLine("Judge every rap line by its conveyed meaning, never by literal word overlap. A line can hit with zero listed weakness words when a paraphrase, metaphor, joke, implication, comparison, or slang expression clearly attacks that concept. Conversely, matching words do not make a hit when the line praises, denies, or merely mentions the topic. Return exactly one match object per input line. Set hit to your decisive semantic judgement; use an empty weaknessId when hit is false. Judge Chinese, English, and mixed-language lines by the same concepts.");
-        prompt.AppendLine("Also judge end rhymes by pronunciation, not spelling. Two rhyming line endings make 1 rhymeHit; every additional line continuing that rhyme adds 1. Do not reward repeating the exact same final word. Maximum 6.");
-        prompt.AppendLine("Return JSON only, no markdown: {\"matches\":[{\"lineIndex\":0,\"weaknessId\":\"id or empty\",\"semanticScore\":0.0,\"hit\":false,\"creativeBonus\":false,\"confidence\":0.0,\"reason\":\"short reason\"}],\"rhymeHits\":0,\"rhymeConfidence\":0.0}");
-        prompt.AppendLine("OPPONENT: " + profile.id);
-        prompt.AppendLine("WEAKNESSES:");
-        for (var index = 0; index < profile.weaknesses.Length; index++)
-        {
-            var weakness = profile.weaknesses[index];
-            prompt.Append(weakness.id).Append(" | ")
-                .Append(weakness.semanticMeaningEN).Append(" | ")
-                .AppendLine(weakness.semanticMeaningCN);
-        }
-        prompt.AppendLine("LINES:");
-        for (var index = 0; index < analysis.lines.Count; index++)
-            prompt.Append(index).Append(": ")
-                .AppendLine(analysis.lines[index].line);
+        prompt.AppendLine("You are evaluating whether a rap diss attacks one specific opponent weakness. Judge meaning, not word overlap. Slang, sarcasm, metaphor, implication, mixed Chinese/English, negation, and a target implied across adjacent lines all count. A mention, compliment, self-description, or defense does not count.");
+        prompt.AppendLine("WEAKNESS ID: " + weakness.id);
+        prompt.AppendLine("MEANING: " + weakness.semanticMeaningEN);
+        prompt.AppendLine(weakness.semanticMeaningCN);
+        prompt.AppendLine("SHOULD MATCH:");
+        var positives = DissWeaknessProfileAdapter.PositiveExamples(weakness);
+        for (var index = 0; index < Mathf.Min(6, positives.Length); index++)
+            prompt.Append("- ").AppendLine(positives[index]);
+        prompt.AppendLine("SHOULD NOT MATCH:");
+        var negatives = DissWeaknessProfileAdapter.NegativeExamples(weakness);
+        for (var index = 0; index < Mathf.Min(6, negatives.Length); index++)
+            prompt.Append("- ").AppendLine(negatives[index]);
+        prompt.AppendLine("PLAYER DISS WINDOW:");
+        prompt.AppendLine(match.bestWindow);
+        prompt.AppendLine("Return JSON only, no markdown:");
+        prompt.AppendLine("{\"targetMatched\":true,\"weaknessMatched\":true,\"opponentDirected\":true,\"contradiction\":false,\"confidence\":0.0,\"reason\":\"short explanation\"}");
         return prompt.ToString();
     }
 
@@ -11958,13 +12221,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             : "{}";
     }
 
-    private static void ApplyDissSemanticAiMatch(DissVerseAnalysis analysis,
-        DissOpponentWeaknessProfile profile, DissSemanticAiMatch match)
+    private static bool IsCompleteAiWeaknessJson(string json)
     {
-        if (match == null) return;
-        DissWeaknessAnalyzer.ApplySemanticJudgement(analysis, profile,
-            match.lineIndex, match.weaknessId, match.semanticScore, match.hit,
-            match.creativeBonus, match.confidence, match.reason);
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        return json.IndexOf("\"targetMatched\"", StringComparison.Ordinal) >= 0 &&
+               json.IndexOf("\"weaknessMatched\"", StringComparison.Ordinal) >= 0 &&
+               json.IndexOf("\"opponentDirected\"", StringComparison.Ordinal) >= 0 &&
+               json.IndexOf("\"contradiction\"", StringComparison.Ordinal) >= 0 &&
+               json.IndexOf("\"confidence\"", StringComparison.Ordinal) >= 0;
     }
 
     private IEnumerator PlayDissArrowVolleySfxRoutine(int generation,
@@ -12111,6 +12375,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
         dissPlayerCrowd = Mathf.Max(0, dissPlayerCrowd - opponentDamage);
         dissPlayerHitUntil = Time.unscaledTime + .62f;
+        if (dissPlayerCrowd <= 0 && TryBeginDissFinalComeback()) yield break;
         yield return new WaitForSecondsRealtime(.80f);
         if (!dissBattleOpen || generation != dissBattleGeneration) yield break;
 
@@ -12675,7 +12940,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool IsPhoneContactUnlocked(int contact)
     {
         if (contact == PillSellerContactIndex)
-            return pillSellerContactUnlocked || completedTasks[0];
+            return PillSellerContactIsUnlocked();
         if (contact == EmoBoyContactIndex) return emoBoyRequest.unlocked;
         if (contact == InternetChallengeContactIndex)
             return InternetChallengeContactIsUnlocked();
@@ -14036,10 +14301,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         else
         {
             GUI.color = producerContactAccepted ? acid : beatLavender;
-            GUI.Label(new Rect(contentX, phone.y + 535f, contentWidth, 30f),
+            GUI.Label(new Rect(contentX, phone.y + 521f, contentWidth, 54f),
                 producerFeatStoryComplete
-                    ? SettingsText("FEAT 已交付 // 合作费已结算",
-                        "FEAT DELIVERED // FEE PAID")
+                    ? ProducerFeatDeliveredStatusText()
                     : producerCollabActive
                     ? SettingsText("FEAT 进行中 // 指定 BEAT",
                         "FEAT ACTIVE // ASSIGNED BEAT")
@@ -14278,8 +14542,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         status = producerFeatDialogueStep >= 2
             ? unlockedSamplerNow
                 ? SettingsText(
-                    "新设备已解锁 // 可拖动音效器已放到桌面 · 音效商店现已开放",
-                    "NEW DEVICE UNLOCKED // DRAGGABLE SFX SAMPLER ON DESK · SFX STORE OPEN")
+                    "新设备已解锁 // 音效器已放到桌面 · 音效商店现已开放",
+                    "NEW DEVICE UNLOCKED // SFX SAMPLER ON DESK · SFX STORE OPEN")
                 : SettingsText("NEW COLLAB // FEAT // BASEMENT CHROME",
                     "NEW COLLAB // FEAT // BASEMENT CHROME")
             : SettingsText("@808档案室等你回答。",
@@ -14342,6 +14606,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         PlayDialogueChoiceConfirm();
         sfxSamplerUnlocked = true;
+        ResetSfxSamplerStudioDevicePosition();
         careerEventPending = false;
         careerEventResolved = false;
         producerContactUnread = false;
@@ -14364,6 +14629,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void ResumeProducerFeatVerse()
     {
         PlayDialogueChoiceConfirm();
+        ResetSfxSamplerStudioDevicePosition();
         phoneOpen = false;
         selectedPublisher = -1;
         freeSessionMode = false;
@@ -14556,7 +14822,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (accepted && careerEventIndex == 1)
         {
-            StartDissProgram();
+            OpenDissProgramDossier();
             return;
         }
         careerEventResolved = true;
@@ -14581,6 +14847,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             producerContactAccepted = true;
             producerCollabActive = true;
             sfxSamplerUnlocked = true;
+            ResetSfxSamplerStudioDevicePosition();
             producerCollabReleased = false;
             producerCollabSucceeded = false;
             EnsureFirstChapterMusicLibrary();
@@ -14712,13 +14979,41 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                "你证明自己 REAL 的东西全是假的";
     }
 
+    private void OpenDissProgramDossier()
+    {
+        careerEventResolved = false;
+        dissProgramDossierPending = true;
+        if (OddOneDissUnlocked)
+        {
+            if (PrepareOddOneOpponent())
+                SaveCareerProgress();
+        }
+        else if (!dissOpponentProfilePrepared)
+            SelectDissOpponentProfile();
+        else
+            RefreshDissWeaknessDisplayData();
+        phoneOpen = true;
+        phoneAppPage = 4;
+        selectedPublisher = DissContactIndex;
+        phoneScroll = Vector2.zero;
+        status = SettingsText(
+            $"已匹配 {DissOpponent} · 查看对手档案后确认进入",
+            $"MATCHED WITH {DissOpponent} · REVIEW THE DOSSIER BEFORE ENTERING");
+    }
+
     private void StartDissProgram()
     {
+        dissProgramDossierPending = false;
         careerEventPending = false;
         careerEventResolved = false;
         phoneOpen = false;
         specialDissActive = true;
-        SelectDissOpponentProfile();
+        // Keep the opponent and intel the player just reviewed on the dossier
+        // screen. Only create a match for legacy callers that skipped it.
+        if (!dissOpponentProfilePrepared)
+            SelectDissOpponentProfile();
+        else
+            RefreshDissWeaknessDisplayData();
         stage = Stage.Lyrics;
         beatIndex = soundUnlocked[3] ? 3 : 0;
         ApplyStylePattern(beatIndex);
@@ -14823,8 +15118,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             storeOpen = true;
             storePage = 0;
-            storeCategory = 0;
-            storeSelectedItem = -1;
+            storeCategory = HeartbreakVoiceFxShoppingRequired()
+                ? StoreDesktopCategoryEffects : StoreDesktopCategoryAll;
+            storeSelectedItem = HeartbreakVoiceFxShoppingRequired()
+                ? StoreVoiceChangerIndex : -1;
             storeSearch = "";
             phoneOpen = false;
             status = internetStudioActive
@@ -14833,6 +15130,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 : SettingsText("UNDERGO 地下商城 · 售后由卖家心情决定",
                     "UNDERGO UNDERGROUND SHOP · SUPPORT DEPENDS ON THE SELLER'S MOOD");
         }
+        DrawHeartbreakVoiceFxStoreHint(launcher);
         if (notebookOpen || microphoneInspectOpen) return;
         if (!storeOpen)
         {
@@ -14897,6 +15195,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         for (var index = 0; index < storeNames.Length; index++)
         {
             if (storePrices[index] <= 0) continue;
+            if (index == StoreVoiceChangerIndex &&
+                !HeartbreakVoiceFxStoreAvailable()) continue;
             if (IsStoreMixerBeatIndex(index) &&
                 !StoreMixerBeatVisibleInCatalog(index)) continue;
             var belongsToSecondChapter =

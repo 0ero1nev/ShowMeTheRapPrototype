@@ -61,6 +61,12 @@ public sealed partial class ShowMeTheRapDemo
         HyperVocalEffect.DefaultFormantSemitones;
     private float hyperVocalCrush = HyperVocalEffect.DefaultCrush;
     private float hyperVocalWidth = HyperVocalEffect.DefaultWidth;
+    private float hyperVocalCorrectionMacro =
+        HyperVocalEffect.DefaultCorrectionMacro;
+    private float hyperVocalTextureMacro =
+        HyperVocalEffect.DefaultTextureMacro;
+    private float hyperVocalSpaceMacro =
+        HyperVocalEffect.DefaultSpaceMacro;
     private Task mixAlchemyResultWriteTask;
     private AudioClip mixAlchemyStartSfxClip;
     private AudioClip mixAlchemyCompleteSfxClip;
@@ -1309,26 +1315,38 @@ public sealed partial class ShowMeTheRapDemo
         var analysis = AnalyzeMixAtSelectedBpms(inputs, inputBpms, seed);
         var pillFxLevel = CurrentPillFxLevel();
         var applyVoiceChanger = hyperVocalEnabled && VoiceChangerUnlocked();
+        var voiceFx = HyperVocalEffect.ResolveMacros(applyVoiceChanger,
+            hyperVocalCorrectionMacro, hyperVocalTextureMacro,
+            hyperVocalSpaceMacro);
+        // Preserve the old DSP fields as the resolved internal controls. They
+        // remain available if an Advanced Voice FX panel is introduced later.
+        hyperVocalTune = voiceFx.tuneStrength;
+        hyperVocalPitchSemitones = voiceFx.pitchSemitones;
+        hyperVocalFormantSemitones = voiceFx.formantSemitones;
+        hyperVocalCrush = voiceFx.crush;
+        hyperVocalWidth = voiceFx.width;
         if (applyVoiceChanger && inputs.Any(file => file != null &&
             (file.type == MusicFileType.Vocal || file.type == MusicFileType.Adlib)))
         {
             analysis.chaos = Mathf.Clamp(analysis.chaos +
-                HyperVocalEffect.ChaosContribution(Mathf.Max(
-                    Mathf.Max(Mathf.Abs(hyperVocalPitchSemitones),
-                        Mathf.Abs(hyperVocalFormantSemitones)) / 12f,
-                    hyperVocalCrush),
+                HyperVocalEffect.ChaosContribution(hyperVocalTextureMacro,
                     hyperVocalChaosWeight), 0f, 100f);
             if (!analysis.effects.Contains("HYPER VOCAL"))
                 analysis.effects.Add("HYPER VOCAL");
             if (!analysis.resultTags.Contains("hyper-vocal"))
                 analysis.resultTags.Add("hyper-vocal");
+            analysis.resultTags.Add($"voicefx-correction:{Mathf.RoundToInt(hyperVocalCorrectionMacro * 100f)}");
+            analysis.resultTags.Add($"voicefx-texture:{Mathf.RoundToInt(hyperVocalTextureMacro * 100f)}");
+            analysis.resultTags.Add($"voicefx-space:{Mathf.RoundToInt(hyperVocalSpaceMacro * 100f)}");
         }
         ReplacementEffectResult catVocalizerResult;
         var clip = RenderMixAlchemyAudio(inputs, analysis, seed,
             applyVoiceChanger, inputVolumes, hyperVocalTune,
             hyperVocalPitchSemitones, hyperVocalFormantSemitones,
             hyperVocalCrush, hyperVocalWidth,
-            out catVocalizerResult, inputBpms);
+            out catVocalizerResult, inputBpms,
+            hyperVocalCorrectionMacro, hyperVocalTextureMacro,
+            hyperVocalSpaceMacro);
         if (clip == null)
         {
             status = catVocalizerResult != null
@@ -1434,6 +1452,7 @@ public sealed partial class ShowMeTheRapDemo
                 FindMusicFile),
             mixQuality = analysis.quality,
             mixArchetype = analysis.archetype,
+            voiceFx = applyVoiceChanger ? voiceFx.Clone() : null,
             beatProduction = BuildBeatProductionScoreAtSelectedBpms(inputs,
                 inputBpms),
             vocalProduction = BuildVocalProductionScoreAtSelectedBpms(inputs,
@@ -1500,7 +1519,9 @@ public sealed partial class ShowMeTheRapDemo
         float hyperTune, float hyperPitchSemitones,
         float hyperFormantSemitones, float hyperCrush, float hyperWidth,
         out ReplacementEffectResult catVocalizerResult,
-        IReadOnlyList<float> inputBpms = null)
+        IReadOnlyList<float> inputBpms = null,
+        float? correctionMacro = null, float? textureMacro = null,
+        float? spaceMacro = null)
     {
         catVocalizerResult = null;
         if (inputs == null || analysis == null) return null;
@@ -1509,7 +1530,8 @@ public sealed partial class ShowMeTheRapDemo
             return AudioMixProcessor.Render(inputs, analysis, seed,
                 hyperEnabled, .5f, inputVolumes, hyperTune,
                 HyperVocalEffect.DefaultChild, hyperCrush, hyperWidth,
-                inputBpms, hyperPitchSemitones, hyperFormantSemitones);
+                inputBpms, hyperPitchSemitones, hyperFormantSemitones,
+                correctionMacro, textureMacro, spaceMacro);
 
         var target = inputs.FirstOrDefault(file =>
             file != null && file.type == MusicFileType.Vocal);
@@ -1724,7 +1746,8 @@ public sealed partial class ShowMeTheRapDemo
             output = AudioMixProcessor.Render(renderInputs, analysis, seed,
                 hyperEnabled, .5f, inputVolumes, hyperTune,
                 HyperVocalEffect.DefaultChild, hyperCrush, hyperWidth,
-                inputBpms, hyperPitchSemitones, hyperFormantSemitones);
+                inputBpms, hyperPitchSemitones, hyperFormantSemitones,
+                correctionMacro, textureMacro, spaceMacro);
         }
         finally
         {

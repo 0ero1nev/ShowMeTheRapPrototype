@@ -51,7 +51,7 @@ public sealed class StoreDesktopTests
         {
             32, 34, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20,
             36, 37, 38, 46, 53, 54, 55, 56, 57,
-            58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68
+            58, 59, 60, 61, 62, 63, 64, 65, 66, 67
         }, Call<List<int>>("BuildStoreCatalogItems"));
     }
 
@@ -139,7 +139,7 @@ public sealed class StoreDesktopTests
         Assert.Contains(grumpyCatVocalizer, catalog);
         Assert.AreEqual(5,
             Call<int>("StoreDesktopItemCategory", catVocalizer));
-        Assert.AreEqual(5,
+        Assert.AreEqual(4,
             Call<int>("StoreDesktopCategoryCount", catalog, 5));
         foreach (var index in new[] { catVocalizer, grumpyCatVocalizer })
         {
@@ -160,6 +160,10 @@ public sealed class StoreDesktopTests
     {
         const int voiceChanger = 68;
         Set("internetStudioActive", false);
+        Set("heartbreakDialogueStep", 4);
+        var choices = Get<int[]>("heartbreakDialogueChoices");
+        for (var index = 0; index < choices.Length; index++) choices[index] = 0;
+        Set("heartbreakDialogueRevealCount", 99);
         var catalog = Call<List<int>>("BuildStoreCatalogItems");
 
         Assert.Contains(voiceChanger, catalog);
@@ -175,6 +179,51 @@ public sealed class StoreDesktopTests
         Assert.IsTrue(Call<bool>("VoiceChangerUnlocked"));
         Assert.AreEqual(0, Get<int>("cash"));
         Assert.IsFalse(Get<bool>("hyperVocalEnabled"));
+    }
+
+    [Test]
+    public void VoiceChangerAppearsOnlyWhenHeartbreakArrives()
+    {
+        const int voiceChanger = 68;
+        Set("internetStudioActive", false);
+
+        Assert.IsFalse(Call<List<int>>("BuildStoreCatalogItems")
+            .Contains(voiceChanger));
+
+        Set("heartbreakDialogueStep", 4);
+        var choices = Get<int[]>("heartbreakDialogueChoices");
+        for (var index = 0; index < choices.Length; index++) choices[index] = 0;
+        Set("heartbreakDialogueRevealCount", 99);
+
+        Assert.IsTrue(Call<List<int>>("BuildStoreCatalogItems")
+            .Contains(voiceChanger));
+    }
+
+    [Test]
+    public void HeartbreakGuideTakesThePlayerToTheNewVoiceChanger()
+    {
+        const string guideKey =
+            "show_me_the_rap.heartbreak_voice_fx_guide_dismissed";
+        PlayerPrefs.DeleteKey(guideKey);
+        try
+        {
+            Set("showingPrologue", false);
+            Set("titleScreenOpen", false);
+            Set("studioTaskAccepted", true);
+            Set("briefIndex", 3);
+            var input = new Event { type = EventType.MouseDown, button = 0 };
+
+            Assert.IsTrue(Call<bool>("HandleHeartbreakVoiceFxGuideInput",
+                input));
+            Assert.IsTrue(Get<bool>("storeOpen"));
+            Assert.AreEqual(5, Get<int>("storeCategory"));
+            Assert.AreEqual(68, Get<int>("storeSelectedItem"));
+            Assert.IsFalse(Call<bool>("VoiceChangerUnlocked"));
+        }
+        finally
+        {
+            PlayerPrefs.DeleteKey(guideKey);
+        }
     }
 
     [Test]

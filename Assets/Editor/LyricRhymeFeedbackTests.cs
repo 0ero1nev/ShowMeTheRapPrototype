@@ -373,6 +373,15 @@ public sealed class LyricRhymeFeedbackTests
             .GetValue(matchedTokens));
     }
 
+    [TestCase("路障锥在对面的街角", "雨一直下 希望遇到你在转角")]
+    [TestCase("我还站在街角", "你仍然等在街角")]
+    public void FreestyleCountsMatchingRepeatedEndingsAsRhymes(
+        string previousLine, string currentLine)
+    {
+        Assert.IsTrue((bool)Call("FreestyleLinesRhyme", previousLine,
+            currentLine));
+    }
+
     [MenuItem("Tools/Show Me The Rap/Tests/Lyric Rhyme Feedback")]
     public static void RunChecks()
     {

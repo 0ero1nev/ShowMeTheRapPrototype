@@ -20,7 +20,9 @@ public static class AudioMixProcessor
         float hyperWidth = HyperVocalEffect.DefaultWidth,
         IReadOnlyList<float> inputTempoBpms = null,
         float? hyperPitchSemitones = null,
-        float? hyperFormantSemitones = null)
+        float? hyperFormantSemitones = null,
+        float? correctionMacro = null, float? textureMacro = null,
+        float? spaceMacro = null)
     {
         if (files == null || files.Count < 1 || analysis == null)
             return null;
@@ -28,6 +30,7 @@ public static class AudioMixProcessor
         var sampleRate = 0;
         var channels = 1;
         var duration = 0f;
+        var hasVocalTrack = false;
         var tempoRatios = new float[files.Count];
         for (var index = 0; index < files.Count; index++)
         {
@@ -44,10 +47,19 @@ public static class AudioMixProcessor
                 : 1f;
             sampleRate = Mathf.Max(sampleRate, clip.frequency);
             channels = Mathf.Max(channels, Mathf.Min(2, clip.channels));
+            hasVocalTrack |= file.type == MusicFileType.Vocal ||
+                             file.type == MusicFileType.Adlib;
             duration = Mathf.Max(duration,
                 clip.length / Mathf.Max(.01f, tempoRatios[index]));
         }
         if (sampleRate <= 0 || duration <= 0f) return null;
+
+        // Space is built from a centered dry vocal plus different L/R shadow
+        // delays. Even an otherwise all-mono session therefore needs a stereo
+        // master when the macro is raised.
+        if (hyperVocalEnabled && hasVocalTrack &&
+            spaceMacro.GetValueOrDefault() > .001f)
+            channels = 2;
 
         duration = Mathf.Min(60f, duration);
         var frameCount = Mathf.Max(1, Mathf.CeilToInt(duration * sampleRate));
@@ -85,7 +97,11 @@ public static class AudioMixProcessor
             {
                 var hyper = new HyperVocalEffect(clip.frequency, clip.channels,
                     sourceSamples[index].Length);
-                if (hyperPitchSemitones.HasValue &&
+                if (correctionMacro.HasValue && textureMacro.HasValue &&
+                    spaceMacro.HasValue)
+                    hyper.SetMacroControls(correctionMacro.Value,
+                        textureMacro.Value, spaceMacro.Value);
+                else if (hyperPitchSemitones.HasValue &&
                     hyperFormantSemitones.HasValue)
                     hyper.SetVoiceControls(hyperTune,
                         hyperPitchSemitones.Value,
@@ -119,7 +135,11 @@ public static class AudioMixProcessor
         var pans = new float[files.Count];
         var gains = new float[files.Count];
         var hyperDoublerLow = new float[files.Count * channels];
-        var hyperParameters = hyperPitchSemitones.HasValue &&
+        var hyperParameters = correctionMacro.HasValue &&
+                              textureMacro.HasValue && spaceMacro.HasValue
+            ? HyperVocalEffect.Parameters.ForMacros(correctionMacro.Value,
+                textureMacro.Value, spaceMacro.Value)
+            : hyperPitchSemitones.HasValue &&
                               hyperFormantSemitones.HasValue
             ? HyperVocalEffect.Parameters.ForVoiceControls(hyperTune,
                 hyperPitchSemitones.Value, hyperFormantSemitones.Value,
@@ -184,7 +204,16 @@ public static class AudioMixProcessor
                          file.type == MusicFileType.Adlib) &&
                         hyperParameters.doublerWet > 0f)
                     {
-                        var delaySeconds = channel == 0 ? .013d : .018d;
+                        var widthAmount = Mathf.Clamp01(
+                            hyperParameters.doublerWet / .08f);
+                        var baseDelay = channel == 0 ? .012d : .020d;
+                        var phase = time * .42d * Math.PI * 2d +
+                                    (channel == 0 ? 0d : Math.PI);
+                        // Sub-millisecond motion is a tiny pitch variation,
+                        // giving the side shadows separation without moving
+                        // the dry lead away from the center.
+                        var delaySeconds = baseDelay + Math.Sin(phase) *
+                            .00075d * widthAmount;
                         var delayed = SampleAt(clip, samples,
                             sourceTime - delaySeconds, channel);
                         var stateIndex = fileIndex * channels + channel;
@@ -195,8 +224,7 @@ public static class AudioMixProcessor
                         // WIDTH=100% adds one deliberately quiet (-20 dB)
                         // filtered copy per side; the centered lead remains
                         // dominant instead of sounding like a second take.
-                        var copyGain = .1f * Mathf.Clamp01(
-                            hyperParameters.doublerWet / .05f);
+                        var copyGain = .16f * widthAmount;
                         value += (delayed - hyperDoublerLow[stateIndex]) *
                                  copyGain;
                     }
@@ -276,39 +304,78 @@ public static class AudioMixProcessor
         var effectSamples = new float[effect.samples * effect.channels];
         if (!effect.GetData(effectSamples, 0)) return mix;
 
-        var startFrame = Mathf.Clamp(
-            Mathf.RoundToInt(startSeconds * mix.frequency), 0, mix.samples);
-        var effectFrameCount = Mathf.Max(1,
-            Mathf.CeilToInt(effect.length * mix.frequency));
-        var outputFrameCount = mix.samples + effectFrameCount;
-        var output = new float[outputFrameCount * channels];
+        var output = InsertOneShotSamples(mixSamples, channels,
+            mix.frequency, effectSamples, effect.channels,
+            effect.frequency, startSeconds, gain);
+        if (output == null) return mix;
+        var outputFrameCount = output.Length / channels;
+        var result = AudioClip.Create(mix.name + " + Insert FX",
+            outputFrameCount, channels, mix.frequency, false);
+        return result.SetData(output, 0) ? result : mix;
+    }
+
+    // Pure PCM variant used by animated/offline renderers. Unlike AudioClip,
+    // this routine is safe to run on a worker thread, keeping the Unity main
+    // thread free to repaint progress animation while long masters are mixed.
+    public static float[] InsertOneShotSamples(float[] mixSamples,
+        int mixChannels, int mixFrequency, float[] effectSamples,
+        int effectChannels, int effectFrequency, float startSeconds,
+        float gain = .72f)
+    {
+        if (mixSamples == null || effectSamples == null ||
+            mixChannels < 1 || effectChannels < 1 ||
+            mixFrequency < 1 || effectFrequency < 1 ||
+            mixSamples.Length < mixChannels ||
+            effectSamples.Length < effectChannels)
+            return null;
+
+        var mixFrameCount = mixSamples.Length / mixChannels;
+        var sourceEffectFrames = effectSamples.Length / effectChannels;
+        var startFrame = Math.Max(0, Math.Min(mixFrameCount,
+            (int)Math.Round(startSeconds * mixFrequency)));
+        var effectFrameCount = Math.Max(1, (int)Math.Ceiling(
+            sourceEffectFrames / (double)effectFrequency * mixFrequency));
+        var outputFrameCount = mixFrameCount + effectFrameCount;
+        var output = new float[outputFrameCount * mixChannels];
         for (var frame = 0; frame < outputFrameCount; frame++)
         {
             var insideEffect = frame >= startFrame &&
                                frame < startFrame + effectFrameCount;
             var mixFrame = frame < startFrame
                 ? frame : frame - effectFrameCount;
-            for (var channel = 0; channel < channels; channel++)
+            for (var channel = 0; channel < mixChannels; channel++)
             {
                 if (insideEffect)
                 {
                     var effectTime = (frame - startFrame) /
-                                     (double)mix.frequency;
-                    output[frame * channels + channel] = SampleAt(effect,
-                        effectSamples, effectTime, channel) * gain;
+                                     (double)mixFrequency;
+                    output[frame * mixChannels + channel] = SampleAtPcm(
+                        effectSamples, effectChannels, effectFrequency,
+                        sourceEffectFrames, effectTime, channel) * gain;
                 }
-                else if (mixFrame >= 0 && mixFrame < mix.samples)
+                else if (mixFrame >= 0 && mixFrame < mixFrameCount)
                 {
-                    var mixTime = mixFrame / (double)mix.frequency;
-                    output[frame * channels + channel] = SampleAt(mix,
-                        mixSamples, mixTime, channel);
+                    output[frame * mixChannels + channel] =
+                        mixSamples[mixFrame * mixChannels + channel];
                 }
             }
         }
         Normalize(output, .94f);
-        var result = AudioClip.Create(mix.name + " + Insert FX",
-            outputFrameCount, channels, mix.frequency, false);
-        return result.SetData(output, 0) ? result : mix;
+        return output;
+    }
+
+    private static float SampleAtPcm(float[] samples, int channels,
+        int frequency, int frameCount, double time, int outputChannel)
+    {
+        if (time < 0d || time >= frameCount / (double)frequency) return 0f;
+        var position = time * frequency;
+        var firstFrame = Math.Min((int)position, frameCount - 1);
+        var secondFrame = Math.Min(firstFrame + 1, frameCount - 1);
+        var blend = (float)(position - firstFrame);
+        var sourceChannel = channels == 1 ? 0 : outputChannel % channels;
+        var first = samples[firstFrame * channels + sourceChannel];
+        var second = samples[secondFrame * channels + sourceChannel];
+        return first + (second - first) * blend;
     }
 
     private static float BaseGain(MusicFileType type)

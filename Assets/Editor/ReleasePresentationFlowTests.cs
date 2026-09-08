@@ -344,6 +344,37 @@ public sealed class AudiencePromptIsolationTests
     }
 
     [Test]
+    public void MissingVocalPromptAsksForFirstReactionsNotAudioAnalysis()
+    {
+        Set("uiLanguageIndex", 0);
+        Set("gameLanguageIndex", 0);
+        var perception = AudiencePerceptionPolicy.Build(
+            new AudiencePerceptionInput
+            {
+                english = false,
+                presenceEvidenceProvided = true,
+                hasAudibleVocal = false,
+                hasBeat = true,
+                audibleBeatElementCount = 1
+            });
+        var profile = DiscussionTopicPolicy.Build(perception, "", "", false);
+        var perspectives = DiscussionTopicPolicy.Plan(6, profile, 23);
+        var slots = typeof(ShowMeTheRapDemo).GetMethod(
+                "BuildPlannedAudienceComments", Private)
+            .Invoke(demo, new object[] { perspectives, 0 });
+        var prompt = (string)typeof(ShowMeTheRapDemo).GetMethod(
+                "BuildAudienceOnlyAiPrompt", Private)
+            .Invoke(demo, new[] { slots, (object)false });
+
+        StringAssert.Contains("你不是音频分析员", prompt);
+        StringAssert.Contains("允许吐槽、疑问、误解、玩梗和极短评论", prompt);
+        StringAssert.Contains("优先4至15个字", prompt);
+        StringAssert.Contains("Beat存在，但完全听不到rapper", prompt);
+        StringAssert.DoesNotContain("TOPIC：中间缺少的可听声部", prompt);
+        StringAssert.DoesNotContain("观察：人声很少进入前景", prompt);
+    }
+
+    [Test]
     public void SpecialEventFamilyDownweightsANonStrongestOrdinaryTopic()
     {
         var occupied = (HashSet<string>)typeof(ShowMeTheRapDemo).GetField(
@@ -723,6 +754,18 @@ public sealed class ReleaseVocalEvidenceTests
     private T Property<T>(string name) => (T)typeof(ShowMeTheRapDemo).GetProperty(name, Private).GetValue(demo);
     private List<MusicFileData> Library => Get<List<MusicFileData>>("firstChapterMusicLibrary");
     private string TakeKind() => Call("AnalyzeVocalTake", new object[] { 0f, 0f }).ToString();
+
+    [TestCase("Missing", "我看见歌词了。\n没听见你。")]
+    [TestCase("Silent", "你这是录了，还是麦克风坏了？")]
+    public void MissingVocalBossReviewUsesShortFixedLine(
+        string kindName, string expected)
+    {
+        var vocalType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "VocalTakeKind", BindingFlags.NonPublic);
+        var kind = System.Enum.Parse(vocalType, kindName);
+
+        Assert.AreEqual(expected, Call("IncompleteVocalBossReview", kind));
+    }
     private MusicFileData File(string id, MusicFileType type, bool audible = true)
     {
         var clip = AudioClip.Create(id, 44100, 1, 22050, false);

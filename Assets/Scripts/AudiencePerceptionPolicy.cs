@@ -21,7 +21,8 @@ public enum AudienceTraitId
     MissingVocal,
     SparseArrangement,
     BeatOnly,
-    EmptyRecording
+    EmptyRecording,
+    CrowdedMix
 }
 
 public enum AudienceReactionType
@@ -86,6 +87,9 @@ public sealed class AudiencePerceptionInput
     public float pitchVariation;
     public float compression;
     public float chaos;
+    public float dynamicRange;
+    public float arrangementDensity;
+    public bool actualMaskingDetected;
     public float catchy;
     public float groove;
     public float samplePresence;
@@ -112,6 +116,7 @@ public sealed class AudiencePerceivedTrait
     public AudienceReactionType reaction;
     public string label;
     public string text;
+    public string triggerReason;
 }
 
 [Serializable]
@@ -169,6 +174,16 @@ public sealed class AudiencePerception
     public bool hasBeat;
     public int audibleBeatElementCount;
     public bool hasMultipleAudibleElements;
+    public int audibleLayerCount;
+    public float debugBass;
+    public float debugCompression;
+    public float debugChaos;
+    public float debugDynamicRange;
+    public float debugVocalPresence;
+    public float debugArrangementDensity;
+    public bool actualMaskingDetected;
+    public bool mixCollisionTriggered;
+    public string mixCollisionTriggerReason;
     public LyricPerception lyric = new LyricPerception();
     public VocalPerception vocal = new VocalPerception();
     public MusicPerception music = new MusicPerception();
@@ -556,6 +571,26 @@ public static class AudiencePerceptionPolicy
             ? Math.Max(1, input.audibleBeatElementCount) : 0;
         var hasMultipleAudibleElements = hasAudibleVocal && hasBeat ||
                                          audibleBeatElements >= 2;
+        var audibleLayerCount = audibleBeatElements +
+                                (hasAudibleVocal ? 1 : 0);
+        var compressionHighAndDynamicRangeLow = input.compression >= 82f &&
+                                                input.dynamicRange <= 28f;
+        var arrangementDensityHigh = input.arrangementDensity >= 78f;
+        var crowdedByMasking = input.actualMaskingDetected;
+        var crowdedByArrangement = audibleLayerCount >= 3 &&
+                                   arrangementDensityHigh;
+        var crowdedByCompression = audibleLayerCount >= 3 &&
+                                   compressionHighAndDynamicRangeLow;
+        var mixCollisionTriggered = hasMultipleAudibleElements &&
+            (crowdedByMasking || crowdedByArrangement ||
+             crowdedByCompression);
+        var mixCollisionTriggerReason = !mixCollisionTriggered
+            ? "Not triggered: requires multiple audible layers plus masking, dense arrangement, or high compression with low dynamic range."
+            : crowdedByMasking
+                ? "Triggered because ActualMaskingDetected = true AND HasMultipleAudibleLayers = true"
+                : crowdedByArrangement
+                    ? $"Triggered because ArrangementDensity >= 78 ({input.arrangementDensity:0.0}) AND AudibleLayerCount >= 3 ({audibleLayerCount})"
+                    : $"Triggered because Compression >= 82 ({input.compression:0.0}) AND DynamicRange <= 28 ({input.dynamicRange:0.0}) AND AudibleLayerCount >= 3 ({audibleLayerCount})";
 
         if (input.presenceEvidenceProvided && !hasAudibleVocal)
         {
@@ -608,11 +643,12 @@ public static class AudiencePerceptionPolicy
                 : "低频冲得太靠前，人声得从里面硬挤出来。",
             hasAudibleVocal && hasBeat && input.bass >= 72f &&
             input.vocalPresence >= MinimumAudibleVocalPresence &&
-            input.vocalPresence <= 55f);
+            input.vocalPresence <= 55f,
+            $"Triggered because Bass >= 72 ({input.bass:0.0}) AND VocalPresence <= 55 ({input.vocalPresence:0.0}) AND audible vocal/beat are confirmed");
         Add(candidates, AudienceTraitId.HeavyBass, Extreme(input.bass),
             ReleaseAudienceCommentPurpose.BeatReaction,
             input.english ? "The low end is the first thing the room notices."
-                : "低频一进来就先把整间屋子占了。",
+                : "低频一进来，重量最先被听见。",
             hasBeat && input.bass >= 76f);
         Add(candidates, AudienceTraitId.ComplexFlow, Extreme(input.flow),
             ReleaseAudienceCommentPurpose.VocalReaction,
@@ -631,15 +667,26 @@ public static class AudiencePerceptionPolicy
             hasAudibleVocal && input.pitchVariation >= 78f);
         Add(candidates, AudienceTraitId.OvercompressedMix,
             Extreme(input.compression), ReleaseAudienceCommentPurpose.MixReaction,
-            input.english ? "Everything feels pushed to the front with almost no room to breathe."
-                : "所有声音都被推到脸前，几乎没有喘气空间。",
-            hasMultipleAudibleElements && input.compression >= 78f);
+            input.english ? "The level stays pinned and the dynamics barely open up."
+                : "整体电平一直顶着，强弱动态几乎没有打开。",
+            hasMultipleAudibleElements && input.compression >= 78f,
+            $"Compression >= 78 ({input.compression:0.0}); describes flattened dynamics, not layer collision");
         Add(candidates, AudienceTraitId.ChaoticMix, Extreme(input.chaos),
             input.memeViral ? ReleaseAudienceCommentPurpose.Meme
                 : ReleaseAudienceCommentPurpose.MixReaction,
-            input.english ? "Several sounds collide, and the accident is oddly hard to ignore."
-                : "几层声音撞在一起，这场事故却让人很难忽略。",
-            hasMultipleAudibleElements && input.chaos >= 68f);
+            input.english ? "The relationship between sounds keeps changing before it can settle."
+                : "声音之间的关系一直在变，还没稳定就又换了方向。",
+            hasMultipleAudibleElements && input.chaos >= 68f,
+            $"Chaos >= 68 ({input.chaos:0.0}); describes unstable relationships, not masking");
+        Add(candidates, AudienceTraitId.CrowdedMix,
+            Math.Max(input.arrangementDensity,
+                Math.Max(input.compression - input.dynamicRange,
+                    input.actualMaskingDetected ? 92f : 0f)),
+            ReleaseAudienceCommentPurpose.MixReaction,
+            input.english
+                ? "Multiple audible layers compete for the same space."
+                : "多个可听声部确实在争抢同一块空间。",
+            mixCollisionTriggered, mixCollisionTriggerReason);
         Add(candidates, AudienceTraitId.Catchy, Extreme(input.catchy),
             input.memeViral ? ReleaseAudienceCommentPurpose.Meme
                 : ReleaseAudienceCommentPurpose.HookReaction,
@@ -670,6 +717,16 @@ public static class AudiencePerceptionPolicy
         perception.hasBeat = hasBeat;
         perception.audibleBeatElementCount = audibleBeatElements;
         perception.hasMultipleAudibleElements = hasMultipleAudibleElements;
+        perception.audibleLayerCount = audibleLayerCount;
+        perception.debugBass = input.bass;
+        perception.debugCompression = input.compression;
+        perception.debugChaos = input.chaos;
+        perception.debugDynamicRange = input.dynamicRange;
+        perception.debugVocalPresence = input.vocalPresence;
+        perception.debugArrangementDensity = input.arrangementDensity;
+        perception.actualMaskingDetected = input.actualMaskingDetected;
+        perception.mixCollisionTriggered = mixCollisionTriggered;
+        perception.mixCollisionTriggerReason = mixCollisionTriggerReason;
         perception.traits.AddRange(candidates
             .OrderByDescending(trait => trait.salience)
             .ThenBy(trait => trait.id)
@@ -789,10 +846,17 @@ public static class AudiencePerceptionPolicy
                     "unusual_song", "unusual" };
                 break;
             case AudienceTraitId.OvercompressedMix:
+                tags = new[] { "mix_bad", "mix_low", "mix_problem", "weird_gene",
+                    "compression_high", "dynamic_range_low" };
+                break;
             case AudienceTraitId.ChaoticMix:
                 tags = new[] { "mix_bad", "mix_low", "mix_problem", "weird_gene",
                     "weirdness_high", "unusual", "unusual_song", "experimental_high",
-                    "experimental" };
+                    "experimental", "chaos_high" };
+                break;
+            case AudienceTraitId.CrowdedMix:
+                tags = new[] { "mix_bad", "mix_low", "mix_problem",
+                    "mix_collision", "crowded_mix", "layer_masking" };
                 break;
             case AudienceTraitId.Catchy:
                 tags = new[] { "hook_high", "hook_catchy", "catchy", "catchy_voice" };
@@ -927,7 +991,9 @@ public static class AudiencePerceptionPolicy
             case AudienceTraitId.DistinctiveSample: return AudienceReactionType.Surprised;
             case AudienceTraitId.VocalBuriedByBass:
             case AudienceTraitId.LooseFlow:
-            case AudienceTraitId.OvercompressedMix: return AudienceReactionType.Critical;
+            case AudienceTraitId.OvercompressedMix:
+            case AudienceTraitId.CrowdedMix:
+                return AudienceReactionType.Critical;
             case AudienceTraitId.StrangeVocal: return AudienceReactionType.Curious;
             case AudienceTraitId.ChaoticMix:
                 return memeViral ? AudienceReactionType.Laughing : AudienceReactionType.Confused;
@@ -949,6 +1015,7 @@ public static class AudiencePerceptionPolicy
             case AudienceTraitId.StrangeVocal: return "vocal.pitch_variation";
             case AudienceTraitId.OvercompressedMix: return "mix.compression";
             case AudienceTraitId.ChaoticMix: return "mix.chaos";
+            case AudienceTraitId.CrowdedMix: return "mix.collision";
             case AudienceTraitId.Catchy: return "hook.catchy";
             case AudienceTraitId.StrongStory: return "lyrics.story.punchline";
             case AudienceTraitId.DistinctiveSample: return "beat.sample.sound_design";
@@ -966,14 +1033,16 @@ public static class AudiencePerceptionPolicy
             "低频盖住人声", "Flow变化很多", "Flow一直差半步", "奇怪人声音色",
             "混音压得没有呼吸", "混音拥挤又失控", "有一段特别洗脑", "律动先让身体动了",
             "唱词留下具体画面", "开头Sample很抢耳", "人声几乎没听见",
-            "编排中间很空", "基本只剩伴奏", "几乎没有可听内容" };
+            "编排中间很空", "基本只剩伴奏", "几乎没有可听内容",
+            "多个声部争抢空间" };
         var en = new[] { "emotion left exposed", "more feeling than story", "a repeating hook",
             "low end pushed forward", "bass masking the vocal", "restless complex flow",
             "flow landing beside the beat", "an unusual vocal shape", "a breathless compressed mix",
             "an unpredictable crowded mix", "one stubbornly catchy part", "an immediate physical groove",
             "writing with a concrete scene", "a sample that catches first",
             "a barely audible vocal", "a noticeably sparse arrangement",
-            "mostly backing track", "almost no audible content" };
+            "mostly backing track", "almost no audible content",
+            "multiple layers competing for space" };
         return (english ? en : zh)[(int)id];
     }
 
@@ -1011,7 +1080,8 @@ public static class AudiencePerceptionPolicy
 
     private static void Add(List<AudiencePerceivedTrait> target,
         AudienceTraitId id, float salience,
-        ReleaseAudienceCommentPurpose purpose, string text, bool active)
+        ReleaseAudienceCommentPurpose purpose, string text, bool active,
+        string triggerReason = "")
     {
         if (!active) return;
         target.Add(new AudiencePerceivedTrait
@@ -1019,7 +1089,8 @@ public static class AudiencePerceptionPolicy
             id = id,
             salience = Math.Max(0f, Math.Min(100f, salience)),
             purpose = purpose,
-            text = text
+            text = text,
+            triggerReason = triggerReason
         });
     }
 

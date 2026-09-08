@@ -40,6 +40,17 @@ public static class HyperVocalDebugExporter
         AssetDatabase.Refresh();
     }
 
+    [MenuItem("Tools/Show Me The Rap/Export Voice FX Texture Tests")]
+    public static void ExportTextureMacrosFromMenu()
+    {
+        var output = Path.Combine(Directory.GetCurrentDirectory(),
+            "exports/HyperVocal/TextureMacroTests");
+        var source = File.Exists(DefaultSource)
+            ? DefaultSource : LatestRecordedVocal();
+        Debug.Log(ExportTextureMacros(source, output, "C# minor"));
+        AssetDatabase.Refresh();
+    }
+
     [MenuItem("Tools/Show Me The Rap/Export Macrath Clean Child B Mix")]
     public static void ExportMacrathCleanChildBFromMenu()
     {
@@ -469,6 +480,120 @@ public static class HyperVocalDebugExporter
         }
     }
 
+    private static string ExportTextureMacros(string sourcePath,
+        string outputDirectory, string keyAndScale)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+            return "Voice FX texture export failed: source Vocal not found.";
+        var clip = WavAudioFile.Read(sourcePath, "Voice FX Texture Source");
+        if (clip == null)
+            return "Voice FX texture export failed: unreadable source WAV.";
+        try
+        {
+            var allSamples = WavAudioFile.CopySamples(clip);
+            var frames = Mathf.Min(clip.samples,
+                Mathf.RoundToInt(10f * clip.frequency));
+            var source = new float[frames * clip.channels];
+            Array.Copy(allSamples, source, source.Length);
+            var analysisClip = AudioClip.Create("Voice FX Texture Analysis",
+                frames, clip.channels, clip.frequency, false);
+            analysisClip.SetData(source, 0);
+            var analysis = VocalPitchAnalyzer.Analyze(analysisClip,
+                new VocalAnalysisSettings
+                {
+                    detectionThreshold = .012f,
+                    pitchFrameSizeSamples = 2048,
+                    pitchHopSizeSamples = 256,
+                    pitchSamplesPerRegion = 16,
+                    maximumPitchPointsPerRegion = 4096,
+                    minimumPitchConfidence = .68f,
+                    yinThreshold = .18f,
+                    minPitchHz = 70f,
+                    maxPitchHz = 800f
+                });
+            UnityEngine.Object.DestroyImmediate(analysisClip);
+
+            Directory.CreateDirectory(outputDirectory);
+            var tests = new (string suffix, float texture)[]
+            {
+                ("0", 0f), ("25", .25f), ("50", .50f),
+                ("70", .70f), ("100", 1f)
+            };
+            var manifest = new StringBuilder();
+            manifest.AppendLine("Voice FX Texture Macro Diagnostics");
+            manifest.AppendLine($"Source: {sourcePath}");
+            manifest.AppendLine("Correction Macro: 65");
+            manifest.AppendLine("Space Macro: 70");
+            manifest.AppendLine("Only Texture Macro changes between files.");
+            manifest.AppendLine("Grit noise is deterministic, band-limited, and multiplied by the vocal envelope.");
+            manifest.AppendLine();
+            float[] cleanTextureReference = null;
+            float[] cleanReferenceEnvelope = null;
+            foreach (var test in tests)
+            {
+                var samples = (float[])source.Clone();
+                var effect = new HyperVocalEffect(clip.frequency,
+                    clip.channels, samples.Length);
+                effect.SetTuning(keyAndScale);
+                effect.SetPitchAnalysis(analysis);
+                effect.SetMacroControls(.65f, test.texture, .70f);
+                effect.Reset();
+                effect.ProcessAudio(samples);
+                if (cleanTextureReference == null)
+                {
+                    cleanTextureReference = (float[])samples.Clone();
+                    cleanReferenceEnvelope = BuildEnvelope(
+                        cleanTextureReference, clip.channels, clip.frequency);
+                }
+                var peak = 0f;
+                var energy = 0d;
+                var textureDeltaEnergy = 0d;
+                var activeDeltaEnergy = 0d;
+                var activeDeltaCount = 0;
+                var highBandActivity = 0d;
+                var quietDeltaPeak = 0f;
+                for (var index = 0; index < samples.Length; index++)
+                {
+                    peak = Mathf.Max(peak, Mathf.Abs(samples[index]));
+                    energy += samples[index] * samples[index];
+                    var textureDelta = samples[index] -
+                                       cleanTextureReference[index];
+                    textureDeltaEnergy += textureDelta * textureDelta;
+                    var referenceLevel = cleanReferenceEnvelope[
+                        index / clip.channels];
+                    if (referenceLevel > .02f)
+                    {
+                        activeDeltaEnergy += textureDelta * textureDelta;
+                        activeDeltaCount++;
+                    }
+                    else if (referenceLevel < .0005f)
+                        quietDeltaPeak = Mathf.Max(quietDeltaPeak,
+                            Mathf.Abs(textureDelta));
+                    if (index >= clip.channels)
+                        highBandActivity += Mathf.Abs(samples[index] -
+                            samples[index - clip.channels]);
+                }
+                var fileName = $"voicefx_texture_{test.suffix}.wav";
+                WavAudioFile.WriteSamples(samples, clip.channels,
+                    clip.frequency, Path.Combine(outputDirectory, fileName));
+                manifest.AppendLine($"{fileName}: peak={peak:F6}, " +
+                    $"rms={Math.Sqrt(energy / samples.Length):F6}, " +
+                    $"textureDeltaRms={Math.Sqrt(textureDeltaEnergy / samples.Length):F6}, " +
+                    $"activeTextureDeltaRms={Math.Sqrt(activeDeltaEnergy / Mathf.Max(1, activeDeltaCount)):F6}, " +
+                    $"adjacentActivity={highBandActivity / samples.Length:F6}, " +
+                    $"quietReferenceDeltaPeak={quietDeltaPeak:F6}");
+            }
+            File.WriteAllText(Path.Combine(outputDirectory,
+                "voicefx_texture_manifest.txt"), manifest.ToString());
+            return "Exported five Voice FX texture tests to " +
+                   outputDirectory;
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(clip);
+        }
+    }
+
     private static string LatestRecordedVocal()
     {
         var library = Path.Combine(Application.persistentDataPath,
@@ -477,5 +602,26 @@ public static class HyperVocalDebugExporter
             ? Directory.GetFiles(library, "vocal_*.wav")
                 .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()
             : null;
+    }
+
+    private static float[] BuildEnvelope(float[] samples, int channels,
+        int sampleRate)
+    {
+        var frames = samples.Length / channels;
+        var result = new float[frames];
+        var attack = 1f - Mathf.Exp(-1f / (.003f * sampleRate));
+        var release = 1f - Mathf.Exp(-1f / (.080f * sampleRate));
+        var envelope = 0f;
+        for (var frame = 0; frame < frames; frame++)
+        {
+            var level = 0f;
+            for (var channel = 0; channel < channels; channel++)
+                level = Mathf.Max(level, Mathf.Abs(
+                    samples[frame * channels + channel]));
+            envelope += (level - envelope) *
+                        (level > envelope ? attack : release);
+            result[frame] = envelope;
+        }
+        return result;
     }
 }

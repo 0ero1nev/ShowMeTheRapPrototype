@@ -7,6 +7,7 @@ using Object = UnityEngine.Object;
 public sealed class SfxSamplerDesktopTests
 {
     private const BindingFlags Private = BindingFlags.Instance |
+                                         BindingFlags.Static |
                                          BindingFlags.NonPublic;
     private GameObject host;
     private ShowMeTheRapDemo demo;
@@ -54,16 +55,26 @@ public sealed class SfxSamplerDesktopTests
     }
 
     [Test]
-    public void DesktopDeviceCanBeDraggedAndStaysInsideRoomBounds()
+    public void DesktopDeviceUsesLockedFeatPosition()
     {
-        Set("sfxSamplerDeviceDragStartSource", new Vector2(20f, 20f));
-        Set("sfxSamplerDeviceDragStartPosition", new Vector2(820f, 540f));
+        Set("sfxSamplerDevicePositionCustomized", true);
+        Set("sfxSamplerDeviceSourcePosition", new Vector2(20f, 20f));
 
-        Call("MoveSfxSamplerStudioDevice", new Vector2(900f, 900f));
+        var rect = (Rect)Call("SfxSamplerStudioSourceRect");
 
-        Assert.IsTrue((bool)Get("sfxSamplerDevicePositionCustomized"));
-        Assert.IsTrue((bool)Get("sfxSamplerDeviceDragMoved"));
-        Assert.AreEqual(new Vector2(1064f, 680f),
+        Assert.AreEqual(new Rect(1010f, 521f, 116f, 80f), rect);
+    }
+
+    [Test]
+    public void StartingFeatRefreshesSamplerToLockedPosition()
+    {
+        Set("sfxSamplerDevicePositionCustomized", true);
+        Set("sfxSamplerDeviceSourcePosition", new Vector2(20f, 20f));
+
+        Call("StartProducerFeatVerse");
+
+        Assert.IsFalse((bool)Get("sfxSamplerDevicePositionCustomized"));
+        Assert.AreEqual(new Vector2(1010f, 521f),
             (Vector2)Get("sfxSamplerDeviceSourcePosition"));
     }
 
@@ -157,6 +168,20 @@ public sealed class SfxSamplerDesktopTests
     }
 
     [Test]
+    public void ArcadeNotificationNameDoesNotMatchCatInsideNotification()
+    {
+        var arcade = File("arcade", MusicFileType.SFX,
+            PulseClip("Arcade", 200, .4f));
+        arcade.displayName = "Arcade Glitch Notification.wav";
+        var cat = File("cat", MusicFileType.SFX,
+            PulseClip("Cat", 200, .4f));
+        cat.displayName = "Cat Meow One-shot.wav";
+
+        Assert.AreEqual("GLITCH", Call("SfxSamplerFriendlyName", arcade));
+        Assert.AreEqual("CAT MEOW", Call("SfxSamplerFriendlyName", cat));
+    }
+
+    [Test]
     public void SelectingSongFromListClearsPendingArrangement()
     {
         var first = File("first", MusicFileType.FullMix,
@@ -193,6 +218,25 @@ public sealed class SfxSamplerDesktopTests
         Call("SelectSfxSamplerSong", song);
 
         CollectionAssert.AreEqual(new[] { "gun" }, tracks);
+    }
+
+    [Test]
+    public void ClickingSongLibraryItemSelectsAndStartsItsPreview()
+    {
+        var first = File("first", MusicFileType.FullMix,
+            SilentClip("First", 8000));
+        var second = File("second", MusicFileType.FullMix,
+            SilentClip("Second", 12000));
+        Library().Add(first);
+        Library().Add(second);
+        Set("sfxSamplerSelectedSongId", first.id);
+
+        Call("SelectAndToggleSfxSamplerSong", second);
+
+        Assert.AreEqual(second.id, Get("sfxSamplerSelectedSongId"));
+        Assert.AreEqual(second.id, Get("sfxSamplerPreviewFileId"));
+        var source = (AudioSource)Get("sfxSamplerPreviewSource");
+        Assert.AreSame(second.clip, source.clip);
     }
 
     [Test]

@@ -45,7 +45,9 @@ public sealed class AlbumCoverRenderer : IDisposable
                 foreach (var layer in recipe.layers)
                 {
                     var isText = layer.category == "text";
-                    var texture = isText ? TextTexture(layer.text) : AssetTexture(layer.assetId);
+                    var texture = isText
+                        ? TextTexture(layer.text, layer.fontPreset)
+                        : AssetTexture(layer.assetId);
                     try { Draw(texture, layer, recipe.size, isText); }
                     finally { if (isText) Destroy(texture); }
                 }
@@ -68,11 +70,12 @@ public sealed class AlbumCoverRenderer : IDisposable
         var entry = catalog.assets.Find(a => a.id == id);
         if (entry == null) throw new InvalidOperationException("Unknown cover asset: " + id);
         var atlas = Resources.Load<Texture2D>(entry.resource);
-        if (atlas == null || !atlas.isReadable || entry.x + entry.width > atlas.width || entry.y + entry.height > atlas.height)
-            throw new InvalidOperationException("Missing, unreadable or invalid cover atlas: " + entry.resource + " / " + id);
+        if (atlas == null || entry.x + entry.width > atlas.width ||
+            entry.y + entry.height > atlas.height)
+            throw new InvalidOperationException("Missing or invalid cover atlas: " + entry.resource + " / " + id);
         if (!atlasPixels.TryGetValue(entry.resource, out var all))
         {
-            all = atlas.GetPixels32();
+            all = ReadTexturePixels(atlas);
             atlasPixels[entry.resource] = all;
         }
         var pixels = new Color32[entry.width * entry.height];
@@ -86,6 +89,32 @@ public sealed class AlbumCoverRenderer : IDisposable
         texture.Apply(false, false);
         sprites[id] = texture;
         return texture;
+    }
+
+    private static Color32[] ReadTexturePixels(Texture2D source)
+    {
+        if (source.isReadable) return source.GetPixels32();
+        var previous = RenderTexture.active;
+        var target = RenderTexture.GetTemporary(source.width, source.height,
+            0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        Texture2D copy = null;
+        try
+        {
+            Graphics.Blit(source, target);
+            RenderTexture.active = target;
+            copy = new Texture2D(source.width, source.height,
+                TextureFormat.RGBA32, false, false);
+            copy.ReadPixels(new Rect(0, 0, source.width, source.height),
+                0, 0);
+            copy.Apply(false, false);
+            return copy.GetPixels32();
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            if (copy != null) Destroy(copy);
+        }
     }
 
     // Flood only from the cell edges: enclosed black silhouettes stay opaque.
@@ -143,12 +172,17 @@ public sealed class AlbumCoverRenderer : IDisposable
         GL.TexCoord2(u, v); GL.Vertex3(center.x + x * cos - y * sin, center.y + x * sin + y * cos, 0);
     }
 
-    private Texture2D TextTexture(string value)
+    private Texture2D TextTexture(string value, string preset)
     {
         value = (value ?? "UNTITLED").ToUpperInvariant();
         var columns = Math.Min(18, Math.Max(1, value.Length));
         var lines = (value.Length + columns - 1) / columns;
-        var width = columns * 6 + 2; var height = Math.Max(1, lines) * 9 + 2;
+        var industrial = preset == "industrial" || preset == "gothic";
+        var spacing = industrial ? 12 : preset == "handwritten" ? 8 :
+            preset == "typewriter" || preset == "bold" ? 7 : 6;
+        var lineHeight = industrial ? 18 : 9;
+        var width = columns * spacing + 6;
+        var height = Math.Max(1, lines) * lineHeight + 6;
         var pixels = new Color32[width * height];
         for (var i = 0; i < value.Length; i++)
         {
@@ -157,15 +191,57 @@ public sealed class AlbumCoverRenderer : IDisposable
             for (var x = 0; x < 5; x++)
             {
                 if (rows[y][x] != '1') continue;
-                var px = i % columns * 6 + x + 1;
-                var py = height - 2 - (i / columns * 9 + y);
-                pixels[(py - 1) * width + px + 1] = new Color32(0, 0, 0, 220);
-                pixels[py * width + px] = new Color32(255, 255, 255, 255);
+                if (industrial)
+                {
+                    var px = i % columns * spacing + x * 2 + 4;
+                    var py = height - 4 -
+                             (i / columns * lineHeight + y * 2);
+                    SetTextPixel(pixels, width, height, px, py);
+                    SetTextPixel(pixels, width, height, px + 1, py);
+                    SetTextPixel(pixels, width, height, px, py - 1);
+                    SetTextPixel(pixels, width, height, px + 1, py - 1);
+
+                    // Small slab terminals keep the face sharp without the
+                    // unreadable all-over thickening of the old preset.
+                    var terminal = y == 0 && rows[1][x] == '1' ||
+                                   y == 6 && rows[5][x] == '1';
+                    if (terminal)
+                    {
+                        SetTextPixel(pixels, width, height, px - 1, py);
+                        SetTextPixel(pixels, width, height, px + 2, py);
+                    }
+
+                    // One deterministic chipped corner per occasional stem
+                    // gives album titles a lightly printed, underground feel.
+                    if ((i * 13 + x * 7 + y * 5) % 23 == 0)
+                        pixels[py * width + px + 1] = default;
+                    continue;
+                }
+
+                var shear = preset == "handwritten" ? (6 - y) / 3 : 0;
+                var normalX = i % columns * spacing + x + 3 + shear;
+                var normalY = height - 4 -
+                              (i / columns * lineHeight + y);
+                SetTextPixel(pixels, width, height,
+                    normalX + 1, normalY - 1,
+                    new Color32(0, 0, 0, 220));
+                SetTextPixel(pixels, width, height, normalX, normalY);
+                if (preset == "bold")
+                    SetTextPixel(pixels, width, height,
+                        normalX + 1, normalY);
             }
         }
         var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
             { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         texture.SetPixels32(pixels); texture.Apply(); return texture;
+    }
+
+    private static void SetTextPixel(Color32[] pixels, int width, int height,
+        int x, int y, Color32? color = null)
+    {
+        if (x < 0 || x >= width || y < 0 || y >= height) return;
+        pixels[y * width + x] = color ??
+            new Color32(255, 255, 255, 255);
     }
 
     public static void ApplyEffects(Texture2D texture, AlbumCoverData recipe, AlbumCoverPalette palette)

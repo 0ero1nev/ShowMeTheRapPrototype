@@ -15,7 +15,9 @@ public enum DiscussionTopicKind
     Groove,
     SampleMoment,
     Emotion,
-    MissingVocal
+    MissingVocal,
+    OverCompressed,
+    Chaos
 }
 
 public enum DiscussionStance
@@ -47,6 +49,8 @@ public enum ReactionType
 public enum ReleaseCommentSourceType
 {
     SpecialEvent,
+    GradeOverlay,
+    ListenerReaction,
     DiscussionSkeleton,
     DiscussionAI,
     DiscussionFallback,
@@ -55,6 +59,17 @@ public enum ReleaseCommentSourceType
 
 public static class FreeListenerReactionPolicy
 {
+    [Serializable]
+    public sealed class Entry
+    {
+        public string id;
+        public GradeCommentSentiment sentiment;
+        public float cWeight;
+        public float dWeight;
+        public string zh;
+        public string en;
+    }
+
     private static readonly string[] Chinese =
     {
         "本来想划走 又听完了", "我又放了一遍",
@@ -79,12 +94,48 @@ public static class FreeListenerReactionPolicy
         "why is this getting better every listen"
     };
 
+    private static readonly Entry[] GradeAware =
+    {
+        new Entry { id = "free_grade_01", sentiment = GradeCommentSentiment.Positive, cWeight = .5f, dWeight = .1f, zh = "这首我会再放一次", en = "yeah I am replaying this" },
+        new Entry { id = "free_grade_02", sentiment = GradeCommentSentiment.Neutral, cWeight = 1f, dWeight = .8f, zh = "听完了 还在想", en = "still deciding on this one" },
+        new Entry { id = "free_grade_03", sentiment = GradeCommentSentiment.Negative, cWeight = 1.2f, dWeight = 1.8f, zh = "这版不太行", en = "yeah not for me" },
+        new Entry { id = "free_grade_04", sentiment = GradeCommentSentiment.Confused, cWeight = 1f, dWeight = 1.5f, zh = "我刚才到底听了什么", en = "what did I just listen to" },
+        new Entry { id = "free_grade_05", sentiment = GradeCommentSentiment.ReluctantPositive, cWeight = 1f, dWeight = .8f, zh = "挺糙的 但我又回来了", en = "this is rough but I came back" },
+        new Entry { id = "free_grade_06", sentiment = GradeCommentSentiment.Negative, cWeight = 1.1f, dWeight = 1.7f, zh = "努力听完了", en = "I tried to finish it" },
+        new Entry { id = "free_grade_07", sentiment = GradeCommentSentiment.Confused, cWeight = .8f, dWeight = 1.4f, zh = "这首把我听迷路了", en = "this one lost me" },
+        new Entry { id = "free_grade_08", sentiment = GradeCommentSentiment.ReluctantPositive, cWeight = 1f, dWeight = .7f, zh = "问题很多 但有一下我记住了", en = "a mess but one part stayed with me" },
+        new Entry { id = "free_grade_09", sentiment = GradeCommentSentiment.Neutral, cWeight = 1f, dWeight = .7f, zh = "先放这 晚点再判断", en = "leaving this here before I decide" },
+        new Entry { id = "free_grade_10", sentiment = GradeCommentSentiment.Negative, cWeight = 1.2f, dWeight = 1.9f, zh = "不会点第二次了", en = "not clicking that twice" }
+    };
+
     public static string Pick(bool english, int seed, out string templateId)
     {
         var pool = english ? English : Chinese;
         var index = (seed & int.MaxValue) % pool.Length;
         templateId = $"free_listener_{index + 1:00}";
         return pool[index];
+    }
+
+    public static string Pick(bool english, int seed, string grade,
+        GradeCommentSentiment desired, out string templateId,
+        out GradeCommentSentiment selectedSentiment)
+    {
+        grade = string.IsNullOrWhiteSpace(grade)
+            ? "" : grade.Trim().ToUpperInvariant();
+        var matching = GradeAware.Where(item => item.sentiment == desired &&
+            (grade == "D" ? item.dWeight : item.cWeight) > 0f).ToList();
+        if (matching.Count == 0) matching = GradeAware.ToList();
+        var weighted = new List<Entry>();
+        foreach (var entry in matching)
+        {
+            var weight = grade == "D" ? entry.dWeight : entry.cWeight;
+            var copies = Math.Max(1, (int)Math.Round(weight * 10f));
+            for (var index = 0; index < copies; index++) weighted.Add(entry);
+        }
+        var selected = weighted[(seed & int.MaxValue) % weighted.Count];
+        templateId = selected.id;
+        selectedSentiment = selected.sentiment;
+        return english ? selected.en : selected.zh;
     }
 }
 
@@ -95,6 +146,14 @@ public sealed class HumanObservation
     public string topicId;
     public string observation;
     public float confidence;
+    public PerceptionFact fact;
+    public PerceptionFactKind factKind;
+    public ListenerWordingLevel wordingLevel;
+    public bool canUseQuestionPrefix;
+    public bool canUseReplayPrefix;
+    public bool canUseAgreementPrefix;
+    public bool canUseMetaphor;
+    public float weight;
 }
 
 [Serializable]
@@ -114,6 +173,7 @@ public sealed class ReleaseCommentTrace
     public string subject;
     public string evidence;
     public string context;
+    public string triggerReason;
     public string perspective;
     public string reactionType;
     public string identity;
@@ -142,6 +202,19 @@ public sealed class ReleaseCommentTrace
     public bool fallbackUsed;
     public string fallbackSource;
     public string fallbackReason;
+    public string gradePoolId;
+    public string gradeSentiment;
+    public string gradeTopicCompatibility;
+    public bool gradeFactValidation;
+    public string factKind;
+    public string wordingLevel;
+    public string observationEntryId;
+    public string technicalityValidation;
+    public string reactionTag;
+    public string reactionPoolId;
+    public string reactionFamily;
+    public float reactionWeight;
+    public bool contrarianReaction;
     public string finalText;
 }
 
@@ -162,6 +235,7 @@ public sealed class DiscussionTopic
     public string subject;
     public string evidence;
     public string context;
+    public string triggerReason;
     public string detail;
     public string interpretation;
     // Expression material belongs to the topic/skeleton layer. A
@@ -176,6 +250,7 @@ public sealed class DiscussionTopic
     public AudienceReactionType reaction;
     public AudienceMemorableMoment memorableMoment;
     public List<DiscussionStance> perspectives = new List<DiscussionStance>();
+    public List<PerceptionFact> perceptionFacts = new List<PerceptionFact>();
     public List<HumanObservation> observations = new List<HumanObservation>();
 }
 
@@ -210,9 +285,24 @@ public sealed class CommentReaction
     public ReleaseAudienceLengthBand lengthBand;
     public bool casualAside;
     public bool freeListenerReaction;
+    public bool gradeOverlay;
+    public bool hasPlannedGradeSentiment;
+    public GradeCommentSentiment gradeSentiment;
+    public GradeCommentEntry gradeComment;
+    public string gradeTopicCompatibility;
+    public bool gradeFactValidation;
+    public bool signatureRoast;
     public bool metaphorAllowed;
     public HumanObservation observation;
     public EnglishInternetVoicePlan englishVoice;
+    public bool listenerReaction;
+    public ListenerReactionTag listenerReactionTag;
+    public string reactionPoolId;
+    public string reactionFamily;
+    public float reactionWeight;
+    public bool contrarianReaction;
+    public bool lowInformationReaction;
+    public bool technicalReaction;
 }
 
 /// <summary>
@@ -313,6 +403,11 @@ public static class DiscussionTopicPolicy
         var allocation = Allocate(count, topics.Count);
         var allocations = allocation.topicCounts;
         var observationCursors = new Dictionary<DiscussionTopic, int>();
+        var usedNaturalObservationIds = new HashSet<string>(
+            StringComparer.OrdinalIgnoreCase);
+        var questionStyleCount = 0;
+        var questionStyleLimit = ReleaseListenerWordingPolicy
+            .QuestionStyleLimit(count);
         for (var topicIndex = 0; topicIndex < allocations.Length; topicIndex++)
         {
             var topic = topics[topicIndex];
@@ -322,7 +417,10 @@ public static class DiscussionTopicPolicy
                 // Perspective is sampled, not covered. Repetition is allowed,
                 // and a topic never gets more than one professional analysis.
                 var stance = PickPerspective(topic,
-                    seed + topicIndex * 41 + index * 13, analyticalUsed);
+                    seed + topicIndex * 41 + index * 13, analyticalUsed,
+                    questionStyleCount < questionStyleLimit);
+                if (stance == DiscussionStance.Questions)
+                    questionStyleCount++;
                 var reactionType = ReactionFor(topic, stance, false);
                 if (reactionType == ReactionType.Analytical)
                     analyticalUsed = true;
@@ -330,6 +428,20 @@ public static class DiscussionTopicPolicy
                 var metaphorAllowed = index ==
                     ((seed + topicIndex * 11 & int.MaxValue) %
                      Math.Max(1, allocations[topicIndex]));
+                var observation = topic.kind ==
+                                  DiscussionTopicKind.OverCompressed
+                    ? ReleaseListenerWordingPolicy.PickObservation(
+                        topic.perceptionFacts,
+                        ReleaseListenerWordingPolicy.WordingLevelFor(identity),
+                        stance, profile?.english ?? false,
+                        seed + topicIndex * 71 + index * 29,
+                        usedNaturalObservationIds)
+                    : TakeNextObservation(topic, observationCursors, seed,
+                        topicIndex, profile?.english ?? false,
+                        metaphorAllowed);
+                if (observation != null && topic.kind ==
+                    DiscussionTopicKind.OverCompressed)
+                    usedNaturalObservationIds.Add(observation.id);
                 result.Add(new CommentReaction
                 {
                     topicId = topic.id,
@@ -343,16 +455,18 @@ public static class DiscussionTopicPolicy
                     lengthBand = LengthFor(stance),
                     casualAside = false,
                     metaphorAllowed = metaphorAllowed,
-                    observation = TakeNextObservation(topic,
-                        observationCursors, seed, topicIndex,
-                        profile?.english ?? false,
-                        metaphorAllowed)
+                    observation = observation
                 });
             }
         }
         for (var index = 0; index < allocation.freeListenerCount; index++)
         {
             var stance = FreeListenerPerspective(seed + index * 29);
+            if (stance == DiscussionStance.Questions &&
+                questionStyleCount >= questionStyleLimit)
+                stance = DiscussionStance.Resonates;
+            if (stance == DiscussionStance.Questions)
+                questionStyleCount++;
             var reactionType = ReactionFor(null, stance, true);
             result.Add(new CommentReaction
             {
@@ -410,7 +524,7 @@ public static class DiscussionTopicPolicy
     }
 
     private static DiscussionStance PickPerspective(DiscussionTopic topic,
-        int seed, bool analyticalUsed)
+        int seed, bool analyticalUsed, bool questionAllowed = true)
     {
         var available = topic?.perspectives ?? new List<DiscussionStance>();
         if (available.Count == 0) return analyticalUsed
@@ -428,12 +542,22 @@ public static class DiscussionTopicPolicy
             DiscussionStance.Defends,
             DiscussionStance.Interprets,
             DiscussionStance.NoticesDelivery
-        }.Where(available.Contains).Where(stance => !analyticalUsed ||
-            ReactionFor(topic, stance, false) != ReactionType.Analytical).ToList();
+        }.Where(available.Contains)
+            .Where(stance => questionAllowed ||
+                             stance != DiscussionStance.Questions)
+            .Where(stance => !analyticalUsed ||
+                ReactionFor(topic, stance, false) != ReactionType.Analytical)
+            .ToList();
         if (weighted.Count == 0)
-            weighted = available.Where(stance => !analyticalUsed ||
-                ReactionFor(topic, stance, false) != ReactionType.Analytical).ToList();
-        if (weighted.Count == 0) weighted.Add(DiscussionStance.Questions);
+            weighted = available
+                .Where(stance => questionAllowed ||
+                                 stance != DiscussionStance.Questions)
+                .Where(stance => !analyticalUsed ||
+                    ReactionFor(topic, stance, false) !=
+                    ReactionType.Analytical).ToList();
+        if (weighted.Count == 0)
+            weighted.Add(questionAllowed ? DiscussionStance.Questions :
+                DiscussionStance.Observes);
         return weighted[(seed & int.MaxValue) % weighted.Count];
     }
 
@@ -465,8 +589,7 @@ public static class DiscussionTopicPolicy
                 trait.id == AudienceTraitId.StrangeVocal ||
                 trait.id == AudienceTraitId.StrongStory;
             if (requiresVocal && !perception.hasAudibleVocal) return null;
-            if ((trait.id == AudienceTraitId.OvercompressedMix ||
-                 trait.id == AudienceTraitId.ChaoticMix) &&
+            if (trait.id == AudienceTraitId.CrowdedMix &&
                 !perception.hasMultipleAudibleElements)
                 return null;
             if (trait.id == AudienceTraitId.VocalBuriedByBass &&
@@ -479,6 +602,7 @@ public static class DiscussionTopicPolicy
             salience = trait.salience,
             evidence = trait.text,
             context = "",
+            triggerReason = trait.triggerReason ?? "",
             detail = trait.label,
             focusGene = trait.gene,
             reaction = trait.reaction,
@@ -506,10 +630,17 @@ public static class DiscussionTopicPolicy
                     DiscussionStance.Questions, DiscussionStance.Defends });
                 break;
             case AudienceTraitId.HeavyBass:
-            case AudienceTraitId.VocalBuriedByBass:
                 topic.kind = DiscussionTopicKind.BassImpact;
                 topic.subject = english ? "the low-end impact" : "低频压进来的感觉";
                 topic.perspectives.AddRange(new[] { DiscussionStance.Replays,
+                    DiscussionStance.Jokes, DiscussionStance.Disagrees,
+                    DiscussionStance.Observes, DiscussionStance.Defends });
+                break;
+            case AudienceTraitId.VocalBuriedByBass:
+                topic.kind = DiscussionTopicKind.MixCollision;
+                topic.subject = english ? "the low end masking the vocal"
+                    : "低频和人声争抢前景的位置";
+                topic.perspectives.AddRange(new[] { DiscussionStance.Questions,
                     DiscussionStance.Jokes, DiscussionStance.Disagrees,
                     DiscussionStance.Observes, DiscussionStance.Defends });
                 break;
@@ -528,7 +659,22 @@ public static class DiscussionTopicPolicy
                     DiscussionStance.Disagrees, DiscussionStance.Defends });
                 break;
             case AudienceTraitId.OvercompressedMix:
+                topic.kind = DiscussionTopicKind.OverCompressed;
+                topic.subject = english ? "the flattened dynamics"
+                    : "被压平的强弱动态";
+                topic.perspectives.AddRange(new[] { DiscussionStance.Questions,
+                    DiscussionStance.Disagrees, DiscussionStance.Observes,
+                    DiscussionStance.Defends });
+                break;
             case AudienceTraitId.ChaoticMix:
+                topic.kind = DiscussionTopicKind.Chaos;
+                topic.subject = english ? "the unstable sound relationships"
+                    : "一直变化的声音关系";
+                topic.perspectives.AddRange(new[] { DiscussionStance.Questions,
+                    DiscussionStance.Jokes, DiscussionStance.Disagrees,
+                    DiscussionStance.Observes, DiscussionStance.Defends });
+                break;
+            case AudienceTraitId.CrowdedMix:
                 topic.kind = DiscussionTopicKind.MixCollision;
                 topic.subject = !topic.hasAudibleVocal
                     ? english ? "instrumental layers overlapping"
@@ -603,8 +749,14 @@ public static class DiscussionTopicPolicy
         topic.availablePerspectives = topic.perspectives
             .Select(item => item.ToString().ToLowerInvariant())
             .Distinct().ToList();
-        topic.observations = BuildHumanObservations(topic,
-            perception != null && perception.english);
+        topic.perceptionFacts = ReleaseListenerWordingPolicy.FactsFor(topic);
+        // Migrated topics keep technical facts and listener wording separate.
+        // Their NaturalObservation is selected only after a listener identity
+        // and perspective are known.
+        topic.observations = topic.perceptionFacts.Count > 0
+            ? new List<HumanObservation>()
+            : BuildHumanObservations(topic,
+                perception != null && perception.english);
         return topic;
     }
 
@@ -878,6 +1030,32 @@ public static class DiscussionTopicPolicy
                 personal = english ? "the crowding should bother me but I kept listening"
                     : "明明这么挤 我还是没舍得划走";
                 break;
+            case DiscussionTopicKind.Chaos:
+                observations = english ? new[]
+                {
+                    "the sound relationships change before a pattern settles",
+                    "the section keeps switching what deserves attention",
+                    "one idea starts before the previous direction resolves",
+                    "the hierarchy changes from moment to moment",
+                    "the structure feels less predictable on replay"
+                } : new[]
+                {
+                    "声音关系还没稳定就又换了方向",
+                    "这一段一直在换谁该被注意",
+                    "上一个方向还没收住 下一个想法就开始了",
+                    "声音主次几乎每个瞬间都在变",
+                    "第二遍听结构还是很难预测"
+                };
+                counter = english
+                    ? "the instability is the part that gives it character"
+                    : "这种不稳定反而是它最有性格的地方";
+                metaphor = english
+                    ? "the arrangement keeps changing the map while it moves"
+                    : "编排像边走边改地图";
+                personal = english
+                    ? "I lost the structure but remembered the turn"
+                    : "结构跟丢了 但那次转向我记住了";
+                break;
             case DiscussionTopicKind.StrangeSound:
                 observations = english ? new[]
                 {
@@ -1100,6 +1278,7 @@ public static class DiscussionTopicPolicy
                      "第二遍才听出来", "第二遍才发现问题是",
                      "第二遍才发现", "第二遍才听出是",
                      "第二遍才听出", "第二遍才听清",
+                     "第二遍听",
                      "第二遍更容易听出", "第二遍更明显",
                      "第二遍更容易被",
                      "我反而觉得", "我觉得", "感觉", "是不是"
@@ -1215,6 +1394,20 @@ public static class DiscussionTopicPolicy
                     "有一层往后退一点 整段可能就会打开",
                     "耳机里几层声音贴得比外放更近"
                 };
+            case DiscussionTopicKind.Chaos:
+                return english ? new[]
+                {
+                    "the section changes direction before the first idea resolves",
+                    "attention jumps between sounds without a stable hierarchy",
+                    "the second half follows a different internal logic",
+                    "the transitions make the structure harder to predict"
+                } : new[]
+                {
+                    "第一个想法还没收住 整段就换了方向",
+                    "注意力在声音之间跳 主次一直没稳定",
+                    "后半段突然换了一套内部逻辑",
+                    "几次转场让结构越来越难预测"
+                };
             case DiscussionTopicKind.StrangeSound:
                 return english ? new[]
                 {
@@ -1292,6 +1485,8 @@ public static class DiscussionTopicPolicy
             case DiscussionTopicKind.Hook: return "repeated_hook";
             case DiscussionTopicKind.BassImpact: return "bass_impact";
             case DiscussionTopicKind.MixCollision: return "mix_collision";
+            case DiscussionTopicKind.OverCompressed: return "over_compressed";
+            case DiscussionTopicKind.Chaos: return "mix_chaos";
             case DiscussionTopicKind.StrangeSound: return "strange_sound";
             case DiscussionTopicKind.Groove: return "groove";
             case DiscussionTopicKind.SampleMoment: return "distinctive_sample";
@@ -1313,7 +1508,8 @@ public static class DiscussionTopicPolicy
             case DiscussionStance.Questions:
                 return topic != null &&
                        (topic.kind == DiscussionTopicKind.StrangeSound ||
-                        topic.kind == DiscussionTopicKind.MixCollision)
+                        topic.kind == DiscussionTopicKind.MixCollision ||
+                        topic.kind == DiscussionTopicKind.Chaos)
                     ? ReactionType.Confused : ReactionType.Curious;
             case DiscussionStance.Interprets:
             case DiscussionStance.NoticesDelivery:
@@ -1363,11 +1559,7 @@ public static class DiscussionTopicPolicy
         (first.kind == DiscussionTopicKind.LyricLine &&
          second.kind == DiscussionTopicKind.LyricMeaning ||
          first.kind == DiscussionTopicKind.LyricMeaning &&
-         second.kind == DiscussionTopicKind.LyricLine) ||
-        (first.kind == DiscussionTopicKind.BassImpact &&
-         second.kind == DiscussionTopicKind.MixCollision ||
-         first.kind == DiscussionTopicKind.MixCollision &&
-         second.kind == DiscussionTopicKind.BassImpact);
+         second.kind == DiscussionTopicKind.LyricLine);
 
     private static ListenerIdentityId IdentityFor(DiscussionTopic topic,
         DiscussionStance stance)
@@ -1386,7 +1578,9 @@ public static class DiscussionTopicPolicy
                 : ListenerIdentityId.LateNightListener;
         if (stance == DiscussionStance.Observes &&
             (topic.kind == DiscussionTopicKind.MixCollision ||
-             topic.kind == DiscussionTopicKind.BassImpact))
+             topic.kind == DiscussionTopicKind.BassImpact ||
+             topic.kind == DiscussionTopicKind.OverCompressed ||
+             topic.kind == DiscussionTopicKind.Chaos))
             return ListenerIdentityId.Producer;
         return stance == DiscussionStance.Replays
             ? ListenerIdentityId.HookLooper : ListenerIdentityId.RandomScroller;
@@ -1420,6 +1614,9 @@ public sealed class DiscussionCommentSkeleton
     public string en;
 }
 
+// LEGACY: ordinary release comments are generated by
+// ListenerReactionCommentPolicy. This renderer remains for compatibility with
+// existing tests, traces and previously serialized data.
 public static class DiscussionCommentSkeletonPolicy
 {
     public static List<DiscussionCommentSkeleton> Parse(string csv)

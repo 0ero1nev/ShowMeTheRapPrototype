@@ -62,73 +62,12 @@ public static class EnglishReleaseReviewPolicy
 
     public static string ComedyTag(string grade, int seed)
     {
-        var pool = GradeComedyPool(grade);
-        return pool[Math.Abs(seed) % pool.Length];
+        return ReleaseGradeComedyPolicy.Pick(grade, true, seed);
     }
 
     public static string[] GradeToneReferences(string grade)
     {
-        switch (grade)
-        {
-            case "S":
-                return new[]
-                {
-                    "Kendrick Llama, get out of this man's body.",
-                    "So you were just pretending to suck before?"
-                };
-            case "A":
-            case "B":
-                return new[]
-                {
-                    "If you'd rapped like this sooner, we'd still have two microphones.",
-                    "Looks like booze and cigarettes do help with rap after all."
-                };
-            case "C":
-            case "D":
-                return new[]
-                {
-                    "Releasing this wastes bandwidth. Keeping it wastes storage.",
-                    "Fine. Hate-listens still count as streams.",
-                    "I need a pair of ears that have never heard this song.",
-                    "You had the guts to rap this. I didn't have the guts to listen.",
-                    "The mix engineer finished this and left the mortal plane.",
-                    "I should've shipped the microphone yesterday.",
-                    "I spent hours begging our fans not to unfollow us.",
-                    "Wait, who even are you? Why are you releasing music under UNDERGO's name?"
-                };
-            default:
-                return new[] { "I should've shipped the microphone yesterday." };
-        }
-    }
-
-    private static string[] GradeComedyPool(string grade)
-    {
-        switch (grade)
-        {
-            case "S":
-                return new[]
-                {
-                    "So you were pretending to suck before?",
-                    "Lock the door before another label hears this.",
-                    "Fine, we keep the microphone."
-                };
-            case "A":
-            case "B":
-                return new[]
-                {
-                    "The microphone survives another day.",
-                    "Finance just approved one more day of electricity.",
-                    "We almost look like a real label."
-                };
-            default:
-                return new[]
-                {
-                    "Releasing wastes bandwidth; keeping it wastes storage.",
-                    "Your courage is tighter than your timing.",
-                    "The mix engineer has left the mortal plane.",
-                    "Hate-listens still count. Release it."
-                };
-        }
+        return ReleaseGradeComedyPolicy.Pool(grade, true);
     }
 }
 

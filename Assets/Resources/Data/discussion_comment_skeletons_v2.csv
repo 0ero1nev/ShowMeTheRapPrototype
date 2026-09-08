@@ -1,0 +1,13 @@
+id,wording_level,perspective,pattern_type,allow_question,zh,en
+cas_direct,Casual,any,direct,false,"{observation}","{observation}"
+cas_question,Casual,Questions,question,true,"是不是{observation}","is it just me or {observation}"
+cas_replay,Casual,Replays,replay,false,"第二遍才注意到{observation}","only noticed on the second listen that {observation}"
+cas_agree,Casual,Defends,agreement,false,"我反而觉得{observation}","i actually kinda like that {observation}"
+mus_direct,MusicAware,any,direct,false,"{observation}","{observation}"
+mus_question,MusicAware,Questions,question,true,"是不是{observation}","is it just me or {observation}"
+mus_replay,MusicAware,Replays,replay,false,"第二遍才注意到{observation}","only noticed on the second listen that {observation}"
+mus_agree,MusicAware,Defends,agreement,false,"我反而觉得{observation}","i actually think {observation}"
+pro_direct,Professional,any,direct,false,"{observation}","{observation}"
+pro_question,Professional,Questions,question,true,"是不是{observation}","is it just me or {observation}"
+pro_replay,Professional,Replays,replay,false,"再听一遍才注意到{observation}","on replay i noticed that {observation}"
+pro_agree,Professional,Defends,agreement,false,"我反而觉得{observation}","i actually think {observation}"

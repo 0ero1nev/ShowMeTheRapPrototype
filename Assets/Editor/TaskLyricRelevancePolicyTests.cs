@@ -23,6 +23,51 @@ public sealed class TaskLyricRelevancePolicyTests
     }
 
     [Test]
+    public void NumericPlayerFillsCannotBorrowAHighScoreFromGeneratedContext()
+    {
+        const string generatedContext =
+            "地下室的灯还亮着，我们还活着\n" +
+            "我们继续创作123\n" +
+            "他们说厂牌已经消失456\n" +
+            "789";
+
+        var rawThemeScore = TaskLyricRelevancePolicy.Score(
+            0, generatedContext);
+        var completedScore = TaskLyricRelevancePolicy.ScoreCompletedDraft(
+            0, generatedContext, new[] { "123", "456", "789" });
+
+        Assert.That(rawThemeScore, Is.GreaterThanOrEqualTo(60));
+        Assert.That(completedScore, Is.LessThan(16));
+    }
+
+    [Test]
+    public void LegacyDraftWithRepeatedNumericEndingsAlsoLosesRelevance()
+    {
+        const string generatedContext =
+            "地下室的灯还亮着，我们还活着\n" +
+            "我们继续创作123\n" +
+            "他们说厂牌已经消失456\n" +
+            "最后声音传到街上789";
+
+        Assert.That(TaskLyricRelevancePolicy.ScoreCompletedDraft(
+            0, generatedContext), Is.LessThan(16));
+    }
+
+    [Test]
+    public void MeaningfulLyricsMayStillContainNumbers()
+    {
+        const string lyrics =
+            "地下室的灯还亮着，我们还活着\n" +
+            "凌晨2点我们继续创作\n" +
+            "他们说厂牌已经消失\n" +
+            "到2026年也要让所有人听见声音";
+
+        Assert.That(TaskLyricRelevancePolicy.ScoreCompletedDraft(
+            0, lyrics, new[] { "凌晨2点", "继续创作", "他们说完了", "到2026年也要被听见" }),
+            Is.GreaterThanOrEqualTo(60));
+    }
+
+    [Test]
     public void APassingAudioScoreStillFallsToDWhenTheSongIsOffBrief()
     {
         Assert.That(TaskLyricRelevancePolicy.ApplyToTaskRating(72, 0),

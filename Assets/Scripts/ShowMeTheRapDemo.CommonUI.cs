@@ -918,9 +918,11 @@ public sealed partial class ShowMeTheRapDemo
         var stillAliveTask = !EmoRapBeatTaskActive && briefIndex == 0;
         var streetStoryTask = !EmoRapBeatTaskActive && briefIndex == 1;
         var dreamTask = !EmoRapBeatTaskActive && briefIndex == 2;
+        var heartbreakTask = !EmoRapBeatTaskActive && briefIndex == 3;
         var bar = StudioCurrentTaskBarRect(stillAliveTask);
         if (streetStoryTask) bar.height = 146f;
         if (dreamTask) bar.height = 146f;
+        if (heartbreakTask) bar.height = 160f;
         if (producerFeatTask) bar.height = 176f;
         DrawBeatChassisPanel(bar, true);
         var screen = new Rect(bar.x + 9f, bar.y + 8f,
@@ -1015,6 +1017,26 @@ public sealed partial class ShowMeTheRapDemo
                     screen.width - 22f, 24f),
                 SettingsText("指定风格 // TRAP",
                     "REQUIRED STYLE // TRAP"), requirementStyle);
+        }
+        else if (heartbreakTask)
+        {
+            var requirementStyle = new GUIStyle(moodStyle)
+            {
+                fontSize = 10,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.UpperLeft
+            };
+            GUI.color = beatLavender;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 66f,
+                    screen.width - 22f, 22f),
+                SettingsText("主题 // HEARTBREAK",
+                    "THEME // HEARTBREAK"), requirementStyle);
+            GUI.color = beatIce;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 94f,
+                    screen.width - 22f, 42f),
+                SettingsText("特殊要求 // 让人声产生失真效果",
+                    "SPECIAL REQUEST // DISTORT THE VOCAL"),
+                requirementStyle);
         }
         else if (producerFeatTask)
         {

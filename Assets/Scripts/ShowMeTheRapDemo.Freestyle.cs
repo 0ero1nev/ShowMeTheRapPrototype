@@ -1078,7 +1078,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         freestyleWordStyle = new GUIStyle(titleStyle)
         {
-            fontSize = 34,
+            fontSize = 42,
             alignment = TextAnchor.MiddleLeft,
             wordWrap = true,
             clipping = TextClipping.Clip,
@@ -1662,7 +1662,10 @@ public sealed partial class ShowMeTheRapDemo
         // for a binary UI badge (for example 个 could be linked to "flow").
         // Only show/award the Freestyle rhyme link for a family match or
         // stronger result.
-        return CompareRhymeLines(previous, current, out _) >= .55f;
+        // Repeating an ending is still a rhyme in the Freestyle rules. Keep
+        // the pronunciation score intact instead of applying the recording
+        // analyser's repeated-token penalty.
+        return CompareRhymeLines(previous, current, out _, false) >= .55f;
     }
 
     private string HighlightFreestyleRhymeToken(string line, bool rhymeHit)
@@ -2119,7 +2122,9 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
 
         GUI.Label(ReleasePlateRect(165f, 104f, 560f, 45f),
-            "UNDERGO BBS // FREESTYLE THREAD", releaseHeaderStyle);
+            ReleaseForumBrand(UsesEnglishContent()) +
+            SettingsText(" // 即兴讨论帖", " // FREESTYLE THREAD"),
+            releaseHeaderStyle);
         GUI.Label(ReleasePlateRect(785f, 105f, 168f, 42f),
             "● LOCAL / OFFLINE", releaseSmallStyle);
         GUI.Label(ReleasePlateRect(970f, 105f, 112f, 42f),
@@ -2427,7 +2432,9 @@ public sealed partial class ShowMeTheRapDemo
             };
             GUI.color = accent;
             GUI.Label(ReleasePlateRect(625f, sourceY - 2f,
-                230f, 28f), author, authorStyle);
+                230f, 28f),
+                ReleaseCommentAuthorDisplayName(author, UsesEnglishContent()),
+                authorStyle);
             GUI.color = new Color(.52f, .50f, .60f);
             GUI.Label(ReleasePlateRect(800f, sourceY - 2f,
                     170f, 28f),

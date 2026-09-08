@@ -1,8 +1,32 @@
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 
 public sealed class HyperVocalEffectTests
 {
+    [MenuItem("Tools/Show Me The Rap/Tests/Voice FX Macros")]
+    public static void RunMacroChecks()
+    {
+        var effects = new HyperVocalEffectTests();
+        effects.MacroMappingUsesThreeNonLinearPlayerControls();
+        effects.MacroDefaultsMatchHeartbreakRecommendedCenter();
+        effects.TextureNoiseFallsSilentAfterVocalEnvelope();
+        effects.SpaceMacroCreatesStereoShadowsForMonoVocal();
+        effects.LegacyControlsCanBeMigratedWithoutDeletingTheirSnapshot();
+        new MixSourcePagingTests()
+            .VoiceEffectHintsFitInsidePanelWithoutCoveringMixButton();
+        var heartbreak = new HeartbreakReviewPolicyTests();
+        heartbreak.TextureAndClarityShapeHeartbreakVerdict(20f, 1f,
+            HeartbreakReviewTier.Okay);
+        heartbreak.TextureAndClarityShapeHeartbreakVerdict(58f, .90f,
+            HeartbreakReviewTier.Heartbroken);
+        heartbreak.TextureAndClarityShapeHeartbreakVerdict(78f, .75f,
+            HeartbreakReviewTier.Okay);
+        heartbreak.TextureAndClarityShapeHeartbreakVerdict(86f, .65f,
+            HeartbreakReviewTier.Weird);
+        Debug.Log("[VOICE FX MACROS] 10 focused checks passed.");
+    }
+
     [Test]
     public void ZeroAmountIsTransparent()
     {
@@ -66,6 +90,117 @@ public sealed class HyperVocalEffectTests
             HyperVocalEffect.MinimumPitchSemitones).Within(.0001f));
         Assert.That(mapped.formant, Is.EqualTo(
             HyperVocalEffect.MaximumFormantSemitones).Within(.0001f));
+    }
+
+    [Test]
+    public void MacroMappingUsesThreeNonLinearPlayerControls()
+    {
+        var clean = HyperVocalEffect.Parameters.ForMacros(0f, 0f, 0f);
+        var middle = HyperVocalEffect.Parameters.ForMacros(.5f, .5f, .5f);
+        var emo = HyperVocalEffect.Parameters.ForMacros(.65f, .70f, .70f);
+        var broken = HyperVocalEffect.Parameters.ForMacros(1f, 1f, 1f);
+
+        Assert.That(clean.tuneStrength, Is.EqualTo(0f).Within(.0001f));
+        Assert.That(middle.tuneStrength, Is.EqualTo(.55f).Within(.0001f));
+        Assert.That(broken.tuneStrength, Is.EqualTo(1f).Within(.0001f));
+        Assert.Greater(clean.retuneMs, middle.retuneMs);
+        Assert.Greater(middle.retuneMs, broken.retuneMs);
+        Assert.That(middle.saturationWet, Is.EqualTo(.30f).Within(.001f));
+        Assert.That(emo.gritWet, Is.InRange(.35f, .65f));
+        Assert.Greater(emo.noiseTexture, middle.noiseTexture);
+        Assert.Greater(broken.clipWet, emo.clipWet);
+        Assert.Less(broken.shelfDb, emo.shelfDb);
+        Assert.Greater(broken.doublerWet, emo.doublerWet);
+    }
+
+    [Test]
+    public void MacroDefaultsMatchHeartbreakRecommendedCenter()
+    {
+        Assert.That(HyperVocalEffect.DefaultCorrectionMacro,
+            Is.EqualTo(.65f).Within(.0001f));
+        Assert.That(HyperVocalEffect.DefaultTextureMacro,
+            Is.EqualTo(.58f).Within(.0001f));
+        Assert.That(HyperVocalEffect.DefaultSpaceMacro,
+            Is.EqualTo(.70f).Within(.0001f));
+    }
+
+    [Test]
+    public void TextureNoiseFallsSilentAfterVocalEnvelope()
+    {
+        const int sampleRate = 8000;
+        var samples = new float[sampleRate];
+        for (var index = 0; index < sampleRate / 2; index++)
+        {
+            var envelope = Mathf.Sin(Mathf.PI * index / (sampleRate / 2f));
+            samples[index] = (Mathf.Sin(2f * Mathf.PI * 180f * index /
+                sampleRate) + Mathf.Sin(2f * Mathf.PI * 3600f * index /
+                sampleRate) * .12f) * envelope * .25f;
+        }
+        var effect = new HyperVocalEffect(sampleRate, 1, samples.Length);
+        effect.SetMacroControls(0f, .70f, 0f);
+        effect.Reset();
+        effect.ProcessAudio(samples);
+
+        var lateSilencePeak = 0f;
+        for (var index = sampleRate * 3 / 4; index < samples.Length; index++)
+            lateSilencePeak = Mathf.Max(lateSilencePeak,
+                Mathf.Abs(samples[index]));
+        Assert.Less(lateSilencePeak, .0001f,
+            "Envelope grit must not become continuous background hiss.");
+    }
+
+    [Test]
+    public void SpaceMacroCreatesStereoShadowsForMonoVocal()
+    {
+        const int sampleRate = 8000;
+        var clip = AudioClip.Create("mono voice fx space", sampleRate, 1,
+            sampleRate, false);
+        var source = new float[sampleRate];
+        for (var index = 0; index < source.Length; index++)
+            source[index] = Mathf.Sin(2f * Mathf.PI * 220f * index /
+                sampleRate) * .25f;
+        Assert.IsTrue(clip.SetData(source, 0));
+        var file = new MusicFileData
+        {
+            id = "mono-space-vocal", type = MusicFileType.Vocal,
+            clip = clip
+        };
+        var analysis = new MixAnalysisResult
+        {
+            anchorIndex = 0, archetype = MixArchetype.Clean,
+            fileName = "mono voice fx space result"
+        };
+        analysis.inputInfluences.Add(1f);
+
+        var result = AudioMixProcessor.Render(new[] { file }, analysis, 5,
+            hyperVocalEnabled: true, correctionMacro: 0f,
+            textureMacro: 0f, spaceMacro: .70f);
+        Assert.IsNotNull(result);
+        Assert.AreEqual(2, result.channels,
+            "Space must promote an all-mono session to a stereo master.");
+        var rendered = new float[result.samples * result.channels];
+        Assert.IsTrue(result.GetData(rendered, 0));
+        var stereoDifference = 0f;
+        for (var frame = 0; frame < result.samples; frame++)
+            stereoDifference = Mathf.Max(stereoDifference, Mathf.Abs(
+                rendered[frame * 2] - rendered[frame * 2 + 1]));
+        Assert.Greater(stereoDifference, .001f,
+            "Different L/R micro-delays must create side shadows.");
+
+        Object.DestroyImmediate(result);
+        Object.DestroyImmediate(clip);
+    }
+
+    [Test]
+    public void LegacyControlsCanBeMigratedWithoutDeletingTheirSnapshot()
+    {
+        var migrated = HyperVocalEffect.MacrosFromLegacy(true,
+            .6f, -2f, -4f, .52f, .75f);
+        Assert.IsTrue(migrated.enabled);
+        Assert.That(migrated.correctionMacro, Is.EqualTo(.6f).Within(.001f));
+        Assert.That(migrated.textureMacro, Is.EqualTo(.52f).Within(.001f));
+        Assert.That(migrated.spaceMacro, Is.EqualTo(.75f).Within(.001f));
+        Assert.That(migrated.tuneStrength, Is.GreaterThan(.6f));
     }
 
     [Test]

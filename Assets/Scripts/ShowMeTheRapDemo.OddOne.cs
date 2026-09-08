@@ -15,10 +15,11 @@ public sealed partial class ShowMeTheRapDemo
     private int oddOneLastResultRound;
     private int oddOneOpponentProfileIndex = -1;
     private bool oddOneLaunchRequested;
+    private bool oddOneDossierPending;
 
-    private bool OddOneOpponentOwnsSharedProfile =>
-        oddOneOpponentProfileIndex >= 0 &&
-        dissOpponentProfileIndex == oddOneOpponentProfileIndex;
+    private bool OddOneDissUnlocked =>
+        completedTasks != null && completedTasks.Length > 2 &&
+        completedTasks[2];
 
     private OddOneBettingPolicy.RoundConfig OddOneCurrentConfig()
     {
@@ -27,7 +28,14 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawOddOneApp(Rect phone)
     {
-        PrepareOddOneOpponent();
+        var dissUnlocked = OddOneDissUnlocked;
+        if (dissUnlocked)
+        {
+            if (PrepareOddOneOpponent())
+                SaveCareerProgress();
+        }
+        else
+            EnsureDissFighterVisualResources();
         var panel = new Rect(phone.x + 28f, phone.y + 82f,
             phone.width - 56f, phone.height - 178f);
         var config = OddOneCurrentConfig();
@@ -61,13 +69,40 @@ public sealed partial class ShowMeTheRapDemo
             "$" + cash.ToString("N0"), tiny);
 
         DrawOddOneProgress(new Rect(panel.x + 16f, panel.y + 67f,
-            panel.width - 32f, 30f), muted);
+            panel.width - 32f, 30f), muted, dissUnlocked);
 
         var versus = new Rect(panel.x + 12f, panel.y + 107f,
             panel.width - 24f, 112f);
         DrawPhoneInsetPanel(versus, accentPurple, false, false);
-        DrawOddOneAvatar(new Rect(versus.x + 20f, versus.y + 25f, 64f, 64f), true);
-        DrawOddOneAvatar(new Rect(versus.xMax - 84f, versus.y + 25f, 64f, 64f), false);
+        DrawOddOneAvatar(new Rect(versus.x + 20f, versus.y + 25f, 64f, 64f),
+            true, !dissUnlocked);
+        DrawOddOneAvatar(new Rect(versus.xMax - 84f, versus.y + 25f, 64f, 64f),
+            false, !dissUnlocked);
+        var cardLabel = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter };
+        GUI.Label(new Rect(versus.x + 8f, versus.y + 3f, 88f, 20f),
+            SettingsText("玩家", "YOU"), cardLabel);
+        GUI.Label(new Rect(versus.xMax - 96f, versus.y + 3f, 88f, 20f),
+            dissUnlocked ? OddOneOpponentName() : SettingsText("对手", "OPPONENT"),
+            cardLabel);
+
+        if (!dissUnlocked)
+        {
+            var lockedStyle = new GUIStyle(subtitleStyle)
+            {
+                fontSize = UsesEnglishContent() ? 11 : 13,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                clipping = TextClipping.Clip,
+                padding = new RectOffset(0, 0, 0, 0),
+                normal = { textColor = new Color(.58f, .56f, .64f) }
+            };
+            GUI.Label(new Rect(versus.center.x - 72f, versus.y + 36f,
+                    144f, 40f),
+                SettingsText("DISS 战未开启", "DISS BATTLE LOCKED"),
+                lockedStyle);
+            return;
+        }
+
         var versusStyle = new GUIStyle(subtitleStyle)
         {
             alignment = TextAnchor.MiddleCenter,
@@ -75,11 +110,6 @@ public sealed partial class ShowMeTheRapDemo
             normal = { textColor = warning }
         };
         GUI.Label(new Rect(versus.center.x - 34f, versus.y + 19f, 68f, 30f), "VS", versusStyle);
-        var cardLabel = new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter };
-        GUI.Label(new Rect(versus.x + 8f, versus.y + 3f, 88f, 20f),
-            SettingsText("玩家", "YOU"), cardLabel);
-        GUI.Label(new Rect(versus.xMax - 96f, versus.y + 3f, 88f, 20f),
-            OddOneOpponentName(), cardLabel);
         var oddsStyle = new GUIStyle(oddTitleStyle)
         {
             fontSize = 15,
@@ -135,10 +165,14 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText("你的选择", "YOUR PICK"), tiny);
         var pickY = panel.y + 314f;
         var pickWidth = (panel.width - 42f) / 2f;
+        var displayedPlayerId = DisplayPlayerId();
+        var displayedOpponentId = OddOneOpponentName();
         DrawOddOnePickButton(new Rect(panel.x + 16f, pickY, pickWidth, 38f),
-            SettingsText("玩家赢", "YOU WIN"), OddOneBettingPolicy.Pick.Player);
+            SettingsText($"{displayedPlayerId} 赢", $"{displayedPlayerId} WINS"),
+            OddOneBettingPolicy.Pick.Player);
         DrawOddOnePickButton(new Rect(panel.x + 26f + pickWidth, pickY, pickWidth, 38f),
-            SettingsText("对手赢 / 我输", "BET MY LOSS"),
+            SettingsText($"{displayedOpponentId} 赢",
+                $"{displayedOpponentId} WINS"),
             OddOneBettingPolicy.Pick.Opponent);
 
         GUI.Label(new Rect(panel.x + 16f, panel.y + 363f, 108f, 18f),
@@ -157,12 +191,22 @@ public sealed partial class ShowMeTheRapDemo
         var odds = oddOnePick == OddOneBettingPolicy.Pick.Player
             ? config.playerOdds : config.opponentOdds;
         var possible = oddOneStake > 0 ? OddOneBettingPolicy.Payout(oddOneStake, odds) : 0;
-        GUI.Label(new Rect(panel.x + 16f, panel.y + 432f, panel.width - 32f, 18f),
+        var payoutStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 12,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        payoutStyle.normal.textColor = beatLavender;
+        GUI.Label(new Rect(panel.x + 16f, panel.y + 430f,
+                panel.width - 32f, 28f),
             SettingsText("预计返还  $" + possible.ToString("N0"),
-                "POSSIBLE PAYOUT  $" + possible.ToString("N0")), smallStyle);
+                "POSSIBLE PAYOUT  $" + possible.ToString("N0")), payoutStyle);
         var valid = OddOneBettingPolicy.TryValidateStake(cash, oddOneStake, out _);
         GUI.enabled = valid;
-        if (DrawPhoneActionButton(new Rect(panel.x + 16f, panel.y + 460f,
+        if (DrawPhoneActionButton(new Rect(panel.x + 16f, panel.y + 466f,
             panel.width - 32f, 44f), SettingsText("下注并锁定", "PLACE BET"), true))
         {
             PlaceOddOneBet();
@@ -170,16 +214,16 @@ public sealed partial class ShowMeTheRapDemo
         GUI.enabled = true;
     }
 
-    private void DrawOddOneProgress(Rect rect, Color muted)
+    private void DrawOddOneProgress(Rect rect, Color muted, bool appUnlocked)
     {
         var gap = 6f;
         var width = (rect.width - gap * 2f) / 3f;
         for (var index = 0; index < OddOneBettingPolicy.RoundCount; index++)
         {
             var round = index + 1;
-            var unlocked = OddOneBettingPolicy.IsRoundUnlocked(round,
-                oddOneHighestUnlockedRound);
-            var active = round == oddOneCurrentRound;
+            var unlocked = appUnlocked && OddOneBettingPolicy.IsRoundUnlocked(
+                round, oddOneHighestUnlockedRound);
+            var active = appUnlocked && round == oddOneCurrentRound;
             var slot = new Rect(rect.x + index * (width + gap), rect.y, width, rect.height);
             DrawPhoneInsetPanel(slot, active ? new Color(.11f, .07f, .15f) :
                 new Color(.045f, .030f, .060f), active, false);
@@ -197,8 +241,35 @@ public sealed partial class ShowMeTheRapDemo
         OddOneBettingPolicy.Pick pick)
     {
         var selected = oddOnePick == pick;
-        if (DrawPhoneActionButton(rect, label, selected))
+        var hovered = rect.Contains(Event.current.mousePosition);
+        var pressed = hovered && Event.current.type == EventType.MouseDown &&
+                      Event.current.button == 0;
+        var drawn = DrawPhoneInsetPanel(rect,
+            selected ? new Color(.13f, .075f, .18f) :
+                new Color(.075f, .050f, .105f), hovered, pressed);
+        GUI.color = selected ? acid : beatLavender;
+        GUI.DrawTexture(new Rect(drawn.x + 3f, drawn.y + 3f,
+            drawn.width - 6f, 2f), whiteTexture);
+        var labelStyle = new GUIStyle(phoneButtonLabelStyle)
+        {
+            fontSize = 13,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(3, 3, 0, 0)
+        };
+        var content = new GUIContent(label);
+        while (labelStyle.fontSize > 9 &&
+               labelStyle.CalcSize(content).x > drawn.width - 12f)
+            labelStyle.fontSize--;
+        labelStyle.normal.textColor = Color.white;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(drawn.x + 6f, drawn.y + 4f,
+            drawn.width - 12f, drawn.height - 8f), label, labelStyle);
+        if (hovered) UseHandCursor(rect);
+        if (UiButton(rect, GUIContent.none, GUIStyle.none))
             oddOnePick = pick;
+        GUI.color = Color.white;
     }
 
     private void DrawOddOneSupportBar(Rect rect, int playerPercent)
@@ -215,14 +286,22 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
-    private void DrawOddOneAvatar(Rect rect, bool player)
+    private void DrawOddOneAvatar(Rect rect, bool player, bool locked = false)
     {
-        DrawPhoneInsetPanel(rect, player ? new Color(.08f, .045f, .12f) :
-            new Color(.14f, .025f, .055f), false, false);
+        DrawPhoneInsetPanel(rect, locked ? new Color(.055f, .052f, .064f) :
+            player ? new Color(.08f, .045f, .12f) :
+                new Color(.14f, .025f, .055f), false, false);
         if (player)
             DrawDissAvatar(new Rect(rect.x + 8f, rect.y + 8f, rect.width - 16f, rect.height - 16f), true);
         else
             DrawDissAvatar(new Rect(rect.x + 8f, rect.y + 8f, rect.width - 16f, rect.height - 16f), false);
+        if (locked)
+        {
+            GUI.color = new Color(.18f, .18f, .20f, .72f);
+            GUI.DrawTexture(new Rect(rect.x + 5f, rect.y + 5f,
+                rect.width - 10f, rect.height - 10f), whiteTexture);
+            GUI.color = Color.white;
+        }
     }
 
     private void DrawOddOneSettlement(Rect panel,
@@ -286,27 +365,41 @@ public sealed partial class ShowMeTheRapDemo
         return string.IsNullOrWhiteSpace(DissOpponent) ? "RICO" : DissOpponent;
     }
 
-    private void PrepareOddOneOpponent()
+    private bool PrepareOddOneOpponent()
     {
+        var assignedOpponent = false;
         if (oddOneOpponentProfileIndex < 0 ||
             oddOneOpponentProfileIndex >= DissOpponentNames.Length)
         {
-            dissOpponentProfilePrepared = false;
-            SelectDissOpponentProfile();
+            // Whichever surface performs matchmaking first owns the shared
+            // opponent. Opening ODD ONE after the Diss entrance must adopt the
+            // dossier already shown instead of silently drawing a new rival.
+            if (!dissOpponentProfilePrepared ||
+                dissOpponentProfileIndex < 0 ||
+                dissOpponentProfileIndex >= DissOpponentNames.Length)
+                SelectDissOpponentProfile();
             oddOneOpponentProfileIndex = dissOpponentProfileIndex;
+            assignedOpponent = true;
         }
-        else
-        {
-            dissOpponentProfileIndex = oddOneOpponentProfileIndex;
-            dissLastOpponentProfileIndex = oddOneOpponentProfileIndex;
-            dissOpponentProfilePrepared = true;
-            RefreshDissWeaknessDisplayData();
-        }
+
+        // ODD ONE and the regular Diss entrance are two views of the same
+        // upcoming match. Keep name, portrait and weakness dossier on one
+        // profile until progression explicitly advances to the next round.
+        dissOpponentProfileIndex = oddOneOpponentProfileIndex;
+        dissLastOpponentProfileIndex = oddOneOpponentProfileIndex;
+        dissOpponentProfilePrepared = true;
+        RefreshDissWeaknessDisplayData();
         EnsureDissFighterVisualResources();
+        return assignedOpponent;
     }
 
     private void PlaceOddOneBet()
     {
+        if (!OddOneDissUnlocked)
+        {
+            status = SettingsText("DISS 战尚未开启。", "DISS BATTLE IS LOCKED.");
+            return;
+        }
         if (oddOneBetLocked || oddOneSettlementShown) return;
         if (!OddOneBettingPolicy.TryValidateStake(cash, oddOneStake, out _))
         {
@@ -324,7 +417,29 @@ public sealed partial class ShowMeTheRapDemo
 
     private void StartOddOneBattle()
     {
+        if (!OddOneDissUnlocked)
+        {
+            status = SettingsText("DISS 战尚未开启。", "DISS BATTLE IS LOCKED.");
+            return;
+        }
         if (!oddOneBetLocked || oddOneBattleActive) return;
+        if (PrepareOddOneOpponent())
+            SaveCareerProgress();
+        oddOneDossierPending = true;
+        phoneOpen = true;
+        phoneAppPage = 4;
+        selectedPublisher = DissContactIndex;
+        phoneScroll = Vector2.zero;
+        status = SettingsText(
+            $"已匹配 {OddOneOpponentName()} · 查看弱点后开始战斗",
+            $"MATCHED WITH {OddOneOpponentName()} · REVIEW WEAKNESSES BEFORE STARTING");
+    }
+
+    private void LaunchOddOneBattle()
+    {
+        if (!OddOneDissUnlocked || !oddOneBetLocked || oddOneBattleActive)
+            return;
+        oddOneDossierPending = false;
         oddOneLaunchRequested = true;
         try
         {

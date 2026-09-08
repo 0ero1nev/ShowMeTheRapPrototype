@@ -166,6 +166,17 @@ public sealed class ProducerFeatChatPersistenceTests
         Assert.AreEqual(6, Get<int>("phoneMessagePopupContact"));
     }
 
+    [TestCase(0, "任务奖励 // ¥120")]
+    [TestCase(1, "TASK REWARD // ¥120")]
+    public void DeliveredStatusShowsTheExactCashReward(int language,
+        string expected)
+    {
+        Set("uiLanguageIndex", language);
+
+        Assert.That((string)Call("ProducerFeatDeliveredStatusText"),
+            Does.Contain(expected));
+    }
+
     private void Set(string field, object value) => typeof(ShowMeTheRapDemo)
         .GetField(field, Private).SetValue(demo, value);
 

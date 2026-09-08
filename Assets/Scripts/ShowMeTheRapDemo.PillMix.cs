@@ -22,12 +22,21 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool PillSellerHasUnread()
     {
-        if (!pillSellerContactUnlocked && completedTasks[0])
+        if (!PillSellerContactIsUnlocked()) return false;
+        if (!pillSellerContactUnlocked)
         {
             pillSellerContactUnlocked = true;
             pillSellerContactUnread = true;
         }
         return pillSellerContactUnread;
+    }
+
+    private bool PillSellerContactIsUnlocked()
+    {
+        // The seller is chapter-two side content. Keeping this separate from
+        // the saved contact flag also hides prematurely unlocked legacy saves
+        // until the Internet chapter is genuinely available.
+        return InternetChallengeContactIsUnlocked();
     }
 
     private void DrawPillSellerContactRow(int rowIndex, float rowStep,

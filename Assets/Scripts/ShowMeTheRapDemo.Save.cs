@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 28;
+    private const int CareerSaveVersion = 36;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
@@ -48,6 +48,11 @@ public sealed partial class ShowMeTheRapDemo
         public bool internetStudioIntroSeen;
         public bool internetChallengeContactUnlocked;
         public bool internetChallengeContactUnread;
+        public bool recordStoreUnlocked;
+        public bool recordStoreOwnerIntroduced;
+        public bool recordStoreOwnerEventPending;
+        public RecordStoreAlbumLedger recordStoreAlbumLedger;
+        public float currentGameDay;
         public ViralChallengeRecord viralChallengeRecord;
         public EmoBoyRequestState emoBoyRequest;
         public NovaRadioStoryState novaRadioStory;
@@ -110,6 +115,18 @@ public sealed partial class ShowMeTheRapDemo
         public bool bassTrackUnlocked;
         public bool autoToneUnlocked;
         public bool autoToneEnabled;
+        public bool voiceFxMacrosInitialized;
+        public bool hyperVocalEnabled;
+        public float correctionMacro;
+        public float textureMacro;
+        public float spaceMacro;
+        // v30 also snapshots the old controls for forward-compatible access
+        // from a future advanced panel.
+        public float hyperVocalTune;
+        public float hyperVocalPitchSemitones;
+        public float hyperVocalFormantSemitones;
+        public float hyperVocalCrush;
+        public float hyperVocalWidth;
         public int melodyInstrument;
         public bool[] melodyInstrumentUnlocked;
         public bool[] soundUnlocked;
@@ -168,6 +185,8 @@ public sealed partial class ShowMeTheRapDemo
         public int heartbreakReviewChoice = -1;
         public int heartbreakReviewOpeningRevealCount;
         public int heartbreakReviewResponseRevealCount;
+        public bool heartbreakReviewRewardClaimed;
+        public int heartbreakReviewRewardPaid;
 
         public bool anonymousContactUnlocked;
         public bool anonymousContactUnread;
@@ -674,6 +693,14 @@ public sealed partial class ShowMeTheRapDemo
             internetStudioIntroSeen = internetStudioIntroSeen,
             internetChallengeContactUnlocked = internetChallengeContactUnlocked,
             internetChallengeContactUnread = internetChallengeContactUnread,
+            recordStoreUnlocked = recordStoreUnlocked,
+            recordStoreOwnerIntroduced = recordStoreOwnerIntroduced,
+            recordStoreOwnerEventPending = recordStoreOwnerEventPending ||
+                                           recordStoreOwnerEventActive,
+            recordStoreAlbumLedger = recordStoreAlbumLedger == null
+                ? new RecordStoreAlbumLedger()
+                : recordStoreAlbumLedger.Clone(),
+            currentGameDay = economyGameClock.CurrentGameDay,
             emoBoyRequest = emoBoyRequest.Clone(),
             novaRadioStory = novaRadioStory.Clone(),
             viralChallengeRecord = viralChallengeRecord == null
@@ -737,6 +764,16 @@ public sealed partial class ShowMeTheRapDemo
             bassTrackUnlocked = bassTrackUnlocked,
             autoToneUnlocked = autoToneUnlocked,
             autoToneEnabled = autoToneEnabled,
+            voiceFxMacrosInitialized = true,
+            hyperVocalEnabled = hyperVocalEnabled,
+            correctionMacro = hyperVocalCorrectionMacro,
+            textureMacro = hyperVocalTextureMacro,
+            spaceMacro = hyperVocalSpaceMacro,
+            hyperVocalTune = hyperVocalTune,
+            hyperVocalPitchSemitones = hyperVocalPitchSemitones,
+            hyperVocalFormantSemitones = hyperVocalFormantSemitones,
+            hyperVocalCrush = hyperVocalCrush,
+            hyperVocalWidth = hyperVocalWidth,
             melodyInstrument = melodyInstrument,
             melodyInstrumentUnlocked = (bool[])melodyInstrumentUnlocked.Clone(),
             soundUnlocked = (bool[])soundUnlocked.Clone(),
@@ -803,6 +840,9 @@ public sealed partial class ShowMeTheRapDemo
                 heartbreakReviewOpeningRevealCount,
             heartbreakReviewResponseRevealCount =
                 heartbreakReviewResponseRevealCount,
+            heartbreakReviewRewardClaimed =
+                heartbreakReviewRewardClaimed,
+            heartbreakReviewRewardPaid = heartbreakReviewRewardPaid,
             anonymousContactUnlocked = anonymousContactUnlocked,
             anonymousContactUnread = anonymousContactUnread,
             anonymousDialogueStep = anonymousDialogueStep,
@@ -941,6 +981,8 @@ public sealed partial class ShowMeTheRapDemo
         notebookOpen = false;
         cityMapOpen = false;
         dissBattleOpen = false;
+        recordStoreOpen = false;
+        recordStoreOwnerEventActive = false;
         internetStudioActive = data.internetStudioActive;
         internetDistrictStoryUnlocked = data.internetDistrictStoryUnlocked;
         internetStudioIntroSeen = data.internetStudioIntroSeen;
@@ -1033,11 +1075,14 @@ public sealed partial class ShowMeTheRapDemo
                 OddOneBettingPolicy.RoundCount) : 0;
         oddOneBattleActive = false;
         oddOneLaunchRequested = false;
+        // The displayed rival is shared by ODD ONE and the Diss entrance even
+        // before a bet is locked. Restore that matchmaking choice so reopening
+        // the game cannot make the two surfaces disagree.
         oddOneOpponentProfileIndex = data.version >= 28 &&
-                                     (oddOneBetLocked ||
-                                      oddOneSettlementShown)
-            ? Mathf.Clamp(data.oddOneOpponentProfileIndex, 0,
-                DissOpponentNames.Length - 1)
+                                     data.oddOneOpponentProfileIndex >= 0 &&
+                                     data.oddOneOpponentProfileIndex <
+                                     DissOpponentNames.Length
+            ? data.oddOneOpponentProfileIndex
             : -1;
         fans = Mathf.Max(0, data.fans);
         streetReputation = Mathf.Max(0, data.streetReputation);
@@ -1071,6 +1116,38 @@ public sealed partial class ShowMeTheRapDemo
         CopySaveArray(data.pillSellerDialogueChoices, pillSellerDialogueChoices);
 
         CopySaveArray(data.completedTasks, completedTasks);
+        recordStoreUnlocked = data.version >= 32 &&
+                              data.recordStoreUnlocked;
+        recordStoreOwnerIntroduced = recordStoreUnlocked ||
+                                     data.version >= 32 &&
+                                     data.recordStoreOwnerIntroduced;
+        recordStoreOwnerEventPending = !recordStoreOwnerIntroduced &&
+            completedTasks.Length > 3 && completedTasks[3] &&
+            (data.version < 32 || data.recordStoreOwnerEventPending ||
+             !data.recordStoreUnlocked);
+        recordStoreAlbumLedger = data.recordStoreAlbumLedger == null
+            ? new RecordStoreAlbumLedger()
+            : data.recordStoreAlbumLedger.Clone();
+        if (data.version < 36 && RecordStorePendingIncome() > 0)
+        {
+            recordStoreAlbumLedger.statementUnread = true;
+            recordStoreAlbumLedger.unvisitedSettlementWeeks = 1;
+        }
+        if (data.version < 35 && recordStoreAlbumLedger.albums != null)
+        {
+            for (var albumIndex = 0;
+                 albumIndex < recordStoreAlbumLedger.albums.Count;
+                 albumIndex++)
+            {
+                var album = recordStoreAlbumLedger.albums[albumIndex];
+                if (album != null)
+                    album.customerSalesVisualized = Mathf.Max(0, album.sold);
+            }
+        }
+        economyGameClock.Restore(data.version >= 34
+            ? data.currentGameDay
+            : 0f);
+        MigrateRecordStoreEconomyClock(data.version);
         if (briefIndex < 0 || briefIndex >= completedTasks.Length ||
             completedTasks[briefIndex])
             studioTaskAccepted = false;
@@ -1098,6 +1175,30 @@ public sealed partial class ShowMeTheRapDemo
         bassTrackUnlocked = data.bassTrackUnlocked;
         autoToneUnlocked = data.autoToneUnlocked;
         autoToneEnabled = autoToneUnlocked && data.autoToneEnabled;
+        VoiceFxRenderSettings voiceFx;
+        if (data.version >= 30 && data.voiceFxMacrosInitialized)
+            voiceFx = HyperVocalEffect.ResolveMacros(data.hyperVocalEnabled,
+                data.correctionMacro, data.textureMacro, data.spaceMacro);
+        else if (data.version >= 30)
+            voiceFx = HyperVocalEffect.MacrosFromLegacy(
+                data.hyperVocalEnabled, data.hyperVocalTune,
+                data.hyperVocalPitchSemitones,
+                data.hyperVocalFormantSemitones, data.hyperVocalCrush,
+                data.hyperVocalWidth);
+        else
+            voiceFx = HyperVocalEffect.ResolveMacros(false,
+                HyperVocalEffect.DefaultCorrectionMacro,
+                HyperVocalEffect.DefaultTextureMacro,
+                HyperVocalEffect.DefaultSpaceMacro);
+        hyperVocalEnabled = voiceFx.enabled;
+        hyperVocalCorrectionMacro = voiceFx.correctionMacro;
+        hyperVocalTextureMacro = voiceFx.textureMacro;
+        hyperVocalSpaceMacro = voiceFx.spaceMacro;
+        hyperVocalTune = voiceFx.tuneStrength;
+        hyperVocalPitchSemitones = voiceFx.pitchSemitones;
+        hyperVocalFormantSemitones = voiceFx.formantSemitones;
+        hyperVocalCrush = voiceFx.crush;
+        hyperVocalWidth = voiceFx.width;
         CopySaveArray(data.melodyInstrumentUnlocked,
             melodyInstrumentUnlocked, true);
         CopySaveArray(data.soundUnlocked, soundUnlocked, true);
@@ -1249,11 +1350,23 @@ public sealed partial class ShowMeTheRapDemo
         stillAliveDialogueRevealCount = Mathf.Max(0,
             data.stillAliveDialogueRevealCount);
         stillAliveDialogueNextRevealAt = Time.unscaledTime + .45f;
-        heartbreakDialogueStep = Mathf.Max(0, data.heartbreakDialogueStep);
+        heartbreakDialogueStep = Mathf.Clamp(data.heartbreakDialogueStep, 0, 4);
         CopySaveArray(data.heartbreakDialogueChoices,
             heartbreakDialogueChoices);
         heartbreakDialogueRevealCount = Mathf.Max(0,
             data.heartbreakDialogueRevealCount);
+        // v29 adds the fourth HEARTBREAK reply about vocal texture. Let an
+        // unfinished legacy request continue into that new exchange, but do
+        // not reopen it after the song was already delivered.
+        if (data.version < 29 && heartbreakDialogueStep >= 3 &&
+            completedTasks != null && completedTasks.Length > 3 &&
+            completedTasks[3])
+        {
+            heartbreakDialogueChoices[3] = 0;
+            heartbreakDialogueStep = 4;
+            heartbreakDialogueRevealCount =
+                HeartbreakResponseLines(3, 0).Count;
+        }
         heartbreakReviewTier = data.version < 18
             ? -1 : Mathf.Clamp(data.heartbreakReviewTier, -1, 3);
         heartbreakReviewChoice = heartbreakReviewTier < 0
@@ -1285,6 +1398,13 @@ public sealed partial class ShowMeTheRapDemo
             heartbreakReviewOpeningRevealCount = 0;
             heartbreakReviewResponseRevealCount = 0;
         }
+        // v31 introduces the HEARTBREAK contract settlement. Earlier careers
+        // receive the new reward once when they finish or reopen the review.
+        heartbreakReviewRewardClaimed = data.version >= 31 &&
+                                           data.heartbreakReviewRewardClaimed;
+        heartbreakReviewRewardPaid = data.version >= 31
+            ? Mathf.Clamp(data.heartbreakReviewRewardPaid, 0, 400)
+            : 0;
         heartbreakReviewNextRevealAt = Time.unscaledTime + .34f;
 
         anonymousContactUnlocked = data.anonymousContactUnlocked;
@@ -1387,11 +1507,9 @@ public sealed partial class ShowMeTheRapDemo
             : producerCollabActive || producerCollabReleased ||
               producerContactAccepted || producerFeatStoryComplete ||
               data.producerFeatDialogueStep >= 2;
-        sfxSamplerDevicePositionCustomized = data.version >= 27 &&
-            data.sfxSamplerDevicePositionCustomized;
-        sfxSamplerDeviceSourcePosition = sfxSamplerDevicePositionCustomized
-            ? data.sfxSamplerDeviceSourcePosition
-            : SfxSamplerDefaultStudioSourceRect.position;
+        // Sampler placement is fixed. Ignore legacy draggable-device
+        // coordinates so old saves also return it to the intended desk spot.
+        ResetSfxSamplerStudioDevicePosition();
         producerCollabUsedSfx = data.version >= 26 &&
                                 data.producerCollabUsedSfx;
         producerFeatArchiveScore = Mathf.Clamp(
@@ -1926,13 +2044,6 @@ public sealed partial class ShowMeTheRapDemo
             current.producerFeatStoryComplete = true;
         if (existing.sfxSamplerUnlocked)
             current.sfxSamplerUnlocked = true;
-        if (existing.sfxSamplerDevicePositionCustomized &&
-            !current.sfxSamplerDevicePositionCustomized)
-        {
-            current.sfxSamplerDevicePositionCustomized = true;
-            current.sfxSamplerDeviceSourcePosition =
-                existing.sfxSamplerDeviceSourcePosition;
-        }
         if (existing.producerCollabUsedSfx)
             current.producerCollabUsedSfx = true;
         current.producerFeatArchiveScore = Math.Max(

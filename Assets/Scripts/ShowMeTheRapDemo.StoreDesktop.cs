@@ -344,6 +344,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         var selected = storeIndex == storeSelectedItem;
         var hovered = rect.Contains(Event.current.mousePosition);
+        var owned = storePurchased[storeIndex];
         var fill = selected ? new Color(.78f, .73f, .88f) :
             hovered ? new Color(.91f, .89f, .94f) : Color.white;
         ReleaseDesktopPanel(rect, fill,
@@ -351,6 +352,13 @@ public sealed partial class ShowMeTheRapDemo
 
         var cover = StoreDesktopProductCoverRect(rect);
         DrawStoreDesktopCover(cover, storeIndex, false);
+        if (storeIndex == StoreVoiceChangerIndex && !owned)
+        {
+            var badge = new Rect(cover.xMax - 45f, cover.y + 6f, 39f, 19f);
+            ReleaseDesktopFill(badge, beatRose);
+            ReleaseDesktopLabel(badge, "NEW", releaseDesktopTiny,
+                Color.white);
+        }
 
         var displayName = StoreDisplayName(storeIndex);
         var nameRect = StoreDesktopProductNameRect(rect);
@@ -410,7 +418,6 @@ public sealed partial class ShowMeTheRapDemo
                     itemMeta, 8, 0), new Color(.34f, .28f, .42f));
         }
 
-        var owned = storePurchased[storeIndex];
         var priceText = owned && StoreDesktopIsGear(storeIndex)
             ? gearEquipped[storeIndex - StoreGearStartIndex]
                 ? SettingsText("已装备", "EQUIPPED")
@@ -659,6 +666,8 @@ public sealed partial class ShowMeTheRapDemo
         for (var index = 0; index < storeNames.Length; index++)
         {
             if (index >= storePrices.Length || storePrices[index] <= 0) continue;
+            if (index == StoreVoiceChangerIndex &&
+                !HeartbreakVoiceFxStoreAvailable()) continue;
             if (!sfxSamplerUnlocked && IsStoreOneShotSfxIndex(index))
                 continue;
             if (IsStoreMixerBeatIndex(index) &&
@@ -691,6 +700,143 @@ public sealed partial class ShowMeTheRapDemo
                 return leftOrganic ? -1 : 1;
             });
         return items;
+    }
+
+    private bool HeartbreakVoiceFxStoreAvailable()
+    {
+        var completed = completedTasks != null && completedTasks.Length > 3 &&
+                        completedTasks[3];
+        return HeartbreakIntroComplete() || completed;
+    }
+
+    private bool HeartbreakVoiceFxShoppingRequired()
+    {
+        return studioTaskAccepted && briefIndex == 3 &&
+               completedTasks != null && completedTasks.Length > 3 &&
+               !completedTasks[3] && !VoiceChangerUnlocked();
+    }
+
+    private bool ShouldShowHeartbreakVoiceFxGuide()
+    {
+        return HeartbreakVoiceFxShoppingRequired() && stage == Stage.Brief &&
+               !DemoPreferences.LoadHeartbreakVoiceFxGuideDismissed() &&
+               !showingPrologue && !titleScreenOpen && !tutorialRunActive &&
+               !phoneOpen && !storeOpen && !notebookOpen &&
+               !microphoneInspectOpen && !cityMapOpen && !dissBattleOpen &&
+               !settingsOpen && !surveyFeedbackPromptOpen &&
+               !viralChallengeOpen && !feyaArrivalActive &&
+               !internetEpilogueActive && !internetStudioIntroActive &&
+               !MusicFileNamingOpen() && !MusicLibraryCapacityOpen();
+    }
+
+    private void AcknowledgeHeartbreakVoiceFxGuide()
+    {
+        if (!HeartbreakVoiceFxShoppingRequired()) return;
+        DemoPreferences.MarkHeartbreakVoiceFxGuideDismissed();
+        status = SettingsText(
+            "新商品已加入商店 · 购买 VOICE FX // 变音器",
+            "NEW STORE ITEM · BUY VOICE FX // VOICE CHANGER");
+    }
+
+    private bool HandleHeartbreakVoiceFxGuideInput(Event input)
+    {
+        if (input == null || !ShouldShowHeartbreakVoiceFxGuide()) return false;
+        if (input.type == EventType.MouseDown && input.button == 0)
+        {
+            AcknowledgeHeartbreakVoiceFxGuide();
+            storeOpen = true;
+            storePage = 0;
+            storeCategory = StoreDesktopCategoryEffects;
+            storeSelectedItem = StoreVoiceChangerIndex;
+            storeSearch = "";
+            status = SettingsText(
+                "已定位新商品 · 购买 VOICE FX // 变音器",
+                "NEW ITEM SELECTED · BUY VOICE FX // VOICE CHANGER");
+            input.Use();
+            return true;
+        }
+        if (input.type == EventType.MouseDrag ||
+            input.type == EventType.ContextClick ||
+            input.type == EventType.ScrollWheel)
+        {
+            input.Use();
+            return true;
+        }
+        return false;
+    }
+
+    private void DrawHeartbreakVoiceFxGuide()
+    {
+        if (!ShouldShowHeartbreakVoiceFxGuide()) return;
+
+        GUI.color = new Color(0f, 0f, 0f, .72f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+        var card = new Rect(286f, 218f, 608f, 282f);
+        DrawBeatChassisPanel(card, true);
+        var screen = new Rect(card.x + 10f, card.y + 10f,
+            card.width - 20f, card.height - 20f);
+        GUI.color = new Color(.006f, .011f, .019f, .99f);
+        GUI.DrawTexture(screen, whiteTexture);
+        GUI.color = beatRose;
+        GUI.DrawTexture(new Rect(screen.x, screen.y, 4f, screen.height),
+            whiteTexture);
+
+        var title = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            fontSize = 20,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var body = new GUIStyle(title)
+        {
+            fontSize = 14,
+            fontStyle = FontStyle.Normal,
+            wordWrap = true,
+            alignment = TextAnchor.UpperLeft
+        };
+        var foot = new GUIStyle(title)
+        {
+            fontSize = 11,
+            alignment = TextAnchor.MiddleRight
+        };
+        GUI.color = Color.white;
+        DrawPinnedLabel(new Rect(screen.x + 24f, screen.y + 18f,
+                screen.width - 48f, 34f),
+            SettingsText("【新的制作要求】", "【NEW PRODUCTION REQUIREMENT】"),
+            title, beatRose);
+        DrawPinnedLabel(new Rect(screen.x + 24f, screen.y + 67f,
+                screen.width - 48f, 154f),
+            SettingsText(
+                "这次的人声需要有一点失真和破碎感。\n\n你目前没有能改变人声音色的设备。\n\n商店已上新 VOICE FX // 变音器，购买后可在 Mixer 中使用。",
+                "THIS VOCAL NEEDS A DISTORTED, BROKEN TEXTURE.\n\nYOU DO NOT OWN A DEVICE THAT CAN CHANGE VOCAL TONE YET.\n\nVOICE FX // VOICE CHANGER IS NOW IN THE STORE. BUY IT TO USE VOICE MOD IN THE MIXER."),
+            body, Color.white);
+        DrawPinnedLabel(new Rect(screen.x + 24f, screen.yMax - 31f,
+                screen.width - 48f, 18f),
+            SettingsText("点击任意区域继续 · 然后前往商店",
+                "CLICK ANYWHERE · THEN OPEN THE STORE"), foot, beatIce);
+        GUI.color = Color.white;
+    }
+
+    private void DrawHeartbreakVoiceFxStoreHint(Rect launcher)
+    {
+        if (!HeartbreakVoiceFxShoppingRequired() || storeOpen) return;
+        var pulse = .75f + Mathf.Sin(Time.unscaledTime * 5f) * .18f;
+        var hint = new Rect(launcher.xMax + 8f, launcher.y + 3f, 188f, 34f);
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
+        GUI.DrawTexture(hint, whiteTexture);
+        GUI.color = Color.white;
+        var style = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 9,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(4, 4, 0, 0)
+        };
+        GUI.Label(hint, SettingsText("NEW · 去商店购买变音器",
+            "NEW · BUY VOICE FX IN STORE"), style);
     }
 
     private List<int> FilterStoreCatalogItems(List<int> catalog)

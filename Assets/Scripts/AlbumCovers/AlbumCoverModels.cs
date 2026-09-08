@@ -35,7 +35,7 @@ public sealed class AlbumCoverData
 [Serializable]
 public sealed class AlbumCoverLayer
 {
-    public string assetId, category, text;
+    public string assetId, category, text, fontPreset;
     // Normalized coordinates, with y measured from the top of the cover.
     public float x, y, width, height, rotation, opacity = 1f;
     public bool flip;

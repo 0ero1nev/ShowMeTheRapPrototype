@@ -90,6 +90,85 @@ public sealed class DissWeaknessAnalyzerTests
         Assert.Less(analysis.semanticScore, .5f);
     }
 
+    [TestCase("Chain 挂满胸口，可惜没一条是真货")]
+    [TestCase("你那链子全是假货")]
+    [TestCase("戴十条 chain 也没一条是真的")]
+    [TestCase("钻石闪得挺亮，可惜像儿童玩具")]
+    [TestCase("脖子上挂那么重，结果全是高仿")]
+    [TestCase("这身珠宝看着百万，其实批发市场拿的")]
+    [TestCase("Your chain ain't even real")]
+    [TestCase("All that ice and none of it genuine")]
+    [TestCase("哇，好贵的链子，塑料都能反光了")]
+    [TestCase("九块九的 chain 也敢出来 flex")]
+    public void FakeChainSemanticVariantsHitWithoutAi(string line)
+    {
+        var profile = DissWeaknessCatalog.GetProfile(0);
+        var analysis = DissWeaknessAnalyzer.AnalyzeLine(line, profile);
+        Assert.IsTrue(analysis.hit, line);
+        Assert.AreEqual("rusty_fake_chain", analysis.matchedWeaknessId, line);
+    }
+
+    [TestCase("你的链子挺帅")]
+    [TestCase("你的链子是真的")]
+    [TestCase("这条 chain 看起来不错")]
+    [TestCase("我也想买一条金链")]
+    [TestCase("我的链子是假的")]
+    [TestCase("你这链子可不是假的")]
+    [TestCase("Your chain is actually real")]
+    [TestCase("谁说你的链子是假的")]
+    [TestCase("他们说你链子是假的，我看倒是真的")]
+    public void FakeChainPraiseSelfReferenceAndReversalsMiss(string line)
+    {
+        var profile = DissWeaknessCatalog.GetProfile(0);
+        var analysis = DissWeaknessAnalyzer.AnalyzeLine(line, profile);
+        Assert.IsFalse(analysis.hit, line);
+    }
+
+    [Test]
+    public void FakeChainHitsAcrossAdjacentLinesAndRecordsBestWindow()
+    {
+        var analysis = DissWeaknessAnalyzer.Analyze(
+            "Chain 挂满胸口\n可惜没一条是真货", 0);
+        Assert.IsTrue(analysis.WeaknessHit("rusty_fake_chain"));
+        var match = FindMatch(analysis, "rusty_fake_chain");
+        Assert.NotNull(match);
+        Assert.AreEqual(0, match.bestWindowStartLine);
+        Assert.AreEqual(1, match.bestWindowEndLine);
+        StringAssert.Contains("Chain 挂满胸口", match.bestWindow);
+        StringAssert.Contains("没一条是真货", match.bestWindow);
+    }
+
+    [Test]
+    public void ContextlessNegatedAuthenticityDoesNotHitFakeChain()
+    {
+        var analysis = DissWeaknessAnalyzer.Analyze("没一条是真货", 0);
+        Assert.IsFalse(analysis.WeaknessHit("rusty_fake_chain"));
+        Assert.Less(FindMatch(analysis, "rusty_fake_chain").finalScore, .68f);
+    }
+
+    [Test]
+    public void AiMissCannotOverrideStrongDeterministicEvidence()
+    {
+        var analysis = DissWeaknessAnalyzer.Analyze(
+            "你那链子全是假货", 0);
+        var match = FindMatch(analysis, "rusty_fake_chain");
+        Assert.IsTrue(match.strongDirectMatch);
+
+        DissWeaknessAnalyzer.ApplyAiJudgement(analysis,
+            "rusty_fake_chain", new AiWeaknessJudgement
+            {
+                targetMatched = false,
+                weaknessMatched = false,
+                opponentDirected = false,
+                contradiction = true,
+                confidence = .99f,
+                reason = "incorrect model miss"
+            });
+
+        Assert.IsTrue(analysis.WeaknessHit("rusty_fake_chain"));
+        Assert.GreaterOrEqual(match.finalScore, .78f);
+    }
+
     [Test]
     public void GenericAttackWithoutWeaknessAnchorDoesNotHit()
     {
@@ -180,12 +259,12 @@ public sealed class DissWeaknessAnalyzerTests
     }
 
     [Test]
-    public void ConfidentSemanticMeaningOverridesLiteralKeywordOverlap()
+    public void DeterministicContradictionRejectsLiteralKeywordOverlap()
     {
         var profile = DissWeaknessCatalog.GetProfile(1);
         var analysis = DissWeaknessAnalyzer.Analyze(
             "你的 Flow 没有偷任何人的", 1);
-        Assert.IsTrue(analysis.lines[0].hit);
+        Assert.IsFalse(analysis.lines[0].hit);
 
         DissWeaknessAnalyzer.ApplySemanticJudgement(analysis, profile, 0,
             "", .08f, false, false, .91f,
@@ -250,6 +329,15 @@ public sealed class DissWeaknessAnalyzerTests
         Assert.IsTrue(analysis.hit, line + " should hit");
         Assert.AreEqual(weaknessId, analysis.matchedWeaknessId, line);
         Assert.GreaterOrEqual(analysis.semanticScore, .66f);
+    }
+
+    private static WeaknessMatchResult FindMatch(DissVerseAnalysis analysis,
+        string weaknessId)
+    {
+        for (var index = 0; index < analysis.weaknessMatches.Count; index++)
+            if (analysis.weaknessMatches[index].weaknessId == weaknessId)
+                return analysis.weaknessMatches[index];
+        return null;
     }
 
     private static void AssertExamples(DissOpponentWeaknessProfile profile,

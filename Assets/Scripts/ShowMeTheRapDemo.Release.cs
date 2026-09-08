@@ -1431,7 +1431,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ReleasePlateRect(552f, y + 5f, 54f, 54f), author, accent);
             GUI.color = accent;
             GUI.Label(ReleasePlateRect(625f, y - 2f, 230f, 28f),
-                author, releaseLabelStyle);
+                ReleaseCommentAuthorDisplayName(author, UsesEnglishContent()),
+                releaseLabelStyle);
             GUI.color = Color.white;
             GUI.Label(ReleasePlateRect(800f, y - 8f, 170f, 40f),
                 LocFormat("release.comment_timestamp",
@@ -1451,6 +1452,39 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.Label(commentRect, comment, fittedCommentStyle);
         }
         GUI.color = Color.white;
+    }
+
+    private static string ReleaseCommentAuthorDisplayName(string author,
+        bool englishMode)
+    {
+        if (englishMode || string.IsNullOrWhiteSpace(author)) return author;
+        switch (author.ToLowerInvariant())
+        {
+            case "@dayone_dre": return "@元老阿德";
+            case "@basementangel": return "@地下室天使";
+            case "@nightbus.mp3": return "@夜班车.mp3";
+            case "@basementkid": return "@地下室小子";
+            case "@scrollingpast": return "@随手划过";
+            case "@busstop.wav": return "@公交站.wav";
+            case "@skipbutton": return "@跳过按钮";
+            case "@refundmyears": return "@耳朵退款";
+            case "@wronglabel": return "@贴错标签";
+            case "@barcounter_16": return "@小节计数器_16";
+            case "@pocketwatcher": return "@节奏观察员";
+            case "@808archive": return "@808档案";
+            case "@hook_stuck": return "@副歌卡住了";
+            case "@mutedagain": return "@又静音了";
+            case "@finalmix7": return "@终混7";
+            case "@jpegdealer": return "@图片倒爷";
+            case "@listener": return "@听众";
+            case "@offline_user": return "@离线网友";
+            default: return author;
+        }
+    }
+
+    private static string ReleaseForumBrand(bool englishMode)
+    {
+        return englishMode ? "UNDERGO BBS" : "UNDERGO 论坛";
     }
 
     private Color CommentPersonaAccent(CommentPersona persona)
@@ -1783,14 +1817,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private IEnumerator WarmupLocalAi()
     {
         yield return new WaitForSecondsRealtime(1.2f);
-        if (!localAiEnabled) yield break;
+        if (!localAiEnabled)
+        {
+            localAiState = LocalAiState.Disabled;
+            yield break;
+        }
+        localAiState = LocalAiState.Starting;
         var requestData = new OllamaRequest
         {
             prompt = "/no_think 只回复OK",
             options = new OllamaOptions { temperature = .1f, num_predict = 3 }
         };
-        using (var request = CreateOllamaRequest(requestData, 30))
+        using (var request = CreateOllamaRequest(requestData, 5))
+        {
             yield return request.SendWebRequest();
+            if (!localAiEnabled)
+            {
+                localAiState = LocalAiState.Disabled;
+                yield break;
+            }
+            localAiState = request.result == UnityWebRequest.Result.Success
+                ? LocalAiState.Online : LocalAiState.Offline;
+            aiCommentStatus = localAiState == LocalAiState.Online
+                ? "厂牌舆情组已上线" : "本地 AI 离线 · 使用内置判定";
+        }
     }
 
     // ──────────────────────────────────────────────
@@ -1944,6 +1994,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         activeReleaseAudiencePerception = null;
         activeReleaseDiscussionProfile = null;
         activeReleaseDiscussionPlan.Clear();
+        activeReleaseGradeOverlayPlan = null;
         releaseDiscussionReactionCursor = 0;
         pendingAiDiscussionComments.Clear();
         liveComments.Clear();
@@ -1952,6 +2003,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         liveCommentReplies.Clear();
         liveCommentTraces.Clear();
         occupiedDiscussionFamilies.Clear();
+        releaseQuestionStyleCount = 0;
         releaseCommentFirstVisible = 0;
         releaseDesktopCommentAutoScrollPending = false;
         var takeKind = AnalyzeVocalTake(out _, out _);
@@ -2005,34 +2057,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                         "MemeSpreadComments"));
         }
 
-        // Special events establish which discussion families are already
-        // represented before the ordinary profile is planned.
-        PrepareReleaseDiscussion(activeReleaseAudiencePerception, takeKind);
-
-        // AI is expression-only and receives the next already-selected topic
-        // reactions. Stable speech skeletons fill every other ordinary post.
-        releaseAiCommentSlots = localAiEnabled && !forceDiscussionOffline
-            ? Mathf.Min(2, Mathf.Max(0,
-                releaseCommentTarget - liveComments.Count))
-            : 0;
-        pendingAiDiscussionComments = releaseAiCommentSlots > 0
-            ? TakeNextDiscussionComments(releaseAiCommentSlots)
-            : new List<PlannedAudienceComment>();
-        var offlineComments = Mathf.Max(0,
-            releaseCommentTarget - liveComments.Count - releaseAiCommentSlots);
-        AddTopicDrivenOfflineComments(takeKind, offlineComments);
+        // Ordinary forum posts are complete, authored listener reactions.
+        // Perception changes tag weights only; it is never rendered into an
+        // explanatory sentence and ordinary posts never depend on local AI.
+        releaseAiCommentSlots = 0;
+        pendingAiDiscussionComments.Clear();
+        AddListenerReactionComments(Mathf.Max(0,
+            releaseCommentTarget - liveComments.Count));
         commentsScroll = Vector2.zero;
 
-        if (!localAiEnabled || releaseAiCommentSlots == 0 && !releaseBossReviewUsesAi)
+        if (!localAiEnabled || !releaseBossReviewUsesAi)
         {
             aiGenerating = false;
-            aiCommentStatus = localAiEnabled
-                ? $"评论区已加载 {liveComments.Count} 条"
-                : "厂牌舆情组已下班 · 当前为预设评论包";
+            aiCommentStatus = $"评论区已加载 {liveComments.Count} 条";
             return;
         }
         aiGenerating = true;
-        aiCommentStatus = "更多网友正在赶来……";
+        aiCommentStatus = "老板正在整理反馈……";
         StartCoroutine(GenerateAiComments(releaseGeneration));
     }
 
@@ -2084,8 +2125,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (IsDisastrousVocalPerformance(takeKind))
             AddDisastrousVocalComments();
-        else if (ReleaseGrade() == "D")
-            AddDGradeSignatureRoasts(takeKind);
+        // D-grade signature lines now live in the grade overlay pool. They
+        // consume that plan's roast budget instead of being three extra posts
+        // inserted before the ordinary discussion.
     }
 
     private void AddReleaseHistoryComments(VocalTakeKind takeKind)
@@ -2105,6 +2147,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudiencePerception activeReleaseAudiencePerception;
     private List<CommentReaction> activeReleaseDiscussionPlan =
         new List<CommentReaction>();
+    private GradeOverlayPlan activeReleaseGradeOverlayPlan;
+    private List<GradeCommentEntry> releaseGradeCommentPool;
+    private bool releaseGradeCommentPoolLoadAttempted;
+    private readonly Queue<bool> recentMixCollisionMainTopics =
+        new Queue<bool>();
+    private int lastRecordedMixCollisionReleaseCount = -1;
     private int releaseDiscussionPlanSequence;
     private int lastReleaseCommentBeginFrame = -1;
     private int lastReleaseCommentBeginReleaseCount = -1;
@@ -2119,6 +2167,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         new List<PlannedAudienceComment>();
     private List<DiscussionCommentSkeleton> discussionSkeletonCache;
     private bool discussionSkeletonLoadAttempted;
+    private List<ReleaseListenerSkeleton> listenerSkeletonV2Cache;
+    private bool listenerSkeletonV2LoadAttempted;
+    private int releaseQuestionStyleCount;
 
     private AudiencePerception BuildReleaseAudiencePerceptionOnce(
         VocalTakeKind takeKind, bool lyricEvidenceAllowed, bool englishMode)
@@ -2162,6 +2213,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         activeReleaseDiscussionProfile = DiscussionTopicPolicy.Build(
             perception, lyricAnchor, context, lyricEvidenceAllowed);
         ApplyOccupiedDiscussionFamilies(activeReleaseDiscussionProfile);
+        ApplyRecentMixCollisionPriority(activeReleaseDiscussionProfile);
         var key = activeReleaseDiscussionProfile == null
             ? "ordinary"
             : string.Join("|", activeReleaseDiscussionProfile.topics.Select(
@@ -2172,10 +2224,358 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             releaseCommentTarget - liveComments.Count);
         activeReleaseDiscussionPlan = DiscussionTopicPolicy.Plan(
             ordinaryCommentCount, activeReleaseDiscussionProfile, seed);
+        RecordMixCollisionMainTopic(activeReleaseDiscussionProfile);
+        ApplyGradeCommentOverlay(lyricEvidenceAllowed, seed);
+        ValidateReleaseSentimentDistribution(lyricEvidenceAllowed, seed + 97);
+        StableShuffleReleaseDiscussionPlan(seed + 193);
         foreach (var reaction in activeReleaseDiscussionPlan)
             reaction.planInstanceId = activeReleaseDiscussionPlanInstanceId;
         releaseDiscussionReactionCursor = 0;
+        TraceGradeOverlayPlan();
+        TraceMixCollisionDebug(null, "");
         TraceReleaseDiscussionPlan();
+    }
+
+    private void ApplyRecentMixCollisionPriority(DiscussionProfile profile)
+    {
+        if (profile?.topics == null || profile.topics.Count < 2 ||
+            recentMixCollisionMainTopics.Count(value => value) < 2)
+            return;
+        var collision = profile.topics.FirstOrDefault(topic =>
+            topic != null && topic.kind == DiscussionTopicKind.MixCollision);
+        if (collision == null) return;
+        var strongestOther = profile.topics.Where(topic => topic != null &&
+                topic != collision).Select(topic => topic.importance)
+            .DefaultIfEmpty(0f).Max();
+        if (collision.importance >= strongestOther + .15f) return;
+        collision.importance *= .55f;
+        collision.salience *= .55f;
+        collision.triggerReason = AppendTraceReason(collision.triggerReason,
+            "Priority reduced: MixCollision was the main topic in at least two of the previous three releases and was not 0.15 stronger than another topic");
+        profile.topics = profile.topics
+            .OrderByDescending(topic => topic.importance).ToList();
+    }
+
+    private void RecordMixCollisionMainTopic(DiscussionProfile profile)
+    {
+        if (lastRecordedMixCollisionReleaseCount == releaseCount) return;
+        lastRecordedMixCollisionReleaseCount = releaseCount;
+        recentMixCollisionMainTopics.Enqueue(profile?.MainTopic?.kind ==
+                                              DiscussionTopicKind.MixCollision);
+        while (recentMixCollisionMainTopics.Count > 3)
+            recentMixCollisionMainTopics.Dequeue();
+    }
+
+    private List<GradeCommentEntry> LoadReleaseGradeCommentPool()
+    {
+        if (releaseGradeCommentPoolLoadAttempted)
+            return releaseGradeCommentPool ?? new List<GradeCommentEntry>();
+        releaseGradeCommentPoolLoadAttempted = true;
+        var asset = Resources.Load<TextAsset>(
+            "Data/release_grade_comment_pool");
+        releaseGradeCommentPool = asset == null
+            ? new List<GradeCommentEntry>()
+            : GradeCommentOverlayPolicy.Parse(asset.text);
+        if (releaseGradeCommentPool.Count == 0)
+            Debug.LogWarning("Release grade comment pool CSV is missing or empty.");
+        return releaseGradeCommentPool;
+    }
+
+    private ReleaseEvidence CurrentReleaseCommentEvidence(
+        bool lyricEvidenceAllowed)
+    {
+        return new ReleaseEvidence
+        {
+            hasAudibleVocal = activeReleaseDiscussionProfile
+                ?.hasAudibleVocal == true,
+            hasReliableLyrics = lyricEvidenceAllowed,
+            hasBeat = activeReleaseDiscussionProfile?.hasBeat == true,
+            hasMixCollision = activeReleaseDiscussionProfile?.topics?.Any(
+                topic => topic != null &&
+                         topic.kind == DiscussionTopicKind.MixCollision) == true
+        };
+    }
+
+    private void ApplyGradeCommentOverlay(bool lyricEvidenceAllowed, int seed)
+    {
+        var grade = ReleaseGrade();
+        activeReleaseGradeOverlayPlan =
+            GradeCommentOverlayPolicy.BuildGradeOverlayPlan(grade,
+                releaseCommentTarget, liveComments.Count,
+                activeReleaseDiscussionProfile?.topics?.Count ?? 0);
+        if (activeReleaseGradeOverlayPlan.targetCount <= 0 ||
+            activeReleaseDiscussionPlan.Count == 0)
+            return;
+
+        var pool = LoadReleaseGradeCommentPool();
+        var evidence = CurrentReleaseCommentEvidence(lyricEvidenceAllowed);
+        var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var freeIndices = activeReleaseDiscussionPlan
+            .Select((reaction, index) => new { reaction, index })
+            .Where(item => item.reaction.freeListenerReaction)
+            .Select(item => item.index).ToList();
+        var topicIndices = activeReleaseDiscussionPlan
+            .Select((reaction, index) => new { reaction, index })
+            .Where(item => !item.reaction.freeListenerReaction &&
+                           item.reaction.topic != null)
+            .Select(item => item.index).ToList();
+        // Keep one real FreeListener and two real topic slots whenever the
+        // available comment count supports that composition.
+        var candidates = freeIndices.Take(Math.Max(0, freeIndices.Count - 1))
+            .Concat(topicIndices.Take(Math.Max(0, topicIndices.Count - 2)))
+            .ToList();
+        if (candidates.Count < activeReleaseGradeOverlayPlan.targetCount)
+            candidates.AddRange(freeIndices.Concat(topicIndices)
+                .Where(index => !candidates.Contains(index)));
+
+        var signatureRoastsUsed = 0;
+        for (var sentimentIndex = 0;
+             sentimentIndex < activeReleaseGradeOverlayPlan.plannedSentiments.Count &&
+             candidates.Count > 0; sentimentIndex++)
+        {
+            var desired = activeReleaseGradeOverlayPlan
+                .plannedSentiments[sentimentIndex];
+            var bestIndex = -1;
+            GradeCommentEntry bestEntry = null;
+            var bestCompatibility = -1;
+            foreach (var candidateIndex in candidates)
+            {
+                var reaction = activeReleaseDiscussionPlan[candidateIndex];
+                var topicKind = reaction.topic?.kind.ToString() ?? "Any";
+                var sentimentPool = pool.Where(entry =>
+                    entry.sentiment == desired);
+                IEnumerable<GradeCommentEntry> source = sentimentPool;
+                var preferredSignature = false;
+                if (desired == GradeCommentSentiment.Roast &&
+                    signatureRoastsUsed < activeReleaseGradeOverlayPlan
+                        .signatureRoastBudget)
+                {
+                    var signature = source.Where(entry => entry.id != null &&
+                        entry.id.StartsWith("d_signature_",
+                            StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (signature.Count > 0)
+                    {
+                        source = signature;
+                        preferredSignature = true;
+                    }
+                }
+                var entry = GradeCommentOverlayPolicy.Select(source, grade,
+                    desired, topicKind, reaction.identity.ToString(),
+                    grade == "D" ? .82f : .55f, evidence,
+                    seed + sentimentIndex * 43 + candidateIndex * 17,
+                    usedIds);
+                // A vocal-specific signature can be invalid for an
+                // instrumental release. Keep the roast slot alive with a
+                // fact-safe ordinary entry instead of silently losing it.
+                if (entry == null && preferredSignature)
+                    entry = GradeCommentOverlayPolicy.Select(sentimentPool,
+                        grade, desired, topicKind,
+                        reaction.identity.ToString(), .82f, evidence,
+                        seed + sentimentIndex * 43 + candidateIndex * 17,
+                        usedIds);
+                if (entry == null) continue;
+                var compatibility = GradeCommentOverlayPolicy
+                    .TopicCompatibility(entry, topicKind) == "Exact" ? 2 :
+                    reaction.freeListenerReaction ? 1 : 0;
+                if (compatibility <= bestCompatibility) continue;
+                bestCompatibility = compatibility;
+                bestIndex = candidateIndex;
+                bestEntry = entry;
+            }
+            if (bestIndex < 0 || bestEntry == null) continue;
+            ApplyGradeEntry(activeReleaseDiscussionPlan[bestIndex], bestEntry,
+                evidence);
+            usedIds.Add(bestEntry.id);
+            if (bestEntry.id.StartsWith("d_signature_",
+                    StringComparison.OrdinalIgnoreCase))
+                signatureRoastsUsed++;
+            candidates.Remove(bestIndex);
+        }
+    }
+
+    private static void ApplyGradeEntry(CommentReaction reaction,
+        GradeCommentEntry entry, ReleaseEvidence evidence)
+    {
+        reaction.gradeOverlay = true;
+        reaction.freeListenerReaction = false;
+        reaction.gradeComment = entry;
+        reaction.hasPlannedGradeSentiment = true;
+        reaction.gradeSentiment = entry.sentiment;
+        reaction.gradeTopicCompatibility = GradeCommentOverlayPolicy
+            .TopicCompatibility(entry, reaction.topic?.kind.ToString() ?? "Any");
+        reaction.gradeFactValidation = GradeCommentOverlayPolicy
+            .IsGradeCommentFactuallyAllowed(entry, evidence);
+        reaction.signatureRoast = entry.id != null &&
+            entry.id.StartsWith("d_signature_",
+                StringComparison.OrdinalIgnoreCase);
+        ListenerIdentityId identity;
+        if (Enum.TryParse(entry.persona, true, out identity))
+        {
+            reaction.identity = identity;
+            reaction.personality = identity.ToString();
+        }
+        reaction.reactionType = GradeOverlayReactionType(entry.reactionType,
+            entry.sentiment);
+        reaction.perspective = GradeOverlayPerspective(entry.reactionType,
+            entry.sentiment);
+        reaction.style = entry.reactionType;
+        reaction.metaphorAllowed = false;
+    }
+
+    private static ReactionType GradeOverlayReactionType(string reaction,
+        GradeCommentSentiment sentiment)
+    {
+        if (string.Equals(reaction, "Confused",
+                StringComparison.OrdinalIgnoreCase))
+            return ReactionType.Confused;
+        if (string.Equals(reaction, "Roast",
+                StringComparison.OrdinalIgnoreCase))
+            return ReactionType.Funny;
+        if (string.Equals(reaction, "Critical",
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(reaction, "Skip", StringComparison.OrdinalIgnoreCase) ||
+            GradeCommentOverlayPolicy.IsNegativeLike(sentiment))
+            return ReactionType.Critical;
+        if (string.Equals(reaction, "Replay",
+                StringComparison.OrdinalIgnoreCase))
+            return ReactionType.Emotional;
+        return ReactionType.Curious;
+    }
+
+    private static DiscussionStance GradeOverlayPerspective(string reaction,
+        GradeCommentSentiment sentiment)
+    {
+        if (string.Equals(reaction, "Replay", StringComparison.OrdinalIgnoreCase))
+            return DiscussionStance.Replays;
+        if (string.Equals(reaction, "Defend", StringComparison.OrdinalIgnoreCase))
+            return DiscussionStance.Defends;
+        if (string.Equals(reaction, "Confused", StringComparison.OrdinalIgnoreCase))
+            return DiscussionStance.Questions;
+        if (GradeCommentOverlayPolicy.IsNegativeLike(sentiment))
+            return DiscussionStance.Disagrees;
+        return DiscussionStance.Observes;
+    }
+
+    private void ValidateReleaseSentimentDistribution(
+        bool lyricEvidenceAllowed, int seed)
+    {
+        var grade = ReleaseGrade();
+        if (grade != "C" && grade != "D") return;
+        var budget = GradeCommentOverlayPolicy.BuildSentimentBudget(grade,
+            releaseCommentTarget);
+        var specialNegative = liveCommentTraces.Count(trace =>
+            trace != null && (trace.eventName == "VocalDisaster" ||
+                              trace.eventName == "DGradeRoast"));
+        var specialPositive = liveCommentTraces.Count(trace =>
+            trace != null && (trace.eventName == "ProducerFeat" ||
+                              trace.eventName == "RecurringMotif"));
+        var negative = specialNegative + activeReleaseDiscussionPlan.Count(
+            reaction => GradeCommentOverlayPolicy.IsNegativeLike(
+                GradeCommentOverlayPolicy.InferSentiment(reaction)));
+        var positive = specialPositive + activeReleaseDiscussionPlan.Count(
+            reaction => GradeCommentOverlayPolicy.IsPositiveLike(
+                GradeCommentOverlayPolicy.InferSentiment(reaction)));
+
+        // First retune generic FreeListener intent. Its renderer owns a
+        // grade-aware text pool, so this does not overwrite a finished string.
+        foreach (var reaction in activeReleaseDiscussionPlan.Where(item =>
+                     item.freeListenerReaction).ToList())
+        {
+            if (negative >= budget.negative) break;
+            reaction.hasPlannedGradeSentiment = true;
+            reaction.gradeSentiment = GradeCommentSentiment.Negative;
+            reaction.perspective = DiscussionStance.Disagrees;
+            reaction.reactionType = ReactionType.Critical;
+            negative++;
+        }
+        // If the total still misses its floor, use a critical perspective on
+        // an existing topic. The topic object and evidence remain untouched.
+        foreach (var reaction in activeReleaseDiscussionPlan.Where(item =>
+                     !item.gradeOverlay && !item.freeListenerReaction &&
+                     !GradeCommentOverlayPolicy.IsNegativeLike(
+                         GradeCommentOverlayPolicy.InferSentiment(item))))
+        {
+            if (negative >= budget.negative) break;
+            if (GradeCommentOverlayPolicy.IsPositiveLike(
+                    GradeCommentOverlayPolicy.InferSentiment(reaction)))
+                positive--;
+            reaction.hasPlannedGradeSentiment = true;
+            reaction.gradeSentiment = GradeCommentSentiment.Negative;
+            reaction.perspective = DiscussionStance.Disagrees;
+            reaction.reactionType = ReactionType.Critical;
+            reaction.style = "critical response to the existing topic";
+            negative++;
+        }
+        if (grade == "D")
+        {
+            foreach (var reaction in activeReleaseDiscussionPlan.Where(item =>
+                         !item.gradeOverlay &&
+                         GradeCommentOverlayPolicy.IsPositiveLike(
+                             GradeCommentOverlayPolicy.InferSentiment(item))))
+            {
+                if (positive <= budget.positive) break;
+                reaction.hasPlannedGradeSentiment = true;
+                reaction.gradeSentiment = GradeCommentSentiment.Confused;
+                reaction.perspective = DiscussionStance.Questions;
+                reaction.reactionType = ReactionType.Confused;
+                positive--;
+            }
+            // A positive SpecialEvent may already consume D's small positive
+            // allowance. Retune only the excess overlay slots at plan time;
+            // keep their existing topic and re-run the same fact gate.
+            var evidence = CurrentReleaseCommentEvidence(lyricEvidenceAllowed);
+            foreach (var reaction in activeReleaseDiscussionPlan.Where(item =>
+                         item.gradeOverlay &&
+                         GradeCommentOverlayPolicy.IsPositiveLike(
+                             GradeCommentOverlayPolicy.InferSentiment(item))))
+            {
+                if (positive <= budget.positive) break;
+                var replacement = GradeCommentOverlayPolicy.Select(
+                    LoadReleaseGradeCommentPool().Where(entry =>
+                        entry.sentiment == GradeCommentSentiment.Confused),
+                    grade, GradeCommentSentiment.Confused,
+                    reaction.topic?.kind.ToString() ?? "Any",
+                    reaction.identity.ToString(), .72f, evidence,
+                    seed + positive * 29);
+                if (replacement == null) continue;
+                ApplyGradeEntry(reaction, replacement, evidence);
+                positive--;
+            }
+        }
+    }
+
+    private void StableShuffleReleaseDiscussionPlan(int seed)
+    {
+        var random = new System.Random(seed);
+        for (var index = activeReleaseDiscussionPlan.Count - 1;
+             index > 0; index--)
+        {
+            var swap = random.Next(index + 1);
+            var temporary = activeReleaseDiscussionPlan[index];
+            activeReleaseDiscussionPlan[index] =
+                activeReleaseDiscussionPlan[swap];
+            activeReleaseDiscussionPlan[swap] = temporary;
+        }
+        // Repair only three-in-a-row sentiment runs; the shuffle otherwise
+        // stays stable for this release seed.
+        for (var index = 2; index < activeReleaseDiscussionPlan.Count; index++)
+        {
+            var sentiment = GradeCommentOverlayPolicy.InferSentiment(
+                activeReleaseDiscussionPlan[index]);
+            if (sentiment != GradeCommentOverlayPolicy.InferSentiment(
+                    activeReleaseDiscussionPlan[index - 1]) ||
+                sentiment != GradeCommentOverlayPolicy.InferSentiment(
+                    activeReleaseDiscussionPlan[index - 2]))
+                continue;
+            var replacement = activeReleaseDiscussionPlan.FindIndex(index + 1,
+                item => GradeCommentOverlayPolicy.InferSentiment(item) !=
+                        sentiment);
+            if (replacement < 0) continue;
+            var temporary = activeReleaseDiscussionPlan[index];
+            activeReleaseDiscussionPlan[index] =
+                activeReleaseDiscussionPlan[replacement];
+            activeReleaseDiscussionPlan[replacement] = temporary;
+        }
     }
 
     private void ApplyOccupiedDiscussionFamilies(DiscussionProfile profile)
@@ -2208,6 +2608,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             case DiscussionTopicKind.Hook: return "hook";
             case DiscussionTopicKind.BassImpact: return "bass";
             case DiscussionTopicKind.MixCollision: return "mix";
+            case DiscussionTopicKind.OverCompressed: return "compression";
+            case DiscussionTopicKind.Chaos: return "chaos";
             case DiscussionTopicKind.StrangeSound:
             case DiscussionTopicKind.SampleMoment: return "weird_sound";
             case DiscussionTopicKind.Groove: return "groove";
@@ -2233,6 +2635,78 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             // specific. Only suppress duplicates inside the current thread.
             AddReleaseComment(slot.author, slot.persona, comment, true,
                 outcome.trace);
+        }
+    }
+
+    private void AddListenerReactionComments(int count)
+    {
+        if (count <= 0) return;
+        var seed = releaseGeneration * 397 ^ releaseCount * 131 ^
+                   briefIndex * 17 ^ StableCommentSeed(CurrentReleaseTraceId());
+        var reactions = ListenerReactionCommentPolicy.Generate(count,
+            activeReleaseAudiencePerception, ReleaseGrade(),
+            UsesEnglishContent(), seed);
+        var reserved = new HashSet<string>(liveCommentAuthors,
+            StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < reactions.Count; index++)
+        {
+            var reaction = reactions[index];
+            var author = PickPlannedAudienceAuthor("", reserved,
+                seed + index * 31, reaction.identity,
+                reaction.reactionType);
+            reserved.Add(author);
+            if (!TryGetCommentPersona(author, out var persona))
+                persona = ListenerReactionPersona(reaction.identity);
+            var sentiment = ListenerReactionCommentPolicy.IsPositiveTag(
+                    reaction.listenerReactionTag)
+                ? "Positive"
+                : ListenerReactionCommentPolicy.IsNegativeTag(
+                    reaction.listenerReactionTag)
+                    ? "Negative" : "Neutral";
+            var trace = new ReleaseCommentTrace
+            {
+                planInstanceId = activeReleaseDiscussionPlanInstanceId,
+                sourceType = ReleaseCommentSourceType.ListenerReaction,
+                sourceMethod = "ListenerReactionCommentPolicy.Generate",
+                chosenAccount = author,
+                identity = reaction.identity.ToString(),
+                reactionType = reaction.reactionType.ToString(),
+                reactionTag = reaction.listenerReactionTag.ToString(),
+                reactionPoolId = reaction.reactionPoolId,
+                reactionFamily = reaction.reactionFamily,
+                reactionWeight = reaction.reactionWeight,
+                contrarianReaction = reaction.contrarianReaction,
+                occupiedFamily = reaction.reactionFamily,
+                templateId = reaction.reactionPoolId,
+                templateSource = "Data/listener_reaction_comments.csv",
+                rawTemplate = reaction.text,
+                filledText = reaction.text,
+                gradeSentiment = sentiment,
+                aiUsed = false,
+                aiFailed = false
+            };
+            AddReleaseComment(author, persona, reaction.text, true, trace);
+        }
+    }
+
+    private static CommentPersona ListenerReactionPersona(
+        ListenerIdentityId identity)
+    {
+        switch (identity)
+        {
+            case ListenerIdentityId.LoyalFan:
+            case ListenerIdentityId.HookLooper:
+            case ListenerIdentityId.LyricResonator:
+            case ListenerIdentityId.LateNightListener:
+                return CommentPersona.Fan;
+            case ListenerIdentityId.Skeptic:
+                return CommentPersona.Hater;
+            case ListenerIdentityId.Producer:
+            case ListenerIdentityId.FlowWatcher:
+            case ListenerIdentityId.BarReader:
+                return CommentPersona.RapHead;
+            default:
+                return CommentPersona.Casual;
         }
     }
 
@@ -2268,6 +2742,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return discussionSkeletonCache;
     }
 
+    private List<ReleaseListenerSkeleton> LoadListenerSkeletonsV2()
+    {
+        if (listenerSkeletonV2LoadAttempted)
+            return listenerSkeletonV2Cache ??
+                   new List<ReleaseListenerSkeleton>();
+        listenerSkeletonV2LoadAttempted = true;
+        var asset = Resources.Load<TextAsset>(
+            "Data/discussion_comment_skeletons_v2");
+        listenerSkeletonV2Cache = asset == null
+            ? new List<ReleaseListenerSkeleton>()
+            : ReleaseListenerSkeletonPolicy.Parse(asset.text);
+        if (listenerSkeletonV2Cache.Count == 0)
+            Debug.LogWarning("Listener wording skeleton v2 CSV is missing or empty.");
+        return listenerSkeletonV2Cache;
+    }
+
     private sealed class DiscussionRenderOutcome
     {
         public string text;
@@ -2278,6 +2768,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         PlannedAudienceComment slot, VocalTakeKind takeKind,
         string fallbackReason = "")
     {
+        if (!UsesEnglishContent() &&
+            slot?.topic?.kind == DiscussionTopicKind.MissingVocal)
+            return BuildMissingVocalReaction(slot, takeKind, fallbackReason);
+        if (slot?.reactionPlan?.gradeOverlay == true)
+            return BuildGradeOverlayReaction(slot, fallbackReason);
         if (slot?.reactionPlan?.freeListenerReaction == true)
             return BuildFreeListenerReaction(slot,
                 releaseGeneration * 79 + StableCommentSeed(slot.id),
@@ -2311,6 +2806,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             observation = slot.observation
         };
         var seed = releaseGeneration * 79 + StableCommentSeed(slot.id);
+        if (slot.topic.perceptionFacts != null &&
+            slot.topic.perceptionFacts.Count > 0)
+        {
+            var layered = BuildLayeredListenerWording(slot, plan, seed,
+                fallbackReason);
+            if (layered != null) return layered;
+        }
         var observations = slot.topic.observations ??
                            new List<HumanObservation>();
         if (UsesEnglishContent())
@@ -2438,34 +2940,157 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         };
     }
 
+    private DiscussionRenderOutcome BuildMissingVocalReaction(
+        PlannedAudienceComment slot, VocalTakeKind takeKind,
+        string fallbackReason)
+    {
+        var topic = slot?.topic ?? slot?.reactionPlan?.topic;
+        var state = topic?.id == AudienceTraitId.EmptyRecording
+            .ToString().ToLowerInvariant()
+            ? MissingVocalCommentState.EmptyRecording
+            : takeKind == VocalTakeKind.Silent
+                ? MissingVocalCommentState.NearSilentVocal
+                : MissingVocalCommentState.MissingWithBeat;
+        var excluded = new HashSet<string>(liveComments,
+            StringComparer.OrdinalIgnoreCase);
+        var seed = releaseGeneration * 79 + StableCommentSeed(slot?.id ?? "") +
+                   liveComments.Count * 17;
+        var text = MissingVocalCommentPolicy.PickChinese(state, seed, excluded);
+        var plan = slot?.reactionPlan ?? new CommentReaction
+        {
+            planInstanceId = slot?.planInstanceId,
+            topicId = topic?.id,
+            topic = topic,
+            personality = slot?.identity.ToString(),
+            reactionType = slot?.discussionReaction ?? ReactionType.Curious,
+            perspective = slot?.perspective ?? DiscussionStance.Observes,
+            identity = slot?.identity ?? ListenerIdentityId.RandomScroller,
+            lengthBand = slot?.lengthBand ?? ReleaseAudienceLengthBand.Short
+        };
+        var trace = DiscussionTrace(slot, plan,
+            string.IsNullOrWhiteSpace(fallbackReason)
+                ? ReleaseCommentSourceType.DiscussionSkeleton
+                : ReleaseCommentSourceType.DiscussionFallback,
+            "missing_vocal_" + state.ToString().ToLowerInvariant(),
+            "MissingVocalCommentPolicy", false,
+            !string.IsNullOrWhiteSpace(fallbackReason), fallbackReason);
+        trace.sourceMethod = "BuildMissingVocalReaction";
+        trace.rawTemplate = text;
+        trace.filledText = text;
+        return new DiscussionRenderOutcome { text = text, trace = trace };
+    }
+
+    private DiscussionRenderOutcome BuildLayeredListenerWording(
+        PlannedAudienceComment slot, CommentReaction plan, int seed,
+        string fallbackReason)
+    {
+        var english = UsesEnglishContent();
+        var level = slot.wordingLevel;
+        var perspective = plan.perspective;
+        if (perspective == DiscussionStance.Questions &&
+            releaseQuestionStyleCount >= ReleaseListenerWordingPolicy
+                .QuestionStyleLimit(releaseCommentTarget))
+            perspective = DiscussionStance.Observes;
+        var excluded = new HashSet<string>(liveCommentTraces
+            .Where(trace => trace != null)
+            .Select(trace => trace.observationEntryId),
+            StringComparer.OrdinalIgnoreCase);
+        for (var offset = 0; offset < 18; offset++)
+        {
+            var observation = offset == 0 && slot.observation != null &&
+                              slot.observation.wordingLevel == level
+                ? slot.observation
+                : ReleaseListenerWordingPolicy.PickObservation(
+                    slot.topic.perceptionFacts, level, perspective, english,
+                    seed + offset * 41, excluded);
+            if (observation == null) continue;
+            excluded.Add(observation.id);
+            string templateId;
+            string rawTemplate;
+            var rendered = ReleaseListenerSkeletonPolicy.Render(
+                LoadListenerSkeletonsV2(), observation, perspective, level,
+                english, seed + offset * 17, out templateId,
+                out rawTemplate);
+            if (string.IsNullOrWhiteSpace(rendered)) continue;
+            string validation;
+            if (!ReleaseListenerWordingPolicy.ValidateTechnicalityForPersona(
+                    rendered, level, english, out validation) ||
+                ReleaseAudienceCommentPolicy.HasRepeatedStancePrefix(rendered,
+                    english) || ReleaseCommentAlreadyUsed(rendered, true) ||
+                ReleaseListenerWordingPolicy.IsQuestionStyle(rendered,
+                    english) && releaseQuestionStyleCount >=
+                ReleaseListenerWordingPolicy.QuestionStyleLimit(
+                    releaseCommentTarget))
+                continue;
+            plan.observation = observation;
+            plan.perspective = perspective;
+            slot.observation = observation;
+            slot.reactionPlan = plan;
+            var trace = DiscussionTrace(slot, plan,
+                string.IsNullOrWhiteSpace(fallbackReason)
+                    ? ReleaseCommentSourceType.DiscussionSkeleton
+                    : ReleaseCommentSourceType.DiscussionFallback,
+                templateId, "Data/discussion_comment_skeletons_v2.csv",
+                false, !string.IsNullOrWhiteSpace(fallbackReason),
+                fallbackReason);
+            trace.rawTemplate = rawTemplate;
+            trace.filledText = rendered;
+            trace.humanObservation = observation.observation;
+            trace.technicalityValidation = validation;
+            return new DiscussionRenderOutcome { text = rendered, trace = trace };
+        }
+        return null;
+    }
+
     private DiscussionRenderOutcome BuildFreeListenerReaction(
         PlannedAudienceComment slot, int seed, string fallbackReason = "")
     {
         string templateId;
         var rawTemplate = "";
-        var selected = UsesEnglishContent()
+        var grade = ReleaseGrade();
+        var gradeAware = grade == "C" || grade == "D";
+        var desiredSentiment = slot?.reactionPlan?.hasPlannedGradeSentiment == true
+            ? slot.reactionPlan.gradeSentiment
+            : grade == "D" ? GradeCommentSentiment.Confused
+                : grade == "C" ? GradeCommentSentiment.Neutral
+                    : GradeCommentSentiment.Neutral;
+        var selectedSentiment = desiredSentiment;
+        var selected = gradeAware
+            ? FreeListenerReactionPolicy.Pick(UsesEnglishContent(), seed,
+                grade, desiredSentiment, out templateId,
+                out selectedSentiment)
+            : UsesEnglishContent()
             ? EnglishInternetVoicePolicy.RenderFreeListener(
                 slot?.englishVoice ?? slot?.reactionPlan?.englishVoice,
                 seed, out templateId, out rawTemplate)
             : FreeListenerReactionPolicy.Pick(false, seed, out templateId);
-        rawTemplate = UsesEnglishContent() ? rawTemplate : selected;
+        if (!gradeAware) selectedSentiment = desiredSentiment;
+        rawTemplate = gradeAware ? selected :
+            UsesEnglishContent() ? rawTemplate : selected;
         for (var offset = 0; offset < 12; offset++)
         {
             string candidateId;
             var candidateRaw = "";
-            var candidate = UsesEnglishContent()
+            var candidateSentiment = desiredSentiment;
+            var candidate = gradeAware
+                ? FreeListenerReactionPolicy.Pick(UsesEnglishContent(),
+                    seed + offset, grade, desiredSentiment,
+                    out candidateId, out candidateSentiment)
+                : UsesEnglishContent()
                 ? EnglishInternetVoicePolicy.RenderFreeListener(
                     slot?.englishVoice ?? slot?.reactionPlan?.englishVoice,
                     seed + offset, out candidateId, out candidateRaw)
                 : FreeListenerReactionPolicy.Pick(false, seed + offset,
                     out candidateId);
             if (!ReleaseCommentAlreadyUsed(candidate, true) &&
-                (!UsesEnglishContent() ||
+                (gradeAware || !UsesEnglishContent() ||
                  EnglishVoiceCandidateMatchesPlan(candidate, slot)))
             {
                 selected = candidate;
                 templateId = candidateId;
-                rawTemplate = UsesEnglishContent() ? candidateRaw : candidate;
+                if (gradeAware) selectedSentiment = candidateSentiment;
+                rawTemplate = gradeAware ? candidate :
+                    UsesEnglishContent() ? candidateRaw : candidate;
                 break;
             }
         }
@@ -2504,7 +3129,35 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 ? "" : "FreeListenerReactionPool",
             fallbackReason = fallbackReason ?? ""
         };
+        if (gradeAware)
+        {
+            trace.gradeSentiment = selectedSentiment.ToString();
+            trace.gradeFactValidation = true;
+        }
         return new DiscussionRenderOutcome { text = selected, trace = trace };
+    }
+
+    private DiscussionRenderOutcome BuildGradeOverlayReaction(
+        PlannedAudienceComment slot, string fallbackReason)
+    {
+        var plan = slot?.reactionPlan;
+        var entry = plan?.gradeComment;
+        var text = UsesEnglishContent() ? entry?.en : entry?.zh;
+        text = (text ?? "").Replace("{player}", DisplayPlayerId());
+        var trace = DiscussionTrace(slot, plan,
+            ReleaseCommentSourceType.GradeOverlay, entry?.id ?? "",
+            "Data/release_grade_comment_pool.csv", false, false,
+            fallbackReason);
+        trace.sourceMethod = "BuildGradeOverlayReaction";
+        trace.gradePoolId = entry?.id ?? "";
+        trace.gradeSentiment = (entry?.sentiment ??
+            GradeCommentSentiment.Neutral).ToString();
+        trace.gradeTopicCompatibility = plan?.gradeTopicCompatibility ?? "";
+        trace.gradeFactValidation = plan?.gradeFactValidation == true;
+        trace.rawTemplate = UsesEnglishContent() ? entry?.en ?? "" :
+            entry?.zh ?? "";
+        trace.filledText = text;
+        return new DiscussionRenderOutcome { text = text, trace = trace };
     }
 
     private bool EnglishVoiceCandidateMatchesPlan(string candidate,
@@ -2568,6 +3221,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             subject = topic?.subject ?? "",
             evidence = topic?.evidence ?? "",
             context = topic?.context ?? "",
+            triggerReason = topic?.triggerReason ?? "",
             perspective = (plan?.perspective ?? slot?.perspective ??
                            DiscussionStance.Observes).ToString(),
             reactionType = (plan?.reactionType ?? slot?.discussionReaction ??
@@ -2599,7 +3253,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             fallbackUsed = sourceType == ReleaseCommentSourceType.DiscussionFallback,
             fallbackSource = sourceType == ReleaseCommentSourceType.DiscussionFallback
                 ? templateSource ?? "" : "",
-            fallbackReason = fallbackReason ?? ""
+            fallbackReason = fallbackReason ?? "",
+            factKind = observation?.fact != null
+                ? observation.factKind.ToString() : "",
+            wordingLevel = observation?.fact != null
+                ? observation.wordingLevel.ToString() : "",
+            observationEntryId = observation?.fact != null
+                ? observation.id ?? "" : "",
+            technicalityValidation = observation?.fact != null
+                ? "PASS" : ""
         };
     }
 
@@ -2870,8 +3532,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var context = BuildReleaseCommentContext();
         if (IsDisastrousVocalPerformance(takeKind))
             AddDisastrousVocalComments();
-        else if (context.grade == "D")
-            AddDGradeSignatureRoasts(takeKind);
+        // D-grade roasts are owned by GradeCommentOverlay even if this legacy
+        // method is inspected or temporarily invoked during migration.
         var lyricEvidenceAvailable =
             ReleaseLyricEvidenceAvailableForComments(takeKind);
         if (!lyricEvidenceAvailable)
@@ -3403,7 +4065,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var performedLyrics = !string.IsNullOrWhiteSpace(ReleaseTranscript)
                 ? ReleaseTranscript : ReleaseLyricDraft ?? "";
             var evidenceComment = TaskLyricRelevancePolicy.BuildAudienceFeedback(
-                briefIndex, performedLyrics, UsesEnglishContent());
+                briefIndex, performedLyrics, UsesEnglishContent(),
+                releaseTaskRelevanceScore);
             if (!string.IsNullOrWhiteSpace(evidenceComment))
                 return evidenceComment;
         }
@@ -4193,7 +4856,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             !trace.specialEvent)
             trace.humanObservation = HumanObservationForTemplate(
                 trace, trace.rawTemplate);
-        var discussion = !trace.specialEvent;
+        var listenerReaction =
+            trace.sourceType == ReleaseCommentSourceType.ListenerReaction;
+        var discussion = !trace.specialEvent && !listenerReaction;
         if (discussion)
         {
             if (ReleaseAudienceCommentPolicy.HasRepeatedStancePrefix(comment,
@@ -4228,13 +4893,36 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 comment = NaturalDiscussionFallback(trace,
                     StableCommentSeed(author) + liveComments.Count + 17);
             }
+            if (!string.IsNullOrWhiteSpace(trace.factKind) &&
+                Enum.TryParse(trace.wordingLevel, true,
+                    out ListenerWordingLevel wordingLevel))
+            {
+                string technicalityReason;
+                if (!ReleaseListenerWordingPolicy
+                    .ValidateTechnicalityForPersona(comment, wordingLevel,
+                        UsesEnglishContent(), out technicalityReason))
+                {
+                    trace.sourceType = ReleaseCommentSourceType.DiscussionFallback;
+                    trace.fallbackReason = AppendTraceReason(
+                        trace.fallbackReason, technicalityReason);
+                    trace.fallbackUsed = true;
+                    trace.fallbackSource = "ReleaseListenerWordingPolicy";
+                    if (Enum.TryParse(trace.factKind, true,
+                            out PerceptionFactKind factKind))
+                        comment = ReleaseListenerWordingPolicy.SafeFallback(
+                            factKind, wordingLevel, UsesEnglishContent());
+                }
+                trace.technicalityValidation = technicalityReason;
+            }
             if (UsesEnglishContent() &&
                 (ReleaseAudienceCommentPolicy
                      .LooksLikeMeaninglessEnglishNounNumber(comment) ||
                  ReleaseAudienceCommentPolicy.EnglishSlangCount(comment) > 2 ||
                  ReleaseAudienceCommentPolicy.EmojiCount(comment) > 2 ||
                  ReleaseAudienceCommentPolicy.IsHighGenericnessEnglish(comment) &&
-                 !EnglishGenericCommentBudgetAvailable()))
+                 !EnglishGenericCommentBudgetAvailable() &&
+                 trace.sourceType != ReleaseCommentSourceType.GradeOverlay &&
+                 string.IsNullOrWhiteSpace(trace.gradeSentiment)))
             {
                 trace.sourceType = ReleaseCommentSourceType.DiscussionFallback;
                 trace.fallbackReason = AppendTraceReason(trace.fallbackReason,
@@ -4255,8 +4943,28 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 comment = NaturalDiscussionFallback(trace,
                     StableCommentSeed(author) + liveComments.Count + 31);
             }
+            if (ReleaseListenerWordingPolicy.IsQuestionStyle(comment,
+                    UsesEnglishContent()) && releaseQuestionStyleCount >=
+                ReleaseListenerWordingPolicy.QuestionStyleLimit(
+                    releaseCommentTarget))
+            {
+                trace.sourceType = ReleaseCommentSourceType.DiscussionFallback;
+                trace.fallbackReason = AppendTraceReason(trace.fallbackReason,
+                    "Question-style session budget exceeded");
+                trace.fallbackUsed = true;
+                trace.fallbackSource = "ReleaseListenerWordingPolicy";
+                if (Enum.TryParse(trace.factKind, true,
+                        out PerceptionFactKind factKind) &&
+                    Enum.TryParse(trace.wordingLevel, true,
+                        out ListenerWordingLevel questionWordingLevel))
+                    comment = ReleaseListenerWordingPolicy.SafeFallback(
+                        factKind, questionWordingLevel, UsesEnglishContent());
+                else
+                    comment = UsesEnglishContent()
+                        ? "gave this another listen" : "又听了一遍才注意到这块";
+            }
         }
-        else
+        else if (trace.specialEvent)
         {
             comment = EnsureChineseReleaseComment(author, persona, comment);
             if (ReleaseAudienceCommentPolicy.ContainsSystemLanguage(comment))
@@ -4264,18 +4972,34 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             comment = ResolveUniqueReleaseComment(author, persona, comment,
                 allowRecentRepeat);
         }
+        else
+        {
+            // Reaction-pool entries are already final display text. Keep only
+            // language and duplicate guards here; evidence-backed discussion
+            // validation would incorrectly reject valid posts such as “？”.
+            comment = EnsureChineseReleaseComment(author, persona, comment);
+            comment = ResolveUniqueReleaseComment(author, persona, comment,
+                allowRecentRepeat);
+        }
         var takeKind = AnalyzeVocalTake(out _, out _);
         var reliableAudibleVocal = takeKind == VocalTakeKind.Performed ||
                                    takeKind == VocalTakeKind.Unscripted ||
                                    takeKind == VocalTakeKind.Fragmented;
+        var verifiedMissingVocalTopic =
+            string.Equals(trace.topicKind,
+                DiscussionTopicKind.MissingVocal.ToString(),
+                StringComparison.OrdinalIgnoreCase) &&
+            (takeKind == VocalTakeKind.Missing ||
+             takeKind == VocalTakeKind.Silent);
         var master = SelectedReleaseMusicFile();
         var multipleAudibleElements = reliableAudibleVocal &&
                                       ReleaseHasAudibleBeat(master) ||
                                       ReleaseAudibleBeatElementCount(master) >= 2;
         if (!reliableAudibleVocal &&
             (ReleaseAudienceCommentPolicy.ClaimsUnverifiedMissingVocalCause(
-                 comment) ||
-             ReleaseAudienceCommentPolicy.RequiresAudibleVocal(comment) ||
+                 comment) && !verifiedMissingVocalTopic ||
+             ReleaseAudienceCommentPolicy.RequiresAudibleVocal(comment) &&
+             !(verifiedMissingVocalTopic && takeKind == VocalTakeKind.Silent) ||
              ReleaseAudienceCommentPolicy.ClaimsUnverifiedLayerCollision(
                  comment) &&
              (!multipleAudibleElements ||
@@ -4308,6 +5032,41 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 comment = ResolveUniqueReleaseComment(author, persona,
                     UnknownVocalComment(persona), allowRecentRepeat);
         }
+        if (ReleaseAudienceCommentPolicy.ClaimsUnverifiedLayerCollision(comment) &&
+            !HasVerifiedMixCollisionEvidence(trace))
+        {
+            trace.sourceType = ReleaseCommentSourceType.DiscussionFallback;
+            trace.fallbackReason = AppendTraceReason(trace.fallbackReason,
+                "Crowded/layer-collision language lacked a verified MixCollision topic");
+            trace.fallbackUsed = true;
+            trace.fallbackSource = "NaturalDiscussionFallback";
+            comment = NaturalDiscussionFallback(null,
+                StableCommentSeed(author) + liveComments.Count + 53);
+        }
+        if (discussion && !string.IsNullOrWhiteSpace(trace.factKind) &&
+            Enum.TryParse(trace.factKind, true,
+                out PerceptionFactKind finalFactKind) &&
+            Enum.TryParse(trace.wordingLevel, true,
+                out ListenerWordingLevel finalWordingLevel))
+        {
+            string finalTechnicalityReason;
+            if (!ReleaseListenerWordingPolicy.ValidateTechnicalityForPersona(
+                    comment, finalWordingLevel, UsesEnglishContent(),
+                    out finalTechnicalityReason))
+            {
+                comment = ReleaseListenerWordingPolicy.SafeFallback(
+                    finalFactKind, finalWordingLevel, UsesEnglishContent());
+                trace.sourceType = ReleaseCommentSourceType.DiscussionFallback;
+                trace.fallbackUsed = true;
+                trace.fallbackSource = "ReleaseListenerWordingPolicy";
+                trace.fallbackReason = AppendTraceReason(trace.fallbackReason,
+                    finalTechnicalityReason);
+            }
+            trace.technicalityValidation = "PASS";
+        }
+        if (ReleaseListenerWordingPolicy.IsQuestionStyle(comment,
+                UsesEnglishContent()))
+            releaseQuestionStyleCount++;
         liveCommentAuthors.Add(author);
         liveCommentPersonas.Add(persona);
         liveComments.Add(comment);
@@ -4329,6 +5088,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (!string.IsNullOrWhiteSpace(trace.occupiedFamily))
             occupiedDiscussionFamilies.Add(trace.occupiedFamily);
         LogReleaseCommentTrace(trace, liveComments.Count - 1);
+        TraceMixCollisionDebug(trace, comment);
         commenterAppearanceCounts[author] = CommenterAppearanceCount(author) + 1;
         RememberReleaseComment(comment);
         if (briefIndex >= 0 && briefIndex < completedTasks.Length &&
@@ -4340,6 +5100,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private static string AppendTraceReason(string current, string next) =>
         string.IsNullOrWhiteSpace(current) ? next : current + "; " + next;
+
+    private bool HasVerifiedMixCollisionEvidence(ReleaseCommentTrace trace) =>
+        trace != null && string.Equals(trace.topicKind,
+            DiscussionTopicKind.MixCollision.ToString(),
+            StringComparison.OrdinalIgnoreCase) &&
+        activeReleaseAudiencePerception?.mixCollisionTriggered == true &&
+        activeReleaseDiscussionProfile?.topics?.Any(topic => topic != null &&
+            topic.kind == DiscussionTopicKind.MixCollision) == true;
 
     private bool EnglishGenericCommentBudgetAvailable()
     {
@@ -4412,7 +5180,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 .hasMultipleAudibleElements))
             .Append("\n\nTopicReactionCount:\n")
             .Append(activeReleaseDiscussionPlan.Count(item =>
-                !item.freeListenerReaction))
+                !item.freeListenerReaction && !item.gradeOverlay))
+            .Append("\n\nGradeOverlayCount:\n")
+            .Append(activeReleaseDiscussionPlan.Count(item =>
+                item.gradeOverlay))
             .Append("\n\nFreeListenerCount:\n")
             .Append(activeReleaseDiscussionPlan.Count(item =>
                 item.freeListenerReaction))
@@ -4436,7 +5207,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 .Append("importance = ").Append(topic.importance.ToString("0.00"))
                 .Append('\n').Append("subject = ").Append(topic.subject).Append('\n')
                 .Append("evidence = ").Append(topic.evidence).Append('\n')
-                .Append("context = ").Append(topic.context).Append('\n');
+                .Append("context = ").Append(topic.context).Append('\n')
+                .Append("triggerReason = ")
+                .Append(TraceValue(topic.triggerReason)).Append('\n');
         }
         builder.Append("\nAllocatedReactions:\n");
         for (var index = 0; index < activeReleaseDiscussionPlan.Count; index++)
@@ -4446,13 +5219,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 .Append("planInstanceId = ")
                 .Append(TraceValue(reaction.planInstanceId)).Append('\n')
                 .Append("sourceType = ")
-                .Append(reaction.freeListenerReaction
+                .Append(reaction.gradeOverlay
+                    ? ReleaseCommentSourceType.GradeOverlay.ToString()
+                    : reaction.freeListenerReaction
                     ? ReleaseCommentSourceType.FreeListenerReaction.ToString()
                     : ReleaseCommentSourceType.DiscussionSkeleton.ToString())
                 .Append('\n')
                 .Append("topicId = ").Append(reaction.topicId).Append('\n')
                 .Append("perspective = ").Append(reaction.perspective).Append('\n')
                 .Append("reactionType = ").Append(reaction.reactionType).Append('\n')
+                .Append("gradePoolId = ")
+                .Append(reaction.gradeComment?.id ?? "none").Append('\n')
+                .Append("sentiment = ")
+                .Append(GradeCommentOverlayPolicy.InferSentiment(reaction))
+                .Append('\n')
                 .Append("identity = ").Append(reaction.identity).Append('\n')
                 .Append("metaphorAllowed = ")
                 .Append(TraceBool(reaction.metaphorAllowed)).Append('\n')
@@ -4465,6 +5245,104 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 .Append(reaction.observation?.observation ?? "none").Append('\n');
         }
         Debug.Log(builder.ToString());
+    }
+
+    private void TraceGradeOverlayPlan()
+    {
+        if (!ReleaseCommentTraceActive() ||
+            activeReleaseGradeOverlayPlan == null) return;
+        var positive = activeReleaseDiscussionPlan.Count(item =>
+            GradeCommentOverlayPolicy.IsPositiveLike(
+                GradeCommentOverlayPolicy.InferSentiment(item)));
+        var neutral = activeReleaseDiscussionPlan.Count(item =>
+            GradeCommentOverlayPolicy.IsNeutralLike(
+                GradeCommentOverlayPolicy.InferSentiment(item)));
+        var negative = activeReleaseDiscussionPlan.Count(item =>
+            GradeCommentOverlayPolicy.IsNegativeLike(
+                GradeCommentOverlayPolicy.InferSentiment(item)));
+        var selected = activeReleaseDiscussionPlan
+            .Where(item => item.gradeOverlay && item.gradeComment != null)
+            .Select(item => item.gradeComment.id + " " +
+                            item.gradeComment.sentiment).ToArray();
+        var signatureCount = activeReleaseDiscussionPlan.Count(item =>
+            item.gradeOverlay && item.signatureRoast);
+        Debug.Log("=== GRADE OVERLAY TRACE ===\n\n" +
+                  "Grade: " + ReleaseGrade() + "\n" +
+                  "TotalComments: " + releaseCommentTarget + "\n" +
+                  "SpecialComments: " + liveComments.Count + "\n" +
+                  "GradeBudget: " +
+                  activeReleaseGradeOverlayPlan.targetCount + "\n\n" +
+                  "SentimentTarget:\n" +
+                  "Negative: " + activeReleaseGradeOverlayPlan.negativeTarget +
+                  "\nNeutral: " + activeReleaseGradeOverlayPlan.neutralTarget +
+                  "\nPositive: " + activeReleaseGradeOverlayPlan.positiveTarget +
+                  "\n\nGradePool Selected:\n" +
+                  (selected.Length == 0 ? "none" :
+                      string.Join("\n", selected)) + "\n\n" +
+                  "SignatureRoastsUsed: " + signatureCount + "\n\n" +
+                  "FinalDistribution:\n" +
+                  "PositiveLike: " + positive + "\n" +
+                  "NeutralLike: " + neutral + "\n" +
+                  "NegativeLike: " + negative);
+    }
+
+    private void TraceMixCollisionDebug(ReleaseCommentTrace trace,
+        string finalText)
+    {
+        if (!ReleaseCommentTraceActive()) return;
+        var isCollisionComment = trace != null && string.Equals(
+            trace.topicKind, DiscussionTopicKind.MixCollision.ToString(),
+            StringComparison.OrdinalIgnoreCase);
+        var containsCollisionLanguage =
+            ReleaseAudienceCommentPolicy.ClaimsUnverifiedLayerCollision(
+                finalText);
+        if (trace != null && !isCollisionComment &&
+            !containsCollisionLanguage) return;
+        var perception = activeReleaseAudiencePerception;
+        var topic = activeReleaseDiscussionProfile?.topics?.FirstOrDefault(
+            item => item != null &&
+                    item.kind == DiscussionTopicKind.MixCollision);
+        var source = trace == null ? "PlanSummary" :
+            trace.sourceType == ReleaseCommentSourceType.GradeOverlay
+                ? "GradeOverlay" :
+            trace.sourceType == ReleaseCommentSourceType.FreeListenerReaction
+                ? "FreeListener" :
+            trace.sourceType == ReleaseCommentSourceType.DiscussionFallback
+                ? "Fallback" :
+            trace.sourceType == ReleaseCommentSourceType.SpecialEvent
+                ? "SpecialEvent" : "DiscussionTopic";
+        Debug.Log("=== MIX COLLISION DEBUG ===\n\n" +
+                  "ReleaseId: " + CurrentReleaseTraceId() + "\n" +
+                  "HasBeat: " + TraceBool(perception?.hasBeat == true) + "\n" +
+                  "HasAudibleVocal: " +
+                  TraceBool(perception?.hasAudibleVocal == true) + "\n" +
+                  "AudibleLayerCount: " +
+                  (perception?.audibleLayerCount ?? 0) + "\n\n" +
+                  "Bass: " + (perception?.debugBass ?? 0f).ToString("0.0") + "\n" +
+                  "Compression: " +
+                  (perception?.debugCompression ?? 0f).ToString("0.0") + "\n" +
+                  "Chaos: " + (perception?.debugChaos ?? 0f).ToString("0.0") + "\n" +
+                  "DynamicRange: " +
+                  (perception?.debugDynamicRange ?? 0f).ToString("0.0") + "\n" +
+                  "VocalPresence: " +
+                  (perception?.debugVocalPresence ?? 0f).ToString("0.0") + "\n" +
+                  "ArrangementDensity: " +
+                  (perception?.debugArrangementDensity ?? 0f).ToString("0.0") + "\n" +
+                  "ActualMaskingDetected: " +
+                  TraceBool(perception?.actualMaskingDetected == true) + "\n\n" +
+                  "MixCollisionTriggered: " +
+                  TraceBool(perception?.mixCollisionTriggered == true) + "\n" +
+                  "TriggerReason: " + TraceValue(topic?.triggerReason ??
+                      perception?.mixCollisionTriggerReason) + "\n\n" +
+                  "TopicKind: " + TraceValue(trace?.topicKind ??
+                      topic?.kind.ToString()) + "\n" +
+                  "TopicImportance: " +
+                  (trace?.importance ?? topic?.importance ?? 0f).ToString("0.00") + "\n\n" +
+                  "ObservationId: " + TraceValue(trace?.observationId) + "\n" +
+                  "ObservationText: " + TraceValue(trace?.observation) + "\n\n" +
+                  "CommentSource: " + source + "\n" +
+                  "TemplateId: " + TraceValue(trace?.templateId) + "\n" +
+                  "FinalText: " + TraceValue(finalText));
     }
 
     private void LogReleaseCommentTrace(ReleaseCommentTrace trace, int index)
@@ -4495,6 +5373,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             .Append('\n').Append("subject = ").Append(TraceValue(trace.subject))
             .Append('\n').Append("evidence = ").Append(TraceValue(trace.evidence))
             .Append('\n').Append("context = ").Append(TraceValue(trace.context))
+            .Append('\n').Append("triggerReason = ")
+            .Append(TraceValue(trace.triggerReason))
             .Append("\n\nTopicId:\n").Append(TraceValue(trace.topicId))
             .Append("\n\nTopicKind:\n").Append(TraceValue(trace.topicKind))
             .Append("\n\nSubject:\n").Append(TraceValue(trace.subject))
@@ -4521,6 +5401,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             .Append("\n\nTrustedTimestamp:\n")
             .Append(TraceValue(trace.trustedTimestamp))
             .Append("\n\nAccount:\n").Append(TraceValue(trace.chosenAccount))
+            .Append("\n\n=== WORDING TRACE ===\n\nFactKind:\n")
+            .Append(TraceValue(trace.factKind))
+            .Append("\n\nWordingLevel:\n")
+            .Append(TraceValue(trace.wordingLevel))
+            .Append("\n\nPerspective:\n")
+            .Append(TraceValue(trace.perspective))
+            .Append("\n\nObservationEntryId:\n")
+            .Append(TraceValue(trace.observationEntryId))
+            .Append("\n\nTechnicalityValidation:\n")
+            .Append(TraceValue(trace.technicalityValidation))
             .Append("\n\nHumanObservation:\n")
             .Append(TraceValue(HumanObservationForTrace(trace)))
             .Append("\n\nBaseObservation:\n")
@@ -4552,6 +5442,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             .Append(TraceValue(trace.fallbackReason))
             .Append("\n\nFallbackSource:\n")
             .Append(TraceValue(trace.fallbackSource))
+            .Append("\n\nGradePoolId:\n")
+            .Append(TraceValue(trace.gradePoolId))
+            .Append("\n\nSentiment:\n")
+            .Append(TraceValue(trace.gradeSentiment))
+            .Append("\n\nTopicCompatibility:\n")
+            .Append(TraceValue(trace.gradeTopicCompatibility))
+            .Append("\n\nFactValidation:\n")
+            .Append(TraceBool(trace.gradeFactValidation))
+            .Append("\n\n=== LISTENER REACTION TRACE ===\n\nReactionTag:\n")
+            .Append(TraceValue(trace.reactionTag))
+            .Append("\n\nReactionPoolId:\n")
+            .Append(TraceValue(trace.reactionPoolId))
+            .Append("\n\nReactionFamily:\n")
+            .Append(TraceValue(trace.reactionFamily))
+            .Append("\n\nReactionWeight:\n")
+            .Append(trace.reactionWeight.ToString("0.000"))
+            .Append("\n\nContrarianReaction:\n")
+            .Append(TraceBool(trace.contrarianReaction))
             .Append("\n\nFinalText:\n").Append(TraceValue(trace.finalText));
         return builder.ToString();
     }
@@ -4800,7 +5708,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void FillOfflineCommentsToTarget(VocalTakeKind takeKind)
     {
-        AddTopicDrivenOfflineComments(takeKind,
+        AddListenerReactionComments(
             Mathf.Max(0, releaseCommentTarget - liveComments.Count));
     }
 
@@ -5113,6 +6021,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         public AudienceCommentCategory category;
         public AudienceReactionMotivation motivation;
         public ListenerIdentityId identity;
+        public ListenerWordingLevel wordingLevel;
         public string commentStyle;
         public string focusGene;
         public string perceivedFact;
@@ -5178,7 +6087,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                                takeKind == VocalTakeKind.Fragmented ||
                                takeKind == VocalTakeKind.Unknown) ||
                              !ReleaseAudienceCommentPolicy.ClaimsNoVocal(review)))
-                            releaseBossReview = PrefixChaosBossReview(review);
+                            releaseBossReview = AppendBossComedyTag(
+                                PrefixChaosBossReview(review));
                     }
                 }
             }
@@ -5252,6 +6162,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (generation != releaseGeneration) yield break;
             yield return new WaitForSecondsRealtime(.7f);
             var slot = slots[index];
+            // AI is expression-only. Grade overlay copy is already authored,
+            // fact-checked and budgeted, so an AI slot must not rewrite it.
+            if (slot?.reactionPlan?.gradeOverlay == true)
+            {
+                var overlayOutcome = BuildGradeOverlayReaction(slot, "");
+                slot.reactionPlan.text = overlayOutcome.text;
+                AddReleaseComment(slot.author, slot.persona,
+                    overlayOutcome.text, true, overlayOutcome.trace);
+                commentsScroll.y = 100000f;
+                continue;
+            }
             var comment = "";
             if (generatedLines != null)
                 for (var lineIndex = 0;
@@ -5302,6 +6223,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                      !slot.reactionPlan.metaphorAllowed &&
                      LooksLikeAudienceMetaphor(comment, englishMode))
                 failureReason = "AI output exceeded the topic metaphor quota";
+            else if (!string.IsNullOrWhiteSpace(comment) &&
+                     slot.topic?.perceptionFacts?.Count > 0 &&
+                     !ReleaseListenerWordingPolicy
+                         .ValidateTechnicalityForPersona(comment,
+                             slot.wordingLevel, englishMode,
+                             out failureReason))
+                failureReason = "AI wording technicality failed: " +
+                                failureReason;
             else if (!string.IsNullOrWhiteSpace(comment) &&
                      !ReleaseAudienceCommentPolicy.FitsLengthBand(
                          comment, slot.lengthBand, englishMode))
@@ -5363,7 +6292,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             safeLyrics = safeLyrics.Substring(0, 320);
         var themeEvidence = releaseTaskRelevanceScore >= 0
             ? TaskLyricRelevancePolicy.BuildProducerFeedback(
-                briefIndex, safeLyrics, englishMode)
+                briefIndex, safeLyrics, englishMode,
+                releaseTaskRelevanceScore)
             : "";
         var assignment = producerCollabActive || producerCollabReleased
             ? englishMode
@@ -5435,10 +6365,32 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             reserved.Add(author);
             if (!TryGetCommentPersona(author, out var persona))
                 persona = CommentPersona.Casual;
+            var identity = CommenterPreferencePolicy.IdentityFor(author,
+                plan.identity);
+            var wordingLevel = ReleaseListenerWordingPolicy.WordingLevelFor(
+                identity);
+            if (plan.topic?.perceptionFacts?.Count > 0)
+            {
+                var excluded = new HashSet<string>(liveCommentTraces
+                    .Where(trace => trace != null)
+                    .Select(trace => trace.observationEntryId),
+                    StringComparer.OrdinalIgnoreCase);
+                foreach (var built in result)
+                    if (!string.IsNullOrWhiteSpace(built?.observation?.id))
+                        excluded.Add(built.observation.id);
+                var naturalObservation = ReleaseListenerWordingPolicy
+                    .PickObservation(plan.topic.perceptionFacts, wordingLevel,
+                        plan.perspective, UsesEnglishContent(),
+                        seed + (startIndex + index) * 43, excluded);
+                if (naturalObservation != null)
+                {
+                    plan.observation = naturalObservation;
+                    plan.identity = identity;
+                }
+            }
             var englishVoice = UsesEnglishContent()
                 ? EnglishInternetVoicePolicy.Plan(author,
-                    CommenterPreferencePolicy.IdentityFor(author,
-                        plan.identity), plan.perspective, plan.topic,
+                    identity, plan.perspective, plan.topic,
                     startIndex + index, seed + (startIndex + index) * 23)
                 : null;
             if (englishVoice != null)
@@ -5456,17 +6408,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 purpose = purpose,
                 reaction = ReactionForDiscussion(plan.perspective,
                     plan.topic?.reaction ?? AudienceReactionType.Curious),
-                category = CategoryForDiscussion(plan.topic, plan.identity),
+                category = CategoryForDiscussion(plan.topic, identity),
                 motivation = MotivationForDiscussion(plan.perspective),
-                identity = CommenterPreferencePolicy.IdentityFor(author,
-                    plan.identity),
+                identity = identity,
+                wordingLevel = wordingLevel,
                 commentStyle = CommenterPreferencePolicy.StyleFor(author),
                 focusGene = plan.topic?.focusGene,
                 perceivedFact = plan.topic?.evidence,
                 memorableMoment = plan.topic?.memorableMoment,
-                analytical = plan.identity == ListenerIdentityId.Producer ||
-                             plan.identity == ListenerIdentityId.FlowWatcher ||
-                             plan.identity == ListenerIdentityId.BarReader,
+                analytical = identity == ListenerIdentityId.Producer ||
+                             identity == ListenerIdentityId.FlowWatcher ||
+                             identity == ListenerIdentityId.BarReader,
                 lengthBand = plan.lengthBand,
                 topic = plan.topic,
                 perspective = plan.perspective,
@@ -5499,6 +6451,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             case DiscussionTopicKind.Hook:
                 return ReleaseAudienceCommentPurpose.HookReaction;
             case DiscussionTopicKind.MixCollision:
+            case DiscussionTopicKind.OverCompressed:
+            case DiscussionTopicKind.Chaos:
                 return ReleaseAudienceCommentPurpose.MixReaction;
             case DiscussionTopicKind.StrangeSound:
             case DiscussionTopicKind.SampleMoment:
@@ -5614,17 +6568,37 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
              tag.IndexOf("repeat", StringComparison.OrdinalIgnoreCase) >= 0 ||
              tag.IndexOf("stutter", StringComparison.OrdinalIgnoreCase) >= 0))
             ? 88f : Mathf.Max(0f, melody.catchy - 12f);
+        var dynamicRangeEntry = dna?.values?.FirstOrDefault(value =>
+            value != null && string.Equals(value.id, "dynamic_range",
+                StringComparison.OrdinalIgnoreCase));
+        // MusicDNA.Get returns zero for a missing key. Treating that zero as
+        // measured dynamic range made almost every tagged song look 100%
+        // compressed, which was the main source of repeated crowded topics.
+        var dynamicRange = dynamicRangeEntry?.value ?? 65f;
         var compression = tags.Any(tag => !string.IsNullOrWhiteSpace(tag) &&
             (tag.IndexOf("compress", StringComparison.OrdinalIgnoreCase) >= 0 ||
              tag.IndexOf("clip", StringComparison.OrdinalIgnoreCase) >= 0 ||
              tag.IndexOf("overblown", StringComparison.OrdinalIgnoreCase) >= 0))
             ? 90f : Mathf.Max(dna?.Get("punch") ?? 0f,
-                100f - (dna?.Get("dynamic_range") ?? 100f));
+                100f - dynamicRange);
         var audibleVocal = takeKind == VocalTakeKind.Performed ||
                            takeKind == VocalTakeKind.Unscripted ||
                            takeKind == VocalTakeKind.Fragmented;
         var hasBeat = ReleaseHasAudibleBeat(master);
         var audibleBeatElementCount = ReleaseAudibleBeatElementCount(master);
+        var bass = currentReleaseOverblown808 ? 96f : Mathf.Max(bassGene,
+            dna?.Get("bass") ?? 0f);
+        var vocalPresence = audibleVocal
+            ? Mathf.Max(25f, ReleaseRecordingScore()) : 0f;
+        var arrangementDensity = hasBeat
+            ? Mathf.Clamp01(audibleBeatElementCount / 3f) * 100f : 0f;
+        var explicitMaskingTag = tags.Any(tag =>
+            !string.IsNullOrWhiteSpace(tag) &&
+            (tag.IndexOf("mask", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             tag.IndexOf("collision", StringComparison.OrdinalIgnoreCase) >= 0 ||
+             tag.IndexOf("crowded", StringComparison.OrdinalIgnoreCase) >= 0));
+        var actualMaskingDetected = explicitMaskingTag ||
+            audibleVocal && hasBeat && bass >= 72f && vocalPresence <= 55f;
         var perception = AudiencePerceptionPolicy.Build(new AudiencePerceptionInput
         {
             english = englishMode,
@@ -5635,14 +6609,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 : (dna?.Get("storytelling") ?? 0f) > 0f
                     ? dna.Get("storytelling") : ReleaseLyricScore,
             repetition = repetition,
-            bass = currentReleaseOverblown808 ? 96f : Mathf.Max(bassGene,
-                dna?.Get("bass") ?? 0f),
-            vocalPresence = audibleVocal
-                ? Mathf.Max(25f, ReleaseRecordingScore()) : 0f,
+            bass = bass,
+            vocalPresence = vocalPresence,
             flow = Mathf.Max(dna?.Get("flow") ?? 0f, recordingFlowScore),
             pitchVariation = dna?.Get("pitch_variation") ?? 0f,
             compression = compression,
             chaos = Mathf.Max(currentReleaseMixChaos, master?.chaos ?? 0f),
+            dynamicRange = dynamicRange,
+            arrangementDensity = arrangementDensity,
+            actualMaskingDetected = actualMaskingDetected,
             catchy = melody.catchy,
             groove = Mathf.Max(melody.groove, dna?.Get("groove") ?? 0f),
             samplePresence = tags.Any(tag => !string.IsNullOrWhiteSpace(tag) &&
@@ -5904,7 +6879,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             builder.Append("Write one natural music-forum post for each selected reaction. The discussion topic has already been chosen; you only give that listener a voice.\n");
             builder.Append("HARD RULES:\n");
-            builder.Append("- React only to the TOPIC and EVIDENCE listed for that reaction. Do not review the whole song and do not introduce another music dimension.\n");
+            builder.Append("- React only to the supplied OBSERVATION, or to TOPIC and EVIDENCE when those are supplied. Do not review the whole song and do not introduce another music dimension.\n");
             builder.Append("- Several people may discuss the same topic. Let their stances differ instead of forcing topic coverage.\n");
             builder.Append("- Never mention games, players, tasks, assignments, briefs, requirements, keywords, scores, prompts, or objectives.\n");
             builder.Append("- Never invent lyrics, timestamps, people, events, or technical causes. Quote a lyric only when it appears verbatim in that reaction's TOPIC or EVIDENCE.\n");
@@ -5917,12 +6892,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             builder.Append("为每个已经选好的观点写一条自然的音乐论坛留言。话题已由系统选好，你只负责让这个听众把反应说出来。\n");
             builder.Append("硬规则：\n");
-            builder.Append("- 每条只回应对应的 TOPIC 与 EVIDENCE；不要顺手评价整首歌，也不要引入另一个音乐维度。\n");
+            builder.Append("- 每条只回应给出的听感观察；只有提供了 TOPIC 与 EVIDENCE 时才可使用它们。不要顺手评价整首歌，也不要引入另一个音乐维度。\n");
             builder.Append("- 多个人可以讨论同一个话题；用不同立场形成讨论，不要为了覆盖面强行换话题。\n");
             builder.Append("- 禁止提到游戏、玩家、任务、创作委托、要求、关键词、匹配率、分数、prompt、brief 或 objective。\n");
-            builder.Append("- 禁止编造歌词、时间点、人物、事件或技术原因。只有 TOPIC 或 EVIDENCE 中逐字出现的歌词才可以引用。\n");
+            builder.Append("- 禁止编造歌词、时间点、人物、事件，或把猜测写成确定的技术原因。无声话题允许把耳机坏了之类的误解写成疑问或玩笑。只有 TOPIC 或 EVIDENCE 中逐字出现的歌词才可以引用。\n");
             builder.Append("- 像一个人随手留言，不要像乐评人在解释分类。\n");
+            builder.Append("- 你不是音频分析员，只是随手留言的普通网友。不要解释检测结果，不使用前景、占比、频段、动态、可听内容、人声进入等分析术语。允许吐槽、疑问、误解、玩梗和极短评论。多数评论控制在4至15个字，不要求语法完整；不同评论不要换一种说法重复同一个事实。\n");
         }
+        var promptTakeKind = AnalyzeVocalTake(out _, out _);
         builder.Append(englishMode ? "SELECTED REACTIONS:\n" : "已选反应：\n");
         foreach (var slot in slots)
         {
@@ -5939,16 +6916,35 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     AppendEnglishInternetVoicePrompt(builder, slot);
                 continue;
             }
-            builder.Append(slot.id).Append(" | ").Append(slot.author).Append('\n')
-                .Append(englishMode ? "TOPIC: " : "TOPIC：")
-                .Append(topic?.subject ?? "").Append('\n')
-                .Append(englishMode ? "EVIDENCE: " : "EVIDENCE：")
-                .Append(topic?.evidence ?? "").Append('\n');
-            if (!string.IsNullOrWhiteSpace(topic?.context))
+            builder.Append(slot.id).Append(" | ").Append(slot.author)
+                .Append('\n');
+            var missingVocalTopic = !englishMode &&
+                topic?.kind == DiscussionTopicKind.MissingVocal;
+            if (missingVocalTopic)
+            {
+                var emptyRecording = topic.id == AudienceTraitId.EmptyRecording
+                    .ToString().ToLowerInvariant();
+                builder.Append("听后状态：")
+                    .Append(emptyRecording
+                        ? "Beat和vocal都接近没有。"
+                        : promptTakeKind == VocalTakeKind.Silent
+                            ? "有vocal文件，但声音非常小。"
+                            : "Beat存在，但完全听不到rapper。")
+                    .Append('\n');
+                builder.Append("留言方式：只写普通网友听完的第一反应；可以吐槽、疑问、误解或玩梗，不要复述检测结论，不要使用分析术语。优先4至15个字。\n");
+            }
+            var layeredWording = topic?.perceptionFacts?.Count > 0;
+            if (!layeredWording && !missingVocalTopic)
+                builder.Append(englishMode ? "TOPIC: " : "TOPIC：")
+                    .Append(topic?.subject ?? "").Append('\n')
+                    .Append(englishMode ? "EVIDENCE: " : "EVIDENCE：")
+                    .Append(topic?.evidence ?? "").Append('\n');
+            if (!layeredWording && !missingVocalTopic &&
+                !string.IsNullOrWhiteSpace(topic?.context))
                 builder.Append(englishMode ? "CONTEXT: " : "CONTEXT：")
                     .Append(topic.context).Append('\n');
             var observation = slot.observation ?? slot.reactionPlan?.observation;
-            if (observation != null)
+            if (observation != null && !missingVocalTopic)
             {
                 builder.Append(englishMode ? "OBSERVATION: " : "观察：")
                     .Append(observation.observation).Append('\n');
@@ -5959,6 +6955,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     : (englishMode ? "no" : "否")).Append('\n');
             builder.Append(englishMode ? "PERSON: " : "PERSON：")
                 .Append(IdentityPrompt(slot.identity, englishMode)).Append('\n')
+                .Append(englishMode ? "WORDING LEVEL: " : "表达层级：")
+                .Append(slot.wordingLevel).Append('\n')
                 .Append(englishMode ? "REACTION: " : "REACTION：")
                 .Append(slot.discussionReaction).Append('\n')
                 .Append(englishMode ? "PERSPECTIVE: " : "PERSPECTIVE：")
@@ -6162,7 +7160,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 case ReleaseAudienceCommentPurpose.HookReaction:
                     return "react only to how the hook or loop stays in your head";
                 case ReleaseAudienceCommentPurpose.MixReaction:
-                    return "react only to the audible balance, crowding, or space in the mix";
+                    return "react only to the supplied mix evidence; do not turn compression or chaos into layer crowding";
                 case ReleaseAudienceCommentPurpose.WeirdSoundReaction:
                     return "react to the unusual sound without inventing its source";
                 default:
@@ -6199,7 +7197,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             case ReleaseAudienceCommentPurpose.HookReaction:
                 return "只回应Hook、循环或洗脑感";
             case ReleaseAudienceCommentPurpose.MixReaction:
-                return "只回应能听见的混音拥挤、平衡或空间";
+                return "只回应给出的具体混音证据；不能把压缩或混乱自动说成声部拥挤";
             case ReleaseAudienceCommentPurpose.WeirdSoundReaction:
                 return "只回应那个怪声音，不编造它的来源";
             default:
@@ -6281,6 +7279,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 return english ? "I already played that hook four times"
                     : "我已经点开第四遍了";
             case ReleaseAudienceCommentPurpose.MixReaction:
+                if (slot.topic?.kind == DiscussionTopicKind.OverCompressed)
+                    return english
+                        ? "this part feels a little flat"
+                        : "这块听着有点太平了";
+                if (slot.topic?.kind == DiscussionTopicKind.Chaos)
+                    return english
+                        ? "the sound hierarchy changes before it settles"
+                        : "声音主次还没稳定就又变了";
+                if (slot.topic?.kind != DiscussionTopicKind.MixCollision)
+                    return english ? "the mix needs another listen"
+                        : "这个混音我得再听一次";
                 return slot.reaction == AudienceReactionType.Impressed
                     ? english ? "the low end choice is actually bold"
                         : "低频处理其实挺大胆"
@@ -6365,12 +7374,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     : "人声落点一直在Pocket旁边"
                 : english ? "the vocal pocket actually moves with the drums"
                     : "人声落点这次真跟着鼓走了";
-        if (gene.Contains("mix") || gene.Contains("compression"))
+        if (slot?.topic?.kind == DiscussionTopicKind.MixCollision)
             return critical
                 ? english ? "the mix has every layer fighting for space"
                     : "混音里每一层都在抢空间"
                 : english ? "the mix leaves the low end real space"
                     : "混音真的给低频留出了空间";
+        if (slot?.topic?.kind == DiscussionTopicKind.OverCompressed ||
+            gene.Contains("compression"))
+            return critical
+                ? english ? "the drums lost some punch"
+                    : "鼓的冲击感弱了一点"
+                : english ? "it stays pushed but the hits keep their shape"
+                    : "一直顶着但每一下的轮廓还在";
+        if (slot?.topic?.kind == DiscussionTopicKind.Chaos ||
+            gene.Contains("chaos"))
+            return critical
+                ? english ? "the sound hierarchy changes before it can settle"
+                    : "声音主次还没稳定就又变了"
+                : english ? "the unstable turns give the section its identity"
+                    : "几次不稳定的转向反而成了这段的性格";
         if (gene.Contains("sample"))
             return english ? "that sample choice carries the opening"
                 : "开头那个Sample把气氛立住了";
@@ -6788,7 +7811,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             releaseFanGain += 12;
             releaseLabelGain += 3;
-            releaseIncome += 120;
+            releaseIncome += ProducerFeatTaskRewardCash;
             producerCollabActive = false;
             studioTaskAccepted = false;
         }
@@ -6849,7 +7872,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             releaseTaskRelevanceScore < 60)
         {
             releaseBossReview = TaskLyricRelevancePolicy.BuildProducerFeedback(
-                briefIndex, evaluatedLyrics, UsesEnglishContent());
+                briefIndex, evaluatedLyrics, UsesEnglishContent(),
+                releaseTaskRelevanceScore);
             if (string.IsNullOrWhiteSpace(releaseBossReview))
                 releaseBossReview = SettingsText(
                     "这次成品没有留下可读的唱词证据，我不能假装听懂了任务主题。",
@@ -6861,6 +7885,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     releaseBossReview;
             releaseBossReviewUsesAi = false;
         }
+        // The authored grade joke is part of the boss's identity, not an AI
+        // fallback. Keep it on focused lyric, Song DNA and relevance reviews
+        // too; a successful local-AI rewrite applies the same suffix later.
+        if (hasUsableVocalPerformance)
+            releaseBossReview = AppendBossComedyTag(releaseBossReview);
         releaseBossReviewUsesAi = alchemyMix?.evaluationResult == null &&
                                   hasUsableVocalPerformance &&
                                   !focusedLyricReactionIsDirect &&
@@ -7078,6 +8107,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (briefIndex == 3 && firstCompletion)
         {
             PrepareHeartbreakReview(SelectedReleaseMusicFile());
+            QueueRecordStoreOwnerIntroduction();
             // UNKNOWN reacts to HEARTBREAK before the radio invitation. The
             // player must finish this second anonymous exchange before the
             // linear story can expose Freestyle.
@@ -7383,10 +8413,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var performedLyrics = ReleaseLyricCommentText;
         var themeReview = releaseTaskRelevanceScore >= 0
             ? TaskLyricRelevancePolicy.BuildProducerFeedback(
-                briefIndex, performedLyrics, false) : "";
-        return string.IsNullOrWhiteSpace(themeReview)
-            ? $"{songReview}。{BossComedyTag()}"
-            : $"{themeReview}{songReview}。{BossComedyTag()}";
+                briefIndex, performedLyrics, false,
+                releaseTaskRelevanceScore) : "";
+        return AppendBossComedyTag(string.IsNullOrWhiteSpace(themeReview)
+            ? songReview
+            : $"{themeReview}{songReview}");
     }
 
     private string ChaosBossEvidence(bool englishMode)
@@ -7436,10 +8467,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var performedLyrics = ReleaseLyricCommentText;
         var themeReview = releaseTaskRelevanceScore >= 0
             ? TaskLyricRelevancePolicy.BuildProducerFeedback(
-                briefIndex, performedLyrics, true) : "";
-        return string.IsNullOrWhiteSpace(themeReview)
-            ? $"{songReview}. {BossComedyTagEnglish()}"
-            : $"{themeReview} {songReview}. {BossComedyTagEnglish()}";
+                briefIndex, performedLyrics, true,
+                releaseTaskRelevanceScore) : "";
+        return AppendBossComedyTag(string.IsNullOrWhiteSpace(themeReview)
+            ? songReview
+            : $"{themeReview} {songReview}");
     }
 
     private string IncompleteVocalBossReview(VocalTakeKind takeKind)
@@ -7447,9 +8479,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         switch (takeKind)
         {
             case VocalTakeKind.Missing:
-                return "歌词本写了四句，成品里一句人声都没有。你发布的是 Beat，歌词只是随货清单。";
+                return "我看见歌词了。\n没听见你。";
             case VocalTakeKind.Silent:
-                return "歌词写得挺满，麦克风却只录到安静。下次记得把人也一起发布。";
+                return "你这是录了，还是麦克风坏了？";
             case VocalTakeKind.Fragmented:
                 return "歌词写完了，录音只留下几截人声。我不能靠猜把它拼成一首歌。";
             case VocalTakeKind.Simulated:
@@ -7485,43 +8517,34 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private string BossComedyTag()
     {
-        string[] pool;
-        switch (ReleaseGrade())
-        {
-            case "S":
-                pool = new[]
-                {
-                    "所以你以前难听都是装的？",
-                    "先把门锁上，别让隔壁厂牌听见。",
-                    "这次先不卖麦克风了。"
-                };
-                break;
-            case "A":
-            case "B":
-                pool = new[]
-                {
-                    "早这么唱，麦克风就不用拿去抵债。",
-                    "财务听完决定再续一天电费。",
-                    "差点就像个正经厂牌了。"
-                };
-                break;
-            default:
-                pool = new[]
-                {
-                    "发行浪费带宽，不发行浪费硬盘。",
-                    "你的勇气比你的拍子稳定。",
-                    "混音师做完已经离开人间。",
-                    "黑粉循环也算播放量，发吧。"
-                };
-                break;
-        }
-        return pool[Mathf.Abs(releaseGeneration + briefIndex + rating) % pool.Length];
+        return ReleaseGradeComedyPolicy.Pick(ReleaseGrade(), false,
+            releaseGeneration + briefIndex + rating);
     }
 
     private string BossComedyTagEnglish()
     {
-        return EnglishReleaseReviewPolicy.ComedyTag(ReleaseGrade(),
+        return ReleaseGradeComedyPolicy.Pick(ReleaseGrade(), true,
             releaseGeneration + briefIndex + rating);
+    }
+
+    private string AppendBossComedyTag(string review)
+    {
+        if (string.IsNullOrWhiteSpace(review) ||
+            !ReleaseOverallGradeAvailable)
+            return review;
+        var tag = UsesEnglishContent()
+            ? BossComedyTagEnglish() : BossComedyTag();
+        if (review.IndexOf(tag, StringComparison.Ordinal) >= 0)
+            return review;
+        var trimmed = review.TrimEnd();
+        var hasEndingPunctuation = trimmed.EndsWith("。") ||
+                                   trimmed.EndsWith("！") ||
+                                   trimmed.EndsWith("？") ||
+                                   trimmed.EndsWith(".") ||
+                                   trimmed.EndsWith("!") ||
+                                   trimmed.EndsWith("?");
+        return trimmed + (hasEndingPunctuation
+            ? " " : UsesEnglishContent() ? ". " : "。") + tag;
     }
 
     private static bool IsProfessionalBossReview(string review)
@@ -7577,41 +8600,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (!ReleaseOverallGradeAvailable)
             return new[] { SettingsText("评分记录不全，先不评演唱等级。", "Performance scores are missing; leave the overall grade open.") };
-        if (!UsesEnglishContent())
-        {
-            switch (ReleaseGrade())
-            {
-                case "S":
-                    return new[]
-                    {
-                        "所以你以前难听都是装的？",
-                        "先把门锁上，别让别的厂牌听见。"
-                    };
-                case "A":
-                case "B":
-                    return new[]
-                    {
-                        "早这么唱，我们现在还能剩两支麦克风。",
-                        "看来酒和烟偶尔真的能帮助说唱。"
-                    };
-                case "C":
-                case "D":
-                    return new[]
-                    {
-                        "发行浪费带宽，不发行浪费硬盘。",
-                        "行吧，黑粉循环也算播放量。",
-                        "我需要一双从没听过这首歌的耳朵。",
-                        "你有勇气唱，我没勇气听。",
-                        "混音师做完这首以后离开了人间。",
-                        "我昨天就该把麦克风寄走。",
-                        "我花了几个小时求粉丝先别取关。",
-                        "等一下，你到底是谁？为什么用UNDERGO的名字发歌？"
-                    };
-                default:
-                    return new[] { "我昨天就该把麦克风寄走。" };
-            }
-        }
-        return EnglishReleaseReviewPolicy.GradeToneReferences(ReleaseGrade());
+        return ReleaseGradeComedyPolicy.Pool(ReleaseGrade(),
+            UsesEnglishContent());
     }
 
     // ──────────────────────────────────────────────

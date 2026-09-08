@@ -89,6 +89,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DisposeAlbumCovers()
     {
+        DisposeRecordStoreCoverEditor();
         albumCoverService?.Dispose(); albumCoverService = null; albumCoverFailures.Clear();
     }
 }

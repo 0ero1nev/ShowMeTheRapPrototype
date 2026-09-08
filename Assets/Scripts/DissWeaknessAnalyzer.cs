@@ -3,6 +3,13 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
+public enum WeaknessMigrationLevel
+{
+    LegacyOnly,
+    Partial,
+    FullSemantic
+}
+
 [Serializable]
 public sealed class DissWeakness
 {
@@ -25,6 +32,22 @@ public sealed class DissWeakness
     public string[] exampleHitsEN = Array.Empty<string>();
     public string[] exampleMissesCN = Array.Empty<string>();
     public string[] exampleMissesEN = Array.Empty<string>();
+    // New semantic profile fields. The catalog adapter fills these from the
+    // legacy arrays, so old opponents keep working while new weaknesses can be
+    // maintained as concepts and examples instead of analyzer conditionals.
+    public string[] targetConcepts = Array.Empty<string>();
+    public string[] weaknessConcepts = Array.Empty<string>();
+    public string[] relatedConcepts = Array.Empty<string>();
+    public string[] positiveExamples = Array.Empty<string>();
+    public string[] negativeExamples = Array.Empty<string>();
+    public string[] targetConceptIds = Array.Empty<string>();
+    public string[] weaknessConceptIds = Array.Empty<string>();
+    public string[] relatedConceptIds = Array.Empty<string>();
+    public string[] contradictionConceptIds = Array.Empty<string>();
+    public WeaknessMigrationLevel migrationLevel =
+        WeaknessMigrationLevel.LegacyOnly;
+    public float hitThreshold = .68f;
+    public float possibleHitThreshold = .48f;
 }
 
 [Serializable]
@@ -66,6 +89,8 @@ public sealed class DissVerseAnalysis
     public string opponentId;
     public int opponentIndex;
     public List<DissLineAnalysis> lines = new List<DissLineAnalysis>();
+    public List<WeaknessMatchResult> weaknessMatches =
+        new List<WeaknessMatchResult>();
     public List<string> hitWeaknessIds = new List<string>();
 
     public int HitCount => hitWeaknessIds.Count;
@@ -89,6 +114,15 @@ public sealed class DissVerseAnalysis
     public void RebuildHits()
     {
         hitWeaknessIds.Clear();
+        for (var index = 0; index < weaknessMatches.Count; index++)
+        {
+            var match = weaknessMatches[index];
+            if (match == null || !match.IsHit ||
+                string.IsNullOrEmpty(match.weaknessId) ||
+                hitWeaknessIds.Contains(match.weaknessId))
+                continue;
+            hitWeaknessIds.Add(match.weaknessId);
+        }
         for (var index = 0; index < lines.Count; index++)
         {
             var line = lines[index];
@@ -122,9 +156,10 @@ public static class DissWeaknessCatalog
                     A("fake", "cheap", "plastic", "wholesale", "counterfeit", "knockoff", "bootleg", "bargain bin"),
                     A("限量", "有钱", "炫富", "价格", "淘宝", "拼多多", "脖子"),
                     A("limited", "rich", "flex", "price", "store", "website", "neck"),
-                    A("你那金链就是批发市场的假货", "脖子上的黄金怎么一股塑料味", "别拿那条山寨链子装有钱", "你全身最假的不是歌词，是脖子上的金子"),
-                    A("That chain on your neck is fake", "Plastic on your neck and you call it gold", "You flex that wholesale chain like you're rich", "Your ice came straight from a bargain bin"),
-                    A("你的链子很好看"), A("You got a gold chain")),
+                    A("Chain 挂满胸口，可惜没一条是真货", "你那金链就是批发市场的假货", "戴那么多链子也遮不住全是假货", "你那钻石亮得跟塑料一样", "别炫了，你那条链子九块九包邮", "一身珠宝看着贵，结果全是高仿", "脖子都快压断了，没一件值钱", "脖子上的黄金怎么一股塑料味", "别拿那条山寨链子装有钱", "你全身最假的不是歌词，是脖子上的金子"),
+                    A("That chain on your neck is fake", "Plastic on your neck and you call it gold", "You flex that wholesale chain like you're rich", "Your ice came straight from a bargain bin", "Your chain ain't even real", "All that ice and none of it genuine"),
+                    A("你的链子很好看", "你的链子挺帅", "你的链子是真的", "这条金链不错", "我也想买一条链子", "你戴着链子上台", "他的项链看起来很贵", "你的链子不是假的", "谁说你的链子是假的", "他们说你链子是假的，我看倒是真的"),
+                    A("You got a gold chain", "Your chain is actually real", "Your chain is not fake", "I want a chain like yours")),
                 W(
                     "rusty_fake_street", "假街头", "FAKE STREET", "假街头", "STREET",
                     "RUSTY KID 天天说自己是街区传奇，但真正住在那里的人没几个听说过他。",
@@ -268,6 +303,11 @@ public static class DissWeaknessCatalog
         }
     };
 
+    static DissWeaknessCatalog()
+    {
+        DissWeaknessSemanticCatalog.ApplyTo(Profiles);
+    }
+
     public static int ProfileCount => Profiles.Length;
 
     public static DissOpponentWeaknessProfile GetProfile(int opponentIndex)
@@ -303,8 +343,21 @@ public static class DissWeaknessCatalog
             attackKeywordsCN = attackCN, attackKeywordsEN = attackEN,
             relatedKeywordsCN = relatedCN, relatedKeywordsEN = relatedEN,
             exampleHitsCN = hitsCN, exampleHitsEN = hitsEN,
-            exampleMissesCN = missesCN, exampleMissesEN = missesEN
+            exampleMissesCN = missesCN, exampleMissesEN = missesEN,
+            targetConcepts = Merge(coreCN, coreEN),
+            weaknessConcepts = Merge(attackCN, attackEN),
+            relatedConcepts = Merge(relatedCN, relatedEN),
+            positiveExamples = Merge(hitsCN, hitsEN),
+            negativeExamples = Merge(missesCN, missesEN)
         };
+    }
+
+    private static string[] Merge(string[] first, string[] second)
+    {
+        var result = new string[first.Length + second.Length];
+        Array.Copy(first, 0, result, 0, first.Length);
+        Array.Copy(second, 0, result, first.Length, second.Length);
+        return result;
     }
 }
 
@@ -315,7 +368,9 @@ public static class DissWeaknessAnalyzer
         "你", "我", "他", "她", "它", "这", "那", "是", "不", "没",
         "有", "敢", "让", "把", "被", "像", "只", "都", "就", "还",
         "会", "能", "要", "给", "叫", "说", "才", "连", "怎么",
-        "什么", "谁", "哪", "的", "了", "着", "得", "过"
+        "什么", "谁", "哪", "的", "了", "着", "得", "过", "装",
+        "改", "唱", "拍", "写", "看", "听", "换", "藏", "躲",
+        "接", "收", "买", "刷", "卖", "押", "拿", "发", "露"
     };
 
     private static readonly HashSet<string> EnglishSentenceCues =
@@ -334,7 +389,8 @@ public static class DissWeaknessAnalyzer
             "copied", "bite", "bites", "biting", "turn", "turns",
             "turned", "know", "knows", "knew", "find", "finds", "found",
             "talk", "talks", "acting", "pretend", "pretends", "spend",
-            "spent", "survive", "climb", "climbed", "show", "shows"
+            "spent", "survive", "climb", "climbed", "show", "shows",
+            "none", "genuine", "online", "offline"
         };
 
     private sealed class RawScore
@@ -374,9 +430,34 @@ public static class DissWeaknessAnalyzer
             opponentId = profile.id,
             opponentIndex = opponentIndex
         };
-        var lines = SplitLines(bars);
+        var lines = DissContextWindowBuilder.SplitLines(bars);
         for (var index = 0; index < lines.Count; index++)
             result.lines.Add(AnalyzeLine(lines[index], profile));
+        if (!result.HasCompleteSentence)
+        {
+            result.RebuildHits();
+            return result;
+        }
+        for (var weaknessIndex = 0;
+             weaknessIndex < profile.weaknesses.Length; weaknessIndex++)
+        {
+            var weakness = profile.weaknesses[weaknessIndex];
+            var match = DissWeaknessEvidenceAnalyzer.SelectBest(
+                bars ?? string.Empty, weakness);
+            result.weaknessMatches.Add(match);
+            if (!match.IsHit || result.lines.Count == 0) continue;
+            var lineIndex = Mathf.Clamp(match.bestWindowEndLine, 0,
+                result.lines.Count - 1);
+            var line = result.lines[lineIndex];
+            if (line.hit && line.semanticScore > match.finalScore) continue;
+            line.matchedWeaknessId = match.weaknessId;
+            line.keywordScore = match.legacyRuleScore;
+            line.semanticScore = match.finalScore;
+            line.hit = true;
+            line.creativeBonus = match.creativeBonus;
+            line.confidence = match.finalScore;
+            line.reason = weakness.semanticMeaningEN;
+        }
         result.RebuildHits();
         return result;
     }
@@ -397,34 +478,43 @@ public static class DissWeaknessAnalyzer
             return result;
         }
 
-        RawScore best = null;
+        WeaknessMatchResult best = null;
+        DissWeakness bestWeakness = null;
         for (var index = 0; index < profile.weaknesses.Length; index++)
         {
-            var score = Score(line, profile.weaknesses[index]);
+            var weakness = profile.weaknesses[index];
+            var score = DissWeaknessEvidenceAnalyzer.EvaluateWindow(
+                line, 0, 0, weakness);
             result.candidates.Add(new DissWeaknessCandidate
             {
-                weaknessId = score.weakness.id,
-                keywordScore = score.keyword,
-                semanticScore = score.semantic
+                weaknessId = weakness.id,
+                keywordScore = score.legacyRuleScore,
+                semanticScore = score.finalScore
             });
-            if (best == null || ScoreRank(score) > ScoreRank(best))
+            if (best == null || score.IsHit && !best.IsHit ||
+                score.IsHit == best.IsHit && score.finalScore > best.finalScore)
+            {
                 best = score;
+                bestWeakness = weakness;
+            }
         }
         result.candidates.Sort((left, right) =>
             right.semanticScore.CompareTo(left.semanticScore));
         if (best == null) return result;
 
-        result.matchedWeaknessId = best.weakness.id;
-        result.keywordScore = best.keyword;
-        result.semanticScore = best.semantic;
-        result.hit = best.hit;
-        result.creativeBonus = best.creative;
-        result.confidence = best.hit
-            ? Mathf.Clamp01(.55f + best.semantic * .45f)
-            : Mathf.Clamp01(.82f - best.semantic * .35f);
-        result.reason = best.hit
-            ? best.weakness.semanticMeaningEN
-            : best.exampleMiss
+        result.matchedWeaknessId = best.weaknessId;
+        result.keywordScore = best.legacyRuleScore;
+        result.semanticScore = best.finalScore;
+        result.hit = best.IsHit;
+        result.creativeBonus = best.creativeBonus;
+        result.confidence = best.IsHit
+            ? Mathf.Clamp01(.55f + best.finalScore * .45f)
+            : Mathf.Clamp01(.82f - best.finalScore * .35f);
+        result.reason = best.IsHit
+            ? bestWeakness.semanticMeaningEN
+            : best.contradictionPenalty >= .70f ||
+              DissExampleMatcher.Evaluate(line, bestWeakness)
+                  .negativeSimilarity >= .75f
                 ? "The line mentions the topic but does not attack the weakness."
                 : "No anchored attack on this weakness was found.";
         return result;
@@ -449,6 +539,13 @@ public static class DissWeaknessAnalyzer
         if (!hit)
         {
             if (judgedConfidence < .68f) return;
+            var previousWeaknessId = line.matchedWeaknessId;
+            var previousMatch = FindWeaknessMatch(analysis,
+                previousWeaknessId);
+            // A model miss is evidence, not a veto. Explicit deterministic
+            // target + weakness evidence remains a hit.
+            if (previousMatch != null && previousMatch.strongDirectMatch)
+                return;
             line.matchedWeaknessId = string.Empty;
             line.semanticScore = judgedScore;
             line.hit = false;
@@ -457,6 +554,19 @@ public static class DissWeaknessAnalyzer
             line.reason = string.IsNullOrWhiteSpace(reason)
                 ? "Semantic judge found no weakness attack in the line."
                 : reason.Trim();
+            if (previousMatch != null)
+            {
+                previousMatch.aiAvailable = true;
+                previousMatch.aiReason = line.reason;
+                DissWeaknessEvidenceFusion.Fuse(previousMatch,
+                    new AiWeaknessJudgement
+                    {
+                        confidence = judgedConfidence,
+                        reason = line.reason
+                    });
+                if (!previousMatch.IsHit)
+                    previousMatch.state = WeaknessHitState.Miss;
+            }
             return;
         }
 
@@ -486,6 +596,54 @@ public static class DissWeaknessAnalyzer
             if (string.Equals(line.candidates[index].weaknessId, weakness.id,
                     StringComparison.OrdinalIgnoreCase))
                 line.candidates[index].semanticScore = judgedScore;
+        ApplyAiJudgement(analysis, weakness.id,
+            new AiWeaknessJudgement
+            {
+                targetMatched = true,
+                weaknessMatched = true,
+                opponentDirected = true,
+                confidence = Mathf.Max(judgedConfidence, judgedScore),
+                reason = line.reason
+            });
+    }
+
+    public static void ApplyAiJudgement(DissVerseAnalysis analysis,
+        string weaknessId, AiWeaknessJudgement judgement)
+    {
+        if (analysis == null || judgement == null ||
+            string.IsNullOrWhiteSpace(weaknessId)) return;
+        var match = FindWeaknessMatch(analysis, weaknessId);
+        if (match == null) return;
+        match.aiAvailable = true;
+        match.aiReason = judgement.reason != null
+            ? judgement.reason.Trim() : string.Empty;
+        DissWeaknessEvidenceFusion.Fuse(match, judgement);
+
+        for (var index = 0; index < analysis.lines.Count; index++)
+        {
+            var line = analysis.lines[index];
+            if (!string.Equals(line.matchedWeaknessId, weaknessId,
+                    StringComparison.OrdinalIgnoreCase)) continue;
+            line.hit = match.IsHit;
+            line.semanticScore = match.finalScore;
+            line.confidence = Mathf.Max(line.confidence,
+                Mathf.Clamp01(judgement.confidence));
+            if (!string.IsNullOrWhiteSpace(judgement.reason))
+                line.reason = judgement.reason.Trim();
+        }
+        analysis.RebuildHits();
+    }
+
+    private static WeaknessMatchResult FindWeaknessMatch(
+        DissVerseAnalysis analysis, string weaknessId)
+    {
+        if (analysis == null || string.IsNullOrWhiteSpace(weaknessId))
+            return null;
+        for (var index = 0; index < analysis.weaknessMatches.Count; index++)
+            if (string.Equals(analysis.weaknessMatches[index].weaknessId,
+                    weaknessId, StringComparison.OrdinalIgnoreCase))
+                return analysis.weaknessMatches[index];
+        return null;
     }
 
     private static RawScore Score(string line, DissWeakness weakness)
@@ -697,6 +855,12 @@ public static class DissWeaknessAnalyzer
                     word.EndsWith("ing", StringComparison.OrdinalIgnoreCase)))
                 return true;
         }
+        if (englishWords.Count >= 5) return true;
+        for (var index = 0; index < englishWords.Count; index++)
+            if (englishWords[index] == "you" ||
+                englishWords[index] == "your" ||
+                englishWords[index] == "my")
+                return true;
         return false;
     }
 
@@ -713,7 +877,8 @@ public static class DissWeaknessAnalyzer
         var structuralCues = new[]
         {
             "你", "我", "他", "她", "它", "是", "不是", "没有", "把",
-            "被", "都", "就", "还", "会", "能", "让", "给", "的", "了"
+            "被", "都", "就", "还", "会", "能", "让", "给", "的", "了",
+            "先", "看"
         };
         for (var index = 0; index < structuralCues.Length; index++)
             if (text.IndexOf(structuralCues[index],

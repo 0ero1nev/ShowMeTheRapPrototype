@@ -314,8 +314,8 @@ public sealed class EmoBoyRequestTests
         Assert.AreEqual(4, Get<int>("phoneAppPage"));
         Assert.AreEqual(4, Get<int>("selectedPublisher"));
         Assert.IsTrue((bool)Call("IsPhoneContactUnlocked", 4));
-        Assert.AreEqual(3, Get<int>("heartbreakDialogueStep"));
-        CollectionAssert.AreEqual(new[] { 0, 0, 0 },
+        Assert.AreEqual(4, Get<int>("heartbreakDialogueStep"));
+        CollectionAssert.AreEqual(new[] { 0, 0, 0, 0 },
             Get<int[]>("heartbreakDialogueChoices"));
 
         Set("uiLanguageIndex", 0);
@@ -326,6 +326,40 @@ public sealed class EmoBoyRequestTests
         Assert.Contains("你们接受点歌吗？", transcript);
         Assert.Contains("yo", transcript);
         Assert.Contains("最后那个 beat 挺狠的。", transcript);
+    }
+
+    [Test]
+    public void HeartbreakRequestAddsTheBrokenVoiceExchange()
+    {
+        Set("uiLanguageIndex", 0);
+        StringAssert.Contains("人声不能太干净", Get<string[]>("briefs")[3]);
+        StringAssert.Contains("声音已经坏掉了", Get<string[]>("briefs")[3]);
+
+        var setup = ((IEnumerable)Call("HeartbreakResponseLines", 2, 0))
+            .Cast<object>()
+            .Select(line => (string)line.GetType().GetField("text")
+                .GetValue(line)).ToArray();
+        Assert.Contains("还有一个要求。", setup);
+        Assert.Contains("人声别太干净。", setup);
+        Assert.Contains("我不知道怎么说。", setup);
+        Assert.Contains("就是……别像一个正常人在正常唱歌。", setup);
+
+        var options = ((IEnumerable)Call("HeartbreakReplyOptions", 3))
+            .Cast<object>()
+            .Select(option => (string)option.GetType().GetField("text")
+                .GetValue(option)).ToArray();
+        CollectionAssert.AreEqual(new[]
+        {
+            "你要求还挺具体。", "那要像什么？", "坏一点？"
+        }, options);
+
+        var response = ((IEnumerable)Call("HeartbreakResponseLines", 3, 2))
+            .Cast<object>()
+            .Select(line => (string)line.GetType().GetField("text")
+                .GetValue(line)).ToArray();
+        Assert.Contains("最好像声音也分手了。", response);
+        Assert.Contains("有点失真，有点碎。别太严重。", response);
+        Assert.Contains("但我不想听起来像在录遗言。", response);
     }
 
     [TestCase(-1, "FLOP", 0f, "我一直挂着听呢。")]

@@ -218,7 +218,8 @@ public sealed partial class ShowMeTheRapDemo
             try
             {
                 DrawReleaseDesktopShell(releaseResultAcknowledged
-                    ? "UNDERGO BBS v1.0" : "RAPORDIE PUBLISHER v1.02");
+                    ? ReleaseForumBrand(UsesEnglishContent()) + " v1.0"
+                    : "RAPORDIE PUBLISHER v1.02");
                 if (releaseUploadPending) DrawReleaseDesktopPublish();
                 else if (ReleaseDesktopIntroActive()) DrawReleaseDesktopIntro();
                 else if (!releaseResultAcknowledged) DrawReleaseDesktopResult();
@@ -368,7 +369,8 @@ public sealed partial class ShowMeTheRapDemo
         ReleaseDesktopLabel(ReleaseDesktopRect(1139, 498, 155, 28),
             SettingsText("发布到", "PUBLISH TO"), releaseDesktopSmall);
         DrawReleaseDesktopSettingValue(ReleaseDesktopRect(1135, 526, 385, 42),
-            "UNDERGO BBS  (LOCAL NODE)");
+            SettingsText("UNDERGO 论坛（本地节点）",
+                "UNDERGO BBS  (LOCAL NODE)"));
         ReleaseDesktopLabel(ReleaseDesktopRect(1139, 576, 155, 28),
             SettingsText("可见范围", "VISIBILITY"), releaseDesktopSmall);
         DrawReleaseDesktopSettingValue(ReleaseDesktopRect(1135, 603, 385, 34),
@@ -795,7 +797,7 @@ public sealed partial class ShowMeTheRapDemo
         var publicGenre = string.IsNullOrWhiteSpace(ReactionFakeGenre(master))
             ? "Boom Bap" : ReactionFakeGenre(master);
         ReleaseDesktopLabel(ReleaseDesktopRect(51, 700, 335, 105),
-            SettingsText($"歌曲名：　{ReactionDisplayTitle(master)}\n发布者：　Rapordie\n假流派：　{publicGenre}\n发布到：　UNDERGO BBS",
+            SettingsText($"歌曲名：　{ReactionDisplayTitle(master)}\n发布者：　Rapordie\n假流派：　{publicGenre}\n发布到：　UNDERGO 论坛",
                 $"SONG:  {ReactionDisplayTitle(master)}\nARTIST: RAPORDIE\nGENRE: {publicGenre}\nNODE: UNDERGO BBS"),
             releaseDesktopSmall);
 
@@ -870,7 +872,8 @@ public sealed partial class ShowMeTheRapDemo
             if (y - 4f + rowHeight > commentBottom) break;
             DrawReleaseCommentAvatar(ReleaseDesktopRect(420, y, 48, 48), author,
                 CommentPersonaAccent(persona));
-            ReleaseDesktopLabel(ReleaseDesktopRect(480, y - 5, 195, 28), author,
+            ReleaseDesktopLabel(ReleaseDesktopRect(480, y - 5, 195, 28),
+                ReleaseCommentAuthorDisplayName(author, UsesEnglishContent()),
                 releaseDesktopSmall,
                 ReleaseDesktopReadableAccent(CommentPersonaAccent(persona)));
             var rowRect = ReleaseDesktopRect(626, y - 4, 650, rowHeight);
@@ -883,7 +886,7 @@ public sealed partial class ShowMeTheRapDemo
         ReleaseDesktopLabel(ReleaseDesktopRect(1337, 265, 195, 35),
             SettingsText("论坛信息 / INFO", "FORUM INFO"), releaseDesktopHeading);
         ReleaseDesktopLabel(ReleaseDesktopRect(1337, 316, 195, 170),
-            SettingsText($"版块：UNDERGO BBS\n主题：发布讨论区\n浏览：{plays:N0}\n参与：{online}",
+            SettingsText($"版块：UNDERGO 论坛\n主题：发布讨论区\n浏览：{plays:N0}\n参与：{online}",
                 $"BOARD: UNDERGO BBS\nTOPIC: RELEASE THREAD\nVIEWS: {plays:N0}\nONLINE: {online}"),
             new GUIStyle(releaseDesktopSmall) { wordWrap = true });
         ReleaseDesktopPanel(ReleaseDesktopRect(1337, 501, 195, 82),

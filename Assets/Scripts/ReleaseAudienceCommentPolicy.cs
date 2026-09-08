@@ -82,7 +82,9 @@ public static class ReleaseAudienceCommentPolicy
                                 CountOccurrences(lower, "listen again");
             return replayMarkers > 1 ||
                    CountOccurrences(lower, "feels like") > 1 ||
-                   CountOccurrences(lower, "is it just me") > 1;
+                   CountOccurrences(lower, "is it just me") > 1 ||
+                   CountOccurrences(lower, "i think") > 1 ||
+                   CountOccurrences(lower, "wait") > 1;
         }
         var replay = CountOccurrences(comment, "第二遍") +
                      CountOccurrences(comment, "回去再听") +
@@ -91,7 +93,9 @@ public static class ReleaseAudienceCommentPolicy
                      CountOccurrences(comment, "再听一次");
         return replay > 1 || CountOccurrences(comment, "是不是") > 1 ||
                CountOccurrences(comment, "我反而") > 1 ||
-               CountOccurrences(comment, "感觉") > 1;
+               CountOccurrences(comment, "我觉得") > 1 ||
+               CountOccurrences(comment, "感觉") > 1 ||
+               CountOccurrences(comment, "等下") > 1;
     }
 
     private static int CountOccurrences(string value, string marker)
@@ -484,10 +488,15 @@ public static class ReleaseAudienceCommentPolicy
                  {
                      "几层声音", "所有声音都", "所有东西挤", "所有东西都挤",
                      "每条轨", "互相抢空间", "都在抢空间", "一起往前挤",
+                     "鼓和人声都被推到", "鼓和人声都在抢最前面",
+                     "谁也没给谁留位置", "空间一直不够",
+                     "都在抢门", "挤在一起", "混音拥挤", "混音挤得",
                      "several layers", "every layer", "all the sounds",
                      "everything is crowded", "everything packed together",
                      "fighting for space", "layers competing",
-                     "every track", "all fighting"
+                     "every track", "all fighting", "pushed to the front",
+                     "not making room", "fighting for the door",
+                     "mix feels packed", "mix is packed"
                  })
             if (text.Contains(phrase)) return true;
         return false;

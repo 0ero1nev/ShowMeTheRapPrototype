@@ -188,7 +188,59 @@ public static class TaskLyricRelevancePolicy
     {
         if (!TaskReleaseReadinessPolicy.HasCompleteLyricDraft(completedLyrics))
             return -1;
-        return Score(taskIndex, completedLyrics);
+        return ApplyDraftInputPenalty(Score(taskIndex, completedLyrics),
+            completedLyrics);
+    }
+
+    /// <summary>
+    /// Guided lyrics contain text supplied by the game, so theme matches in
+    /// the finished lines are not enough by themselves. Player-authored
+    /// blanks are checked separately and can cap the relevance result when
+    /// they are only digits, symbols, repetition, or keyboard filler.
+    /// </summary>
+    public static int ScoreCompletedDraft(int taskIndex, string completedLyrics,
+        string[] playerInputs)
+    {
+        if (!TaskReleaseReadinessPolicy.HasCompleteLyricDraft(completedLyrics))
+            return -1;
+        var relevance = Score(taskIndex, completedLyrics);
+        var attemptedInputs = CountAttemptedInputs(playerInputs);
+        return attemptedInputs > 0
+            ? ApplyPlayerInputPenalty(relevance, playerInputs, attemptedInputs)
+            : ApplyDraftInputPenalty(relevance, completedLyrics);
+    }
+
+    public static bool IsLowEffortPlayerInput(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        var compact = new char[value.Length];
+        var length = 0;
+        var letterCount = 0;
+        for (var index = 0; index < value.Length; index++)
+        {
+            var character = char.ToLowerInvariant(value[index]);
+            if (!char.IsLetterOrDigit(character)) continue;
+            compact[length++] = character;
+            if (char.IsLetter(character)) letterCount++;
+        }
+        if (length == 0 || letterCount == 0) return true;
+
+        var repeated = length >= 3;
+        for (var index = 1; index < length && repeated; index++)
+            repeated = compact[index] == compact[0];
+        if (repeated) return true;
+
+        var normalized = new string(compact, 0, length);
+        var keyboardRuns = new[]
+        {
+            "asdf", "qwer", "zxcv", "hjkl", "jkljkl",
+            "testtest", "测试测试", "随便随便"
+        };
+        for (var index = 0; index < keyboardRuns.Length; index++)
+            if (normalized.IndexOf(keyboardRuns[index],
+                    StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+        return false;
     }
 
     /// <summary>
@@ -212,6 +264,12 @@ public static class TaskLyricRelevancePolicy
     public static string BuildProducerFeedback(int taskIndex,
         string performedLyrics, bool english)
     {
+        return BuildProducerFeedback(taskIndex, performedLyrics, english, -1);
+    }
+
+    public static string BuildProducerFeedback(int taskIndex,
+        string performedLyrics, bool english, int relevanceOverride)
+    {
         if (!TryAnalyze(taskIndex, performedLyrics, english,
                 out _, out var requiredMatched,
                 out var cues, out var excerpt, out var score))
@@ -220,6 +278,13 @@ public static class TaskLyricRelevancePolicy
         var quote = Quote(excerpt, english);
         var hint = english ? EnglishDevelopmentHints[taskIndex] :
             ChineseDevelopmentHints[taskIndex];
+        var inputPenaltyApplied = relevanceOverride >= 0 &&
+                                  relevanceOverride < score;
+        if (inputPenaltyApplied)
+            return english
+                ? $"{quote} establishes the assigned theme, but the player-filled parts are not meaningful lyric choices; replace the numeric or filler entries with a real action or image."
+                : $"{quote}带出了任务主题，但玩家填入的部分没有形成有效表达；把数字或占位内容换成一个真实动作或画面。";
+        if (relevanceOverride >= 0) score = Clamp(relevanceOverride, 0, 100);
         if (score >= 60)
         {
             var evidence = JoinEvidence(cues, english, 2);
@@ -253,12 +318,23 @@ public static class TaskLyricRelevancePolicy
     public static string BuildAudienceFeedback(int taskIndex,
         string performedLyrics, bool english)
     {
+        return BuildAudienceFeedback(taskIndex, performedLyrics, english, -1);
+    }
+
+    public static string BuildAudienceFeedback(int taskIndex,
+        string performedLyrics, bool english, int relevanceOverride)
+    {
         if (!TryAnalyze(taskIndex, performedLyrics, english,
                 out _, out var requiredMatched,
                 out var cues, out var excerpt, out var score))
             return "";
 
         var quote = Quote(excerpt, english);
+        if (relevanceOverride >= 0 && relevanceOverride < score)
+            return english
+                ? $"{quote} points at the brief, but the filled-in numbers still sound like placeholders rather than lyrics."
+                : $"{quote}碰到了任务主题，但填进去的数字听起来还是占位符，不像真正的歌词。";
+        if (relevanceOverride >= 0) score = Clamp(relevanceOverride, 0, 100);
         if (score >= 60)
         {
             var evidence = JoinEvidence(cues, english, 2);
@@ -304,6 +380,75 @@ public static class TaskLyricRelevancePolicy
             relevance < 75 ? 74 :
             relevance < 88 ? 87 : 100;
         return Math.Min(blended, maximum);
+    }
+
+    private static int CountAttemptedInputs(string[] playerInputs)
+    {
+        if (playerInputs == null) return 0;
+        var count = 0;
+        for (var index = 0; index < playerInputs.Length; index++)
+            if (!string.IsNullOrWhiteSpace(playerInputs[index])) count++;
+        return count;
+    }
+
+    private static int ApplyPlayerInputPenalty(int relevance,
+        string[] playerInputs, int attemptedInputs)
+    {
+        var invalidInputs = 0;
+        for (var index = 0; index < playerInputs.Length; index++)
+        {
+            if (string.IsNullOrWhiteSpace(playerInputs[index])) continue;
+            if (IsLowEffortPlayerInput(playerInputs[index])) invalidInputs++;
+        }
+        return ApplyLowEffortCap(relevance, invalidInputs, attemptedInputs);
+    }
+
+    private static int ApplyDraftInputPenalty(int relevance, string lyrics)
+    {
+        // Legacy drafts do not retain the individual blank values. Two or
+        // more lines ending in bare Arabic digits are a conservative signal
+        // that numeric placeholders were submitted. A single legitimate
+        // number such as a year or price is left untouched unless the whole
+        // line is only that number.
+        var lines = (lyrics ?? "").Replace("\r\n", "\n").Replace('\r', '\n')
+            .Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        var numericEndings = 0;
+        var numericOnlyLines = 0;
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index].Trim();
+            if (line.Length == 0) continue;
+            var digitCount = 0;
+            var letterCount = 0;
+            for (var characterIndex = 0; characterIndex < line.Length;
+                 characterIndex++)
+            {
+                if (char.IsDigit(line[characterIndex])) digitCount++;
+                else if (char.IsLetter(line[characterIndex])) letterCount++;
+            }
+            if (digitCount > 0 && letterCount == 0)
+            {
+                numericOnlyLines++;
+                numericEndings++;
+                continue;
+            }
+            if (char.IsDigit(line[line.Length - 1])) numericEndings++;
+        }
+        var suspiciousLines = numericOnlyLines > 0 || numericEndings >= 2
+            ? Math.Max(numericOnlyLines, numericEndings) : 0;
+        return ApplyLowEffortCap(relevance, suspiciousLines,
+            Math.Max(1, lines.Length));
+    }
+
+    private static int ApplyLowEffortCap(int relevance, int invalidInputs,
+        int attemptedInputs)
+    {
+        relevance = Clamp(relevance, 0, 100);
+        if (invalidInputs <= 0) return relevance;
+        var adjusted = Math.Max(0, relevance - invalidInputs * 14);
+        var maximum = invalidInputs >= attemptedInputs ? 15 :
+            invalidInputs >= 2 ? 39 : 57;
+        return Math.Min(adjusted, maximum);
     }
 
     private static bool MatchesAny(string normalizedLyrics, string[] variants)

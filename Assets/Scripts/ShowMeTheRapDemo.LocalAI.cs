@@ -8,6 +8,15 @@ using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.Networking;
 
+public enum LocalAiState
+{
+    Disabled,
+    Starting,
+    Online,
+    Offline,
+    Error
+}
+
 public sealed partial class ShowMeTheRapDemo
 {
     private string qwenLiveServerOwnerToken = "";
@@ -206,7 +215,12 @@ public sealed partial class ShowMeTheRapDemo
     private static string BundledRuntimeRoot()
     {
         var dataParent = Directory.GetParent(Application.dataPath)?.FullName ?? "";
-        return Path.Combine(dataParent, "Runtime");
+        var runtime = Path.Combine(dataParent, "Runtime");
+        if (Directory.Exists(runtime)) return runtime;
+        // Older packaged builds used Resources/AI. Keep them readable while
+        // all new builds use the canonical Resources/Runtime layout.
+        var legacyAi = Path.Combine(dataParent, "AI");
+        return Directory.Exists(legacyAi) ? legacyAi : runtime;
     }
 
     private static string ResolveBundledQwenModel()
@@ -280,7 +294,11 @@ public sealed partial class ShowMeTheRapDemo
     {
         var executable = ResolveBundledOllamaExecutable();
         var models = Path.Combine(BundledRuntimeRoot(), "Ollama", "models");
-        if (!File.Exists(executable) || !Directory.Exists(models)) return;
+        if (!File.Exists(executable) || !Directory.Exists(models))
+        {
+            if (localAiEnabled) localAiState = LocalAiState.Offline;
+            return;
+        }
         try
         {
             var startInfo = new System.Diagnostics.ProcessStartInfo
@@ -299,6 +317,7 @@ public sealed partial class ShowMeTheRapDemo
         catch
         {
             ollamaServerProcess = null;
+            if (localAiEnabled) localAiState = LocalAiState.Error;
         }
     }
 

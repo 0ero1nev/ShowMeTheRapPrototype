@@ -14,6 +14,38 @@ public sealed class ReleaseDesktopLayoutTests
         (Rect)typeof(ShowMeTheRapDemo).GetMethod(method,
             BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { row });
 
+    private static string LocalizedAuthor(string author, bool english) =>
+        (string)typeof(ShowMeTheRapDemo).GetMethod(
+            "ReleaseCommentAuthorDisplayName",
+            BindingFlags.Static | BindingFlags.NonPublic).Invoke(null,
+            new object[] { author, english });
+
+    [TestCase("@scrollingpast", "@随手划过")]
+    [TestCase("@hook_stuck", "@副歌卡住了")]
+    [TestCase("@808archive", "@808档案")]
+    [TestCase("@basementangel", "@地下室天使")]
+    [TestCase("@busstop.wav", "@公交站.wav")]
+    [TestCase("@nightbus.mp3", "@夜班车.mp3")]
+    [TestCase("@barcounter_16", "@小节计数器_16")]
+    [TestCase("@pocketwatcher", "@节奏观察员")]
+    public void ForumAuthorsHaveChineseDisplayNames(string author,
+        string expected)
+    {
+        Assert.AreEqual(expected, LocalizedAuthor(author, false));
+        Assert.AreEqual(author, LocalizedAuthor(author, true));
+    }
+
+    [Test]
+    public void ForumBrandUsesForumInChineseAndBbsInEnglish()
+    {
+        var method = typeof(ShowMeTheRapDemo).GetMethod("ReleaseForumBrand",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.AreEqual("UNDERGO 论坛", method.Invoke(null,
+            new object[] { false }));
+        Assert.AreEqual("UNDERGO BBS", method.Invoke(null,
+            new object[] { true }));
+    }
+
     [Test]
     public void FullDesktopAndTaskbarFitProductionCanvas()
     {

@@ -40,8 +40,8 @@ public sealed class EnglishReleaseReviewPolicyTests
         var low = string.Join(" ",
             EnglishReleaseReviewPolicy.GradeToneReferences("D")).ToLowerInvariant();
         Assert.That(high, Does.Contain("kendrick").Or.Contain("pretending"));
-        Assert.That(low, Does.Contain("wastes").Or.Contain("unfollow")
-            .Or.Contain("bad"));
+        Assert.That(low, Does.Contain("dare").Or.Contain("mortal")
+            .Or.Contain("microphone"));
         Assert.That(high, Is.Not.EqualTo(low));
     }
 

@@ -1666,6 +1666,11 @@ public sealed partial class ShowMeTheRapDemo
             reason = "empty";
             return 0;
         }
+        if (TaskLyricRelevancePolicy.IsLowEffortPlayerInput(compact))
+        {
+            reason = "numeric_filler";
+            return 5;
+        }
         if (LooksLikeRepeatedLyricInput(compact))
         {
             reason = "repeated";
@@ -1737,6 +1742,11 @@ public sealed partial class ShowMeTheRapDemo
         string roast;
         switch (reason)
         {
+            case "numeric_filler":
+                roast = SettingsText(
+                    "数字可以写进歌词，但不能只拿来占空格。给我一个能听懂的词或动作。",
+                    "NUMBERS CAN BE IN A LYRIC, BUT NOT AS BLANK FILLER. GIVE ME A WORD OR ACTION I CAN UNDERSTAND.");
+                break;
             case "repeated":
                 roast = SettingsText(
                     "同一个字按很多遍，也不会自己长出故事。",

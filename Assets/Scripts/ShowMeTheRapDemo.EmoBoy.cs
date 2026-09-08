@@ -39,10 +39,10 @@ public sealed partial class ShowMeTheRapDemo
         // A fresh editor career can enter chapter two through the map shortcut.
         // Seed a complete, valid chapter-one transcript so the returning-client
         // exchange still appears as one continuous conversation.
-        heartbreakDialogueStep = 3;
+        heartbreakDialogueStep = 4;
         for (var step = 0; step < heartbreakDialogueChoices.Length; step++)
             heartbreakDialogueChoices[step] = 0;
-        heartbreakDialogueRevealCount = HeartbreakResponseLines(2, 0).Count;
+        heartbreakDialogueRevealCount = HeartbreakResponseLines(3, 0).Count;
         heartbreakDialogueNextRevealAt = Time.unscaledTime;
 
         internetStudioIntroSeen = true;

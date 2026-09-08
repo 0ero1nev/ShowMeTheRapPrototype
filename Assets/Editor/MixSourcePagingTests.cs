@@ -242,6 +242,31 @@ public sealed class MixSourcePagingTests
     }
 
     [Test]
+    public void VoiceEffectHintsFitInsidePanelWithoutCoveringMixButton()
+    {
+        var panel = Call<Rect>("MixDesktopVoiceChangerPanelRect");
+        var controlPanel = Call<Rect>("MixDesktopControlPanelRect");
+        var mixButton = Call<Rect>("MixDesktopStartMixingButtonRect");
+        var controls = new List<Rect>();
+        for (var index = 0; index < 3; index++)
+        {
+            var control = Call<Rect>("MixDesktopVoiceControlRect", index);
+            Assert.IsTrue(panel.Contains(control.min) && panel.Contains(control.max));
+            Assert.GreaterOrEqual(control.width, 250f,
+                "Each macro needs room for both endpoints and its value.");
+            foreach (var previous in controls)
+                Assert.IsFalse(control.Overlaps(previous));
+            controls.Add(control);
+        }
+
+        Assert.Greater(mixButton.yMin, panel.yMax);
+        Assert.IsFalse(mixButton.Overlaps(panel));
+        Assert.IsTrue(controlPanel.Contains(mixButton.min) &&
+                      controlPanel.Contains(mixButton.max),
+            "The start-mixing button must stay inside its background panel.");
+    }
+
+    [Test]
     public void DesktopFilterClampsPageAndNeverChangesSelectedFiles()
     {
         WithDemo(demo =>

@@ -4,6 +4,16 @@ using NUnit.Framework;
 
 public sealed class HeartbreakReviewPolicyTests
 {
+    [TestCase(HeartbreakReviewTier.Heartbroken, 400)]
+    [TestCase(HeartbreakReviewTier.Okay, 200)]
+    [TestCase(HeartbreakReviewTier.TooHappy, 0)]
+    [TestCase(HeartbreakReviewTier.Weird, 0)]
+    public void ReviewTierSelectsTheContractReward(
+        HeartbreakReviewTier tier, int expected)
+    {
+        Assert.AreEqual(expected, HeartbreakReviewPolicy.Reward(tier));
+    }
+
     [TestCase(91, 88f, 76f, 58f, 20f, 10f, true,
         HeartbreakReviewTier.Heartbroken)]
     [TestCase(68, 78f, 62f, 55f, 20f, 10f, true,
@@ -29,6 +39,31 @@ public sealed class HeartbreakReviewPolicyTests
         Assert.AreEqual(HeartbreakReviewTier.Okay,
             HeartbreakReviewPolicy.Evaluate(new HeartbreakReviewSignals(
                 70, 75f, 0f, 90f, 20f, 10f, false)));
+    }
+
+    [Test]
+    public void CleanVocalCannotReceiveTheBestHeartbreakReaction()
+    {
+        Assert.AreEqual(HeartbreakReviewTier.Okay,
+            HeartbreakReviewPolicy.Evaluate(new HeartbreakReviewSignals(
+                92, 90f, 76f, 48f, 20f, 10f, true, false)));
+    }
+
+    [TestCase(20f, 1f, HeartbreakReviewTier.Okay)]
+    [TestCase(35f, 1f, HeartbreakReviewTier.Okay)]
+    [TestCase(45f, .95f, HeartbreakReviewTier.Heartbroken)]
+    [TestCase(58f, .90f, HeartbreakReviewTier.Heartbroken)]
+    [TestCase(70f, .86f, HeartbreakReviewTier.Heartbroken)]
+    [TestCase(78f, .75f, HeartbreakReviewTier.Okay)]
+    [TestCase(86f, .65f, HeartbreakReviewTier.Weird)]
+    [TestCase(65f, .50f, HeartbreakReviewTier.Weird)]
+    public void TextureAndClarityShapeHeartbreakVerdict(float texture,
+        float clarity, HeartbreakReviewTier expected)
+    {
+        Assert.AreEqual(expected,
+            HeartbreakReviewPolicy.Evaluate(new HeartbreakReviewSignals(
+                91, 90f, 76f, 48f, 20f, 10f, true, true, texture,
+                clarity)));
     }
 
     [Test]

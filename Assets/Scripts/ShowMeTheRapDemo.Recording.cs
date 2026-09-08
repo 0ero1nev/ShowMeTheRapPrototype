@@ -3129,7 +3129,7 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private static float CompareRhymeLines(RhymeLine left, RhymeLine right,
-        out int matchingUnits)
+        out int matchingUnits, bool penalizeRepeatedToken = true)
     {
         matchingUnits = 0;
         var count = Mathf.Min(left.exactUnits.Count, right.exactUnits.Count);
@@ -3153,7 +3153,8 @@ public sealed partial class ShowMeTheRapDemo
         }
         var score = total / comparedUnits + Mathf.Min(.16f,
             (matchingUnits - 1) * .08f);
-        if (string.Equals(left.lastToken, right.lastToken,
+        if (penalizeRepeatedToken &&
+            string.Equals(left.lastToken, right.lastToken,
                 StringComparison.OrdinalIgnoreCase))
             score *= .30f;
         return Mathf.Clamp01(score);

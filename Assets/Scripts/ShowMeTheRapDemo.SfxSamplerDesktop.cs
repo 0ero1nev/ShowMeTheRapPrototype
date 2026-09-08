@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
@@ -11,13 +12,14 @@ public sealed partial class ShowMeTheRapDemo
     private const int SfxSamplerSongPageSize = 6;
     private const int SfxSamplerEffectPageSize = 6;
     private static readonly Rect SfxSamplerDefaultStudioSourceRect =
-        new Rect(841f, 550f, 116f, 80f);
+        new Rect(1010f, 521f, 116f, 80f);
 
     private bool sfxSamplerDesktopOpen;
     private Texture2D sfxSamplerDeviceTexture;
     private AudioSource sfxSamplerPreviewSource;
     private AudioClip sfxSamplerArrangementPreviewClip;
     private string sfxSamplerPreviewFileId = "";
+    private string sfxSamplerPausedFileId = "";
     private string sfxSamplerSelectedSongId = "";
     private string sfxSamplerSelectedEffectId = "";
     private int sfxSamplerSongPage;
@@ -31,14 +33,43 @@ public sealed partial class ShowMeTheRapDemo
     private Vector2 sfxSamplerDeviceSourcePosition =
         SfxSamplerDefaultStudioSourceRect.position;
     private bool sfxSamplerDevicePositionCustomized;
-    private bool sfxSamplerDeviceDragging;
-    private bool sfxSamplerDeviceDragMoved;
-    private Vector2 sfxSamplerDeviceDragStartSource;
-    private Vector2 sfxSamplerDeviceDragStartPosition;
+    private bool sfxSamplerDevicePressed;
     private bool sfxSamplerRenderInProgress;
     private float sfxSamplerRenderProgress;
     private float sfxSamplerRenderStartedAt;
     private Coroutine sfxSamplerRenderRoutine;
+
+    private sealed class SfxSamplerPcmClip
+    {
+        public string name;
+        public float[] samples;
+        public int channels;
+        public int frequency;
+    }
+
+    private sealed class SfxSamplerRenderWorkItem
+    {
+        public SfxPlacementData placement;
+        public SfxSamplerPcmClip effect;
+        public float startSeconds;
+    }
+
+    private sealed class SfxSamplerRenderSnapshot
+    {
+        public SfxSamplerPcmClip source;
+        public readonly List<SfxSamplerRenderWorkItem> items =
+            new List<SfxSamplerRenderWorkItem>();
+    }
+
+    private sealed class SfxSamplerRenderBuffer
+    {
+        public string name;
+        public float[] samples;
+        public int channels;
+        public int frequency;
+        public readonly List<SfxPlacementData> applied =
+            new List<SfxPlacementData>();
+    }
 
     private bool ShouldShowSfxSamplerDevice()
     {
@@ -58,26 +89,30 @@ public sealed partial class ShowMeTheRapDemo
 
     private Rect SfxSamplerStudioSourceRect()
     {
-        var position = sfxSamplerDevicePositionCustomized
-            ? sfxSamplerDeviceSourcePosition
-            : SfxSamplerDefaultStudioSourceRect.position;
-        return new Rect(position, SfxSamplerDefaultStudioSourceRect.size);
+        return SfxSamplerDefaultStudioSourceRect;
     }
 
     private Rect SfxSamplerStudioGuiRect()
     {
         return studioHomeRoomTexture != null
             ? StudioHomeSourcePixelRectToGuiRect(SfxSamplerStudioSourceRect())
-            : new Rect(sfxSamplerDevicePositionCustomized
-                    ? sfxSamplerDeviceSourcePosition
-                    : new Vector2(812f, 493f),
+            : new Rect(new Vector2(762f, 394f),
                 new Vector2(276f, 138f));
+    }
+
+    private void ResetSfxSamplerStudioDevicePosition()
+    {
+        sfxSamplerDevicePositionCustomized = false;
+        sfxSamplerDeviceSourcePosition =
+            SfxSamplerDefaultStudioSourceRect.position;
+        sfxSamplerDevicePressed = false;
     }
 
     private void HandleSfxSamplerStudioDeviceInput(bool blocked,
         bool placementOnly = false)
     {
-        if (!ShouldShowSfxSamplerDevice() || blocked || Event.current == null)
+        if (!ShouldShowSfxSamplerDevice() || blocked || placementOnly ||
+            Event.current == null)
             return;
         var currentEvent = Event.current;
         var device = SfxSamplerStudioGuiRect();
@@ -85,71 +120,26 @@ public sealed partial class ShowMeTheRapDemo
         if (currentEvent.type == EventType.MouseDown &&
             currentEvent.button == 0 && device.Contains(currentEvent.mousePosition))
         {
-            sfxSamplerDeviceDragging = true;
-            sfxSamplerDeviceDragMoved = false;
-            sfxSamplerDeviceDragStartSource = studioHomeRoomTexture != null
-                ? StudioHomeGuiPointToSourcePoint(currentEvent.mousePosition)
-                : currentEvent.mousePosition;
-            sfxSamplerDeviceDragStartPosition =
-                SfxSamplerStudioSourceRect().position;
+            sfxSamplerDevicePressed = true;
             currentEvent.Use();
             return;
         }
 
         if (currentEvent.type == EventType.MouseDrag &&
-            currentEvent.button == 0 && sfxSamplerDeviceDragging)
+            currentEvent.button == 0 && sfxSamplerDevicePressed)
         {
-            MoveSfxSamplerStudioDevice(currentEvent.mousePosition);
             currentEvent.Use();
             return;
         }
 
         if (currentEvent.type != EventType.MouseUp ||
-            currentEvent.button != 0 || !sfxSamplerDeviceDragging)
+            currentEvent.button != 0 || !sfxSamplerDevicePressed)
             return;
 
-        if (sfxSamplerDeviceDragMoved)
-        {
-            status = SettingsText(
-                "音效器位置已保存 · 可继续拖动调整",
-                "SFX SAMPLER POSITION SAVED · DRAG AGAIN TO ADJUST");
-            nextCareerAutosaveAt = 0f;
-            PlayAlchemyClick(.92f);
-        }
-        else if (!placementOnly && device.Contains(currentEvent.mousePosition))
-        {
+        if (device.Contains(currentEvent.mousePosition))
             OpenSfxSamplerDesktop();
-        }
-        else if (placementOnly)
-        {
-            status = SettingsText("按住并拖动音效器来调整位置",
-                "HOLD AND DRAG THE SFX SAMPLER TO REPOSITION IT");
-        }
-        sfxSamplerDeviceDragging = false;
-        sfxSamplerDeviceDragMoved = false;
+        sfxSamplerDevicePressed = false;
         currentEvent.Use();
-    }
-
-    private void MoveSfxSamplerStudioDevice(Vector2 guiPoint)
-    {
-        var sourcePoint = studioHomeRoomTexture != null
-            ? StudioHomeGuiPointToSourcePoint(guiPoint)
-            : guiPoint;
-        var delta = sourcePoint - sfxSamplerDeviceDragStartSource;
-        if (!sfxSamplerDeviceDragMoved && delta.sqrMagnitude < 16f) return;
-
-        var sourceWidth = studioHomeRoomTexture != null
-            ? studioHomeRoomTexture.width : 1180f;
-        var sourceHeight = studioHomeRoomTexture != null
-            ? studioHomeRoomTexture.height : 760f;
-        var size = SfxSamplerDefaultStudioSourceRect.size;
-        sfxSamplerDeviceSourcePosition = new Vector2(
-            Mathf.Round(Mathf.Clamp(sfxSamplerDeviceDragStartPosition.x + delta.x,
-                0f, Mathf.Max(0f, sourceWidth - size.x))),
-            Mathf.Round(Mathf.Clamp(sfxSamplerDeviceDragStartPosition.y + delta.y,
-                0f, Mathf.Max(0f, sourceHeight - size.y))));
-        sfxSamplerDevicePositionCustomized = true;
-        sfxSamplerDeviceDragMoved = true;
     }
 
     private void DrawSfxSamplerStudioDevice(bool blocked)
@@ -176,12 +166,7 @@ public sealed partial class ShowMeTheRapDemo
         if (blocked) return;
         UseHandCursor(device);
         GUI.Label(device, new GUIContent("", SettingsText(
-                roomPlacementEditMode
-                    ? "拖动音效器调整位置"
-                    : "拖动摆放 · 点击打开音效器",
-                roomPlacementEditMode
-                    ? "DRAG THE SFX SAMPLER TO REPOSITION"
-                    : "DRAG TO POSITION · CLICK TO OPEN SFX SAMPLER")),
+                "点击打开音效器", "CLICK TO OPEN SFX SAMPLER")),
             GUIStyle.none);
     }
 
@@ -405,6 +390,8 @@ public sealed partial class ShowMeTheRapDemo
             var song = songs[first + row];
             EnsureMusicFileClip(song);
             var selected = song.id == sfxSamplerSelectedSongId;
+            var playing = SfxSamplerPreviewing(song);
+            var paused = SfxSamplerPreviewPaused(song);
             var rect = ReleaseDesktopRect(40f, 221f + row * 72f,
                 242f, 62f);
             ReleaseDesktopPanel(rect,
@@ -419,13 +406,19 @@ public sealed partial class ShowMeTheRapDemo
                 selected ? new Color(1f, .42f, .76f) : Color.white);
             ReleaseDesktopLabel(new Rect(rect.x + 12f, rect.y + 32f,
                     rect.width - 24f, 18f),
-                song.clip == null ? "--:--" :
-                    StoreDesktopTime(song.clip.length),
+                playing
+                    ? SettingsText("▶ 播放中 · 点击暂停",
+                        "▶ PLAYING · CLICK TO PAUSE")
+                    : paused
+                        ? SettingsText("Ⅱ 已暂停 · 点击继续",
+                            "Ⅱ PAUSED · CLICK TO RESUME")
+                    : song.clip == null ? "--:--" :
+                        StoreDesktopTime(song.clip.length),
                 durationStyle, new Color(.66f, .56f, .77f));
             if (UiButton(rect, new GUIContent("", SettingsText(
-                        "选择这首歌曲插入音效",
-                        "SELECT THIS SONG FOR SFX EDITING")), GUIStyle.none))
-                SelectSfxSamplerSong(song);
+                        "点击播放；再次点击暂停",
+                        "CLICK TO PLAY; CLICK AGAIN TO PAUSE")), GUIStyle.none))
+                SelectAndToggleSfxSamplerSong(song);
         }
         DrawSfxSamplerPager(ReleaseDesktopRect(48f, 659f, 226f, 34f),
             ref sfxSamplerSongPage,
@@ -563,20 +556,44 @@ public sealed partial class ShowMeTheRapDemo
     private static string SfxSamplerFriendlyName(MusicFileData effect)
     {
         var name = (effect?.displayName ?? "SFX").ToUpperInvariant();
-        if (name.Contains("MACHINE GUN") || name.Contains("GUNSHOT"))
+        if (name.Contains("MACHINE GUN") ||
+            SfxSamplerNameHasToken(name, "GUNSHOT"))
             return "GUNSHOT";
-        if (name.Contains("DOG") || name.Contains("BARK")) return "DOG BARK";
-        if (name.Contains("CAT") || name.Contains("MEOW")) return "CAT MEOW";
-        if (name.Contains("SIREN")) return "SIREN";
-        if (name.Contains("ROCKET") || name.Contains("FIREWORK")) return "ROCKET";
-        if (name.Contains("GLASS")) return "GLASS BREAK";
+        if (SfxSamplerNameHasToken(name, "DOG") ||
+            SfxSamplerNameHasToken(name, "BARK")) return "DOG BARK";
+        if (SfxSamplerNameHasToken(name, "CAT") ||
+            SfxSamplerNameHasToken(name, "MEOW") ||
+            name.Contains("CATMEOW")) return "CAT MEOW";
+        if (SfxSamplerNameHasToken(name, "SIREN")) return "SIREN";
+        if (SfxSamplerNameHasToken(name, "ROCKET") ||
+            SfxSamplerNameHasToken(name, "FIREWORK")) return "ROCKET";
+        if (SfxSamplerNameHasToken(name, "GLASS")) return "GLASS BREAK";
         if (name.Contains("GAME OVER")) return "GAME OVER";
         if (name.Contains("HAPPY RETRO")) return "ARCADE UP";
-        if (name.Contains("GLITCH")) return "GLITCH";
-        if (name.Contains("SYNTH")) return "SYNTH FX";
-        if (name.Contains("WOOH")) return "WOOH";
+        if (SfxSamplerNameHasToken(name, "GLITCH")) return "GLITCH";
+        if (SfxSamplerNameHasToken(name, "SYNTH")) return "SYNTH FX";
+        if (SfxSamplerNameHasToken(name, "WOOH")) return "WOOH";
         return Path.GetFileNameWithoutExtension(effect?.displayName ?? "SFX")
             .ToUpperInvariant();
+    }
+
+    private static bool SfxSamplerNameHasToken(string name, string token)
+    {
+        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(token))
+            return false;
+        for (var start = name.IndexOf(token, StringComparison.Ordinal);
+             start >= 0;
+             start = name.IndexOf(token, start + token.Length,
+                 StringComparison.Ordinal))
+        {
+            var beforeIsWord = start > 0 &&
+                               char.IsLetterOrDigit(name[start - 1]);
+            var after = start + token.Length;
+            var afterIsWord = after < name.Length &&
+                              char.IsLetterOrDigit(name[after]);
+            if (!beforeIsWord && !afterIsWord) return true;
+        }
+        return false;
     }
 
     private void DrawSfxSamplerGlyph(Rect rect, MusicFileData effect,
@@ -673,7 +690,8 @@ public sealed partial class ShowMeTheRapDemo
         for (var track = 0; track < SfxSamplerMaximumTracks; track++)
             DrawSfxSamplerTrack(track, duration);
 
-        if (duration > 0f && SfxSamplerPreviewing(song))
+        if (duration > 0f &&
+            (SfxSamplerPreviewing(song) || SfxSamplerPreviewPaused(song)))
         {
             var progress = Mathf.Clamp01(sfxSamplerPreviewSource.time /
                                          Mathf.Max(.01f, duration));
@@ -750,6 +768,14 @@ public sealed partial class ShowMeTheRapDemo
             $"已选择歌曲 · {song.displayName}",
             $"SONG SELECTED · {song.displayName}");
         PlayAlchemyClick(1f);
+    }
+
+    private void SelectAndToggleSfxSamplerSong(MusicFileData song)
+    {
+        if (song == null) return;
+        if (song.id != sfxSamplerSelectedSongId)
+            SelectSfxSamplerSong(song);
+        ToggleSfxSamplerPreview(song);
     }
 
     private void DrawSfxSamplerTimeRuler(Rect ruler, float duration)
@@ -905,7 +931,8 @@ public sealed partial class ShowMeTheRapDemo
         EnsureMusicFileClip(song);
         var duration = song?.clip == null ? 0f : song.clip.length;
         var playing = SfxSamplerPreviewing(song);
-        var elapsed = playing && sfxSamplerPreviewSource != null
+        var paused = SfxSamplerPreviewPaused(song);
+        var elapsed = (playing || paused) && sfxSamplerPreviewSource != null
             ? Mathf.Clamp(sfxSamplerPreviewSource.time, 0f, duration) : 0f;
         var panel = ReleaseDesktopRect(590f, 704f, 982f, 96f);
         ReleaseDesktopPanel(panel, new Color(.10f, .055f, .14f),
@@ -921,7 +948,7 @@ public sealed partial class ShowMeTheRapDemo
             fontSize = playing ? 20 : 27,
             padding = new RectOffset(playing ? 0 : 3, 0, 0, 0)
         };
-        ReleaseDesktopLabel(play, playing ? "■" : "▶", playIconStyle,
+        ReleaseDesktopLabel(play, playing ? "Ⅱ" : "▶", playIconStyle,
             canPlay ? new Color(1f, .32f, .70f) :
                 new Color(.43f, .37f, .49f));
         if (playClicked)
@@ -1252,17 +1279,50 @@ public sealed partial class ShowMeTheRapDemo
         }
         sfxSamplerRenderProgress = .24f;
 
-        MusicFileData rendered = null;
+        SfxSamplerRenderSnapshot snapshot = null;
         try
         {
-            rendered = BuildSfxSamplerResult(source, placements);
+            snapshot = CaptureSfxSamplerRenderSnapshot(source, placements);
         }
         catch (Exception exception)
         {
-            Debug.LogWarning($"SFX sampler render failed: {exception.Message}");
+            Debug.LogWarning($"SFX sampler capture failed: {exception.Message}");
         }
+        if (snapshot == null)
+        {
+            ShowSfxSamplerRenderFailure();
+            yield break;
+        }
+
+        // All AudioClip reads above stay on Unity's main thread. The expensive
+        // sample insertion and resampling below is pure PCM work, so the
+        // progress animation can continue repainting while it runs.
+        var renderTask = Task.Run(() => RenderSfxSamplerSnapshot(snapshot));
+        var mixStartedAt = Time.realtimeSinceStartup;
+        while (!renderTask.IsCompleted)
+        {
+            var elapsed = Time.realtimeSinceStartup - mixStartedAt;
+            sfxSamplerRenderProgress = Mathf.Lerp(.24f, .80f,
+                1f - Mathf.Exp(-elapsed * 1.35f));
+            yield return null;
+        }
+        if (renderTask.IsFaulted)
+        {
+            var message = renderTask.Exception?.GetBaseException().Message ??
+                          "unknown render error";
+            Debug.LogWarning($"SFX sampler render failed: {message}");
+            ShowSfxSamplerRenderFailure();
+            yield break;
+        }
+
+        var buffer = renderTask.Result;
+        var renderedClip = CreateSfxSamplerRenderedClip(buffer);
+        var rendered = BuildSfxSamplerResultMetadata(source,
+            buffer?.applied, renderedClip);
         if (rendered == null)
         {
+            if (renderedClip != null)
+                DestroyTransientAlchemyClip(renderedClip);
             ShowSfxSamplerRenderFailure();
             yield break;
         }
@@ -1307,6 +1367,21 @@ public sealed partial class ShowMeTheRapDemo
     private MusicFileData BuildSfxSamplerResult(MusicFileData source,
         IReadOnlyList<SfxPlacementData> requestedPlacements)
     {
+        var snapshot = CaptureSfxSamplerRenderSnapshot(source,
+            requestedPlacements);
+        var buffer = RenderSfxSamplerSnapshot(snapshot);
+        var renderedClip = CreateSfxSamplerRenderedClip(buffer);
+        var result = BuildSfxSamplerResultMetadata(source,
+            buffer?.applied, renderedClip);
+        if (result == null && renderedClip != null)
+            DestroyTransientAlchemyClip(renderedClip);
+        return result;
+    }
+
+    private SfxSamplerRenderSnapshot CaptureSfxSamplerRenderSnapshot(
+        MusicFileData source,
+        IReadOnlyList<SfxPlacementData> requestedPlacements)
+    {
         EnsureMusicFileClip(source);
         if (source?.clip == null || requestedPlacements == null ||
             requestedPlacements.Count == 0) return null;
@@ -1328,8 +1403,12 @@ public sealed partial class ShowMeTheRapDemo
             allowedEffectIds.Add(placement.sfxFileId);
             valid.Add(placement);
         }
-        var renderedClip = source.clip;
-        var applied = new List<SfxPlacementData>();
+        var snapshot = new SfxSamplerRenderSnapshot
+        {
+            source = CaptureSfxSamplerPcmClip(source.clip)
+        };
+        if (snapshot.source == null) return null;
+        var effectCache = new Dictionary<string, SfxSamplerPcmClip>();
         foreach (var placement in valid)
         {
             var effect = FindMusicFile(placement.sfxFileId);
@@ -1337,19 +1416,87 @@ public sealed partial class ShowMeTheRapDemo
                 IsReplacementVocalizerFile(effect)) continue;
             EnsureMusicFileClip(effect);
             if (effect.clip == null) continue;
+            if (!effectCache.TryGetValue(effect.id, out var effectPcm))
+            {
+                effectPcm = CaptureSfxSamplerPcmClip(effect.clip);
+                if (effectPcm == null) continue;
+                effectCache[effect.id] = effectPcm;
+            }
             placement.timeNormalized = Mathf.Clamp01(
                 placement.timeNormalized);
             placement.gain = Mathf.Clamp(placement.gain, .05f, 1f);
-            var next = AudioMixProcessor.InsertOneShot(renderedClip,
-                effect.clip, source.clip.length * placement.timeNormalized,
-                placement.gain);
-            if (next == null || next == renderedClip) continue;
-            if (renderedClip != source.clip)
-                DestroyTransientAlchemyClip(renderedClip);
-            renderedClip = next;
-            applied.Add(placement);
+            snapshot.items.Add(new SfxSamplerRenderWorkItem
+            {
+                placement = placement,
+                effect = effectPcm,
+                startSeconds = source.clip.length * placement.timeNormalized
+            });
         }
-        if (applied.Count == 0) return null;
+        return snapshot.items.Count > 0 ? snapshot : null;
+    }
+
+    private static SfxSamplerPcmClip CaptureSfxSamplerPcmClip(AudioClip clip)
+    {
+        if (clip == null) return null;
+        if (clip.loadState == AudioDataLoadState.Unloaded &&
+            !clip.LoadAudioData()) return null;
+        if (clip.loadState != AudioDataLoadState.Loaded) return null;
+        var samples = new float[clip.samples * clip.channels];
+        if (!clip.GetData(samples, 0)) return null;
+        return new SfxSamplerPcmClip
+        {
+            name = clip.name,
+            samples = samples,
+            channels = clip.channels,
+            frequency = clip.frequency
+        };
+    }
+
+    private static SfxSamplerRenderBuffer RenderSfxSamplerSnapshot(
+        SfxSamplerRenderSnapshot snapshot)
+    {
+        if (snapshot?.source?.samples == null || snapshot.items.Count == 0)
+            return null;
+        var result = new SfxSamplerRenderBuffer
+        {
+            name = snapshot.source.name,
+            samples = snapshot.source.samples,
+            channels = snapshot.source.channels,
+            frequency = snapshot.source.frequency
+        };
+        foreach (var item in snapshot.items)
+        {
+            var next = AudioMixProcessor.InsertOneShotSamples(result.samples,
+                result.channels, result.frequency, item.effect.samples,
+                item.effect.channels, item.effect.frequency,
+                item.startSeconds, item.placement.gain);
+            if (next == null) continue;
+            result.samples = next;
+            result.name += " + Insert FX";
+            result.applied.Add(item.placement);
+        }
+        return result.applied.Count > 0 ? result : null;
+    }
+
+    private static AudioClip CreateSfxSamplerRenderedClip(
+        SfxSamplerRenderBuffer buffer)
+    {
+        if (buffer?.samples == null || buffer.channels < 1 ||
+            buffer.frequency < 1) return null;
+        var frameCount = buffer.samples.Length / buffer.channels;
+        if (frameCount < 1) return null;
+        var clip = AudioClip.Create(buffer.name, frameCount, buffer.channels,
+            buffer.frequency, false);
+        if (clip.SetData(buffer.samples, 0)) return clip;
+        DestroyTransientAlchemyClip(clip);
+        return null;
+    }
+
+    private MusicFileData BuildSfxSamplerResultMetadata(MusicFileData source,
+        IReadOnlyList<SfxPlacementData> applied, AudioClip renderedClip)
+    {
+        if (source?.clip == null || renderedClip == null || applied == null ||
+            applied.Count == 0) return null;
 
         var clone = JsonUtility.FromJson<MusicFileData>(
             JsonUtility.ToJson(source)) ?? new MusicFileData();
@@ -1436,6 +1583,15 @@ public sealed partial class ShowMeTheRapDemo
                sfxSamplerPreviewFileId == file.id;
     }
 
+    private bool SfxSamplerPreviewPaused(MusicFileData file)
+    {
+        return file != null && sfxSamplerPreviewSource != null &&
+               !sfxSamplerPreviewSource.isPlaying &&
+               sfxSamplerPreviewSource.clip != null &&
+               sfxSamplerPreviewFileId == file.id &&
+               sfxSamplerPausedFileId == file.id;
+    }
+
     private void ToggleSfxSamplerPreview(MusicFileData file,
         bool restart = false)
     {
@@ -1445,7 +1601,18 @@ public sealed partial class ShowMeTheRapDemo
         if (!restart && source.isPlaying &&
             sfxSamplerPreviewFileId == file.id)
         {
-            StopSfxSamplerPreview();
+            source.Pause();
+            sfxSamplerPausedFileId = file.id;
+            status = SettingsText($"已暂停 · {file.displayName}",
+                $"PAUSED · {file.displayName}");
+            return;
+        }
+        if (!restart && SfxSamplerPreviewPaused(file))
+        {
+            source.UnPause();
+            sfxSamplerPausedFileId = "";
+            status = SettingsText($"继续播放 · {file.displayName}",
+                $"RESUMED · {file.displayName}");
             return;
         }
         StopSfxSamplerPreview();
@@ -1474,6 +1641,7 @@ public sealed partial class ShowMeTheRapDemo
         source.pitch = 1f;
         source.time = 0f;
         sfxSamplerPreviewFileId = file.id;
+        sfxSamplerPausedFileId = "";
         source.Play();
         if (arrangementPointCount > 0)
             status = SettingsText(
@@ -1494,6 +1662,7 @@ public sealed partial class ShowMeTheRapDemo
             sfxSamplerArrangementPreviewClip = null;
         }
         sfxSamplerPreviewFileId = "";
+        sfxSamplerPausedFileId = "";
     }
 
 #if UNITY_EDITOR

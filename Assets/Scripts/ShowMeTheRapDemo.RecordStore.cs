@@ -1,0 +1,2842 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public sealed partial class ShowMeTheRapDemo
+{
+    private const bool RecordStoreDebugAccess = true;
+    private const int RecordStoreOwnerLineCount = 8;
+    private const string RecordStoreBackgroundResource =
+        "UI/RecordStoreBackground";
+    private const string RecordStoreShelfResource =
+        "UI/RecordStoreShelf";
+    private const string RecordStoreOwnerResource =
+        "UI/RecordStoreOwner";
+    private const string RecordStoreCounterResource =
+        "UI/RecordStoreCounter";
+    private const string RecordStoreOwnerIdleResource =
+        "UI/RecordStoreOwnerIdleFrames";
+    private const string RecordStoreLauncherIconResource =
+        "UI/RecordStoreLauncherIcon";
+    private const string RecordStoreBgmResource =
+        "Audio/Ambience/RecordStoreElectricPiano";
+    private const string RecordStorePlacementSaveKey =
+        "ShowMeTheRap.RecordStorePlacement.v1";
+    private const string RecordStoreOwnerThirdScaleMigrationKey =
+        "ShowMeTheRap.RecordStoreOwnerThirdScale.v1";
+    private const float RecordStoreShelfWidth = 233f;
+    private const float RecordStoreShelfHeight = 272f;
+    private const float RecordStoreCounterWidth = 333f;
+    private const float RecordStoreCounterHeight = 180f;
+    private const float RecordStoreIdleOwnerWidth = 160f;
+    private const float RecordStoreIdleOwnerHeight = 282f;
+    private const int RecordStoreFixturePlacementCount = 4;
+    private const int RecordStoreAlbumRowPlacementStart = 4;
+    private const int RecordStoreAlbumRowCount = 8;
+    private const int RecordStoreAlbumSlotsPerRow = 4;
+    private const int RecordStorePlacementItemCount =
+        RecordStoreFixturePlacementCount + RecordStoreAlbumRowCount;
+    private const float RecordStoreAlbumRowWidth = 198f;
+    private const float RecordStoreAlbumRowHeight = 42f;
+    private const int RecordStorePageFloor = 0;
+    private const int RecordStorePageOwner = 1;
+    private const int RecordStorePageSongPicker = 2;
+    private const int RecordStorePageCoverEditor = 3;
+    private const int RecordStorePageAlbumPressing = 4;
+    private const int RecordStorePageSales = 5;
+    private const int RecordStoreAlbumTrackCount = 3;
+    private const int RecordStoreAlbumPressingCount = 20;
+    private const int RecordStoreAlbumPressingCost = 300;
+    private const int RecordStoreAlbumSalePrice = 40;
+    private const float RecordStoreWeekLengthDays = 7f;
+
+    [Serializable]
+    private sealed class RecordStoreAlbumData
+    {
+        public string id = "";
+        public string title = "";
+        public string[] songIds = new string[RecordStoreAlbumTrackCount];
+        public int pressed = RecordStoreAlbumPressingCount;
+        public int sold;
+        public int weeklySold;
+        public int weeklyIncome;
+        public int cumulativeIncome;
+        // Number of settled sales already represented by an in-store customer.
+        // This is visual bookkeeping only and never changes cash or inventory.
+        public int customerSalesVisualized;
+        public float releaseGameDay;
+        public float salesRemainder;
+        // Kept so JsonUtility can still read v33 and older career saves.
+        public int createdDaysLeft;
+        public int lastSalesDaysLeft;
+        public float cohesion;
+        public AlbumCoverData cover;
+
+        public RecordStoreAlbumData Clone()
+        {
+            return new RecordStoreAlbumData
+            {
+                id = id,
+                title = title,
+                songIds = songIds == null ?
+                    new string[RecordStoreAlbumTrackCount] :
+                    (string[])songIds.Clone(),
+                pressed = pressed,
+                sold = sold,
+                weeklySold = weeklySold,
+                weeklyIncome = weeklyIncome,
+                cumulativeIncome = cumulativeIncome,
+                customerSalesVisualized = customerSalesVisualized,
+                releaseGameDay = releaseGameDay,
+                salesRemainder = salesRemainder,
+                createdDaysLeft = createdDaysLeft,
+                lastSalesDaysLeft = lastSalesDaysLeft,
+                cohesion = cohesion,
+                cover = cover == null ? null :
+                    JsonUtility.FromJson<AlbumCoverData>(
+                        JsonUtility.ToJson(cover))
+            };
+        }
+    }
+
+    [Serializable]
+    private sealed class RecordStoreAlbumLedger
+    {
+        public List<RecordStoreAlbumData> albums =
+            new List<RecordStoreAlbumData>();
+        public float lastSettlementGameDay;
+        public bool statementUnread;
+        public int unvisitedSettlementWeeks;
+
+        public RecordStoreAlbumLedger Clone()
+        {
+            var copy = new RecordStoreAlbumLedger();
+            copy.lastSettlementGameDay = lastSettlementGameDay;
+            copy.statementUnread = statementUnread;
+            copy.unvisitedSettlementWeeks = unvisitedSettlementWeeks;
+            if (albums == null) return copy;
+            for (var index = 0; index < albums.Count; index++)
+                if (albums[index] != null)
+                    copy.albums.Add(albums[index].Clone());
+            return copy;
+        }
+    }
+
+    [Serializable]
+    private sealed class RecordStorePlacementSaveData
+    {
+        public float leftX = 247f;
+        public float leftY = 245f;
+        public float leftScale = 1f;
+        public float rightX = 519f;
+        public float rightY = 245f;
+        public float rightScale = 1f;
+        public float counterX = 810f;
+        public float counterY = 356f;
+        public float counterScale = 1f;
+        public float ownerX = 954f;
+        public float ownerY = 334f;
+        public float ownerScale = 1f / 3f;
+        public bool ownerHalfSizeApplied = true;
+        public bool ownerThirdSizeApplied = true;
+        public float[] albumRowX =
+            { 267f, 266f, 268f, 267f, 538f, 539f, 539f, 540f };
+        public float[] albumRowY =
+            { 275f, 329f, 381f, 431f, 274f, 331f, 385f, 433f };
+        public float[] albumRowScale =
+            { 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f };
+
+        public RecordStorePlacementSaveData Clone()
+        {
+            return new RecordStorePlacementSaveData
+            {
+                leftX = leftX,
+                leftY = leftY,
+                leftScale = leftScale,
+                rightX = rightX,
+                rightY = rightY,
+                rightScale = rightScale,
+                counterX = counterX,
+                counterY = counterY,
+                counterScale = counterScale,
+                ownerX = ownerX,
+                ownerY = ownerY,
+                ownerScale = ownerScale,
+                ownerHalfSizeApplied = ownerHalfSizeApplied,
+                ownerThirdSizeApplied = ownerThirdSizeApplied,
+                albumRowX = albumRowX == null ? null :
+                    (float[])albumRowX.Clone(),
+                albumRowY = albumRowY == null ? null :
+                    (float[])albumRowY.Clone(),
+                albumRowScale = albumRowScale == null ? null :
+                    (float[])albumRowScale.Clone()
+            };
+        }
+    }
+
+    private bool recordStoreUnlocked;
+    private bool recordStoreOwnerIntroduced;
+    private bool recordStoreOwnerEventPending;
+    private bool recordStoreOwnerEventActive;
+    private bool recordStoreOpen;
+    private int recordStoreOwnerDialogueIndex;
+    private float recordStoreOwnerLineStartedAt;
+    private int recordStoreOwnerLastVisibleCount;
+    private Texture2D recordStoreBackgroundTexture;
+    private Texture2D recordStoreShelfTexture;
+    private Texture2D recordStoreOwnerTexture;
+    private Texture2D recordStoreCounterTexture;
+    private Texture2D recordStoreOwnerIdleTexture;
+    private Texture2D recordStoreLauncherIconTexture;
+    private AudioSource recordStoreBgmSource;
+    private RecordStoreAlbumLedger recordStoreAlbumLedger =
+        new RecordStoreAlbumLedger();
+    private readonly List<string> recordStoreSelectedSongIds =
+        new List<string>();
+    private int recordStorePage;
+    private bool recordStoreOwnerShowingSales;
+    private Vector2 recordStoreSongPickerScroll;
+    private string recordStoreSongSearch = "";
+    private int recordStoreSongSortMode;
+    private int recordStoreSalesTab;
+    private int recordStoreSalesSortMode;
+    private Vector2 recordStoreSalesScroll;
+    private string recordStoreAlbumTitle = "";
+    private string recordStoreOwnerNotice = "";
+    private RecordStorePlacementSaveData recordStorePlacement;
+    private readonly Stack<RecordStorePlacementSaveData>
+        recordStorePlacementUndo =
+            new Stack<RecordStorePlacementSaveData>();
+    private bool recordStorePlacementEditMode;
+    private int recordStorePlacementSelected = -1;
+    private bool recordStorePlacementDragging;
+    private bool recordStorePlacementDragChanged;
+    private Vector2 recordStorePlacementDragStartPointer;
+    private Vector2 recordStorePlacementDragStartPosition;
+    private RecordStorePlacementSaveData recordStorePlacementDragSnapshot;
+    private string recordStorePlacementEditMessage = "";
+    private float recordStorePlacementEditMessageUntil;
+    private float recordStoreStatementNoticeUntil;
+
+    private void QueueRecordStoreOwnerIntroduction()
+    {
+        if (recordStoreUnlocked || recordStoreOwnerIntroduced) return;
+        recordStoreOwnerEventPending = true;
+    }
+
+    private bool TryBeginRecordStoreOwnerIntroduction()
+    {
+        if (!recordStoreOwnerEventPending || recordStoreOwnerEventActive ||
+            recordStoreOwnerIntroduced || recordStoreUnlocked)
+            return false;
+
+        recordStoreOwnerEventActive = true;
+        recordStoreOwnerDialogueIndex = 0;
+        recordStoreOwnerLineStartedAt = Time.unscaledTime;
+        recordStoreOwnerLastVisibleCount = 0;
+        phoneOpen = false;
+        storeOpen = false;
+        notebookOpen = false;
+        microphoneInspectOpen = false;
+        cityMapOpen = false;
+        return true;
+    }
+
+    private static bool RecordStoreOwnerLineIsPlayer(int line)
+    {
+        return line == 1 || line == 4 || line == 6;
+    }
+
+    private void DrawRecordStoreOwnerIntroduction()
+    {
+        DrawRecordStoreOwnerPortrait();
+
+        var text = Loc("story.record_store.owner.line." +
+                       recordStoreOwnerDialogueIndex);
+        var playerLine = RecordStoreOwnerLineIsPlayer(
+            recordStoreOwnerDialogueIndex);
+        const float charactersPerSecond = 20f;
+        var visibleCount = Mathf.Clamp(Mathf.FloorToInt(
+            (Time.unscaledTime - recordStoreOwnerLineStartedAt) *
+            charactersPerSecond), 0, text.Length);
+        var complete = visibleCount >= text.Length;
+        var panel = new Rect(58f, 552f, 1064f, 164f);
+        DrawFeyaDialogueFrame(panel);
+
+        if (Event.current.type == EventType.Repaint)
+            UpdatePixelDialogueBlip(text, visibleCount,
+                ref recordStoreOwnerLastVisibleCount,
+                playerLine ? .78f : .91f, .020f, .70f);
+
+        var speakerStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        speakerStyle.normal.textColor = playerLine ? beatIce : acid;
+        GUI.Label(new Rect(panel.x + 30f, panel.y + 13f,
+                panel.width - 60f, 25f),
+            playerLine
+                ? Loc("story.dialogue.me")
+                : Loc("story.record_store.owner.name"), speakerStyle);
+
+        var dialogueStyle = new GUIStyle(bodyStyle)
+        {
+            fontSize = 21,
+            alignment = TextAnchor.UpperLeft,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        dialogueStyle.normal.textColor = Color.white;
+        GUI.Label(new Rect(panel.x + 34f, panel.y + 44f,
+                panel.width - 68f, 88f),
+            text.Substring(0, visibleCount), dialogueStyle);
+        DrawFeyaContinueMarker(panel, complete);
+
+        UseHandCursor(panel);
+        if (!UiButton(panel, GUIContent.none, GUIStyle.none)) return;
+        if (!complete)
+        {
+            recordStoreOwnerLineStartedAt = Time.unscaledTime -
+                text.Length / charactersPerSecond;
+            recordStoreOwnerLastVisibleCount = text.Length;
+            return;
+        }
+
+        if (recordStoreOwnerDialogueIndex < RecordStoreOwnerLineCount - 1)
+        {
+            recordStoreOwnerDialogueIndex++;
+            recordStoreOwnerLineStartedAt = Time.unscaledTime;
+            recordStoreOwnerLastVisibleCount = 0;
+            PlayReleaseSfx(releaseTickClip,
+                .91f + recordStoreOwnerDialogueIndex * .012f, .28f);
+            return;
+        }
+
+        CompleteRecordStoreOwnerIntroduction();
+    }
+
+    private void DrawRecordStoreOwnerPortrait()
+    {
+        GUI.color = new Color(.005f, .003f, .012f, .22f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+
+        if (recordStoreOwnerTexture == null)
+        {
+            recordStoreOwnerTexture =
+                LoadBundledTexture(RecordStoreOwnerResource);
+            if (recordStoreOwnerTexture != null)
+            {
+                recordStoreOwnerTexture.filterMode = FilterMode.Point;
+                recordStoreOwnerTexture.wrapMode = TextureWrapMode.Clamp;
+            }
+        }
+
+        if (recordStoreOwnerTexture != null)
+        {
+            GUI.color = Color.white;
+            // The source is a full-body portrait with generous transparent
+            // padding. Crop to the upper body before drawing so the character
+            // keeps a broad, readable silhouette instead of being squeezed
+            // into a narrow full-body slot.
+            var portrait = new Rect(64f, 233f, 247f, 319f);
+            var upperBodyUv = new Rect(.245f, .323f, .510f, .611f);
+            GUI.DrawTextureWithTexCoords(portrait,
+                recordStoreOwnerTexture, upperBodyUv, true);
+            return;
+        }
+
+        var body = new Rect(88f, 210f, 190f, 342f);
+        GUI.color = new Color(.018f, .012f, .031f, .96f);
+        GUI.DrawTexture(new Rect(body.x + 28f, body.y + 86f,
+            body.width - 56f, body.height - 86f), whiteTexture);
+        GUI.DrawTexture(new Rect(body.x + 52f, body.y + 22f,
+            body.width - 104f, 92f), whiteTexture);
+        GUI.color = new Color(.22f, .10f, .29f, .94f);
+        GUI.DrawTexture(new Rect(body.x + 35f, body.y + 1f,
+            body.width - 70f, 24f), whiteTexture);
+        GUI.DrawTexture(new Rect(body.x + 65f, body.y - 22f,
+            body.width - 130f, 32f), whiteTexture);
+        GUI.color = acid;
+        GUI.DrawTexture(new Rect(body.x + 73f, body.y + 60f, 8f, 5f),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(body.x + 109f, body.y + 60f, 8f, 5f),
+            whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void CompleteRecordStoreOwnerIntroduction()
+    {
+        recordStoreOwnerEventActive = false;
+        recordStoreOwnerEventPending = false;
+        recordStoreOwnerIntroduced = true;
+        recordStoreUnlocked = true;
+        studioToast = Loc("story.record_store.unlocked");
+        studioToastUntil = Time.unscaledTime + 4f;
+        status = studioToast;
+        PlayReleaseSfx(releaseRevealClip, .96f, .62f);
+        SaveCareerProgress();
+    }
+
+    private void DrawRecordStoreLauncher()
+    {
+        if (!recordStoreUnlocked && !RecordStoreDebugAccess) return;
+        var blocked = phoneOpen || storeOpen || notebookOpen ||
+                      microphoneInspectOpen || cityMapOpen || settingsOpen ||
+                      roomPlacementEditMode || dissBattleOpen ||
+                      livehouseSongPickerOpen || recordStoreOwnerEventActive;
+        var button = new Rect(1098f, 120f, 72f, 76f);
+        var hovered = !blocked && button.Contains(Event.current.mousePosition);
+        var accent = hovered ? Color.white : new Color(.76f, .50f, .94f);
+
+        if (recordStoreLauncherIconTexture == null)
+        {
+            recordStoreLauncherIconTexture =
+                LoadBundledTexture(RecordStoreLauncherIconResource);
+            if (recordStoreLauncherIconTexture != null)
+            {
+                recordStoreLauncherIconTexture.filterMode = FilterMode.Point;
+                recordStoreLauncherIconTexture.wrapMode = TextureWrapMode.Clamp;
+            }
+        }
+
+        var disc = new Rect(button.x + 8f, button.y, 56f, 56f);
+        if (recordStoreLauncherIconTexture != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(disc, recordStoreLauncherIconTexture,
+                ScaleMode.ScaleToFit, true);
+        }
+        else
+        {
+            GUI.color = accent;
+            GUI.DrawTexture(disc, whiteTexture);
+            GUI.color = new Color(.018f, .013f, .032f, 1f);
+            GUI.DrawTexture(new Rect(disc.center.x - 7f,
+                disc.center.y - 7f, 14f, 14f), whiteTexture);
+            GUI.color = accent;
+            GUI.DrawTexture(new Rect(disc.center.x - 2f,
+                disc.center.y - 2f, 4f, 4f), whiteTexture);
+        }
+
+        var labelStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 8,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        labelStyle.normal.textColor = accent;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(button.x, button.y + 57f,
+            button.width, 16f), Loc("record_store.launcher"),
+            labelStyle);
+
+        if (RecordStoreStatementIsUnread())
+        {
+            var badge = new Rect(button.xMax - 21f, button.y - 3f, 20f, 20f);
+            GUI.color = beatRose;
+            GUI.DrawTexture(badge, whiteTexture);
+            GUI.color = Color.white;
+            var badgeStyle = new GUIStyle(phoneNavStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 11,
+                fontStyle = FontStyle.Bold,
+                padding = new RectOffset(0, 0, 0, 0)
+            };
+            badgeStyle.normal.textColor = Color.white;
+            GUI.Label(badge, "!", badgeStyle);
+            DrawRecordStoreStatementNotice(button);
+        }
+
+        var wasEnabled = GUI.enabled;
+        GUI.enabled = wasEnabled && !blocked;
+        if (!blocked) UseHandCursor(button);
+        if (UiButton(button,
+                new GUIContent("", RecordStoreLauncherTooltip()),
+                GUIStyle.none))
+            OpenRecordStore();
+        GUI.enabled = wasEnabled;
+        GUI.color = Color.white;
+    }
+
+    private void OpenRecordStore()
+    {
+        if (!recordStoreUnlocked && !RecordStoreDebugAccess) return;
+        recordStoreOpen = true;
+        recordStorePage = RecordStorePageFloor;
+        recordStoreOwnerShowingSales = false;
+        phoneOpen = false;
+        storeOpen = false;
+        notebookOpen = false;
+        microphoneInspectOpen = false;
+        cityMapOpen = false;
+        settingsOpen = false;
+        UpdateRecordStoreSales();
+        ResetRecordStoreCustomers();
+        StopLobbyBgm();
+        PlayRecordStoreBgm();
+        status = Loc("record_store.status.entered");
+    }
+
+    private void CloseRecordStore()
+    {
+        if (recordStorePlacementEditMode)
+            SetRecordStorePlacementEditMode(false);
+        recordStoreOpen = false;
+        ClearRecordStoreCustomers();
+        StopRecordStoreBgm();
+        recordStorePage = RecordStorePageFloor;
+        recordStoreSelectedSongIds.Clear();
+        DisposeRecordStoreCoverEditor();
+        status = Loc("record_store.status.left");
+    }
+
+    private void PlayRecordStoreBgm()
+    {
+        if (recordStoreBgmSource == null)
+        {
+            recordStoreBgmSource = CreatePillMusicAudioSource(
+                "Music · Record Store", PillAudioRole.Music);
+            recordStoreBgmSource.clip = Resources.Load<AudioClip>(
+                RecordStoreBgmResource);
+            recordStoreBgmSource.playOnAwake = false;
+            recordStoreBgmSource.loop = true;
+            recordStoreBgmSource.volume = .18f;
+            recordStoreBgmSource.spatialBlend = 0f;
+            recordStoreBgmSource.priority = 0;
+            recordStoreBgmSource.ignoreListenerPause = true;
+        }
+        if (recordStoreBgmSource.clip == null) return;
+        recordStoreBgmSource.time = 0f;
+        recordStoreBgmSource.Play();
+    }
+
+    private void StopRecordStoreBgm()
+    {
+        if (recordStoreBgmSource == null) return;
+        recordStoreBgmSource.Stop();
+        if (recordStoreBgmSource.clip != null)
+            recordStoreBgmSource.time = 0f;
+    }
+
+    private void DrawRecordStoreView()
+    {
+        if (recordStoreBackgroundTexture == null)
+        {
+            recordStoreBackgroundTexture =
+                Resources.Load<Texture2D>(RecordStoreBackgroundResource);
+            if (recordStoreBackgroundTexture != null)
+            {
+                recordStoreBackgroundTexture.filterMode = FilterMode.Bilinear;
+                recordStoreBackgroundTexture.wrapMode = TextureWrapMode.Clamp;
+            }
+        }
+
+        var screen = new Rect(0f, 0f, 1180f, 760f);
+        GUI.color = Color.white;
+        if (recordStoreBackgroundTexture != null)
+            GUI.DrawTexture(screen, recordStoreBackgroundTexture,
+                ScaleMode.ScaleAndCrop, true);
+        else
+        {
+            GUI.color = new Color(.018f, .012f, .031f);
+            GUI.DrawTexture(screen, whiteTexture);
+        }
+        GUI.color = Color.white;
+
+        EnsureRecordStorePlacementLoaded();
+        if (recordStorePage == RecordStorePageFloor)
+            HandleRecordStorePlacementEditInput();
+        DrawRecordStoreFixtures();
+        DrawRecordStoreShelfAlbums();
+        DrawRecordStoreCustomers();
+        DrawRecordStoreCounterForeground();
+        if (recordStorePlacementEditMode)
+            DrawRecordStoreAlbumRowLocators();
+
+        GUI.color = new Color(.004f, .003f, .012f, .88f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 60f), whiteTexture);
+        GUI.color = beatRose;
+        GUI.DrawTexture(new Rect(0f, 58f, 1180f, 2f), whiteTexture);
+        GUI.color = Color.white;
+
+        var headingStyle = new GUIStyle(titleStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 24,
+            fontStyle = FontStyle.Bold
+        };
+        headingStyle.normal.textColor = Color.white;
+        GUI.Label(new Rect(30f, 9f, 680f, 42f),
+            Loc("record_store.title"), headingStyle);
+
+        var close = new Rect(1060f, 10f, 84f, 40f);
+        if (UiButton(close, recordStorePage == RecordStorePageFloor
+                ? Loc("record_store.back")
+                : SettingsText("返回", "BACK"), buttonStyle))
+        {
+            if (recordStorePage == RecordStorePageFloor)
+                CloseRecordStore();
+            else
+                BackFromRecordStorePage();
+        }
+
+        if (recordStorePage == RecordStorePageFloor)
+        {
+            var released = Mathf.Min(3, LivehouseSongs().Count);
+            var card = new Rect(30f, 636f, 264f, 92f);
+            GUI.color = new Color(.006f, .004f, .014f, .90f);
+            GUI.DrawTexture(card, whiteTexture);
+            GUI.color = beatRose;
+            DrawLivehousePixelFrame(card, 2f);
+            GUI.color = Color.white;
+            var noteStyle = new GUIStyle(bodyStyle)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                fontSize = 16,
+                wordWrap = true,
+                padding = new RectOffset(0, 0, 0, 0)
+            };
+            noteStyle.normal.textColor = Color.white;
+            GUI.Label(new Rect(card.x + 18f, card.y + 10f,
+                    card.width - 36f, card.height - 20f),
+                LocFormat("record_store.shelf_status", released, 3),
+                noteStyle);
+            GUI.color = Color.white;
+            DrawRecordStoreOwnerHotspot();
+            DrawRecordStorePlacementEditLauncher();
+        }
+        else if (recordStorePage == RecordStorePageOwner)
+            DrawRecordStoreOwnerMenu();
+        else if (recordStorePage == RecordStorePageSongPicker)
+            DrawRecordStoreSongPicker();
+        else if (recordStorePage == RecordStorePageCoverEditor)
+            DrawRecordStoreCoverEditor();
+        else if (recordStorePage == RecordStorePageAlbumPressing)
+            DrawRecordStoreAlbumPressing();
+        else if (recordStorePage == RecordStorePageSales)
+            DrawRecordStoreSalesPage();
+
+        if (recordStorePlacementEditMode &&
+            recordStorePage == RecordStorePageFloor)
+        {
+            DrawRecordStorePlacementSelection();
+            DrawRecordStorePlacementEditPanel();
+        }
+    }
+
+    private void BackFromRecordStorePage()
+    {
+        if (recordStorePage == RecordStorePageAlbumPressing)
+            recordStorePage = RecordStorePageCoverEditor;
+        else if (recordStorePage == RecordStorePageCoverEditor)
+            recordStorePage = RecordStorePageSongPicker;
+        else if (recordStorePage == RecordStorePageSongPicker)
+            recordStorePage = RecordStorePageOwner;
+        else if (recordStorePage == RecordStorePageSales)
+            recordStorePage = RecordStorePageOwner;
+        else
+            recordStorePage = RecordStorePageFloor;
+        recordStoreOwnerNotice = "";
+    }
+
+    private void DrawRecordStoreOwnerHotspot()
+    {
+        if (recordStorePlacementEditMode) return;
+        var owner = RecordStorePlacementRect(3);
+        var hotspot = new Rect(owner.x, owner.y, owner.width,
+            owner.height * .82f);
+        UseHandCursor(hotspot);
+        if (!UiButton(hotspot, new GUIContent("", SettingsText(
+                "和唱片店老板交谈", "TALK TO THE RECORD STORE OWNER")),
+                GUIStyle.none)) return;
+        recordStoreOwnerShowingSales = false;
+        recordStoreOwnerNotice = "";
+        recordStorePage = RecordStorePageOwner;
+    }
+
+    private void DrawRecordStoreOwnerMenu()
+    {
+        var panel = new Rect(74f, 486f, 1032f, 222f);
+        DrawRecordStoreOverlayPanel(panel, beatRose);
+        var speaker = new GUIStyle(smallStyle)
+        {
+            fontSize = 14,
+            fontStyle = FontStyle.Bold
+        };
+        speaker.normal.textColor = acid;
+        GUI.Label(new Rect(panel.x + 28f, panel.y + 18f,
+                panel.width - 56f, 24f),
+            Loc("story.record_store.owner.name"), speaker);
+
+        var dialogue = new GUIStyle(bodyStyle)
+        {
+            fontSize = 21,
+            wordWrap = true,
+            alignment = TextAnchor.UpperLeft
+        };
+        dialogue.normal.textColor = Color.white;
+        var message = !string.IsNullOrEmpty(recordStoreOwnerNotice)
+            ? recordStoreOwnerNotice
+            : recordStoreOwnerShowingSales
+                ? RecordStoreSalesReport()
+                : RecordStoreOwnerGreeting();
+        GUI.Label(new Rect(panel.x + 28f, panel.y + 48f,
+            panel.width - 56f, 78f), message, dialogue);
+
+        var newAlbum = new Rect(panel.x + 28f, panel.y + 145f,
+            294f, 52f);
+        var sales = new Rect(panel.x + 338f, panel.y + 145f,
+            294f, 52f);
+        if (UiButton(newAlbum,
+                SettingsText("我有新专辑", "I HAVE A NEW ALBUM"),
+                buttonStyle))
+        {
+            var songs = LivehouseSongs();
+            if (songs.Count < RecordStoreAlbumTrackCount)
+            {
+                recordStoreOwnerNotice = SettingsText(
+                    "三首才凑一张。\n你现在还拿不出来。",
+                    "THREE TRACKS MAKE A RECORD.\nYOU DON'T HAVE ENOUGH YET.");
+            }
+            else
+            {
+                recordStoreSelectedSongIds.Clear();
+                recordStoreAlbumTitle = "";
+                recordStoreSongPickerScroll = Vector2.zero;
+                recordStorePage = RecordStorePageSongPicker;
+            }
+        }
+        if (UiButton(sales,
+                RecordStoreStatementIsUnread()
+                    ? SettingsText("查看销售情况  ·  新账目",
+                        "CHECK SALES  ·  NEW STATEMENT")
+                    : SettingsText("查看销售情况", "CHECK SALES"),
+                buttonStyle))
+        {
+            UpdateRecordStoreSales();
+            MarkRecordStoreStatementRead();
+            recordStoreOwnerNotice = "";
+            recordStoreOwnerShowingSales = false;
+            recordStoreSalesTab = 0;
+            recordStoreSalesScroll = Vector2.zero;
+            recordStorePage = RecordStorePageSales;
+        }
+    }
+
+    private string RecordStoreOwnerGreeting()
+    {
+        var latest = LatestRecordStoreAlbum();
+        if (latest == null)
+            return SettingsText("架子还空着。\n你要真有东西，就拿来。",
+                "THE SHELVES ARE STILL EMPTY.\nBRING ME SOMETHING REAL.");
+        var remaining = Mathf.Max(0, latest.pressed - latest.sold);
+        if (remaining == 0)
+            return SettingsText("先说好。\n下次多印点。",
+                "ONE THING.\nPRESS MORE COPIES NEXT TIME.");
+        if (latest.sold <= 1)
+            return SettingsText("你那几张还在。\n放心，没人抢。",
+                "YOUR COPIES ARE STILL HERE.\nNO ONE'S FIGHTING OVER THEM.");
+        if (latest.sold < 8)
+            return SettingsText("还行。\n每天都有人翻两下。",
+                "NOT BAD.\nSOMEONE FLIPS THROUGH THEM EVERY DAY.");
+        if (remaining <= 5)
+            return SettingsText("你那张快没了。\n要不要补货？",
+                "YOUR RECORD IS ALMOST GONE.\nTHINK ABOUT A REPRESS.");
+        return SettingsText("卖得比我想的快。\n架子上还剩一些。",
+            "IT'S MOVING FASTER THAN I EXPECTED.\nA FEW ARE STILL ON THE SHELF.");
+    }
+
+    private string RecordStoreSalesReport()
+    {
+        var latest = LatestRecordStoreAlbum();
+        if (latest == null)
+            return SettingsText("你还一张都没放这儿。\n我拿什么给你看？",
+                "YOU HAVEN'T PUT A SINGLE RECORD HERE.\nWHAT AM I SUPPOSED TO SHOW YOU?");
+        var stock = Mathf.Max(0, latest.pressed - latest.sold);
+        return SettingsText(
+            $"《{latest.title}》\n已售 {latest.sold} / {latest.pressed} · 库存 {stock}",
+            $"{latest.title}\nSOLD {latest.sold} / {latest.pressed} · STOCK {stock}");
+    }
+
+    private RecordStoreAlbumData LatestRecordStoreAlbum()
+    {
+        if (recordStoreAlbumLedger == null ||
+            recordStoreAlbumLedger.albums == null ||
+            recordStoreAlbumLedger.albums.Count == 0) return null;
+        return recordStoreAlbumLedger.albums[
+            recordStoreAlbumLedger.albums.Count - 1];
+    }
+
+    private void UpdateRecordStoreSales()
+    {
+        if (recordStoreAlbumLedger == null ||
+            recordStoreAlbumLedger.albums == null) return;
+        var currentGameDay = economyGameClock.CurrentGameDay;
+        var settlementEnd = RecordStoreCompletedWeekDay(currentGameDay);
+        var settlementStart = Mathf.Clamp(
+            recordStoreAlbumLedger.lastSettlementGameDay,
+            0f, settlementEnd);
+        if (settlementEnd <= settlementStart + .0001f) return;
+        var completedWeeks = Mathf.Max(1, Mathf.FloorToInt(
+            (settlementEnd - settlementStart) / RecordStoreWeekLengthDays +
+            .9999f));
+        var changed = false;
+        var totalSoldNow = 0;
+        for (var index = 0; index < recordStoreAlbumLedger.albums.Count;
+             index++)
+        {
+            var album = recordStoreAlbumLedger.albums[index];
+            if (album == null || album.sold >= album.pressed) continue;
+            var salesStart = Mathf.Max(settlementStart,
+                Mathf.Clamp(album.releaseGameDay, 0f, settlementEnd));
+            var elapsedDays = Mathf.Max(0f, settlementEnd - salesStart);
+            if (elapsedDays <= 0f) continue;
+            var quality = RecordStoreAlbumAverageScore(album.songIds);
+            var daily = Mathf.Clamp(Mathf.RoundToInt(1f + quality / 32f +
+                album.cohesion * 2f + fans / 700f), 1, 8);
+            album.salesRemainder += daily * elapsedDays;
+            var availableSales = Mathf.FloorToInt(
+                album.salesRemainder + .0001f);
+            if (availableSales <= 0)
+            {
+                changed = true;
+                continue;
+            }
+            var previousSold = album.sold;
+            album.sold = Mathf.Min(album.pressed,
+                album.sold + availableSales);
+            var soldNow = Mathf.Max(0, album.sold - previousSold);
+            album.salesRemainder = album.sold >= album.pressed
+                ? 0f
+                : Mathf.Max(0f, album.salesRemainder - soldNow);
+            if (soldNow > 0)
+            {
+                var income = soldNow * RecordStoreAlbumUnitPrice(album);
+                album.weeklySold += soldNow;
+                album.weeklyIncome += income;
+                album.cumulativeIncome += income;
+                totalSoldNow += soldNow;
+            }
+            changed = true;
+        }
+        if (recordStoreAlbumLedger.lastSettlementGameDay != settlementEnd)
+        {
+            recordStoreAlbumLedger.lastSettlementGameDay = settlementEnd;
+            changed = true;
+        }
+        if (totalSoldNow > 0)
+        {
+            recordStoreAlbumLedger.statementUnread = true;
+            recordStoreAlbumLedger.unvisitedSettlementWeeks += completedWeeks;
+            recordStoreStatementNoticeUntil = Time.unscaledTime + 6f;
+        }
+        if (changed) SaveCareerProgress();
+    }
+
+    private void UpdateRecordStoreWeeklySettlement()
+    {
+        UpdateRecordStoreSales();
+    }
+
+    private static float RecordStoreCompletedWeekDay(float gameDay)
+    {
+        if (float.IsNaN(gameDay) || float.IsInfinity(gameDay)) return 0f;
+        return Mathf.Floor(Mathf.Max(0f, gameDay) /
+                           RecordStoreWeekLengthDays) *
+               RecordStoreWeekLengthDays;
+    }
+
+    private bool RecordStoreStatementIsUnread()
+    {
+        return recordStoreAlbumLedger != null &&
+               recordStoreAlbumLedger.statementUnread &&
+               RecordStorePendingIncome() > 0;
+    }
+
+    private int RecordStorePendingIncome()
+    {
+        if (recordStoreAlbumLedger?.albums == null) return 0;
+        var income = 0;
+        for (var index = 0; index < recordStoreAlbumLedger.albums.Count;
+             index++)
+        {
+            var album = recordStoreAlbumLedger.albums[index];
+            if (album != null) income += Mathf.Max(0, album.weeklyIncome);
+        }
+        return income;
+    }
+
+    private void MarkRecordStoreStatementRead()
+    {
+        if (recordStoreAlbumLedger == null ||
+            !recordStoreAlbumLedger.statementUnread) return;
+        recordStoreAlbumLedger.statementUnread = false;
+        recordStoreAlbumLedger.unvisitedSettlementWeeks = 0;
+        SaveCareerProgress();
+    }
+
+    private string RecordStoreLauncherTooltip()
+    {
+        if (!RecordStoreStatementIsUnread())
+            return Loc("record_store.launcher.tooltip");
+        return SettingsText(
+            $"有新账目 · 待领取 ¥{RecordStorePendingIncome()}",
+            $"NEW STATEMENT · ¥{RecordStorePendingIncome()} TO COLLECT");
+    }
+
+    private void DrawRecordStoreStatementNotice(Rect launcher)
+    {
+        if (Time.unscaledTime >= recordStoreStatementNoticeUntil) return;
+        var notice = new Rect(launcher.x - 254f, launcher.y - 3f,
+            244f, 68f);
+        GUI.color = new Color(.018f, .012f, .031f, .96f);
+        GUI.DrawTexture(notice, whiteTexture);
+        GUI.color = beatRose;
+        DrawLivehousePixelFrame(notice, 2f);
+        var title = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold
+        };
+        title.normal.textColor = beatLavender;
+        var body = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 12,
+            wordWrap = true
+        };
+        body.normal.textColor = Color.white;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(notice.x + 12f, notice.y + 8f,
+            notice.width - 24f, 18f), "AFTERBLUE", title);
+        var threeWeeks = recordStoreAlbumLedger != null &&
+                         recordStoreAlbumLedger.unvisitedSettlementWeeks >= 3;
+        GUI.Label(new Rect(notice.x + 12f, notice.y + 28f,
+            notice.width - 24f, 34f), threeWeeks
+                ? SettingsText("你的钱还在我这。有空自己来拿。",
+                    "YOUR MONEY'S STILL HERE. COME GET IT.")
+                : SettingsText("这周的账出来了。有空过来拿钱。",
+                    "THIS WEEK'S BOOKS ARE DONE. COME BY."), body);
+        GUI.color = Color.white;
+    }
+
+    private static int RecordStoreAlbumStock(RecordStoreAlbumData album)
+    {
+        return album == null ? 0 : Mathf.Max(0, album.pressed - album.sold);
+    }
+
+    private int RecordStoreAlbumUnitPrice(RecordStoreAlbumData album)
+    {
+        return album == null ? 0 : RecordStoreAlbumSalePrice;
+    }
+
+    private void DrawRecordStoreSalesPage()
+    {
+        GUI.color = new Color(.004f, .003f, .013f, .94f);
+        GUI.DrawTexture(new Rect(0f, 60f, 1180f, 700f), whiteTexture);
+        GUI.color = Color.white;
+
+        var albums = RecordStoreSalesAlbums();
+        var weeklyIncome = 0;
+        var weeklySold = 0;
+        var cumulativeIncome = 0;
+        var selling = 0;
+        var soldOut = 0;
+        for (var index = 0; index < albums.Count; index++)
+        {
+            var album = albums[index];
+            weeklyIncome += Mathf.Max(0, album.weeklyIncome);
+            weeklySold += Mathf.Max(0, album.weeklySold);
+            cumulativeIncome += Mathf.Max(0, album.cumulativeIncome);
+            if (RecordStoreAlbumStock(album) > 0) selling++;
+            else soldOut++;
+        }
+
+        var heading = new GUIStyle(titleStyle)
+        {
+            fontSize = 31,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        heading.normal.textColor = Color.white;
+        GUI.Label(new Rect(30f, 70f, 330f, 45f),
+            SettingsText("销售情况", "SALES REPORT"), heading);
+
+        var subtitle = new GUIStyle(bodyStyle)
+        {
+            fontSize = 13,
+            alignment = TextAnchor.MiddleLeft
+        };
+        subtitle.normal.textColor = beatLavender;
+        GUI.Label(new Rect(30f, 111f, 390f, 24f), SettingsText(
+            "这里是你已上架专辑的销售记录。",
+            "SALES RECORDS FOR YOUR RECORDS ON THE SHELF."), subtitle);
+
+        DrawRecordStoreSalesMetric(new Rect(420f, 77f, 220f, 68f),
+            "¥", SettingsText("待领取收入", "TO COLLECT"),
+            $"¥ {weeklyIncome}");
+        DrawRecordStoreSalesMetric(new Rect(652f, 77f, 220f, 68f),
+            "●", SettingsText("待结销量", "UNCLAIMED SALES"),
+            SettingsText($"{weeklySold} 张", $"{weeklySold} COPIES"));
+        DrawRecordStoreSalesMetric(new Rect(884f, 77f, 242f, 68f),
+            "▥", SettingsText("累计收入", "TOTAL INCOME"),
+            $"¥ {cumulativeIncome}");
+
+        var sellingTab = new Rect(30f, 165f, 180f, 38f);
+        var soldOutTab = new Rect(216f, 165f, 180f, 38f);
+        if (DrawRecordStoreSalesTab(sellingTab,
+                SettingsText($"正在销售 ({selling})", $"ON SALE ({selling})"),
+                recordStoreSalesTab == 0))
+        {
+            recordStoreSalesTab = 0;
+            recordStoreSalesScroll = Vector2.zero;
+        }
+        if (DrawRecordStoreSalesTab(soldOutTab,
+                SettingsText($"已售罄 ({soldOut})", $"SOLD OUT ({soldOut})"),
+                recordStoreSalesTab == 1))
+        {
+            recordStoreSalesTab = 1;
+            recordStoreSalesScroll = Vector2.zero;
+        }
+
+        var sort = new Rect(936f, 165f, 190f, 38f);
+        var sortLabels = new[]
+        {
+            SettingsText("按上架时间  ⌄", "DATE ADDED  ⌄"),
+            SettingsText("按本周销量  ⌄", "WEEKLY SALES  ⌄"),
+            SettingsText("按总销量  ⌄", "TOTAL SALES  ⌄")
+        };
+        GUI.color = new Color(.055f, .035f, .078f, .98f);
+        GUI.DrawTexture(sort, whiteTexture);
+        GUI.color = beatLavender;
+        DrawLivehousePixelFrame(sort, 1f);
+        GUI.color = Color.white;
+        var sortStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        sortStyle.normal.textColor = beatLavender;
+        UseHandCursor(sort);
+        if (UiButton(sort, sortLabels[Mathf.Clamp(
+                recordStoreSalesSortMode, 0, sortLabels.Length - 1)],
+                sortStyle))
+        {
+            recordStoreSalesSortMode =
+                (recordStoreSalesSortMode + 1) % sortLabels.Length;
+            recordStoreSalesScroll = Vector2.zero;
+        }
+
+        var visibleAlbums = RecordStoreVisibleSalesAlbums(albums);
+        var viewport = new Rect(30f, 218f, 1096f, 352f);
+        var rows = Mathf.CeilToInt(visibleAlbums.Count / 4f);
+        var content = new Rect(0f, 0f, viewport.width - 18f,
+            Mathf.Max(viewport.height, rows * 344f));
+        recordStoreSalesScroll = GUI.BeginScrollView(viewport,
+            recordStoreSalesScroll, content, false, rows > 1);
+        for (var index = 0; index < visibleAlbums.Count; index++)
+        {
+            var column = index % 4;
+            var row = index / 4;
+            DrawRecordStoreSalesAlbumCard(new Rect(column * 270f,
+                row * 344f, 258f, 332f), visibleAlbums[index]);
+        }
+        if (visibleAlbums.Count == 0)
+            DrawRecordStoreEmptySalesState(new Rect(0f, 36f,
+                content.width, 220f));
+        GUI.EndScrollView();
+
+        DrawRecordStoreSalesFooter(weeklyIncome, weeklySold);
+    }
+
+    private void DrawRecordStoreSalesMetric(Rect rect, string icon,
+        string label, string value)
+    {
+        GUI.color = new Color(.022f, .014f, .036f, .98f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.36f, .25f, .46f);
+        DrawLivehousePixelFrame(rect, 1f);
+        GUI.color = Color.white;
+        var iconStyle = new GUIStyle(titleStyle)
+        {
+            fontSize = 25,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        iconStyle.normal.textColor = beatLavender;
+        GUI.Label(new Rect(rect.x + 8f, rect.y + 10f, 46f, 46f),
+            icon, iconStyle);
+        var labelStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.UpperLeft
+        };
+        labelStyle.normal.textColor = beatLavender;
+        GUI.Label(new Rect(rect.x + 58f, rect.y + 10f,
+            rect.width - 66f, 20f), label, labelStyle);
+        var valueStyle = new GUIStyle(titleStyle)
+        {
+            fontSize = 22,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.UpperLeft
+        };
+        valueStyle.normal.textColor = beatRose;
+        GUI.Label(new Rect(rect.x + 58f, rect.y + 30f,
+            rect.width - 66f, 31f), value, valueStyle);
+    }
+
+    private bool DrawRecordStoreSalesTab(Rect rect, string label,
+        bool selected)
+    {
+        GUI.color = selected ? beatRose : new Color(.055f, .035f, .078f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = Color.white;
+        var style = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 12,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        style.normal.textColor = selected
+            ? new Color(.04f, .008f, .035f) : beatLavender;
+        UseHandCursor(rect);
+        return UiButton(rect, label, style);
+    }
+
+    private List<RecordStoreAlbumData> RecordStoreSalesAlbums()
+    {
+        var result = new List<RecordStoreAlbumData>();
+        if (recordStoreAlbumLedger?.albums == null) return result;
+        for (var index = 0; index < recordStoreAlbumLedger.albums.Count;
+             index++)
+        {
+            var album = recordStoreAlbumLedger.albums[index];
+            if (album != null) result.Add(album);
+        }
+        return result;
+    }
+
+    private List<RecordStoreAlbumData> RecordStoreVisibleSalesAlbums(
+        List<RecordStoreAlbumData> albums)
+    {
+        var result = new List<RecordStoreAlbumData>();
+        for (var index = 0; index < albums.Count; index++)
+        {
+            var album = albums[index];
+            var soldOut = RecordStoreAlbumStock(album) <= 0;
+            if ((recordStoreSalesTab == 1) == soldOut) result.Add(album);
+        }
+        result.Sort((left, right) =>
+        {
+            if (recordStoreSalesSortMode == 1)
+                return right.weeklySold.CompareTo(left.weeklySold);
+            if (recordStoreSalesSortMode == 2)
+                return right.sold.CompareTo(left.sold);
+            return left.createdDaysLeft.CompareTo(right.createdDaysLeft);
+        });
+        return result;
+    }
+
+    private void DrawRecordStoreEmptySalesState(Rect rect)
+    {
+        GUI.color = new Color(.018f, .012f, .031f, .92f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.24f, .17f, .31f);
+        DrawLivehousePixelFrame(rect, 1f);
+        GUI.color = Color.white;
+        var style = new GUIStyle(bodyStyle)
+        {
+            fontSize = 17,
+            alignment = TextAnchor.MiddleCenter,
+            wordWrap = true
+        };
+        style.normal.textColor = beatLavender;
+        GUI.Label(new Rect(rect.x + 30f, rect.y + 30f,
+            rect.width - 60f, rect.height - 60f),
+            recordStoreSalesTab == 0
+                ? SettingsText("货架还是空的。\n先做一张专辑放进来。",
+                    "THE SHELVES ARE EMPTY.\nPUT A RECORD HERE FIRST.")
+                : SettingsText("暂时没有售罄的专辑。",
+                    "NO SOLD-OUT RECORDS YET."), style);
+    }
+
+    private void DrawRecordStoreSalesAlbumCard(Rect rect,
+        RecordStoreAlbumData album)
+    {
+        var stock = RecordStoreAlbumStock(album);
+        GUI.color = new Color(.016f, .011f, .028f, .98f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = stock <= 0 ? new Color(.34f, .23f, .38f) :
+            new Color(.32f, .23f, .43f);
+        DrawLivehousePixelFrame(rect, 1f);
+        GUI.color = Color.white;
+
+        var cover = new Rect(rect.x + 10f, rect.y + 10f,
+            rect.width - 20f, 166f);
+        if (!DrawRecordStoreAlbumCover(cover, album))
+        {
+            GUI.color = new Color(.065f, .04f, .085f);
+            GUI.DrawTexture(cover, whiteTexture);
+            GUI.color = Color.white;
+        }
+
+        var titleStyleLocal = new GUIStyle(bodyStyle)
+        {
+            fontSize = 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip
+        };
+        titleStyleLocal.normal.textColor = Color.white;
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 179f,
+            rect.width - 22f, 25f), album.title, titleStyleLocal);
+
+        var detailStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.MiddleLeft
+        };
+        detailStyle.normal.textColor = beatLavender;
+        var unitPrice = RecordStoreAlbumUnitPrice(album);
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 203f,
+            rect.width - 22f, 18f), SettingsText(
+            $"待结销量  {album.weeklySold} 张     单价 ¥{unitPrice}",
+            $"UNCLAIMED  {album.weeklySold}     ¥{unitPrice} EACH"),
+            detailStyle);
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 222f,
+            rect.width - 22f, 18f), SettingsText(
+            $"总销量  {album.sold} 张     库存  {stock} 张",
+            $"TOTAL  {album.sold}     STOCK  {stock}"), detailStyle);
+
+        var track = new Rect(rect.x + 11f, rect.y + 246f,
+            rect.width - 22f, 8f);
+        GUI.color = new Color(.15f, .10f, .19f);
+        GUI.DrawTexture(track, whiteTexture);
+        if (album.pressed > 0 && stock > 0)
+        {
+            GUI.color = beatRose;
+            GUI.DrawTexture(new Rect(track.x, track.y,
+                track.width * Mathf.Clamp01(stock / (float)album.pressed),
+                track.height), whiteTexture);
+        }
+        GUI.color = Color.white;
+
+        var incomeStyle = new GUIStyle(bodyStyle)
+        {
+            fontSize = 11,
+            alignment = TextAnchor.MiddleLeft
+        };
+        incomeStyle.normal.textColor = beatLavender;
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 259f,
+            110f, 24f), SettingsText("待领取收入", "TO COLLECT"),
+            incomeStyle);
+        var amountStyle = new GUIStyle(titleStyle)
+        {
+            fontSize = 16,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleRight
+        };
+        amountStyle.normal.textColor = beatRose;
+        GUI.Label(new Rect(rect.x + 118f, rect.y + 258f,
+            rect.width - 129f, 25f), $"¥ {album.weeklyIncome}", amountStyle);
+
+        var restock = new Rect(rect.x + 11f, rect.y + 288f,
+            rect.width - 22f, 34f);
+        var enabled = GUI.enabled;
+        GUI.enabled = enabled && cash >= RecordStoreAlbumPressingCost;
+        if (UiButton(restock, SettingsText(
+                $"补货 {RecordStoreAlbumPressingCount} 张 · ¥{RecordStoreAlbumPressingCost}",
+                $"RESTOCK {RecordStoreAlbumPressingCount} · ¥{RecordStoreAlbumPressingCost}"),
+                buttonStyle))
+            RestockRecordStoreAlbum(album);
+        GUI.enabled = enabled;
+    }
+
+    private bool DrawRecordStoreAlbumCover(Rect rect,
+        RecordStoreAlbumData album)
+    {
+        if (album == null) return false;
+        if (album.cover == null)
+        {
+            var firstSong = album.songIds != null && album.songIds.Length > 0
+                ? FindMusicFile(album.songIds[0]) : null;
+            return DrawMusicFileAlbumCover(rect, firstSong);
+        }
+        if (Event.current.type != EventType.Repaint) return true;
+        try
+        {
+            var texture = CoverService().Get(album.cover,
+                MusicLibraryDirectory(), !suppressCareerSaveForTitleReload);
+            if (texture == null) return false;
+            GUI.color = Color.white;
+            var side = Mathf.Min(rect.width, rect.height);
+            var square = new Rect(rect.center.x - side * .5f,
+                rect.center.y - side * .5f, side, side);
+            GUI.DrawTexture(square, texture, ScaleMode.ScaleToFit, false);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("Record-store sales cover unavailable: " +
+                             exception.Message);
+            var firstSong = album.songIds != null && album.songIds.Length > 0
+                ? FindMusicFile(album.songIds[0]) : null;
+            return DrawMusicFileAlbumCover(rect, firstSong);
+        }
+    }
+
+    private void RestockRecordStoreAlbum(RecordStoreAlbumData album)
+    {
+        if (album == null || cash < RecordStoreAlbumPressingCost) return;
+        cash -= RecordStoreAlbumPressingCost;
+        album.pressed += RecordStoreAlbumPressingCount;
+        album.salesRemainder = 0f;
+        // Sold-out albums cannot host customers. Do not replay their old,
+        // unshown sales after the player presses a new batch.
+        album.customerSalesVisualized = Mathf.Max(
+            album.customerSalesVisualized, album.sold);
+        status = SettingsText($"《{album.title}》已补货 {RecordStoreAlbumPressingCount} 张",
+            $"{album.title} RESTOCKED: {RecordStoreAlbumPressingCount} COPIES");
+        PlayReleaseSfx(releaseTickClip, .94f, .34f);
+        SaveCareerProgress();
+    }
+
+    private void DrawRecordStoreSalesFooter(int weeklyIncome, int weeklySold)
+    {
+        var panel = new Rect(30f, 584f, 1096f, 146f);
+        DrawRecordStoreOverlayPanel(panel, new Color(.27f, .19f, .35f));
+        if (recordStoreOwnerIdleTexture != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTextureWithTexCoords(new Rect(panel.x + 18f,
+                panel.y - 11f, 83f, 146f), recordStoreOwnerIdleTexture,
+                new Rect(.025f, .18f, .20f, .65f), true);
+        }
+        var owner = new GUIStyle(smallStyle)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold
+        };
+        owner.normal.textColor = beatLavender;
+        GUI.Label(new Rect(panel.x + 118f, panel.y + 24f, 510f, 18f),
+            SettingsText("老板", "OWNER"), owner);
+        var quote = new GUIStyle(bodyStyle)
+        {
+            fontSize = 15,
+            wordWrap = true
+        };
+        quote.normal.textColor = Color.white;
+        GUI.Label(new Rect(panel.x + 118f, panel.y + 49f,
+            615f, 70f), RecordStoreSalesOwnerQuote(weeklySold), quote);
+
+        var collect = new Rect(panel.xMax - 280f, panel.y + 20f,
+            250f, 104f);
+        var enabled = GUI.enabled;
+        GUI.enabled = enabled && weeklyIncome > 0;
+        if (DrawRecordStorePrimaryButton(collect, weeklyIncome > 0
+                ? SettingsText($"收取待领取收入\n¥ {weeklyIncome}",
+                    $"COLLECT INCOME\n¥ {weeklyIncome}")
+                : SettingsText("暂无可领取收入", "NO INCOME TO COLLECT")))
+            CollectRecordStoreIncome();
+        GUI.enabled = enabled;
+    }
+
+    private string RecordStoreSalesOwnerQuote(int weeklySold)
+    {
+        if (recordStoreAlbumLedger?.albums == null ||
+            recordStoreAlbumLedger.albums.Count == 0)
+            return SettingsText("“架子空着的时候，账也最好算。”",
+                "\"EMPTY SHELVES MAKE EASY ACCOUNTING.\"");
+        if (weeklySold <= 0)
+            return SettingsText("“这周很安静。再等等，或者换张封面。”",
+                "\"QUIET WEEK. WAIT IT OUT, OR TRY A BETTER COVER.\"");
+        if (weeklySold < 6)
+            return SettingsText("“有人在买。别急着把钱全花了。”",
+                "\"PEOPLE ARE BUYING. DON'T SPEND IT ALL YET.\"");
+        if (weeklySold < 15)
+            return SettingsText("“这周还不错。继续做吧，说不定下次更好。”",
+                "\"GOOD WEEK. KEEP GOING; THE NEXT ONE MAY DO BETTER.\"");
+        return SettingsText("“架子补得勤一点。你这次是真的卖得动。”",
+            "\"KEEP THE SHELF STOCKED. THIS ONE'S REALLY MOVING.\"");
+    }
+
+    private void CollectRecordStoreIncome()
+    {
+        if (recordStoreAlbumLedger?.albums == null) return;
+        var income = 0;
+        for (var index = 0; index < recordStoreAlbumLedger.albums.Count;
+             index++)
+        {
+            var album = recordStoreAlbumLedger.albums[index];
+            if (album == null) continue;
+            income += Mathf.Max(0, album.weeklyIncome);
+            album.weeklyIncome = 0;
+            album.weeklySold = 0;
+        }
+        if (income <= 0) return;
+        cash += income;
+        recordStoreAlbumLedger.statementUnread = false;
+        recordStoreAlbumLedger.unvisitedSettlementWeeks = 0;
+        status = SettingsText($"已收取唱片销售收入 ¥{income}",
+            $"COLLECTED RECORD SALES: ¥{income}");
+        PlayReleaseSfx(releaseRevealClip, .97f, .56f);
+        SaveCareerProgress();
+    }
+
+    private void DrawRecordStoreSongPicker()
+    {
+        GUI.color = new Color(.006f, .004f, .016f, .88f);
+        GUI.DrawTexture(new Rect(0f, 60f, 1180f, 700f), whiteTexture);
+        GUI.color = Color.white;
+
+        var title = new GUIStyle(titleStyle)
+        {
+            fontSize = 32,
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Overflow,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        title.normal.textColor = Color.white;
+        GUI.BeginGroup(new Rect(116f, 78f, 520f, 72f));
+        GUI.Label(new Rect(0f, 0f, 520f, 72f),
+            SettingsText("制作新专辑", "MAKE A NEW ALBUM"), title);
+        GUI.EndGroup();
+
+        var instruction = new GUIStyle(bodyStyle)
+        {
+            fontSize = 15,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        instruction.normal.textColor = beatLavender;
+        GUI.Label(new Rect(118f, 148f, 580f, 32f),
+            SettingsText("选择 3 首已经发布的歌曲，制作你的实体专辑。",
+                "CHOOSE 3 RELEASED SONGS FOR YOUR PHYSICAL ALBUM."),
+            instruction);
+
+        DrawRecordStorePickerControls();
+
+        var songs = RecordStoreFilteredSongs();
+        var viewport = new Rect(116f, 242f, 708f, 354f);
+        var rows = Mathf.CeilToInt(songs.Count / 4f);
+        var content = new Rect(0f, 0f, viewport.width - 18f,
+            Mathf.Max(viewport.height, rows * 176f));
+        recordStoreSongPickerScroll = GUI.BeginScrollView(viewport,
+            recordStoreSongPickerScroll, content);
+        for (var index = 0; index < songs.Count; index++)
+        {
+            var column = index % 4;
+            var row = index / 4;
+            DrawRecordStoreSongCard(new Rect(column * 174f,
+                row * 176f, 160f, 162f), songs[index]);
+        }
+        GUI.EndScrollView();
+
+        DrawRecordStoreSelectedSidebar();
+        DrawRecordStorePickerOwnerComment();
+
+        var next = new Rect(866f, 624f, 284f, 102f);
+        var enabled = GUI.enabled;
+        GUI.enabled = enabled && recordStoreSelectedSongIds.Count == 3;
+        if (DrawRecordStorePrimaryButton(next,
+                SettingsText("下一步  →", "NEXT  →")))
+        {
+            recordStoreAlbumTitle = "";
+            BeginRecordStoreCoverEditor();
+            recordStorePage = RecordStorePageCoverEditor;
+        }
+        GUI.enabled = enabled;
+    }
+
+    private void DrawRecordStorePickerControls()
+    {
+        var labels = new[]
+        {
+            SettingsText("全部歌曲", "ALL SONGS"),
+            SettingsText("按风格 ⌄", "BY STYLE ⌄"),
+            SettingsText("按评分 ⌄", "BY SCORE ⌄")
+        };
+        for (var index = 0; index < labels.Length; index++)
+        {
+            var rect = new Rect(118f + index * 124f, 190f, 122f, 40f);
+            var active = recordStoreSongSortMode == index;
+            GUI.color = active ? beatRose : new Color(.055f, .035f, .075f);
+            GUI.DrawTexture(rect, whiteTexture);
+            GUI.color = Color.white;
+            var style = new GUIStyle(phoneNavStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 12,
+                fontStyle = FontStyle.Bold
+            };
+            style.normal.textColor = active ? new Color(.04f, .01f, .04f) :
+                beatLavender;
+            if (UiButton(rect, labels[index], style))
+            {
+                recordStoreSongSortMode = index;
+                recordStoreSongPickerScroll = Vector2.zero;
+            }
+        }
+
+        var searchRect = new Rect(636f, 190f, 188f, 40f);
+        GUI.color = new Color(.025f, .016f, .041f, .98f);
+        GUI.DrawTexture(searchRect, whiteTexture);
+        GUI.color = new Color(.34f, .26f, .43f);
+        DrawLivehousePixelFrame(searchRect, 1f);
+        GUI.color = Color.white;
+        var searchStyle = new GUIStyle(bodyStyle)
+        {
+            fontSize = 13,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(34, 8, 0, 0)
+        };
+        searchStyle.normal.textColor = Color.white;
+        searchStyle.normal.background = null;
+        searchStyle.hover.background = null;
+        searchStyle.active.background = null;
+        searchStyle.focused.background = null;
+        recordStoreSongSearch = GUI.TextField(searchRect,
+            recordStoreSongSearch ?? "", 32, searchStyle);
+        var searchIcon = new GUIStyle(titleStyle)
+        {
+            fontSize = 15,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        searchIcon.normal.textColor = beatLavender;
+        GUI.Label(new Rect(searchRect.x + 7f, searchRect.y + 6f,
+            26f, 28f), "⌕", searchIcon);
+        if (string.IsNullOrEmpty(recordStoreSongSearch))
+        {
+            var placeholder = new GUIStyle(searchStyle);
+            placeholder.normal.textColor = new Color(.54f, .43f, .64f);
+            GUI.Label(searchRect,
+                SettingsText("搜索歌曲…", "SEARCH SONGS…"), placeholder);
+        }
+    }
+
+    private List<MusicFileData> RecordStoreFilteredSongs()
+    {
+        var source = LivehouseSongs();
+        var result = new List<MusicFileData>();
+        var query = (recordStoreSongSearch ?? "").Trim();
+        for (var index = 0; index < source.Count; index++)
+        {
+            var song = source[index];
+            if (song == null) continue;
+            if (!string.IsNullOrEmpty(query))
+            {
+                var haystack = (song.displayName ?? "") + " " +
+                    string.Join(" ", song.tags ?? new List<string>());
+                if (haystack.IndexOf(query,
+                        StringComparison.OrdinalIgnoreCase) < 0) continue;
+            }
+            result.Add(song);
+        }
+        if (recordStoreSongSortMode == 1)
+            result.Sort((a, b) => string.Compare(
+                RecordStoreSongGenre(a), RecordStoreSongGenre(b),
+                StringComparison.OrdinalIgnoreCase));
+        else if (recordStoreSongSortMode == 2)
+            result.Sort((a, b) => RecordStoreSongScore(b).CompareTo(
+                RecordStoreSongScore(a)));
+        return result;
+    }
+
+    private void DrawRecordStoreSelectedSidebar()
+    {
+        var panel = new Rect(850f, 100f, 300f, 496f);
+        DrawRecordStoreOverlayPanel(panel, new Color(.25f, .19f, .34f));
+        var heading = new GUIStyle(titleStyle)
+        {
+            fontSize = 18,
+            alignment = TextAnchor.MiddleLeft
+        };
+        heading.normal.textColor = Color.white;
+        GUI.Label(new Rect(panel.x + 20f, panel.y + 12f, 150f, 38f),
+            SettingsText("已选择", "SELECTED"), heading);
+        var count = new GUIStyle(heading)
+        {
+            alignment = TextAnchor.MiddleRight
+        };
+        count.normal.textColor = beatRose;
+        GUI.Label(new Rect(panel.x + 180f, panel.y + 12f, 94f, 38f),
+            $"{recordStoreSelectedSongIds.Count} / 3", count);
+
+        for (var index = 0; index < RecordStoreAlbumTrackCount; index++)
+            DrawRecordStoreSelectedSongRow(new Rect(panel.x + 18f,
+                panel.y + 62f + index * 92f, panel.width - 36f, 78f),
+                index);
+
+        GUI.color = new Color(.30f, .23f, .38f);
+        GUI.DrawTexture(new Rect(panel.x + 20f, panel.y + 346f,
+            panel.width - 40f, 1f), whiteTexture);
+        GUI.color = Color.white;
+        var sub = new GUIStyle(heading) { fontSize = 15 };
+        sub.normal.textColor = beatLavender;
+        GUI.Label(new Rect(panel.x + 20f, panel.y + 360f,
+                panel.width - 40f, 28f),
+            SettingsText("专辑感觉", "ALBUM FEEL"), sub);
+        var feel = new GUIStyle(bodyStyle)
+        {
+            fontSize = 14,
+            wordWrap = true,
+            alignment = TextAnchor.MiddleLeft
+        };
+        feel.normal.textColor = beatLavender;
+        GUI.Label(new Rect(panel.x + 20f, panel.y + 397f,
+            panel.width - 40f, 76f), RecordStoreSelectionQuote(), feel);
+    }
+
+    private void DrawRecordStoreSelectedSongRow(Rect rect, int index)
+    {
+        var song = index < recordStoreSelectedSongIds.Count
+            ? FindMusicFile(recordStoreSelectedSongIds[index]) : null;
+        GUI.color = song == null ? new Color(.025f, .018f, .040f, .82f) :
+            new Color(.065f, .042f, .082f, .98f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = song == null ? new Color(.18f, .14f, .23f) :
+            new Color(.28f, .20f, .35f);
+        DrawLivehousePixelFrame(rect, 1f);
+        GUI.color = Color.white;
+        var cover = new Rect(rect.x + 8f, rect.y + 8f, 62f, 62f);
+        if (song != null)
+            DrawMusicFileAlbumCover(cover, song);
+        else
+        {
+            GUI.color = new Color(.04f, .028f, .055f);
+            GUI.DrawTexture(cover, whiteTexture);
+            GUI.color = Color.white;
+        }
+        var name = song == null ? "________" : song.displayName;
+        var genre = song == null ? "—" : RecordStoreSongGenre(song);
+        var style = new GUIStyle(bodyStyle)
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            wordWrap = true
+        };
+        style.normal.textColor = Color.white;
+        GUI.Label(new Rect(rect.x + 80f, rect.y + 11f,
+            rect.width - 116f, 32f), $"0{index + 1}  {name}", style);
+        var genreStyle = new GUIStyle(smallStyle) { fontSize = 10 };
+        genreStyle.normal.textColor = beatLavender;
+        GUI.Label(new Rect(rect.x + 80f, rect.y + 47f,
+            rect.width - 112f, 22f), genre, genreStyle);
+        if (song == null) return;
+        var remove = new Rect(rect.xMax - 32f, rect.y + 22f, 24f, 32f);
+        var removeStyle = new GUIStyle(titleStyle)
+        {
+            fontSize = 21,
+            alignment = TextAnchor.MiddleCenter
+        };
+        removeStyle.normal.textColor = beatLavender;
+        if (UiButton(remove, "×", removeStyle))
+        {
+            recordStoreSelectedSongIds.RemoveAt(index);
+            PlayReleaseSfx(releaseTickClip, .82f, .20f);
+        }
+    }
+
+    private void DrawRecordStorePickerOwnerComment()
+    {
+        var panel = new Rect(26f, 616f, 808f, 110f);
+        DrawRecordStoreOverlayPanel(panel, new Color(.27f, .20f, .35f));
+        if (recordStoreOwnerIdleTexture != null)
+        {
+            GUI.color = Color.white;
+            // Keep the same 160:282 aspect ratio used by the in-store NPC.
+            // The previous square destination made the portrait look short
+            // and unnaturally wide.
+            GUI.DrawTextureWithTexCoords(new Rect(panel.x + 46f,
+                panel.y - 28f, 78f, 138f), recordStoreOwnerIdleTexture,
+                new Rect(.025f, .18f, .20f, .65f), true);
+        }
+        var owner = new GUIStyle(smallStyle)
+        {
+            fontSize = 12,
+            fontStyle = FontStyle.Bold
+        };
+        owner.normal.textColor = beatLavender;
+        GUI.Label(new Rect(panel.x + 150f, panel.y + 22f, 500f, 20f),
+            SettingsText("老板", "OWNER"), owner);
+        var quote = new GUIStyle(bodyStyle)
+        {
+            fontSize = 16,
+            wordWrap = true
+        };
+        quote.normal.textColor = Color.white;
+        GUI.Label(new Rect(panel.x + 150f, panel.y + 49f,
+            panel.width - 174f, 50f), RecordStoreSelectionQuote(), quote);
+    }
+
+    private string RecordStoreSelectionQuote()
+    {
+        if (recordStoreSelectedSongIds.Count < 2)
+            return SettingsText("“先挑满三首。”", "\"PICK THREE TRACKS.\"");
+        var cohesion = RecordStoreAlbumCohesion(recordStoreSelectedSongIds);
+        if (cohesion >= .72f)
+            return SettingsText("“这几首放一起还挺像一回事。”",
+                "\"THESE ACTUALLY BELONG TOGETHER.\"");
+        if (cohesion >= .48f)
+            return SettingsText("“还行，听得出是一张。”",
+                "\"NOT BAD. SOUNDS LIKE ONE RECORD.\"");
+        return SettingsText("“你确定这是同一张专辑？”",
+            "\"YOU SURE THIS IS ONE ALBUM?\"");
+    }
+
+    private bool DrawRecordStorePrimaryButton(Rect rect, string label)
+    {
+        var hovered = GUI.enabled && rect.Contains(Event.current.mousePosition);
+        GUI.color = GUI.enabled
+            ? hovered ? new Color(1f, .38f, .72f) : beatRose
+            : new Color(.24f, .17f, .27f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = Color.white;
+        var style = new GUIStyle(titleStyle)
+        {
+            fontSize = 23,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        style.normal.textColor = GUI.enabled
+            ? new Color(.045f, .01f, .04f) : new Color(.48f, .42f, .50f);
+        if (GUI.enabled) UseHandCursor(rect);
+        return UiButton(rect, label, style);
+    }
+
+    private void DrawRecordStoreSongCard(Rect rect, MusicFileData song)
+    {
+        if (song == null) return;
+        var selectedIndex = recordStoreSelectedSongIds.IndexOf(song.id);
+        var selected = selectedIndex >= 0;
+        var hovered = rect.Contains(Event.current.mousePosition);
+        GUI.color = selected ? new Color(.11f, .035f, .13f, .98f) :
+            hovered ? new Color(.065f, .040f, .085f, .98f) :
+            new Color(.022f, .016f, .036f, .97f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = selected ? beatRose : new Color(.32f, .27f, .40f);
+        DrawLivehousePixelFrame(rect, selected ? 3f : 1f);
+        GUI.color = Color.white;
+        var cover = new Rect(rect.x + 8f, rect.y + 8f,
+            rect.width - 16f, 102f);
+        if (!DrawMusicFileAlbumCover(cover, song))
+        {
+            GUI.color = new Color(.08f, .05f, .11f);
+            GUI.DrawTexture(cover, whiteTexture);
+            GUI.color = Color.white;
+        }
+        var nameStyle = new GUIStyle(bodyStyle)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            wordWrap = false,
+            clipping = TextClipping.Overflow,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        nameStyle.normal.textColor = Color.white;
+        GUI.BeginGroup(new Rect(rect.x + 9f, rect.y + 111f,
+            rect.width - 18f, 27f));
+        GUI.Label(new Rect(0f, 0f, rect.width - 18f, 27f),
+            song.displayName, nameStyle);
+        GUI.EndGroup();
+        var infoStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 10,
+            wordWrap = false,
+            clipping = TextClipping.Clip
+        };
+        infoStyle.normal.textColor = beatLavender;
+        GUI.Label(new Rect(rect.x + 9f, rect.y + 139f,
+                rect.width - 54f, 18f), RecordStoreSongGenre(song),
+            infoStyle);
+        var scoreStyle = new GUIStyle(nameStyle)
+        {
+            alignment = TextAnchor.MiddleRight,
+            fontSize = 15
+        };
+        scoreStyle.normal.textColor = beatRose;
+        GUI.Label(new Rect(rect.x + rect.width - 48f, rect.y + 137f,
+            38f, 21f), RecordStoreSongScore(song).ToString(), scoreStyle);
+        if (selected)
+        {
+            var badge = new Rect(rect.x + rect.width - 34f,
+                rect.y + 8f, 24f, 24f);
+            GUI.color = beatRose;
+            GUI.DrawTexture(badge, whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(badge, "✓", tagStyle);
+        }
+        UseHandCursor(rect);
+        if (!UiButton(rect, GUIContent.none, GUIStyle.none)) return;
+        if (selected)
+            recordStoreSelectedSongIds.RemoveAt(selectedIndex);
+        else if (recordStoreSelectedSongIds.Count < RecordStoreAlbumTrackCount)
+            recordStoreSelectedSongIds.Add(song.id);
+        PlayReleaseSfx(releaseTickClip, selected ? .82f : .96f, .22f);
+    }
+
+    private void DrawRecordStoreAlbumPressing()
+    {
+        var panel = new Rect(146f, 88f, 888f, 620f);
+        DrawRecordStoreOverlayPanel(panel, beatRose);
+        var titleStyleLocal = new GUIStyle(titleStyle)
+        {
+            fontSize = 25,
+            alignment = TextAnchor.MiddleLeft
+        };
+        titleStyleLocal.normal.textColor = Color.white;
+        GUI.Label(new Rect(panel.x + 32f, panel.y + 18f, 500f, 40f),
+            SettingsText("印制专辑", "PRESS THE ALBUM"), titleStyleLocal);
+
+        var cover = new Rect(panel.x + 34f, panel.y + 88f, 230f, 230f);
+        var customCover = RecordStoreCoverPreview();
+        if (customCover != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(cover, customCover, ScaleMode.ScaleToFit, false);
+        }
+        else
+        {
+            GUI.color = new Color(.07f, .04f, .09f);
+            GUI.DrawTexture(cover, whiteTexture);
+            GUI.color = Color.white;
+        }
+
+        var label = new GUIStyle(smallStyle) { fontSize = 13 };
+        label.normal.textColor = beatLavender;
+        GUI.Label(new Rect(panel.x + 300f, panel.y + 82f, 520f, 25f),
+            SettingsText("专辑名", "ALBUM TITLE"), label);
+        var albumNameStyle = new GUIStyle(bodyStyle)
+        {
+            fontSize = 20,
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(12, 12, 0, 0)
+        };
+        albumNameStyle.normal.textColor = Color.white;
+        var titleField = new Rect(panel.x + 300f,
+            panel.y + 110f, 520f, 48f);
+        GUI.color = new Color(.12f, .075f, .15f, .995f);
+        GUI.DrawTexture(titleField, whiteTexture);
+        GUI.color = new Color(.62f, .35f, .72f);
+        DrawLivehousePixelFrame(titleField, 2f);
+        GUI.color = Color.white;
+        GUI.Label(titleField, string.IsNullOrWhiteSpace(recordStoreAlbumTitle)
+            ? SettingsText("还没取名", "UNTITLED")
+            : recordStoreAlbumTitle.Trim(), albumNameStyle);
+
+        var trackStyle = new GUIStyle(bodyStyle) { fontSize = 17 };
+        trackStyle.normal.textColor = Color.white;
+        for (var index = 0; index < recordStoreSelectedSongIds.Count; index++)
+        {
+            var song = FindMusicFile(recordStoreSelectedSongIds[index]);
+            GUI.Label(new Rect(panel.x + 300f, panel.y + 183f + index * 42f,
+                520f, 34f),
+                $"0{index + 1}   {(song == null ? "—" : song.displayName)}",
+                trackStyle);
+        }
+        GUI.Label(new Rect(panel.x + 300f, panel.y + 326f, 520f, 30f),
+            SettingsText("专辑风格  ", "ALBUM STYLE  ") +
+            RecordStoreAlbumStyle(recordStoreSelectedSongIds), label);
+        GUI.Label(new Rect(panel.x + 34f, panel.y + 355f,
+                panel.width - 68f, 55f),
+            RecordStoreSelectionFeedback(), trackStyle);
+
+        var priceStyle = new GUIStyle(titleStyleLocal) { fontSize = 19 };
+        priceStyle.normal.textColor = cash >= RecordStoreAlbumPressingCost
+            ? acid : warning;
+        GUI.Label(new Rect(panel.x + 34f, panel.y + 430f,
+                panel.width - 68f, 55f),
+            SettingsText(
+                $"印刷 {RecordStoreAlbumPressingCount} 张     制作成本：¥{RecordStoreAlbumPressingCost}     余额：¥{cash}",
+                $"PRESS {RecordStoreAlbumPressingCount} COPIES     COST: ¥{RecordStoreAlbumPressingCost}     BALANCE: ¥{cash}"),
+            priceStyle);
+        var modify = new Rect(panel.x + 34f, panel.y + 515f, 210f, 58f);
+        if (UiButton(modify, SettingsText("修改曲目", "EDIT TRACKS"),
+                buttonStyle))
+            recordStorePage = RecordStorePageSongPicker;
+        var produce = new Rect(panel.x + panel.width - 274f,
+            panel.y + 515f, 240f, 58f);
+        var enabled = GUI.enabled;
+        GUI.enabled = enabled && cash >= RecordStoreAlbumPressingCost &&
+                      recordStoreSelectedSongIds.Count == 3;
+        if (UiButton(produce, SettingsText("制作专辑", "MAKE ALBUM"),
+                buttonStyle))
+            PressRecordStoreAlbum();
+        GUI.enabled = enabled;
+    }
+
+    private void PressRecordStoreAlbum()
+    {
+        if (recordStoreSelectedSongIds.Count != RecordStoreAlbumTrackCount ||
+            cash < RecordStoreAlbumPressingCost) return;
+        if (recordStoreAlbumLedger == null)
+            recordStoreAlbumLedger = new RecordStoreAlbumLedger();
+        if (recordStoreAlbumLedger.albums == null)
+            recordStoreAlbumLedger.albums = new List<RecordStoreAlbumData>();
+        var title = string.IsNullOrWhiteSpace(recordStoreAlbumTitle)
+            ? SettingsText("还没取名", "UNTITLED")
+            : recordStoreAlbumTitle.Trim();
+        var album = new RecordStoreAlbumData
+        {
+            id = "record_" + DateTime.UtcNow.Ticks,
+            title = title,
+            songIds = recordStoreSelectedSongIds.ToArray(),
+            pressed = RecordStoreAlbumPressingCount,
+            sold = 0,
+            releaseGameDay = economyGameClock.CurrentGameDay,
+            createdDaysLeft = daysLeft,
+            lastSalesDaysLeft = daysLeft,
+            cohesion = RecordStoreAlbumCohesion(
+                recordStoreSelectedSongIds),
+            cover = CloneRecordStoreCoverRecipe(recordStoreCoverRecipe)
+        };
+        cash -= RecordStoreAlbumPressingCost;
+        recordStoreAlbumLedger.albums.Add(album);
+        PersistRecordStoreAlbumCover(album.cover);
+        recordStoreSelectedSongIds.Clear();
+        recordStoreOwnerShowingSales = false;
+        recordStoreOwnerNotice = SettingsText(
+            $"《{title}》先印二十张。\n我给你摆上去。",
+            $"TWENTY COPIES OF {title}.\nI'LL PUT THEM ON THE SHELF.");
+        recordStorePage = RecordStorePageOwner;
+        status = SettingsText($"《{title}》已送往唱片店",
+            $"{title} SENT TO THE RECORD STORE");
+        PlayReleaseSfx(releaseRevealClip, .92f, .54f);
+        SaveCareerProgress();
+        DisposeRecordStoreCoverEditor();
+    }
+
+    private static void DrawRecordStoreOverlayPanel(Rect panel, Color accent)
+    {
+        GUI.color = new Color(0f, 0f, 0f, .62f);
+        GUI.DrawTexture(new Rect(panel.x + 8f, panel.y + 10f,
+            panel.width, panel.height), Texture2D.whiteTexture);
+        GUI.color = new Color(.008f, .005f, .017f, .975f);
+        GUI.DrawTexture(panel, Texture2D.whiteTexture);
+        GUI.color = accent;
+        GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 3f),
+            Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.yMax - 3f,
+            panel.width, 3f), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, 3f, panel.height),
+            Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(panel.xMax - 3f, panel.y,
+            3f, panel.height), Texture2D.whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private string RecordStoreSelectionFeedback()
+    {
+        if (recordStoreSelectedSongIds.Count < 2)
+            return SettingsText("老板评价：\n“先把三首歌凑齐。”",
+                "OWNER: \"PICK THREE TRACKS FIRST.\"");
+        var cohesion = RecordStoreAlbumCohesion(
+            recordStoreSelectedSongIds);
+        if (cohesion >= .72f)
+            return SettingsText("老板评价：\n“这几首放一起还挺像一回事。”",
+                "OWNER: \"THESE ACTUALLY BELONG TOGETHER.\"");
+        if (cohesion >= .48f)
+            return SettingsText("老板评价：\n“还行，至少听得出是同一张。”",
+                "OWNER: \"NOT BAD. IT STILL SOUNDS LIKE ONE RECORD.\"");
+        return SettingsText("老板评价：\n“你确定这是同一张专辑？”",
+            "OWNER: \"YOU SURE THIS IS ONE ALBUM?\"");
+    }
+
+    private float RecordStoreAlbumCohesion(IReadOnlyList<string> songIds)
+    {
+        if (songIds == null || songIds.Count < 2) return 1f;
+        var difference = 0f;
+        var pairs = 0;
+        for (var left = 0; left < songIds.Count; left++)
+        for (var right = left + 1; right < songIds.Count; right++)
+        {
+            var a = FindMusicFile(songIds[left]);
+            var b = FindMusicFile(songIds[right]);
+            if (a == null || b == null) continue;
+            MusicDNASystem.EnsureAssetDNA(a);
+            MusicDNASystem.EnsureAssetDNA(b);
+            var dnaDifference =
+                Mathf.Abs(a.musicDNA.Get("energy") -
+                          b.musicDNA.Get("energy")) +
+                Mathf.Abs(a.musicDNA.Get("darkness") -
+                          b.musicDNA.Get("darkness")) +
+                Mathf.Abs(a.musicDNA.Get("aggression") -
+                          b.musicDNA.Get("aggression")) +
+                Mathf.Abs(a.musicDNA.Get("weirdness") -
+                          b.musicDNA.Get("weirdness"));
+            difference += dnaDifference / 400f;
+            pairs++;
+        }
+        return pairs == 0 ? .5f : Mathf.Clamp01(1f - difference / pairs);
+    }
+
+    private int RecordStoreSongScore(MusicFileData song)
+    {
+        if (song == null) return 0;
+        if (song.evaluationResult != null &&
+            song.evaluationResult.taskScore > 0)
+            return Mathf.Clamp(song.evaluationResult.taskScore, 0, 100);
+        return Mathf.Clamp(Mathf.RoundToInt(song.mixQuality), 0, 100);
+    }
+
+    private float RecordStoreAlbumAverageScore(IReadOnlyList<string> songIds)
+    {
+        if (songIds == null || songIds.Count == 0) return 0f;
+        var total = 0f;
+        var count = 0;
+        for (var index = 0; index < songIds.Count; index++)
+        {
+            var song = FindMusicFile(songIds[index]);
+            if (song == null) continue;
+            total += RecordStoreSongScore(song);
+            count++;
+        }
+        return count == 0 ? 0f : total / count;
+    }
+
+    private static string RecordStoreSongGenre(MusicFileData song)
+    {
+        if (song == null || song.tags == null || song.tags.Count == 0)
+            return "—";
+        var result = new List<string>();
+        for (var index = 0; index < song.tags.Count && result.Count < 2;
+             index++)
+        {
+            var tag = song.tags[index];
+            if (string.IsNullOrWhiteSpace(tag) ||
+                tag.IndexOf("master", StringComparison.OrdinalIgnoreCase) >= 0)
+                continue;
+            result.Add(tag.Replace('_', ' '));
+        }
+        return result.Count == 0 ? "—" : string.Join(" / ", result);
+    }
+
+    private string RecordStoreAlbumStyle(IReadOnlyList<string> songIds)
+    {
+        if (songIds == null || songIds.Count == 0) return "—";
+        var tags = new List<string>();
+        for (var index = 0; index < songIds.Count && tags.Count < 2; index++)
+        {
+            var genre = RecordStoreSongGenre(FindMusicFile(songIds[index]));
+            if (genre == "—") continue;
+            var pieces = genre.Split('/');
+            for (var piece = 0; piece < pieces.Length && tags.Count < 2;
+                 piece++)
+            {
+                var value = pieces[piece].Trim();
+                if (!tags.Contains(value)) tags.Add(value);
+            }
+        }
+        return tags.Count == 0 ? "—" : string.Join(" / ", tags);
+    }
+
+    private void DrawRecordStoreFixtures()
+    {
+        if (recordStoreShelfTexture == null)
+        {
+            var source = LoadBundledTexture(RecordStoreShelfResource);
+            if (source != null)
+                recordStoreShelfTexture =
+                    BuildRecordStoreFixtureCutout(source);
+        }
+        if (recordStoreCounterTexture == null)
+        {
+            var source = LoadBundledTexture(RecordStoreCounterResource);
+            if (source != null)
+            {
+                recordStoreCounterTexture = source;
+                recordStoreCounterTexture.filterMode = FilterMode.Point;
+                recordStoreCounterTexture.wrapMode = TextureWrapMode.Clamp;
+            }
+        }
+
+        GUI.color = new Color(1f, 1f, 1f, .98f);
+        if (recordStoreShelfTexture != null)
+        {
+            GUI.DrawTexture(RecordStorePlacementRect(0),
+                recordStoreShelfTexture, ScaleMode.StretchToFill, true);
+            GUI.DrawTexture(RecordStorePlacementRect(1),
+                recordStoreShelfTexture, ScaleMode.StretchToFill, true);
+        }
+        DrawRecordStoreOwnerIdle();
+        if (recordStoreCounterTexture != null)
+            GUI.DrawTexture(RecordStorePlacementRect(2),
+                recordStoreCounterTexture, ScaleMode.StretchToFill, true);
+        GUI.color = Color.white;
+    }
+
+    private void DrawRecordStoreShelfAlbums()
+    {
+        if (recordStoreAlbumLedger?.albums == null) return;
+        var visibleCount = Mathf.Min(recordStoreAlbumLedger.albums.Count,
+            RecordStoreAlbumRowCount * RecordStoreAlbumSlotsPerRow);
+        for (var index = 0; index < visibleCount; index++)
+        {
+            var album = recordStoreAlbumLedger.albums[index];
+            if (album == null) continue;
+            var cover = RecordStoreAlbumSlotRect(index);
+            GUI.color = new Color(0f, 0f, 0f, .48f);
+            GUI.DrawTexture(new Rect(cover.x + 2f, cover.y + 2f,
+                cover.width, cover.height), whiteTexture);
+            GUI.color = Color.white;
+            if (!DrawRecordStoreAlbumCover(cover, album))
+            {
+                GUI.color = new Color(.10f, .055f, .13f);
+                GUI.DrawTexture(cover, whiteTexture);
+            }
+            GUI.color = new Color(.80f, .43f, .24f, .82f);
+            DrawOutline(cover, 1f);
+            GUI.color = Color.white;
+        }
+    }
+
+    private Rect RecordStoreAlbumSlotRect(int albumIndex)
+    {
+        var row = Mathf.Clamp(albumIndex / RecordStoreAlbumSlotsPerRow,
+            0, RecordStoreAlbumRowCount - 1);
+        var column = Mathf.Abs(albumIndex) % RecordStoreAlbumSlotsPerRow;
+        var rowRect = RecordStorePlacementRect(
+            RecordStoreAlbumRowPlacementStart + row);
+        var cellWidth = rowRect.width / RecordStoreAlbumSlotsPerRow;
+        var coverSize = Mathf.Min(rowRect.height, cellWidth * .88f);
+        return new Rect(rowRect.x + column * cellWidth +
+                        (cellWidth - coverSize) * .5f,
+            rowRect.y + rowRect.height - coverSize,
+            coverSize, coverSize);
+    }
+
+    private void DrawRecordStoreAlbumRowLocators()
+    {
+        var labelStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 7,
+            fontStyle = FontStyle.Bold
+        };
+        labelStyle.normal.textColor = new Color(1f, .94f, .35f);
+        for (var row = 0; row < RecordStoreAlbumRowCount; row++)
+        {
+            var placementIndex = RecordStoreAlbumRowPlacementStart + row;
+            var rowRect = RecordStorePlacementRect(placementIndex);
+            GUI.color = new Color(1f, .80f, .12f, .78f);
+            DrawOutline(rowRect, 1f);
+            var cellWidth = rowRect.width / RecordStoreAlbumSlotsPerRow;
+            for (var column = 0;
+                 column < RecordStoreAlbumSlotsPerRow; column++)
+            {
+                var slot = new Rect(rowRect.x + column * cellWidth,
+                    rowRect.y, cellWidth, rowRect.height);
+                DrawOutline(slot, 1f);
+            }
+            GUI.color = new Color(.015f, .008f, .025f, .88f);
+            GUI.DrawTexture(new Rect(rowRect.x + 2f, rowRect.y + 2f,
+                24f, 11f), whiteTexture);
+            GUI.color = Color.white;
+            var shelf = row / 4 + 1;
+            var shelfRow = row % 4 + 1;
+            GUI.Label(new Rect(rowRect.x + 4f, rowRect.y + 1f,
+                30f, 12f), $"S{shelf}R{shelfRow}", labelStyle);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawRecordStoreOwnerIdle()
+    {
+        if (recordStoreOwnerIdleTexture == null)
+        {
+            recordStoreOwnerIdleTexture =
+                LoadBundledTexture(RecordStoreOwnerIdleResource);
+            if (recordStoreOwnerIdleTexture != null)
+            {
+                recordStoreOwnerIdleTexture.filterMode = FilterMode.Point;
+                recordStoreOwnerIdleTexture.wrapMode = TextureWrapMode.Clamp;
+            }
+        }
+        if (recordStoreOwnerIdleTexture == null) return;
+
+        var phase = Mathf.FloorToInt(Time.unscaledTime / .36f) % 10;
+        var frame = phase == 3 || phase == 4 ? 1 :
+            phase == 7 ? 2 : phase == 9 ? 3 : 0;
+        const float cellWidth = .25f;
+        var uv = new Rect(frame * cellWidth + .025f, .18f,
+            .20f, .65f);
+        GUI.color = Color.white;
+        GUI.DrawTextureWithTexCoords(RecordStorePlacementRect(3),
+            recordStoreOwnerIdleTexture, uv, true);
+    }
+
+    private static Texture2D BuildRecordStoreFixtureCutout(Texture2D source)
+    {
+        Color32[] sourcePixels;
+        try
+        {
+            sourcePixels = source.GetPixels32();
+        }
+        catch (UnityException)
+        {
+            return source;
+        }
+
+        var background = new bool[sourcePixels.Length];
+        var pending = new Queue<int>();
+        for (var x = 0; x < source.width; x++)
+        {
+            QueueRecordStoreFixtureBackgroundPixel(x, sourcePixels,
+                background, pending);
+            QueueRecordStoreFixtureBackgroundPixel(
+                (source.height - 1) * source.width + x, sourcePixels,
+                background, pending);
+        }
+        for (var y = 1; y < source.height - 1; y++)
+        {
+            QueueRecordStoreFixtureBackgroundPixel(y * source.width,
+                sourcePixels, background, pending);
+            QueueRecordStoreFixtureBackgroundPixel(
+                y * source.width + source.width - 1, sourcePixels,
+                background, pending);
+        }
+
+        while (pending.Count > 0)
+        {
+            var index = pending.Dequeue();
+            var x = index % source.width;
+            var y = index / source.width;
+            if (x > 0)
+                QueueRecordStoreFixtureBackgroundPixel(index - 1,
+                    sourcePixels, background, pending);
+            if (x < source.width - 1)
+                QueueRecordStoreFixtureBackgroundPixel(index + 1,
+                    sourcePixels, background, pending);
+            if (y > 0)
+                QueueRecordStoreFixtureBackgroundPixel(index - source.width,
+                    sourcePixels, background, pending);
+            if (y < source.height - 1)
+                QueueRecordStoreFixtureBackgroundPixel(index + source.width,
+                    sourcePixels, background, pending);
+        }
+
+        for (var index = 0; index < sourcePixels.Length; index++)
+        {
+            if (!background[index]) continue;
+            var pixel = sourcePixels[index];
+            pixel.a = 0;
+            sourcePixels[index] = pixel;
+        }
+
+        var result = new Texture2D(source.width, source.height,
+            TextureFormat.RGBA32, false)
+        {
+            name = "Record Store Fixture Cutout",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        result.SetPixels32(sourcePixels);
+        result.Apply(false, false);
+        return result;
+    }
+
+    private static void QueueRecordStoreFixtureBackgroundPixel(int index,
+        Color32[] pixels, bool[] background, Queue<int> pending)
+    {
+        if (index < 0 || index >= pixels.Length || background[index] ||
+            !IsRecordStoreFixtureBackground(pixels[index]))
+            return;
+        background[index] = true;
+        pending.Enqueue(index);
+    }
+
+    private static bool IsRecordStoreFixtureBackground(Color32 pixel)
+    {
+        if (pixel.a == 0) return true;
+        var high = Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b));
+        var low = Mathf.Min(pixel.r, Mathf.Min(pixel.g, pixel.b));
+        return high >= 160f && high - low <= 30f;
+    }
+
+    private void EnsureRecordStorePlacementLoaded()
+    {
+        if (recordStorePlacement != null) return;
+        recordStorePlacement = new RecordStorePlacementSaveData();
+        var json = PlayerPrefs.GetString(RecordStorePlacementSaveKey, "");
+        if (string.IsNullOrEmpty(json))
+        {
+            PlayerPrefs.SetInt(RecordStoreOwnerThirdScaleMigrationKey, 1);
+            PlayerPrefs.Save();
+            return;
+        }
+        try
+        {
+            var loaded = JsonUtility.FromJson<RecordStorePlacementSaveData>(
+                json);
+            if (loaded != null)
+            {
+                recordStorePlacement = loaded;
+                if (recordStorePlacement.counterScale <= 0f)
+                {
+                    var defaults = new RecordStorePlacementSaveData();
+                    recordStorePlacement.counterX = defaults.counterX;
+                    recordStorePlacement.counterY = defaults.counterY;
+                    recordStorePlacement.counterScale =
+                        defaults.counterScale;
+                }
+                var albumRowsMigrated =
+                    EnsureRecordStoreAlbumRowPlacementData(
+                        recordStorePlacement);
+                var ownerPlacementMigrated = false;
+                if (recordStorePlacement.ownerScale <= 0f)
+                {
+                    var defaults = new RecordStorePlacementSaveData();
+                    recordStorePlacement.ownerX = defaults.ownerX;
+                    recordStorePlacement.ownerY = defaults.ownerY;
+                    recordStorePlacement.ownerScale = defaults.ownerScale;
+                    recordStorePlacement.ownerHalfSizeApplied = true;
+                    recordStorePlacement.ownerThirdSizeApplied = true;
+                    ownerPlacementMigrated = true;
+                }
+                else
+                {
+                    if (!recordStorePlacement.ownerHalfSizeApplied)
+                    {
+                        var oldHeight = RecordStoreIdleOwnerHeight *
+                                        recordStorePlacement.ownerScale;
+                        recordStorePlacement.ownerY += oldHeight * .5f;
+                        recordStorePlacement.ownerScale *= .5f;
+                        recordStorePlacement.ownerHalfSizeApplied = true;
+                        ownerPlacementMigrated = true;
+                    }
+                    if (!recordStorePlacement.ownerThirdSizeApplied)
+                    {
+                        // Move from one-half to one-third of the original
+                        // size, keeping the bottom edge in the same place.
+                        var oldHeight = RecordStoreIdleOwnerHeight *
+                                        recordStorePlacement.ownerScale;
+                        recordStorePlacement.ownerScale *= 2f / 3f;
+                        var newHeight = RecordStoreIdleOwnerHeight *
+                                        recordStorePlacement.ownerScale;
+                        recordStorePlacement.ownerY += oldHeight - newHeight;
+                        recordStorePlacement.ownerThirdSizeApplied = true;
+                        ownerPlacementMigrated = true;
+                    }
+                }
+                if (PlayerPrefs.GetInt(
+                        RecordStoreOwnerThirdScaleMigrationKey, 0) == 0)
+                {
+                    // The previous bool field used for this migration could
+                    // be initialized to true by JsonUtility even when the old
+                    // JSON did not contain it. Use an independent revision
+                    // key and force the requested one-third scale exactly.
+                    var oldHeight = RecordStoreIdleOwnerHeight *
+                                    recordStorePlacement.ownerScale;
+                    recordStorePlacement.ownerScale = 1f / 3f;
+                    var newHeight = RecordStoreIdleOwnerHeight *
+                                    recordStorePlacement.ownerScale;
+                    recordStorePlacement.ownerY += oldHeight - newHeight;
+                    recordStorePlacement.ownerHalfSizeApplied = true;
+                    recordStorePlacement.ownerThirdSizeApplied = true;
+                    PlayerPrefs.SetInt(
+                        RecordStoreOwnerThirdScaleMigrationKey, 1);
+                    ownerPlacementMigrated = true;
+                }
+                if (ownerPlacementMigrated || albumRowsMigrated)
+                {
+                    PlayerPrefs.SetString(RecordStorePlacementSaveKey,
+                        JsonUtility.ToJson(recordStorePlacement));
+                    PlayerPrefs.Save();
+                }
+            }
+        }
+        catch (ArgumentException)
+        {
+            recordStorePlacement = new RecordStorePlacementSaveData();
+            PlayerPrefs.SetInt(RecordStoreOwnerThirdScaleMigrationKey, 1);
+            PlayerPrefs.Save();
+        }
+    }
+
+    private static bool EnsureRecordStoreAlbumRowPlacementData(
+        RecordStorePlacementSaveData placement)
+    {
+        if (placement == null) return false;
+        var defaults = new RecordStorePlacementSaveData();
+        var changed = false;
+        if (placement.albumRowX == null ||
+            placement.albumRowX.Length != RecordStoreAlbumRowCount)
+        {
+            placement.albumRowX = (float[])defaults.albumRowX.Clone();
+            changed = true;
+        }
+        if (placement.albumRowY == null ||
+            placement.albumRowY.Length != RecordStoreAlbumRowCount)
+        {
+            placement.albumRowY = (float[])defaults.albumRowY.Clone();
+            changed = true;
+        }
+        if (placement.albumRowScale == null ||
+            placement.albumRowScale.Length != RecordStoreAlbumRowCount)
+        {
+            placement.albumRowScale =
+                (float[])defaults.albumRowScale.Clone();
+            changed = true;
+        }
+        for (var row = 0; row < RecordStoreAlbumRowCount; row++)
+        {
+            if (placement.albumRowScale[row] > 0f) continue;
+            placement.albumRowScale[row] = defaults.albumRowScale[row];
+            changed = true;
+        }
+        return changed;
+    }
+
+    private void SaveRecordStorePlacements()
+    {
+        EnsureRecordStorePlacementLoaded();
+        PlayerPrefs.SetString(RecordStorePlacementSaveKey,
+            JsonUtility.ToJson(recordStorePlacement));
+        PlayerPrefs.Save();
+    }
+
+    private Rect RecordStorePlacementRect(int index)
+    {
+        EnsureRecordStorePlacementLoaded();
+        var position = RecordStorePlacementPosition(index);
+        var scale = Mathf.Max(.1f, RecordStorePlacementScale(index));
+        var albumRow = index >= RecordStoreAlbumRowPlacementStart;
+        var width = albumRow ? RecordStoreAlbumRowWidth :
+            index == 2 ? RecordStoreCounterWidth :
+            index == 3 ? RecordStoreIdleOwnerWidth :
+            RecordStoreShelfWidth;
+        var height = albumRow ? RecordStoreAlbumRowHeight :
+            index == 2 ? RecordStoreCounterHeight :
+            index == 3 ? RecordStoreIdleOwnerHeight :
+            RecordStoreShelfHeight;
+        return new Rect(position.x, position.y, width * scale,
+            height * scale);
+    }
+
+    private Vector2 RecordStorePlacementPosition(int index)
+    {
+        EnsureRecordStorePlacementLoaded();
+        if (index == 0)
+            return new Vector2(recordStorePlacement.leftX,
+                recordStorePlacement.leftY);
+        if (index == 1)
+            return new Vector2(recordStorePlacement.rightX,
+                recordStorePlacement.rightY);
+        if (index == 2)
+            return new Vector2(recordStorePlacement.counterX,
+                recordStorePlacement.counterY);
+        if (index == 3)
+            return new Vector2(recordStorePlacement.ownerX,
+                recordStorePlacement.ownerY);
+        var row = Mathf.Clamp(index - RecordStoreAlbumRowPlacementStart,
+            0, RecordStoreAlbumRowCount - 1);
+        return new Vector2(recordStorePlacement.albumRowX[row],
+            recordStorePlacement.albumRowY[row]);
+    }
+
+    private float RecordStorePlacementScale(int index)
+    {
+        EnsureRecordStorePlacementLoaded();
+        if (index == 0) return recordStorePlacement.leftScale;
+        if (index == 1) return recordStorePlacement.rightScale;
+        if (index == 2) return recordStorePlacement.counterScale;
+        if (index == 3) return recordStorePlacement.ownerScale;
+        var row = Mathf.Clamp(index - RecordStoreAlbumRowPlacementStart,
+            0, RecordStoreAlbumRowCount - 1);
+        return recordStorePlacement.albumRowScale[row];
+    }
+
+    private void ApplyRecordStorePlacement(int index, Vector2 position,
+        float scale)
+    {
+        EnsureRecordStorePlacementLoaded();
+        scale = Mathf.Clamp(scale, .1f, 3f);
+        if (index == 0)
+        {
+            recordStorePlacement.leftX = Mathf.Round(position.x);
+            recordStorePlacement.leftY = Mathf.Round(position.y);
+            recordStorePlacement.leftScale = scale;
+        }
+        else if (index == 1)
+        {
+            recordStorePlacement.rightX = Mathf.Round(position.x);
+            recordStorePlacement.rightY = Mathf.Round(position.y);
+            recordStorePlacement.rightScale = scale;
+        }
+        else if (index == 2)
+        {
+            recordStorePlacement.counterX = Mathf.Round(position.x);
+            recordStorePlacement.counterY = Mathf.Round(position.y);
+            recordStorePlacement.counterScale = scale;
+        }
+        else if (index == 3)
+        {
+            recordStorePlacement.ownerX = Mathf.Round(position.x);
+            recordStorePlacement.ownerY = Mathf.Round(position.y);
+            recordStorePlacement.ownerScale = scale;
+        }
+        else
+        {
+            var row = Mathf.Clamp(index - RecordStoreAlbumRowPlacementStart,
+                0, RecordStoreAlbumRowCount - 1);
+            recordStorePlacement.albumRowX[row] = Mathf.Round(position.x);
+            recordStorePlacement.albumRowY[row] = Mathf.Round(position.y);
+            recordStorePlacement.albumRowScale[row] = scale;
+        }
+    }
+
+    private void ResetRecordStorePlacement(int index)
+    {
+        var defaults = new RecordStorePlacementSaveData();
+        Vector2 position;
+        float scale;
+        if (index == 0)
+        {
+            position = new Vector2(defaults.leftX, defaults.leftY);
+            scale = defaults.leftScale;
+        }
+        else if (index == 1)
+        {
+            position = new Vector2(defaults.rightX, defaults.rightY);
+            scale = defaults.rightScale;
+        }
+        else if (index == 2)
+        {
+            position = new Vector2(defaults.counterX, defaults.counterY);
+            scale = defaults.counterScale;
+        }
+        else if (index == 3)
+        {
+            position = new Vector2(defaults.ownerX, defaults.ownerY);
+            scale = defaults.ownerScale;
+        }
+        else
+        {
+            var row = Mathf.Clamp(index - RecordStoreAlbumRowPlacementStart,
+                0, RecordStoreAlbumRowCount - 1);
+            position = new Vector2(defaults.albumRowX[row],
+                defaults.albumRowY[row]);
+            scale = defaults.albumRowScale[row];
+        }
+        ApplyRecordStorePlacement(index, position, scale);
+    }
+
+    private void PushRecordStorePlacementUndo(
+        RecordStorePlacementSaveData snapshot)
+    {
+        if (snapshot == null) return;
+        recordStorePlacementUndo.Push(snapshot.Clone());
+        if (recordStorePlacementUndo.Count <= 100) return;
+        var entries = recordStorePlacementUndo.ToArray();
+        recordStorePlacementUndo.Clear();
+        for (var index = Mathf.Min(99, entries.Length - 1);
+             index >= 0; index--)
+            recordStorePlacementUndo.Push(entries[index]);
+    }
+
+    private void HandleRecordStorePlacementEditInput()
+    {
+        var current = Event.current;
+        if (current == null) return;
+        if (current.type == EventType.KeyDown &&
+            current.keyCode == KeyCode.F8)
+        {
+            SetRecordStorePlacementEditMode(!recordStorePlacementEditMode);
+            current.Use();
+            return;
+        }
+        if (!recordStorePlacementEditMode) return;
+
+        if (current.type == EventType.MouseDown && current.button == 0)
+        {
+            var panel = RecordStorePlacementEditPanelRect();
+            if (panel.Contains(current.mousePosition))
+            {
+                if (RecordStorePlacementEditExitRect(panel).Contains(
+                        current.mousePosition))
+                    SetRecordStorePlacementEditMode(false);
+                current.Use();
+                return;
+            }
+
+            recordStorePlacementSelected = -1;
+            var hitOrder = new[]
+            {
+                11, 10, 9, 8, 7, 6, 5, 4,
+                2, 3, 1, 0
+            };
+            for (var orderIndex = 0;
+                 orderIndex < RecordStorePlacementItemCount; orderIndex++)
+            {
+                var index = hitOrder[orderIndex];
+                if (!RecordStorePlacementRect(index).Contains(
+                        current.mousePosition)) continue;
+                recordStorePlacementSelected = index;
+                break;
+            }
+            recordStorePlacementDragging =
+                recordStorePlacementSelected >= 0;
+            recordStorePlacementDragChanged = false;
+            if (recordStorePlacementDragging)
+            {
+                recordStorePlacementDragStartPointer =
+                    current.mousePosition;
+                recordStorePlacementDragStartPosition =
+                    RecordStorePlacementPosition(
+                        recordStorePlacementSelected);
+                recordStorePlacementDragSnapshot =
+                    recordStorePlacement.Clone();
+            }
+            current.Use();
+            return;
+        }
+
+        if (current.type == EventType.MouseDrag && current.button == 0 &&
+            recordStorePlacementDragging)
+        {
+            if (!recordStorePlacementDragChanged)
+            {
+                PushRecordStorePlacementUndo(
+                    recordStorePlacementDragSnapshot);
+                recordStorePlacementDragChanged = true;
+            }
+            var position = recordStorePlacementDragStartPosition +
+                           current.mousePosition -
+                           recordStorePlacementDragStartPointer;
+            ApplyRecordStorePlacement(recordStorePlacementSelected,
+                position,
+                RecordStorePlacementScale(recordStorePlacementSelected));
+            current.Use();
+            return;
+        }
+
+        if (current.type == EventType.MouseUp && current.button == 0)
+        {
+            if (recordStorePlacementDragChanged)
+                SaveRecordStorePlacements();
+            recordStorePlacementDragging = false;
+            recordStorePlacementDragChanged = false;
+            recordStorePlacementDragSnapshot = null;
+            current.Use();
+            return;
+        }
+
+        if (current.type != EventType.KeyDown) return;
+        var saveModifier = current.control || current.command;
+        if (saveModifier && current.keyCode == KeyCode.S)
+        {
+            SaveRecordStorePlacements();
+            SetRecordStorePlacementMessage("ALL PLACEMENTS SAVED", 1.8f);
+            current.Use();
+            return;
+        }
+        if (saveModifier && current.keyCode == KeyCode.Z)
+        {
+            if (recordStorePlacementUndo.Count > 0)
+            {
+                recordStorePlacement = recordStorePlacementUndo.Pop();
+                SaveRecordStorePlacements();
+                SetRecordStorePlacementMessage("UNDO", 1.2f);
+            }
+            current.Use();
+            return;
+        }
+        if (recordStorePlacementSelected < 0) return;
+
+        var selected = recordStorePlacementSelected;
+        var positionValue = RecordStorePlacementPosition(selected);
+        var scaleValue = RecordStorePlacementScale(selected);
+        var changed = false;
+        var step = current.shift ? 5f : 1f;
+        switch (current.keyCode)
+        {
+            case KeyCode.LeftArrow:
+                positionValue.x -= step; changed = true; break;
+            case KeyCode.RightArrow:
+                positionValue.x += step; changed = true; break;
+            case KeyCode.UpArrow:
+                positionValue.y -= step; changed = true; break;
+            case KeyCode.DownArrow:
+                positionValue.y += step; changed = true; break;
+            case KeyCode.LeftBracket:
+                scaleValue -= .02f; changed = true; break;
+            case KeyCode.RightBracket:
+                scaleValue += .02f; changed = true; break;
+            case KeyCode.R:
+                PushRecordStorePlacementUndo(recordStorePlacement);
+                ResetRecordStorePlacement(selected);
+                SaveRecordStorePlacements();
+                SetRecordStorePlacementMessage("SELECTED RESET", 1.2f);
+                current.Use();
+                return;
+        }
+        if (!changed && current.character == '[')
+        {
+            scaleValue -= .02f;
+            changed = true;
+        }
+        else if (!changed && current.character == ']')
+        {
+            scaleValue += .02f;
+            changed = true;
+        }
+        if (!changed) return;
+        PushRecordStorePlacementUndo(recordStorePlacement);
+        ApplyRecordStorePlacement(selected, positionValue,
+            Mathf.Round(Mathf.Clamp(scaleValue, .1f, 3f) * 100f) / 100f);
+        SaveRecordStorePlacements();
+        current.Use();
+    }
+
+    private void SetRecordStorePlacementEditMode(bool enabled)
+    {
+        if (recordStorePlacementEditMode == enabled) return;
+        recordStorePlacementEditMode = enabled;
+        recordStorePlacementDragging = false;
+        recordStorePlacementDragChanged = false;
+        recordStorePlacementDragSnapshot = null;
+        if (enabled)
+        {
+            recordStorePlacementSelected = -1;
+            SetRecordStorePlacementMessage("PLACEMENT EDIT MODE", 1.8f);
+        }
+        else
+        {
+            SaveRecordStorePlacements();
+            recordStorePlacementSelected = -1;
+            SetRecordStorePlacementMessage("PLACEMENT LOCKED", 1.8f);
+        }
+    }
+
+    private void SetRecordStorePlacementMessage(string message,
+        float duration)
+    {
+        recordStorePlacementEditMessage = message;
+        recordStorePlacementEditMessageUntil =
+            Time.unscaledTime + duration;
+    }
+
+    private void DrawRecordStorePlacementEditLauncher()
+    {
+#if UNITY_EDITOR
+        if (recordStorePlacementEditMode) return;
+        var rect = new Rect(900f, 14f, 170f, 32f);
+        var style = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 9,
+            fontStyle = FontStyle.Bold
+        };
+        style.normal.textColor = new Color(1f, .82f, .24f);
+        GUI.color = new Color(.008f, .009f, .018f, .9f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(1f, .72f, .12f, .8f);
+        DrawOutline(rect, 1f);
+        GUI.color = Color.white;
+        if (GUI.Button(rect, "PLACEMENT EDIT · F8", style))
+            SetRecordStorePlacementEditMode(true);
+#endif
+    }
+
+    private void DrawRecordStorePlacementSelection()
+    {
+        if (recordStorePlacementSelected < 0) return;
+        var rect = RecordStorePlacementRect(recordStorePlacementSelected);
+        GUI.color = new Color(1f, .88f, .14f, 1f);
+        DrawOutline(new Rect(rect.x - 3f, rect.y - 3f,
+            rect.width + 6f, rect.height + 6f), 3f);
+        GUI.color = Color.white;
+    }
+
+    private void DrawRecordStorePlacementEditPanel()
+    {
+        var panel = RecordStorePlacementEditPanelRect();
+        GUI.color = new Color(.008f, .009f, .018f, .94f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(1f, .78f, .12f, .96f);
+        DrawOutline(panel, 2f);
+
+        var title = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            fontStyle = FontStyle.Bold
+        };
+        title.normal.textColor = new Color(1f, .88f, .28f);
+        GUI.Label(new Rect(panel.x + 12f, panel.y + 8f,
+            panel.width - 76f, 22f), "RECORD STORE PLACEMENT · F8",
+            title);
+
+        var exitStyle = new GUIStyle(title)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 8
+        };
+        var exit = RecordStorePlacementEditExitRect(panel);
+        GUI.color = new Color(.18f, .07f, .08f, .95f);
+        GUI.DrawTexture(exit, whiteTexture);
+        GUI.color = new Color(1f, .45f, .25f, .9f);
+        DrawOutline(exit, 1f);
+        GUI.color = Color.white;
+        if (GUI.Button(exit, "EXIT", exitStyle))
+            SetRecordStorePlacementEditMode(false);
+
+        var body = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 10,
+            wordWrap = false,
+            richText = false
+        };
+        body.normal.textColor = new Color(.86f, .88f, .96f);
+        var selected = recordStorePlacementSelected;
+        var selectedName = selected == 2 ? "COUNTER" :
+            selected == 3 ? "OWNER" :
+            selected >= RecordStoreAlbumRowPlacementStart
+                ? string.Format("SHELF {0} · ALBUM ROW {1}",
+                    (selected - RecordStoreAlbumRowPlacementStart) / 4 + 1,
+                    (selected - RecordStoreAlbumRowPlacementStart) % 4 + 1)
+                : "SHELF " + (selected + 1);
+        var details = selected >= 0
+            ? string.Format("Selected: {0}\nX: {1:0}\nY: {2:0}\nScale: {3:0.00}",
+                selectedName, RecordStorePlacementPosition(selected).x,
+                RecordStorePlacementPosition(selected).y,
+                RecordStorePlacementScale(selected))
+            : "Selected: NONE\nX: --\nY: --\nScale: --";
+        GUI.Label(new Rect(panel.x + 12f, panel.y + 34f,
+            panel.width - 24f, 76f), details, body);
+
+        var help = new GUIStyle(body) { fontSize = 8 };
+        help.normal.textColor = new Color(.56f, .62f, .76f);
+        GUI.Label(new Rect(panel.x + 12f, panel.y + 112f,
+            panel.width - 24f, 48f),
+            "DRAG · ARROWS 1PX · SHIFT 5PX\n[ ] SCALE · R RESET\nCTRL/CMD+S SAVE · CTRL/CMD+Z UNDO", help);
+        if (!string.IsNullOrEmpty(recordStorePlacementEditMessage) &&
+            Time.unscaledTime < recordStorePlacementEditMessageUntil)
+        {
+            GUI.color = new Color(.58f, 1f, .15f);
+            GUI.Label(new Rect(panel.x + 12f, panel.yMax - 22f,
+                panel.width - 24f, 18f), recordStorePlacementEditMessage,
+                help);
+        }
+        GUI.color = Color.white;
+    }
+
+    private static Rect RecordStorePlacementEditPanelRect()
+    {
+        return new Rect(908f, 78f, 254f, 188f);
+    }
+
+    private static Rect RecordStorePlacementEditExitRect(Rect panel)
+    {
+        return new Rect(panel.xMax - 58f, panel.y + 7f, 48f, 22f);
+    }
+}

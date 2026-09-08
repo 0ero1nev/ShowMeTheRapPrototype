@@ -25,6 +25,8 @@ internal static class DemoPreferences
         "show_me_the_rap.dream_ambition_choice";
     private const string DreamStyleGuideDismissedKey =
         "show_me_the_rap.dream_style_guide_dismissed";
+    private const string HeartbreakVoiceFxGuideDismissedKey =
+        "show_me_the_rap.heartbreak_voice_fx_guide_dismissed";
 
     public static float LoadMasterVolume(float fallback)
     {
@@ -88,6 +90,11 @@ internal static class DemoPreferences
         return PlayerPrefs.GetInt(DreamStyleGuideDismissedKey, 0) == 1;
     }
 
+    public static bool LoadHeartbreakVoiceFxGuideDismissed()
+    {
+        return PlayerPrefs.GetInt(HeartbreakVoiceFxGuideDismissedKey, 0) == 1;
+    }
+
     public static void SetMasterVolume(float volume)
     {
         PlayerPrefs.SetFloat(MasterVolumeKey, Mathf.Clamp01(volume));
@@ -136,6 +143,12 @@ internal static class DemoPreferences
         PlayerPrefs.Save();
     }
 
+    public static void MarkHeartbreakVoiceFxGuideDismissed()
+    {
+        PlayerPrefs.SetInt(HeartbreakVoiceFxGuideDismissedKey, 1);
+        PlayerPrefs.Save();
+    }
+
     public static void ResetTutorialProgress()
     {
         PlayerPrefs.DeleteKey(TutorialCompleteKey);
@@ -147,6 +160,7 @@ internal static class DemoPreferences
         PlayerPrefs.DeleteKey(TutorialCompleteKey);
         PlayerPrefs.DeleteKey(DreamAmbitionChoiceKey);
         PlayerPrefs.DeleteKey(DreamStyleGuideDismissedKey);
+        PlayerPrefs.DeleteKey(HeartbreakVoiceFxGuideDismissedKey);
         PlayerPrefs.DeleteKey(BossMemoryKey);
         PlayerPrefs.DeleteKey(BeatBossMemoryKey);
         PlayerPrefs.Save();

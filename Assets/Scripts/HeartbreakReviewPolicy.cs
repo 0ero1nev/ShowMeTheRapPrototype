@@ -17,10 +17,14 @@ public readonly struct HeartbreakReviewSignals
     public readonly float chaos;
     public readonly float weirdness;
     public readonly bool hasMoodEvidence;
+    public readonly bool vocalDistortionApplied;
+    public readonly float vocalTexture;
+    public readonly float vocalClarity;
 
     public HeartbreakReviewSignals(int qualityScore, float taskRelevance,
         float darkness, float energy, float chaos, float weirdness,
-        bool hasMoodEvidence)
+        bool hasMoodEvidence, bool vocalDistortionApplied = true,
+        float vocalTexture = 58f, float vocalClarity = 1f)
     {
         this.qualityScore = qualityScore;
         this.taskRelevance = taskRelevance;
@@ -29,17 +33,31 @@ public readonly struct HeartbreakReviewSignals
         this.chaos = chaos;
         this.weirdness = weirdness;
         this.hasMoodEvidence = hasMoodEvidence;
+        this.vocalDistortionApplied = vocalDistortionApplied;
+        this.vocalTexture = vocalTexture;
+        this.vocalClarity = vocalClarity;
     }
 }
 
 public static class HeartbreakReviewPolicy
 {
+    public static int Reward(HeartbreakReviewTier tier)
+    {
+        switch (tier)
+        {
+            case HeartbreakReviewTier.Heartbroken: return 400;
+            case HeartbreakReviewTier.Okay: return 200;
+            default: return 0;
+        }
+    }
+
     public static HeartbreakReviewTier Evaluate(
         HeartbreakReviewSignals signals)
     {
         // Weird describes the listener's inability to map the production back
         // onto his own breakup. It is not the low end of the quality ladder.
-        if (signals.weirdness >= 68f || signals.chaos >= 75f)
+        if (signals.weirdness >= 68f || signals.chaos >= 75f ||
+            signals.vocalTexture > 85f || signals.vocalClarity < .55f)
             return HeartbreakReviewTier.Weird;
 
         if (signals.hasMoodEvidence && signals.darkness <= 45f &&
@@ -49,6 +67,9 @@ public static class HeartbreakReviewPolicy
         var emotionallySpecific = signals.taskRelevance < 0f ||
                                   signals.taskRelevance >= 72f;
         if (signals.qualityScore >= 80 && emotionallySpecific &&
+            signals.vocalDistortionApplied &&
+            signals.vocalTexture >= 45f && signals.vocalTexture <= 70f &&
+            signals.vocalClarity >= .72f &&
             (!signals.hasMoodEvidence || signals.darkness >= 55f))
             return HeartbreakReviewTier.Heartbroken;
         return HeartbreakReviewTier.Okay;

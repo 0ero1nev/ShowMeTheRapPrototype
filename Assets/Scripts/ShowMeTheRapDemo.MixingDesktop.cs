@@ -16,6 +16,7 @@ public sealed partial class ShowMeTheRapDemo
     private readonly float[] mixDesktopWaveSamples = new float[256];
     private GUIStyle mixDesktopTextStyle;
     private GUIStyle mixDesktopSmallStyle;
+    private GUIStyle mixDesktopControlHintStyle;
     private GUIStyle mixDesktopHeadingStyle;
     private GUIStyle mixDesktopWhiteStyle;
     private static readonly Color MixDesktopInk = new Color(.145f, .09f, .19f);
@@ -71,6 +72,29 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect MixDesktopTrashRect()
     {
         return MixDesktopRect(29, 675, 143, 109);
+    }
+
+    private static Rect MixDesktopVoiceChangerPanelRect()
+    {
+        return MixDesktopRect(590f, 591f, 383f, 118f);
+    }
+
+    private static Rect MixDesktopVoiceControlRect(int index)
+    {
+        return MixDesktopRect(604f, 625f + Mathf.Clamp(index, 0, 2) * 25f,
+            352f, 21f);
+    }
+
+    private static Rect MixDesktopStartMixingButtonRect()
+    {
+        return MixDesktopRect(785f, 716f, 188f, 42f);
+    }
+
+    private static Rect MixDesktopControlPanelRect()
+    {
+        // Keep the action button inside the panel after the voice controls
+        // push it below the expanded voice-effects section.
+        return MixDesktopRect(236f, 582f, 760f, 182f);
     }
 
     private static Rect MixDesktopInsertEffectDropRect()
@@ -130,8 +154,16 @@ public sealed partial class ShowMeTheRapDemo
                 { fontSize = 14, fontStyle = FontStyle.Bold };
             mixDesktopWhiteStyle = new GUIStyle(mixDesktopTextStyle);
         }
+        // A live Unity domain can retain the older desktop styles while this
+        // newly added style is still null after a hot reload.
+        if (mixDesktopControlHintStyle == null)
+            mixDesktopControlHintStyle = new GUIStyle(mixDesktopSmallStyle)
+            {
+                fontSize = 9, alignment = TextAnchor.MiddleCenter
+            };
         mixDesktopTextStyle.normal.textColor = MixDesktopInk;
         mixDesktopSmallStyle.normal.textColor = new Color(.31f, .25f, .37f);
+        mixDesktopControlHintStyle.normal.textColor = new Color(.31f, .25f, .37f);
         mixDesktopHeadingStyle.normal.textColor = MixDesktopInk;
         mixDesktopWhiteStyle.normal.textColor = new Color(.96f, .92f, 1f);
         var paths = new[]
@@ -253,9 +285,9 @@ public sealed partial class ShowMeTheRapDemo
         MixDesktopPanel(MixDesktopRect(236, 170, 720, 392), MixDesktopPaper, MixDesktopEdge);
         MixDesktopPanel(MixDesktopSlotsPanelRect(),
             new Color(.735f, .69f, .80f), MixDesktopEdge);
-        MixDesktopPanel(MixDesktopRect(236, 582, 760, 166),
+        MixDesktopPanel(MixDesktopControlPanelRect(),
             new Color(.815f, .75f, .835f), beatRose);
-        MixDesktopPanel(MixDesktopRect(1016, 582, 540, 166),
+        MixDesktopPanel(MixDesktopRect(1016, 582, 540, 182),
             new Color(.17f, .105f, .23f), acid);
         MixDesktopPanel(MixDesktopRect(0, 842, 1600, 58),
             new Color(.67f, .61f, .755f), new Color(.92f, .87f, .98f));
@@ -921,7 +953,7 @@ public sealed partial class ShowMeTheRapDemo
         if (voiceChangerUnlocked)
             DrawMixDesktopVoiceChanger(canEdit);
         var ready = canEdit && MixAlchemyInputsMeetCurrentMinimum(inputs, null);
-        if (MixDesktopButton(MixDesktopRect(785, 699, 188, 42),
+        if (MixDesktopButton(MixDesktopStartMixingButtonRect(),
                 mixAlchemyRendering ? SettingsText("正在混音…", "MIXING…") :
                 SettingsText("开始混音", "START MIXING"), ready,
                 ready ? acid : new Color(.60f, .53f, .67f)))
@@ -930,71 +962,74 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawMixDesktopVoiceChanger(bool canEdit)
     {
-        var panel = MixDesktopRect(590, 591, 383, 94);
+        var panel = MixDesktopVoiceChangerPanelRect();
         MixDesktopPanel(panel, new Color(.82f, .785f, .875f),
             hyperVocalEnabled ? acid : new Color(.48f, .38f, .56f));
         MixDesktopLabel(MixDesktopRect(604, 596, 210, 25),
-            SettingsText("声音变化", "VOICE MOD"), mixDesktopHeadingStyle);
-        if (MixDesktopButton(MixDesktopRect(882, 596, 74, 25),
-                hyperVocalEnabled ? SettingsText("开启", "ON") :
-                SettingsText("关闭", "OFF"), canEdit,
-                hyperVocalEnabled ? acid : new Color(.60f, .53f, .67f)))
+            SettingsText("人声效果", "VOICE FX"), mixDesktopHeadingStyle,
+            SettingsText("下面三个滑杆只改变人声，不会改变 Beat。",
+                "THE THREE SLIDERS BELOW CHANGE VOCALS, NOT THE BEAT."));
+        var switchTooltip = SettingsText(
+            "人声效果总开关：关掉后，下面三种效果都不会加入最终混音。",
+            "VOCAL FX MASTER SWITCH: WHEN OFF, NONE OF THE THREE EFFECTS ARE ADDED TO THE FINAL MIX.");
+        if (MixDesktopButton(MixDesktopRect(872, 596, 84, 25),
+                hyperVocalEnabled ? SettingsText("效果：开", "FX: ON") :
+                SettingsText("效果：关", "FX: OFF"), canEdit,
+                hyperVocalEnabled ? acid : new Color(.60f, .53f, .67f),
+                switchTooltip))
         {
             hyperVocalEnabled = !hyperVocalEnabled;
             mixAlchemyResult = null;
             PlayAlchemyClick(hyperVocalEnabled ? 1.12f : .92f);
         }
 
-        const float controlY = 626f;
-        DrawMixDesktopHyperControl("修音", "AUTO", 604f, controlY,
-            ref hyperVocalTune, canEdit);
-        DrawMixDesktopSignedHyperControl("音高", "PITCH", 674f, controlY,
-            ref hyperVocalPitchSemitones, canEdit,
-            HyperVocalEffect.MinimumPitchSemitones,
-            HyperVocalEffect.MaximumPitchSemitones);
-        DrawMixDesktopSignedHyperControl("音色", "FORM", 744f, controlY,
-            ref hyperVocalFormantSemitones, canEdit,
-            HyperVocalEffect.MinimumFormantSemitones,
-            HyperVocalEffect.MaximumFormantSemitones);
-        DrawMixDesktopHyperControl("破音", "DRIVE", 814f, controlY,
-            ref hyperVocalCrush, canEdit);
-        DrawMixDesktopHyperControl("加宽", "WIDE", 884f, controlY,
-            ref hyperVocalWidth, canEdit);
+        DrawMixDesktopMacroControl(0, "修音", "CORRECT", "自然", "NATURAL",
+            "修", "TUNED", SettingsText(
+                "同时控制音准修正强度与速度：左边保留原唱，右边更准、更有 AutoTune 吸附感。",
+                "CONTROLS BOTH PITCH-CORRECTION STRENGTH AND SPEED: NATURAL ON THE LEFT, TIGHTER AUTOTUNE ON THE RIGHT."),
+            ref hyperVocalCorrectionMacro, canEdit);
+        DrawMixDesktopMacroControl(1, "质感", "TEXTURE", "干净", "CLEAN",
+            "破碎", "BROKEN", SettingsText(
+                "同时控制饱和、压缩、暗色调和跟随人声的沙感：右边更粗糙、更破碎。",
+                "CONTROLS SATURATION, COMPRESSION, DARK TONE AND VOCAL-FOLLOWING GRIT: ROUGHER AND MORE BROKEN TO THE RIGHT."),
+            ref hyperVocalTextureMacro, canEdit);
+        DrawMixDesktopMacroControl(2, "空间", "SPACE", "集中", "CENTER",
+            "宽", "WIDE", SettingsText(
+                "中心主唱保持清楚，只把延迟和轻微变调的影子铺到左右两侧。",
+                "KEEPS THE DRY LEAD CLEAR IN THE CENTER AND SPREADS QUIET DELAYED, SLIGHTLY DETUNED SHADOWS TO THE SIDES."),
+            ref hyperVocalSpaceMacro, canEdit);
     }
 
-    private void DrawMixDesktopHyperControl(string chineseLabel,
-        string englishLabel, float x, float y, ref float value, bool canEdit)
+    private void DrawMixDesktopMacroControl(int index, string chineseLabel,
+        string englishLabel, string chineseLow, string englishLow,
+        string chineseHigh, string englishHigh, string tooltip,
+        ref float value, bool canEdit)
     {
-        MixDesktopLabel(MixDesktopRect(x, y, 54, 15),
-            SettingsText(chineseLabel, englishLabel),
-            mixDesktopSmallStyle);
+        var row = MixDesktopVoiceControlRect(index);
+        var oldAlignment = mixDesktopSmallStyle.alignment;
+        mixDesktopSmallStyle.alignment = TextAnchor.MiddleCenter;
+        MixDesktopLabel(new Rect(row.x, row.y, MixDesktopRect(0, 0, 43, 0).width,
+            row.height), SettingsText(chineseLabel, englishLabel),
+            mixDesktopSmallStyle, tooltip);
+        var low = MixDesktopRect(648f, 625f + index * 25f, 39f, 21f);
+        MixDesktopLabel(low, SettingsText(chineseLow, englishLow),
+            mixDesktopControlHintStyle, tooltip);
         var oldValue = value;
         var oldEnabled = GUI.enabled;
         GUI.enabled = canEdit;
-        value = GUI.HorizontalSlider(MixDesktopRect(x, y + 18f, 54, 15),
+        var slider = MixDesktopRect(691f, 628f + index * 25f, 169f, 15f);
+        value = GUI.HorizontalSlider(slider,
             value, 0f, 1f);
         GUI.enabled = oldEnabled;
-        MixDesktopLabel(MixDesktopRect(x, y + 35f, 54, 16),
-            $"{Mathf.RoundToInt(value * 100f)}%", mixDesktopSmallStyle);
-        if (!Mathf.Approximately(oldValue, value)) mixAlchemyResult = null;
-    }
-
-    private void DrawMixDesktopSignedHyperControl(string chineseLabel,
-        string englishLabel, float x, float y, ref float value, bool canEdit,
-        float minimum, float maximum)
-    {
-        MixDesktopLabel(MixDesktopRect(x, y, 54, 15),
-            SettingsText(chineseLabel, englishLabel),
-            mixDesktopSmallStyle);
-        var oldValue = value;
-        var oldEnabled = GUI.enabled;
-        GUI.enabled = canEdit;
-        value = GUI.HorizontalSlider(MixDesktopRect(x, y + 18f, 54, 15),
-            value, minimum, maximum);
-        if (Mathf.Abs(value) < .05f) value = 0f;
-        GUI.enabled = oldEnabled;
-        MixDesktopLabel(MixDesktopRect(x, y + 35f, 54, 16),
-            value.ToString("+0.0;-0.0;0.0"), mixDesktopSmallStyle);
+        var high = MixDesktopRect(864f, 625f + index * 25f, 50f, 21f);
+        MixDesktopLabel(high, SettingsText(chineseHigh, englishHigh),
+            mixDesktopControlHintStyle, tooltip);
+        var valueRect = MixDesktopRect(918f, 625f + index * 25f, 38f, 21f);
+        MixDesktopFill(valueRect, new Color(.72f, .68f, .79f));
+        MixDesktopLabel(valueRect, $"{Mathf.RoundToInt(value * 100f)}",
+            mixDesktopSmallStyle, tooltip);
+        MixDesktopLabel(row, "", GUIStyle.none, tooltip);
+        mixDesktopSmallStyle.alignment = oldAlignment;
         if (!Mathf.Approximately(oldValue, value)) mixAlchemyResult = null;
     }
 

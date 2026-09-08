@@ -21,8 +21,8 @@ public sealed partial class ShowMeTheRapDemo
         // A custom renamed file must not be relabelled as the stock beat.
         var title = file.displayName == ProducerFeatBeatFileName ? " · " + ProducerFeatBeatChineseName : "";
         studioToast = SettingsText(
-            $"Beat 已加入档案{title}\n{file.displayName}\n新设备：音效器 · 音效商店已解锁\n桌面新增：可拖动音效器 · Beat 位于 Mixer",
-            $"BEAT ADDED TO ARCHIVE{title}\n{file.displayName}\nNEW DEVICE: SFX SAMPLER · SFX STORE UNLOCKED\nON DESK: DRAGGABLE SFX SAMPLER · BEAT IN MIXER");
+            $"Beat 已加入档案{title}\n{file.displayName}\n新设备：音效器 · 音效商店已解锁\n桌面新增：音效器 · Beat 位于 Mixer",
+            $"BEAT ADDED TO ARCHIVE{title}\n{file.displayName}\nNEW DEVICE: SFX SAMPLER · SFX STORE UNLOCKED\nON DESK: SFX SAMPLER · BEAT IN MIXER");
         studioToastUntil = Time.unscaledTime + 6f;
         status = studioToast;
     }
@@ -129,5 +129,12 @@ public sealed partial class ShowMeTheRapDemo
         return SettingsText(
             "成品听完了。\n\nBeat 没弄丢，版本我收了。\n\n合作费已经转了。下次有合适的 Beat，我再找你。",
             "HEARD THE MASTER.\n\nYOU KEPT THE BEAT INTACT. I'VE GOT THE VERSION.\n\nTHE COLLAB FEE IS PAID. I'LL CALL WHEN I HAVE ANOTHER BEAT FOR YOU.");
+    }
+
+    private string ProducerFeatDeliveredStatusText()
+    {
+        return SettingsText(
+            $"FEAT 已交付\n任务奖励 // ¥{ProducerFeatTaskRewardCash}",
+            $"FEAT DELIVERED\nTASK REWARD // ¥{ProducerFeatTaskRewardCash}");
     }
 }
