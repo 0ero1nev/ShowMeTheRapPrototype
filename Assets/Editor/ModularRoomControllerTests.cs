@@ -365,6 +365,68 @@ public sealed class ModularRoomControllerTests
     }
 
     [Test]
+    public void SfxShelfStartsReleaseWidthAndCanBePositionedIndependently()
+    {
+        RoomPlacementEditItem release;
+        RoomPlacementEditItem sfx;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.ReleaseShelfDisplayPlacementKey,
+            out release));
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.SfxShelfDisplayPlacementKey, out sfx));
+        Assert.IsFalse(controller.IsPlacementLocked(
+            ModularRoomController.SfxShelfDisplayPlacementKey));
+        Assert.That(sfx.visualRect.width,
+            Is.EqualTo(release.visualRect.width).Within(.001f));
+        Assert.That(sfx.visualRect.height,
+            Is.EqualTo(release.visualRect.height).Within(.001f));
+
+        var moved = sfx.position + new Vector2(-55f, 28f);
+        Assert.IsTrue(controller.ApplyPlacementEdit(
+            ModularRoomController.SfxShelfDisplayPlacementKey,
+            moved, sfx.scale, sfx.sortingOrder, false));
+
+        RoomPlacementEditItem edited;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.SfxShelfDisplayPlacementKey,
+            out edited));
+        Assert.AreEqual(moved, edited.position);
+        Assert.That(edited.visualRect.width,
+            Is.EqualTo(release.visualRect.width).Within(.001f));
+    }
+
+    [Test]
+    public void VoiceChangerCanBePositionedAndResetInPlacementEditMode()
+    {
+        RoomPlacementEditItem before;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.VoiceChangerPlacementKey, out before));
+        Assert.IsFalse(controller.IsPlacementLocked(
+            ModularRoomController.VoiceChangerPlacementKey));
+        Assert.AreEqual(new Vector2(1186f, 575f), before.position);
+        Assert.That(before.scale, Is.EqualTo(1f).Within(.001f));
+
+        var moved = before.position + new Vector2(34f, -18f);
+        Assert.IsTrue(controller.ApplyPlacementEdit(
+            ModularRoomController.VoiceChangerPlacementKey,
+            moved, 1.16f, before.sortingOrder + 1, false));
+
+        RoomPlacementEditItem edited;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.VoiceChangerPlacementKey, out edited));
+        Assert.AreEqual(moved, edited.position);
+        Assert.That(edited.scale, Is.EqualTo(1.16f).Within(.001f));
+
+        Assert.IsTrue(controller.ResetPlacementEdit(
+            ModularRoomController.VoiceChangerPlacementKey));
+        RoomPlacementEditItem reset;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.VoiceChangerPlacementKey, out reset));
+        Assert.AreEqual(before.position, reset.position);
+        Assert.That(reset.scale, Is.EqualTo(before.scale).Within(.001f));
+    }
+
+    [Test]
     public void LockedPlacementCaptureKeepsItemsVisible()
     {
         var runtime = controller.CapturePlacementEditState(true);

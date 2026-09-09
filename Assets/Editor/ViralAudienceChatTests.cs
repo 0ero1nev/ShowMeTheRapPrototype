@@ -405,25 +405,37 @@ public sealed class ViralAudienceChatTests
     }
 
     [Test]
-    public void LeadStartsWithFillerAndCardRevealDoesNotInjectAnAnswer()
+    public void MomentUsesHintThenCardThenLockedTimingSequence()
     {
         var nodeType = typeof(ShowMeTheRapDemo).GetNestedType("ViralChallengeNode",
             BindingFlags.NonPublic);
         var node = Activator.CreateInstance(nodeType, true);
         nodeType.GetField("time").SetValue(node, 20f);
         Get<IList>("viralChallengeNodes").Add(node);
-        Set("viralSongTime", 8f);
+        Set("viralSongTime", 14f);
         Set("viralNextAutoPerformanceAt", float.PositiveInfinity);
 
         Invoke("UpdateViralMomentInteraction");
 
         var messages = Get<IList>("viralLiveComments");
-        Assert.AreEqual(1, messages.Count);
-        Assert.AreEqual(ViralChatMessageType.Ambient,
-            Message<ViralChatMessageType>(messages[0], "chatType"));
-        Set("viralSongTime", 12f);
+        Assert.AreEqual("AudienceHint",
+            Get<object>("viralMomentInteractionState").ToString());
+        Assert.AreEqual(3, messages.Count);
+        foreach (var message in messages)
+            Assert.AreNotEqual(ViralChatMessageType.Ambient,
+                Message<ViralChatMessageType>(message, "chatType"));
+        Set("viralSongTime", 16f);
         Invoke("UpdateViralMomentInteraction");
-        Assert.AreEqual(1, messages.Count, "Revealing cards must not force a clue.");
+        Assert.AreEqual("CardSelect",
+            Get<object>("viralMomentInteractionState").ToString());
+        var preferred = Get<int>("viralMomentPreferredCard");
+        Invoke("SelectViralResponseCard", preferred);
+        Assert.AreEqual("CardLocked",
+            Get<object>("viralMomentInteractionState").ToString());
+        Set("viralSongTime", 18f);
+        Invoke("UpdateViralMomentInteraction");
+        Assert.AreEqual("Timing",
+            Get<object>("viralMomentInteractionState").ToString());
     }
 
     private static void AssertNaturalClue(string text)

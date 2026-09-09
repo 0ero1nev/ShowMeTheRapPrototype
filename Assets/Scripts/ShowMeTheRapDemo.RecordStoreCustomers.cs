@@ -6,21 +6,11 @@ public sealed partial class ShowMeTheRapDemo
 {
     private const string RecordStoreCustomerAtlasResource =
         "UI/RecordStoreCustomers";
-    private const int RecordStoreCustomerAtlasColumns = 13;
+    private const int RecordStoreCustomerAtlasColumns = 12;
     private const int RecordStoreCustomerAtlasRows = 3;
     private const float RecordStoreCustomerMoveSpeed = 50f;
-    private const float RecordStoreCustomerDrawHeight = 176f;
-    private const float RecordStoreCustomerDrawWidth = 108f;
-
-    // Fixed design-space waypoints. The store UI is authored at 1180 x 760.
-    private static readonly Vector2 RecordStoreCustomerDoor =
-        new Vector2(-46f, 616f);
-    private static readonly Vector2 RecordStoreCustomerLeftShelf =
-        new Vector2(370f, 610f);
-    private static readonly Vector2 RecordStoreCustomerRightShelf =
-        new Vector2(642f, 610f);
-    private static readonly Vector2 RecordStoreCustomerCounterPoint =
-        new Vector2(860f, 626f);
+    private const float RecordStoreCustomerDrawHeight = 235f;
+    private const float RecordStoreCustomerDrawWidth = 144f;
 
     private enum RecordStoreCustomerState
     {
@@ -29,6 +19,7 @@ public sealed partial class ShowMeTheRapDemo
         PickingUp,
         WalkingToCounter,
         Paying,
+        WalkingToExit,
         Leaving
     }
 
@@ -36,6 +27,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         public int variant;
         public int albumIndex;
+        public bool willBuy;
         public Vector2 position;
         public Vector2 shelfPoint;
         public RecordStoreCustomerState state;
@@ -127,9 +119,17 @@ public sealed partial class ShowMeTheRapDemo
             case RecordStoreCustomerState.Browsing:
                 if (now >= customer.stateEndsAt)
                 {
-                    customer.state = RecordStoreCustomerState.PickingUp;
                     customer.animationClock = 0f;
-                    customer.stateEndsAt = now + 1.15f;
+                    if (customer.willBuy)
+                    {
+                        customer.state = RecordStoreCustomerState.PickingUp;
+                        customer.stateEndsAt = now + 1.15f;
+                    }
+                    else
+                    {
+                        customer.state =
+                            RecordStoreCustomerState.WalkingToExit;
+                    }
                 }
                 break;
             case RecordStoreCustomerState.PickingUp:
@@ -142,7 +142,7 @@ public sealed partial class ShowMeTheRapDemo
                 break;
             case RecordStoreCustomerState.WalkingToCounter:
                 if (MoveRecordStoreCustomer(customer,
-                        RecordStoreCustomerCounterPoint, delta))
+                        RecordStoreCustomerWaypoint(3), delta))
                 {
                     customer.state = RecordStoreCustomerState.Paying;
                     customer.animationClock = 0f;
@@ -153,14 +153,23 @@ public sealed partial class ShowMeTheRapDemo
             case RecordStoreCustomerState.Paying:
                 if (now >= customer.stateEndsAt)
                 {
+                    customer.state =
+                        RecordStoreCustomerState.WalkingToExit;
+                    customer.animationClock = 0f;
+                }
+                break;
+            case RecordStoreCustomerState.WalkingToExit:
+                if (MoveRecordStoreCustomer(customer,
+                        RecordStoreCustomerWaypoint(0), delta))
+                {
                     customer.state = RecordStoreCustomerState.Leaving;
                     customer.animationClock = 0f;
-                    customer.stateEndsAt = now + 1.25f;
+                    customer.stateEndsAt = now + .45f;
                 }
                 break;
             case RecordStoreCustomerState.Leaving:
                 customer.opacity = Mathf.Clamp01(
-                    (customer.stateEndsAt - now) / 1.25f);
+                    (customer.stateEndsAt - now) / .45f);
                 break;
         }
     }
@@ -175,8 +184,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool TrySpawnRecordStoreCustomer(float now)
     {
-        var albumIndex = ChoosePendingRecordStoreAlbum();
+        var albumIndex = ChooseRecordStoreCustomerAlbum();
         if (albumIndex < 0) return false;
+        var willBuy = true;
 
         var usesLeftShelf = albumIndex <
                             RecordStoreAlbumRowCount / 2 *
@@ -185,8 +195,8 @@ public sealed partial class ShowMeTheRapDemo
                         * 5f;
         var laneOffset = recordStoreCustomers.Count * 7f;
         var shelfPoint = usesLeftShelf
-            ? RecordStoreCustomerLeftShelf
-            : RecordStoreCustomerRightShelf;
+            ? RecordStoreCustomerWaypoint(1)
+            : RecordStoreCustomerWaypoint(2);
         shelfPoint += new Vector2(rowOffset, laneOffset);
 
         recordStoreCustomers.Add(new RecordStoreCustomer
@@ -194,7 +204,8 @@ public sealed partial class ShowMeTheRapDemo
             variant = UnityEngine.Random.Range(0,
                 RecordStoreCustomerAtlasRows),
             albumIndex = albumIndex,
-            position = RecordStoreCustomerDoor +
+            willBuy = willBuy,
+            position = RecordStoreCustomerWaypoint(0) +
                        new Vector2(0f, laneOffset),
             shelfPoint = shelfPoint,
             state = RecordStoreCustomerState.WalkingToShelf,
@@ -203,7 +214,15 @@ public sealed partial class ShowMeTheRapDemo
         return true;
     }
 
-    private int ChoosePendingRecordStoreAlbum()
+    private Vector2 RecordStoreCustomerWaypoint(int waypoint)
+    {
+        return RecordStorePlacementPosition(
+            RecordStoreCustomerWaypointPlacementStart +
+            Mathf.Clamp(waypoint, 0,
+                RecordStoreCustomerWaypointCount - 1));
+    }
+
+    private int ChooseRecordStoreCustomerAlbum()
     {
         if (recordStoreAlbumLedger?.albums == null) return -1;
         var totalWeight = 0f;
@@ -211,10 +230,9 @@ public sealed partial class ShowMeTheRapDemo
              index++)
         {
             var album = recordStoreAlbumLedger.albums[index];
-            var available = RecordStoreAlbumVisualSalesAvailable(album,
-                index);
-            if (available <= 0) continue;
-            totalWeight += RecordStoreAlbumCustomerWeight(album, available);
+            if (RecordStoreAlbumStock(album) <=
+                RecordStoreAlbumReservedPurchases(index)) continue;
+            totalWeight += RecordStoreAlbumCustomerWeight(album);
         }
         if (totalWeight <= 0f) return -1;
 
@@ -223,51 +241,61 @@ public sealed partial class ShowMeTheRapDemo
              index++)
         {
             var album = recordStoreAlbumLedger.albums[index];
-            var available = RecordStoreAlbumVisualSalesAvailable(album,
-                index);
-            if (available <= 0) continue;
-            pick -= RecordStoreAlbumCustomerWeight(album, available);
+            if (RecordStoreAlbumStock(album) <=
+                RecordStoreAlbumReservedPurchases(index)) continue;
+            pick -= RecordStoreAlbumCustomerWeight(album);
             if (pick <= 0f) return index;
         }
         return -1;
     }
 
-    private int RecordStoreAlbumVisualSalesAvailable(
-        RecordStoreAlbumData album, int albumIndex)
+    private int RecordStoreAlbumReservedPurchases(int albumIndex)
     {
-        if (album == null || RecordStoreAlbumStock(album) <= 0) return 0;
         var reserved = 0;
         for (var index = 0; index < recordStoreCustomers.Count; index++)
         {
             var customer = recordStoreCustomers[index];
-            if (customer.albumIndex == albumIndex &&
+            if (customer.willBuy && customer.albumIndex == albumIndex &&
                 customer.state < RecordStoreCustomerState.Paying)
                 reserved++;
         }
-        return Mathf.Max(0,
-            album.sold - album.customerSalesVisualized - reserved);
+        return reserved;
     }
 
     private static float RecordStoreAlbumCustomerWeight(
-        RecordStoreAlbumData album, int available)
+        RecordStoreAlbumData album)
     {
-        return available * (1f + Mathf.Max(0, album.weeklySold));
+        return 1f + Mathf.Max(0, album.weeklySold);
     }
 
     private void CommitRecordStoreCustomerSale(
         RecordStoreCustomer customer, float now)
     {
-        if (recordStoreAlbumLedger?.albums == null ||
+        if (!customer.willBuy || recordStoreAlbumLedger?.albums == null ||
             customer.albumIndex < 0 ||
             customer.albumIndex >= recordStoreAlbumLedger.albums.Count)
             return;
         var album = recordStoreAlbumLedger.albums[customer.albumIndex];
-        if (album == null || album.customerSalesVisualized >= album.sold)
-            return;
+        if (album == null) return;
 
-        // The sale and its income already exist in the settlement ledger.
-        // Only mark that this one sale has now been shown to the player.
-        album.customerSalesVisualized++;
+        if (album.customerSalesVisualized < album.sold)
+        {
+            // This sale already exists in the weekly settlement; only mark
+            // that its customer has now been shown in the store.
+            album.customerSalesVisualized++;
+        }
+        else
+        {
+            if (RecordStoreAlbumStock(album) <= 0) return;
+            var income = RecordStoreAlbumUnitPrice(album);
+            album.sold++;
+            album.weeklySold++;
+            album.weeklyIncome += income;
+            album.cumulativeIncome += income;
+            album.customerSalesVisualized++;
+            recordStoreAlbumLedger.statementUnread = true;
+            recordStoreStatementNoticeUntil = Time.unscaledTime + 6f;
+        }
         recordStoreSalePopups.Add(new RecordStoreSalePopup
         {
             position = customer.position + new Vector2(10f, -132f),
@@ -339,27 +367,91 @@ public sealed partial class ShowMeTheRapDemo
             RecordStoreCustomerAtlasRows - 1);
         var uvWidth = 1f / RecordStoreCustomerAtlasColumns;
         var uvHeight = 1f / RecordStoreCustomerAtlasRows;
+        const float sourceCellHeight = 256f;
+        var bottomPadding = RecordStoreCustomerBottomPadding(row, frame);
+        var topTrim = RecordStoreCustomerTopTrim(row, frame);
+        var visibleHeightRatio = 1f - topTrim / sourceCellHeight;
         var uv = new Rect(frame * uvWidth,
-            1f - (row + 1) * uvHeight, uvWidth, uvHeight);
+            1f - (row + 1) * uvHeight, uvWidth,
+            uvHeight * visibleHeightRatio);
+        if (RecordStoreCustomerFacesLeft(customer))
+        {
+            uv.x += uv.width;
+            uv.width = -uv.width;
+        }
+        var walkOffset = RecordStoreCustomerCarryWalkOffset(customer);
+        var footOffset = bottomPadding / sourceCellHeight *
+                         RecordStoreCustomerDrawHeight;
+        var drawHeight = RecordStoreCustomerDrawHeight * visibleHeightRatio;
         var body = new Rect(
-            customer.position.x - RecordStoreCustomerDrawWidth * .5f,
-            customer.position.y - RecordStoreCustomerDrawHeight,
-            RecordStoreCustomerDrawWidth, RecordStoreCustomerDrawHeight);
+            customer.position.x - RecordStoreCustomerDrawWidth * .5f +
+            walkOffset.x,
+            customer.position.y - drawHeight +
+            footOffset + walkOffset.y,
+            RecordStoreCustomerDrawWidth, drawHeight);
 
         GUI.color = new Color(1f, 1f, 1f, customer.opacity);
+        // The pickup/carry frames already include the record artwork. Keep the
+        // authored animation intact instead of compositing an album cover here.
         GUI.DrawTextureWithTexCoords(body, recordStoreCustomerAtlas, uv,
             true);
-        if (RecordStoreCustomerCarriesAlbum(customer.state) &&
-            customer.albumIndex >= 0 &&
-            recordStoreAlbumLedger?.albums != null &&
-            customer.albumIndex < recordStoreAlbumLedger.albums.Count)
-        {
-            var cover = new Rect(body.x + 70f, body.y + 54f, 27f, 27f);
-            GUI.color = new Color(1f, 1f, 1f, customer.opacity);
-            DrawRecordStoreAlbumCover(cover,
-                recordStoreAlbumLedger.albums[customer.albumIndex]);
-        }
         GUI.color = Color.white;
+    }
+
+    private static float RecordStoreCustomerBottomPadding(int row,
+        int frame)
+    {
+        frame = Mathf.Clamp(frame, 0,
+            RecordStoreCustomerAtlasColumns - 1);
+        // Rows are sampled top-to-bottom by the GUI UV calculation. The top
+        // character row already touches its cell bottom; the bottom row has
+        // the largest transparent foot margin.
+        if (row == 0) return 0f;
+        if (row == 1)
+        {
+            if (frame == 0) return 21f;
+            if (frame <= 7) return 25f;
+            if (frame <= 9 || frame == 11) return 24f;
+            return 23f;
+        }
+        if (frame <= 1) return 52f;
+        if (frame <= 3) return 53f;
+        if (frame <= 7) return 56f;
+        return 53f;
+    }
+
+    private static float RecordStoreCustomerTopTrim(int row, int frame)
+    {
+        // A few opaque pixels from the cell above leaked into the second
+        // character row. Its actual hair starts much lower, so removing 8 px
+        // clears the strip without clipping the character.
+        return row == 1 ? 8f : 0f;
+    }
+
+    private static Vector2 RecordStoreCustomerCarryWalkOffset(
+        RecordStoreCustomer customer)
+    {
+        var carryingAndMoving =
+            customer.state == RecordStoreCustomerState.WalkingToCounter ||
+            customer.state == RecordStoreCustomerState.WalkingToExit &&
+            customer.willBuy;
+        if (!carryingAndMoving) return Vector2.zero;
+
+        // Four crisp pixel steps give the fixed carry pose a readable walk
+        // cycle without making the record jump between incompatible frames.
+        switch (Mathf.FloorToInt(customer.animationClock * 8f) % 4)
+        {
+            case 1: return new Vector2(-1f, -4f);
+            case 3: return new Vector2(1f, -4f);
+            default: return Vector2.zero;
+        }
+    }
+
+    private static bool RecordStoreCustomerFacesLeft(
+        RecordStoreCustomer customer)
+    {
+        return customer.state == RecordStoreCustomerState.WalkingToExit ||
+               customer.state == RecordStoreCustomerState.Leaving;
     }
 
     private static int RecordStoreCustomerFrame(
@@ -372,25 +464,39 @@ public sealed partial class ShowMeTheRapDemo
             case RecordStoreCustomerState.Browsing:
                 return 4 + Mathf.FloorToInt(customer.animationClock * 2f) % 4;
             case RecordStoreCustomerState.PickingUp:
-                return 7 + Mathf.Min(3,
-                    Mathf.FloorToInt(customer.animationClock * 3f));
+                if (customer.animationClock < .38f) return 7;
+                if (customer.animationClock < .76f) return 8;
+                return 10;
             case RecordStoreCustomerState.WalkingToCounter:
-                return 10 + Mathf.FloorToInt(customer.animationClock * 2f) % 3;
+                // The two carry poses are not a walk cycle; alternating them
+                // makes the record jump between the customer's hands.
+                return 10;
             case RecordStoreCustomerState.Paying:
+                return 11;
+            case RecordStoreCustomerState.WalkingToExit:
+                return customer.willBuy
+                    ? 8
+                    : Mathf.FloorToInt(customer.animationClock * 4f) % 4;
             case RecordStoreCustomerState.Leaving:
-                return 10 + Mathf.FloorToInt(customer.animationClock * 1.5f) % 3;
+                return customer.willBuy
+                    ? 8
+                    : Mathf.FloorToInt(customer.animationClock * 4f) % 4;
             default:
                 return 0;
         }
     }
 
-    private static bool RecordStoreCustomerCarriesAlbum(
-        RecordStoreCustomerState state)
+    private float RecordStoreOwnerCheckoutAnimationClock()
     {
-        return state == RecordStoreCustomerState.PickingUp ||
-               state == RecordStoreCustomerState.WalkingToCounter ||
-               state == RecordStoreCustomerState.Paying ||
-               state == RecordStoreCustomerState.Leaving;
+        var checkoutClock = float.MaxValue;
+        for (var index = 0; index < recordStoreCustomers.Count; index++)
+        {
+            var customer = recordStoreCustomers[index];
+            if (customer.state != RecordStoreCustomerState.Paying) continue;
+            checkoutClock = Mathf.Min(checkoutClock,
+                Mathf.Max(0f, customer.animationClock));
+        }
+        return checkoutClock == float.MaxValue ? -1f : checkoutClock;
     }
 
     private void DrawRecordStoreSalePopups()

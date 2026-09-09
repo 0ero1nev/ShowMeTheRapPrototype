@@ -11,12 +11,19 @@ public sealed partial class ShowMeTheRapDemo
     private const int SfxSamplerMaximumTracks = 5;
     private const int SfxSamplerSongPageSize = 6;
     private const int SfxSamplerEffectPageSize = 6;
+    private const float SfxSamplerDefaultPlacementGain = 1.15f;
+    private const float SfxSamplerLiveBeatGain = .74f;
+    private const int SfxSamplerLivePreviewVoiceCount = 6;
     private static readonly Rect SfxSamplerDefaultStudioSourceRect =
         new Rect(1010f, 521f, 116f, 80f);
 
     private bool sfxSamplerDesktopOpen;
     private Texture2D sfxSamplerDeviceTexture;
     private AudioSource sfxSamplerPreviewSource;
+    private AudioSource sfxSamplerPlacementPreviewSource;
+    private readonly List<AudioSource> sfxSamplerPlacementPreviewVoices =
+        new List<AudioSource>();
+    private int sfxSamplerPlacementPreviewVoiceCursor;
     private AudioClip sfxSamplerArrangementPreviewClip;
     private string sfxSamplerPreviewFileId = "";
     private string sfxSamplerPausedFileId = "";
@@ -35,6 +42,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool sfxSamplerDevicePositionCustomized;
     private bool sfxSamplerDevicePressed;
     private bool sfxSamplerRenderInProgress;
+    private bool sfxSamplerSeekDragging;
     private float sfxSamplerRenderProgress;
     private float sfxSamplerRenderStartedAt;
     private Coroutine sfxSamplerRenderRoutine;
@@ -181,6 +189,7 @@ public sealed partial class ShowMeTheRapDemo
         cityMapOpen = false;
         settingsOpen = false;
         sfxSamplerDesktopOpen = true;
+        StopLobbyBgm();
         sfxSamplerPlacements.Clear();
         sfxSamplerTrackEffectIds.Clear();
         sfxSamplerSongPage = 0;
@@ -564,7 +573,10 @@ public sealed partial class ShowMeTheRapDemo
         if (SfxSamplerNameHasToken(name, "CAT") ||
             SfxSamplerNameHasToken(name, "MEOW") ||
             name.Contains("CATMEOW")) return "CAT MEOW";
-        if (SfxSamplerNameHasToken(name, "SIREN")) return "SIREN";
+        if (name.Contains("HYPER COP") || name.Contains("超级警车"))
+            return "SIREN // HYPER";
+        if (SfxSamplerNameHasToken(name, "SIREN") ||
+            name.Contains("警笛掠过")) return "SIREN";
         if (SfxSamplerNameHasToken(name, "ROCKET") ||
             SfxSamplerNameHasToken(name, "FIREWORK")) return "ROCKET";
         if (SfxSamplerNameHasToken(name, "GLASS")) return "GLASS BREAK";
@@ -600,52 +612,171 @@ public sealed partial class ShowMeTheRapDemo
         Color accent)
     {
         var label = SfxSamplerFriendlyName(effect);
-        var centerY = rect.center.y;
-        if (label == "GUNSHOT")
+        var pink = new Color(1f, .28f, .64f);
+        var orange = new Color(1f, .45f, .12f);
+        if (label == "WOOH")
         {
-            ReleaseDesktopFill(new Rect(rect.x + 5f, rect.y + 12f,
-                29f, 11f), accent);
-            ReleaseDesktopFill(new Rect(rect.x + 14f, rect.y + 22f,
-                10f, 15f), accent);
+            DrawSfxSamplerPixel(rect, 8f, 11f, 26f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 6f, 15f, 4f, 16f, accent);
+            DrawSfxSamplerPixel(rect, 34f, 15f, 4f, 16f, accent);
+            DrawSfxSamplerPixel(rect, 10f, 31f, 24f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 13f, 35f, 7f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 14f, 20f, 3f, 7f, accent);
+            DrawSfxSamplerPixel(rect, 21f, 17f, 3f, 10f, accent);
+            DrawSfxSamplerPixel(rect, 28f, 20f, 3f, 7f, accent);
         }
-        else if (label == "DOG BARK" || label == "CAT MEOW")
+        else if (label == "GLITCH")
         {
-            ReleaseDesktopFill(new Rect(rect.x + 8f, rect.y + 15f,
-                25f, 18f), accent);
-            ReleaseDesktopFill(new Rect(rect.x + 27f, rect.y + 9f,
-                11f, 15f), accent);
-            ReleaseDesktopFill(new Rect(rect.x + 11f, rect.y + 31f,
-                5f, 9f), accent);
-            ReleaseDesktopFill(new Rect(rect.x + 27f, rect.y + 31f,
-                5f, 9f), accent);
+            DrawSfxSamplerPixel(rect, 7f, 9f, 23f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 13f, 15f, 25f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 5f, 21f, 25f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 11f, 27f, 27f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 7f, 33f, 21f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 30f, 10f, 7f, 3f, pink);
+            DrawSfxSamplerPixel(rect, 5f, 16f, 7f, 3f, pink);
+            DrawSfxSamplerPixel(rect, 31f, 22f, 9f, 3f, pink);
+            DrawSfxSamplerPixel(rect, 4f, 28f, 6f, 3f, pink);
+        }
+        else if (label == "ARCADE UP")
+        {
+            DrawSfxSamplerPixel(rect, 20f, 6f, 7f, 28f, accent);
+            DrawSfxSamplerPixel(rect, 13f, 12f, 21f, 8f, accent);
+            DrawSfxSamplerPixel(rect, 8f, 18f, 31f, 7f, accent);
+            DrawSfxSamplerPixel(rect, 14f, 36f, 19f, 4f, accent);
+        }
+        else if (label == "GAME OVER")
+        {
+            DrawSfxSamplerPixel(rect, 12f, 8f, 22f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 7f, 13f, 6f, 18f, accent);
+            DrawSfxSamplerPixel(rect, 33f, 13f, 6f, 18f, accent);
+            DrawSfxSamplerPixel(rect, 13f, 27f, 20f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 16f, 32f, 14f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 14f, 17f, 6f, 7f, accent);
+            DrawSfxSamplerPixel(rect, 26f, 17f, 6f, 7f, accent);
+            DrawSfxSamplerPixel(rect, 19f, 37f, 3f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 25f, 37f, 3f, 4f, accent);
+        }
+        else if (label == "SYNTH FX")
+        {
+            DrawSfxSamplerPixel(rect, 6f, 9f, 34f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 6f, 34f, 34f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 5f, 12f, 4f, 23f, accent);
+            DrawSfxSamplerPixel(rect, 37f, 12f, 4f, 23f, accent);
+            DrawSfxSamplerPixel(rect, 11f, 21f, 4f, 8f, accent);
+            DrawSfxSamplerPixel(rect, 15f, 25f, 5f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 20f, 18f, 4f, 11f, accent);
+            DrawSfxSamplerPixel(rect, 24f, 14f, 4f, 15f, accent);
+            DrawSfxSamplerPixel(rect, 28f, 23f, 7f, 6f, accent);
+            DrawSfxSamplerPixel(rect, 10f, 5f, 4f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 19f, 5f, 4f, 4f, accent);
         }
         else if (label == "SIREN")
         {
-            ReleaseDesktopFill(new Rect(rect.x + 9f, rect.y + 28f,
-                27f, 8f), accent);
-            ReleaseDesktopFill(new Rect(rect.x + 14f, rect.y + 15f,
-                17f, 14f), accent);
-            ReleaseDesktopFill(new Rect(rect.center.x - 1f, rect.y + 5f,
-                2f, 8f), accent);
+            DrawSfxSamplerPixel(rect, 12f, 18f, 22f, 15f, accent);
+            DrawSfxSamplerPixel(rect, 8f, 32f, 30f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 17f, 13f, 12f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 5f, 12f, 7f, 3f, accent);
+            DrawSfxSamplerPixel(rect, 34f, 12f, 7f, 3f, accent);
+            DrawSfxSamplerPixel(rect, 3f, 21f, 7f, 3f, accent);
+            DrawSfxSamplerPixel(rect, 36f, 21f, 7f, 3f, accent);
+        }
+        else if (label == "SIREN // HYPER")
+        {
+            DrawSfxSamplerPixel(rect, 9f, 18f, 28f, 17f, accent);
+            DrawSfxSamplerPixel(rect, 13f, 12f, 20f, 7f, accent);
+            DrawSfxSamplerPixel(rect, 17f, 8f, 5f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 24f, 8f, 5f, 4f, pink);
+            DrawSfxSamplerPixel(rect, 6f, 24f, 4f, 8f, accent);
+            DrawSfxSamplerPixel(rect, 36f, 24f, 4f, 8f, accent);
+            DrawSfxSamplerPixel(rect, 13f, 22f, 7f, 6f, accent);
+            DrawSfxSamplerPixel(rect, 26f, 22f, 7f, 6f, accent);
+            DrawSfxSamplerPixel(rect, 15f, 34f, 5f, 6f, accent);
+            DrawSfxSamplerPixel(rect, 26f, 34f, 5f, 6f, accent);
+        }
+        else if (label == "CAT MEOW")
+        {
+            DrawSfxSamplerPixel(rect, 9f, 13f, 5f, 22f, accent);
+            DrawSfxSamplerPixel(rect, 32f, 13f, 5f, 22f, accent);
+            DrawSfxSamplerPixel(rect, 13f, 11f, 20f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 13f, 34f, 20f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 9f, 7f, 8f, 9f, accent);
+            DrawSfxSamplerPixel(rect, 29f, 7f, 8f, 9f, accent);
+            DrawSfxSamplerPixel(rect, 15f, 21f, 4f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 27f, 21f, 4f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 21f, 27f, 4f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 3f, 27f, 9f, 2f, accent);
+            DrawSfxSamplerPixel(rect, 34f, 27f, 9f, 2f, accent);
+            DrawSfxSamplerPixel(rect, 4f, 32f, 9f, 2f, accent);
+            DrawSfxSamplerPixel(rect, 33f, 32f, 9f, 2f, accent);
+        }
+        else if (label == "DOG BARK")
+        {
+            DrawSfxSamplerPixel(rect, 11f, 12f, 24f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 11f, 16f, 5f, 20f, accent);
+            DrawSfxSamplerPixel(rect, 30f, 16f, 5f, 20f, accent);
+            DrawSfxSamplerPixel(rect, 16f, 35f, 14f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 5f, 9f, 9f, 20f, accent);
+            DrawSfxSamplerPixel(rect, 32f, 9f, 9f, 20f, accent);
+            DrawSfxSamplerPixel(rect, 16f, 21f, 4f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 26f, 21f, 4f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 20f, 27f, 6f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 26f, 32f, 7f, 4f, pink);
+        }
+        else if (label == "GUNSHOT")
+        {
+            DrawSfxSamplerPixel(rect, 5f, 15f, 27f, 10f, accent);
+            DrawSfxSamplerPixel(rect, 15f, 24f, 11f, 6f, accent);
+            DrawSfxSamplerPixel(rect, 18f, 29f, 8f, 11f, accent);
+            DrawSfxSamplerPixel(rect, 29f, 12f, 7f, 16f, accent);
+            DrawSfxSamplerPixel(rect, 37f, 12f, 4f, 4f, orange);
+            DrawSfxSamplerPixel(rect, 37f, 24f, 4f, 4f, orange);
+            DrawSfxSamplerPixel(rect, 40f, 18f, 4f, 4f, orange);
+            DrawSfxSamplerPixel(rect, 34f, 18f, 5f, 4f, orange);
         }
         else if (label == "ROCKET")
         {
-            ReleaseDesktopFill(new Rect(rect.x + 18f, rect.y + 7f,
-                10f, 27f), accent);
-            ReleaseDesktopFill(new Rect(rect.x + 12f, rect.y + 25f,
-                22f, 7f), accent);
-            ReleaseDesktopFill(new Rect(rect.x + 20f, rect.y + 35f,
-                6f, 7f), new Color(1f, .50f, .16f));
+            DrawSfxSamplerPixel(rect, 18f, 8f, 11f, 25f, accent);
+            DrawSfxSamplerPixel(rect, 15f, 15f, 17f, 14f, accent);
+            DrawSfxSamplerPixel(rect, 11f, 28f, 10f, 8f, accent);
+            DrawSfxSamplerPixel(rect, 26f, 28f, 10f, 8f, accent);
+            DrawSfxSamplerPixel(rect, 21f, 5f, 5f, 4f, accent);
+            DrawSfxSamplerPixel(rect, 21f, 14f, 5f, 5f,
+                new Color(.04f, .02f, .06f));
+            DrawSfxSamplerPixel(rect, 20f, 34f, 7f, 5f, orange);
+            DrawSfxSamplerPixel(rect, 22f, 39f, 3f, 5f, orange);
+        }
+        else if (label == "GLASS BREAK")
+        {
+            DrawSfxSamplerPixel(rect, 20f, 5f, 5f, 14f, accent);
+            DrawSfxSamplerPixel(rect, 8f, 11f, 12f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 25f, 11f, 13f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 5f, 21f, 15f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 25f, 21f, 16f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 10f, 30f, 10f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 25f, 30f, 11f, 5f, accent);
+            DrawSfxSamplerPixel(rect, 20f, 26f, 5f, 15f, accent);
         }
         else
         {
             for (var bar = 0; bar < 7; bar++)
             {
                 var height = 8f + Mathf.Abs(3 - bar) * 4f;
-                ReleaseDesktopFill(new Rect(rect.x + 5f + bar * 5f,
-                    centerY - height * .5f, 3f, height), accent);
+                DrawSfxSamplerPixel(rect, 5f + bar * 5f,
+                    23f - height * .5f, 3f, height, accent);
             }
         }
+    }
+
+    private void DrawSfxSamplerPixel(Rect rect, float x, float y,
+        float width, float height, Color color)
+    {
+        const float glyphGridSize = 46f;
+        var size = Mathf.Min(rect.width, rect.height);
+        var scale = size / glyphGridSize;
+        var originX = rect.x + (rect.width - size) * .5f;
+        var originY = rect.y + (rect.height - size) * .5f;
+        ReleaseDesktopFill(new Rect(originX + x * scale,
+            originY + y * scale, width * scale, height * scale), color);
     }
 
     private void DrawSfxSamplerTrackWorkspace(List<MusicFileData> songs)
@@ -932,8 +1063,6 @@ public sealed partial class ShowMeTheRapDemo
         var duration = song?.clip == null ? 0f : song.clip.length;
         var playing = SfxSamplerPreviewing(song);
         var paused = SfxSamplerPreviewPaused(song);
-        var elapsed = (playing || paused) && sfxSamplerPreviewSource != null
-            ? Mathf.Clamp(sfxSamplerPreviewSource.time, 0f, duration) : 0f;
         var panel = ReleaseDesktopRect(590f, 704f, 982f, 96f);
         ReleaseDesktopPanel(panel, new Color(.10f, .055f, .14f),
             new Color(.37f, .25f, .48f));
@@ -953,16 +1082,27 @@ public sealed partial class ShowMeTheRapDemo
                 new Color(.43f, .37f, .49f));
         if (playClicked)
             ToggleSfxSamplerPreview(song);
+        var progress = ReleaseDesktopRect(690f, 766f, 390f, 12f);
+        HandleSfxSamplerSeekInput(progress, song, duration);
+        playing = SfxSamplerPreviewing(song);
+        paused = SfxSamplerPreviewPaused(song);
+        var elapsed = (playing || paused) && sfxSamplerPreviewSource != null
+            ? Mathf.Clamp(sfxSamplerPreviewSource.time, 0f, duration) : 0f;
         ReleaseDesktopLabel(ReleaseDesktopRect(690f, 721f, 250f, 35f),
             $"{StoreDesktopTime(elapsed)}  /  " +
             (duration > 0f ? StoreDesktopTime(duration) : "--:--"),
             releaseDesktopHeading, Color.white);
-        var progress = ReleaseDesktopRect(690f, 766f, 390f, 12f);
         ReleaseDesktopFill(progress, new Color(.24f, .19f, .34f));
         if (duration > 0f)
+        {
+            var normalized = Mathf.Clamp01(elapsed / duration);
             ReleaseDesktopFill(new Rect(progress.x, progress.y,
-                progress.width * Mathf.Clamp01(elapsed / duration),
+                progress.width * normalized,
                 progress.height), new Color(1f, .46f, .82f));
+            var thumbX = Mathf.Lerp(progress.x, progress.xMax, normalized);
+            ReleaseDesktopFill(new Rect(thumbX - 3f, progress.y - 5f,
+                6f, progress.height + 10f), Color.white);
+        }
 
         var oldButtonSize = releaseDesktopText.fontSize;
         releaseDesktopText.fontSize = 14;
@@ -982,6 +1122,51 @@ public sealed partial class ShowMeTheRapDemo
         {
             releaseDesktopText.fontSize = oldButtonSize;
         }
+    }
+
+    private void HandleSfxSamplerSeekInput(Rect progress, MusicFileData song,
+        float duration)
+    {
+        var currentEvent = Event.current;
+        if (currentEvent == null || song?.clip == null || duration <= 0f)
+            return;
+        var hitRect = new Rect(progress.x, progress.y - 10f,
+            progress.width, progress.height + 20f);
+        UseHandCursor(hitRect);
+        if (currentEvent.type == EventType.MouseDown &&
+            currentEvent.button == 0 && hitRect.Contains(currentEvent.mousePosition))
+        {
+            sfxSamplerSeekDragging = true;
+            SeekSfxSamplerPreview(song,
+                (currentEvent.mousePosition.x - progress.x) / progress.width);
+            currentEvent.Use();
+            return;
+        }
+        if (!sfxSamplerSeekDragging || currentEvent.button != 0 ||
+            (currentEvent.type != EventType.MouseDrag &&
+             currentEvent.type != EventType.MouseUp)) return;
+        SeekSfxSamplerPreview(song,
+            (currentEvent.mousePosition.x - progress.x) / progress.width);
+        if (currentEvent.type == EventType.MouseUp)
+            sfxSamplerSeekDragging = false;
+        currentEvent.Use();
+    }
+
+    private void SeekSfxSamplerPreview(MusicFileData song, float normalized)
+    {
+        EnsureMusicFileClip(song);
+        if (song?.clip == null) return;
+        if (!SfxSamplerPreviewing(song) && !SfxSamplerPreviewPaused(song))
+            ToggleSfxSamplerPreview(song);
+        if (sfxSamplerPreviewSource?.clip == null ||
+            sfxSamplerPreviewFileId != song.id) return;
+        var timelineDuration = song.clip.length;
+        var targetTime = Mathf.Clamp01(normalized) * timelineDuration;
+        sfxSamplerPreviewSource.time = Mathf.Min(targetTime,
+            Mathf.Max(0f, sfxSamplerPreviewSource.clip.length - .001f));
+        status = SettingsText(
+            $"预览定位 · {StoreDesktopTime(targetTime)}",
+            $"PREVIEW SEEK · {StoreDesktopTime(targetTime)}");
     }
 
     private void DrawSfxSamplerRenderProgress(Rect rect)
@@ -1193,15 +1378,23 @@ public sealed partial class ShowMeTheRapDemo
         {
             sfxFileId = effectId,
             timeNormalized = normalized,
-            gain = .72f
+            gain = SfxSamplerDefaultPlacementGain
         });
         sfxSamplerPlacements.Sort((left, right) =>
             left.timeNormalized.CompareTo(right.timeNormalized));
         status = SettingsText(
             $"已添加 {effect.displayName} · {StoreDesktopTime(song.clip.length * normalized)}",
             $"PLACED {effect.displayName} · {StoreDesktopTime(song.clip.length * normalized)}");
-        ToggleSfxSamplerPreview(effect, true);
-        PlayAlchemyClick(1.13f);
+        if (track05MissionAccepted && !track05First808Placed &&
+            effectId == Track05Required808MusicFileId())
+        {
+            track05First808Placed = true;
+            anonymousContactUnread = true;
+            contactsUnread = true;
+            ShowPhoneMessagePopup(UnknownContactIndex);
+            SaveCareerProgress();
+        }
+        PlaySfxSamplerPlacementPreview(song, effect, normalized);
     }
 
     private void ToggleSfxSamplerPlacement(string effectId,
@@ -1424,7 +1617,7 @@ public sealed partial class ShowMeTheRapDemo
             }
             placement.timeNormalized = Mathf.Clamp01(
                 placement.timeNormalized);
-            placement.gain = Mathf.Clamp(placement.gain, .05f, 1f);
+            placement.gain = Mathf.Clamp(placement.gain, .05f, 1.25f);
             snapshot.items.Add(new SfxSamplerRenderWorkItem
             {
                 placement = placement,
@@ -1469,12 +1662,14 @@ public sealed partial class ShowMeTheRapDemo
             var next = AudioMixProcessor.InsertOneShotSamples(result.samples,
                 result.channels, result.frequency, item.effect.samples,
                 item.effect.channels, item.effect.frequency,
-                item.startSeconds, item.placement.gain);
+                item.startSeconds, item.placement.gain, false);
             if (next == null) continue;
             result.samples = next;
             result.name += " + Insert FX";
             result.applied.Add(item.placement);
         }
+        if (result.applied.Count > 0)
+            AudioMixProcessor.NormalizeOneShotMix(result.samples);
         return result.applied.Count > 0 ? result : null;
     }
 
@@ -1567,13 +1762,135 @@ public sealed partial class ShowMeTheRapDemo
 
     private AudioSource EnsureSfxSamplerPreviewSource()
     {
-        if (sfxSamplerPreviewSource != null) return sfxSamplerPreviewSource;
-        sfxSamplerPreviewSource = gameObject.AddComponent<AudioSource>();
-        sfxSamplerPreviewSource.playOnAwake = false;
-        sfxSamplerPreviewSource.loop = false;
-        sfxSamplerPreviewSource.spatialBlend = 0f;
-        sfxSamplerPreviewSource.ignoreListenerPause = true;
+        if (sfxSamplerPreviewSource == null)
+            sfxSamplerPreviewSource = gameObject.AddComponent<AudioSource>();
+        ConfigureSfxSamplerPreviewSource(sfxSamplerPreviewSource, 12);
         return sfxSamplerPreviewSource;
+    }
+
+    private AudioSource EnsureSfxSamplerPlacementPreviewSource()
+    {
+        for (var index = 0;
+             index < sfxSamplerPlacementPreviewVoices.Count; index++)
+        {
+            var candidate = sfxSamplerPlacementPreviewVoices[index];
+            if (candidate == null || candidate.isPlaying) continue;
+            ConfigureSfxSamplerPreviewSource(candidate, 4);
+            sfxSamplerPlacementPreviewSource = candidate;
+            return candidate;
+        }
+
+        if (sfxSamplerPlacementPreviewVoices.Count <
+            SfxSamplerLivePreviewVoiceCount)
+        {
+            sfxSamplerPlacementPreviewSource =
+                gameObject.AddComponent<AudioSource>();
+            sfxSamplerPlacementPreviewVoices.Add(
+                sfxSamplerPlacementPreviewSource);
+        }
+        else
+        {
+            var voiceIndex = sfxSamplerPlacementPreviewVoiceCursor %
+                             sfxSamplerPlacementPreviewVoices.Count;
+            sfxSamplerPlacementPreviewVoiceCursor++;
+            sfxSamplerPlacementPreviewSource =
+                sfxSamplerPlacementPreviewVoices[voiceIndex];
+            sfxSamplerPlacementPreviewSource.Stop();
+        }
+        ConfigureSfxSamplerPreviewSource(
+            sfxSamplerPlacementPreviewSource, 4);
+        return sfxSamplerPlacementPreviewSource;
+    }
+
+    private static void ConfigureSfxSamplerPreviewSource(AudioSource source,
+        int priority)
+    {
+        if (source == null) return;
+        source.enabled = true;
+        source.mute = false;
+        source.playOnAwake = false;
+        source.loop = false;
+        source.spatialBlend = 0f;
+        source.ignoreListenerPause = true;
+        source.priority = priority;
+        source.panStereo = 0f;
+        source.pitch = 1f;
+        source.volume = 1f;
+    }
+
+    private void PlaySfxSamplerPlacementPreview(MusicFileData song,
+        MusicFileData effect, float normalized)
+    {
+        EnsureMusicFileClip(song);
+        EnsureMusicFileClip(effect);
+        if (song?.clip == null || effect?.clip == null) return;
+
+        var songSource = EnsureSfxSamplerPreviewSource();
+        var wasPlaying = SfxSamplerPreviewing(song);
+        var insertionTime = Mathf.Clamp01(normalized) * song.clip.length;
+        var resumeTime = wasPlaying
+            ? Mathf.Clamp(songSource.time, 0f, song.clip.length)
+            : Mathf.Max(0f, insertionTime - .04f);
+        var preview = BuildSfxSamplerResult(song, sfxSamplerPlacements);
+        if (preview?.clip != null)
+        {
+            if (beatSource != null) beatSource.Stop();
+            if (vocalSource != null) vocalSource.Stop();
+            var previousArrangement = sfxSamplerArrangementPreviewClip;
+            songSource.Stop();
+            sfxSamplerArrangementPreviewClip = preview.clip;
+            songSource.clip = sfxSamplerArrangementPreviewClip;
+            songSource.volume = SfxSamplerLiveBeatGain;
+            songSource.pitch = 1f;
+            songSource.time = Mathf.Min(
+                resumeTime,
+                Mathf.Max(0f, songSource.clip.length - .001f));
+            sfxSamplerPreviewFileId = song.id;
+            sfxSamplerPausedFileId = "";
+            songSource.Play();
+            if (previousArrangement != null &&
+                previousArrangement != sfxSamplerArrangementPreviewClip)
+                DestroyTransientAlchemyClip(previousArrangement);
+
+            // If Preview was already running, audition the newly selected SFX
+            // immediately as feedback. The rebuilt arrangement clip also owns
+            // the timeline event, so it will play again when the transport
+            // reaches the marker (including after seeking).
+            if (wasPlaying && Mathf.Abs(insertionTime - resumeTime) > .08f)
+            {
+                var effectSource =
+                    EnsureSfxSamplerPlacementPreviewSource();
+                effectSource.Stop();
+                effectSource.clip = effect.clip;
+                effectSource.time = 0f;
+                effectSource.Play();
+            }
+            status = SettingsText(
+                $"实时试听 · {SfxSamplerFriendlyName(effect)} + BEAT",
+                $"LIVE PREVIEW · {SfxSamplerFriendlyName(effect)} + BEAT");
+            return;
+        }
+
+        // Rendering should normally succeed. Keep a direct audible fallback
+        // so a problematic clip never makes an insertion feel unresponsive.
+        songSource.Stop();
+        songSource.clip = song.clip;
+        songSource.volume = SfxSamplerLiveBeatGain;
+        songSource.pitch = 1f;
+        songSource.time = Mathf.Min(insertionTime,
+            Mathf.Max(0f, song.clip.length - .001f));
+        sfxSamplerPreviewFileId = song.id;
+        sfxSamplerPausedFileId = "";
+        var fallbackEffectSource = EnsureSfxSamplerPlacementPreviewSource();
+        fallbackEffectSource.Stop();
+        fallbackEffectSource.clip = effect.clip;
+        fallbackEffectSource.time = 0f;
+        var fallbackStartAt = AudioSettings.dspTime + .02d;
+        songSource.PlayScheduled(fallbackStartAt);
+        fallbackEffectSource.PlayScheduled(fallbackStartAt);
+        status = SettingsText(
+            $"实时试听 · {SfxSamplerFriendlyName(effect)} + BEAT",
+            $"LIVE PREVIEW · {SfxSamplerFriendlyName(effect)} + BEAT");
     }
 
     private bool SfxSamplerPreviewing(MusicFileData file)
@@ -1651,10 +1968,19 @@ public sealed partial class ShowMeTheRapDemo
 
     private void StopSfxSamplerPreview()
     {
+        sfxSamplerSeekDragging = false;
         if (sfxSamplerPreviewSource != null)
         {
             sfxSamplerPreviewSource.Stop();
             sfxSamplerPreviewSource.clip = null;
+        }
+        for (var index = 0;
+             index < sfxSamplerPlacementPreviewVoices.Count; index++)
+        {
+            var voice = sfxSamplerPlacementPreviewVoices[index];
+            if (voice == null) continue;
+            voice.Stop();
+            voice.clip = null;
         }
         if (sfxSamplerArrangementPreviewClip != null)
         {

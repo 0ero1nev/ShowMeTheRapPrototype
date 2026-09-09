@@ -27,8 +27,26 @@ public sealed class DreamStyleRequirementTests
     [Test]
     public void DreamBriefShowsThemeAndRequiredTrapStyle()
     {
-        Assert.AreEqual("主题 // DREAM\n指定风格 // TRAP",
+        Assert.AreEqual("主题 // DREAM\n指定风格 // TRAP\n" +
+                        "风格速写 // 重 808 · 快速 HI-HAT · 稀疏暗旋律",
             Call("PhoneMissionSummary", 2));
+    }
+
+    [Test]
+    public void DreamTaskCardBrieflyExplainsTheRequiredStyle()
+    {
+        Assert.AreEqual("风格速写 // 重 808 · 快速 HI-HAT · 稀疏暗旋律",
+            Call("RequiredMusicStyleIntroduction", 2));
+        Set("uiLanguageIndex", 1);
+        Assert.AreEqual(
+            "STYLE SNAPSHOT // HEAVY 808S · FAST HI-HATS · SPARSE DARK MELODY",
+            Call("RequiredMusicStyleIntroduction", 2));
+    }
+
+    [Test]
+    public void TaskWithoutRequiredStyleHasNoStyleIntroduction()
+    {
+        Assert.AreEqual("", Call("RequiredMusicStyleIntroduction", 3));
     }
 
     [Test]

@@ -64,7 +64,7 @@ public sealed class FirstReleasePhoneReviewTests
         {
             var text = (string)line.GetType().GetField("text")
                 .GetValue(line);
-            if (!text.Contains("两首了。")) continue;
+            if (!text.Contains("居然真有人听。")) continue;
             dreamOpening = line;
             break;
         }

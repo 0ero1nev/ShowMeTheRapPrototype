@@ -86,6 +86,18 @@ public sealed class GradeCommentOverlayPolicyTests
     }
 
     [Test]
+    public void NegativeBGradeReviewGetsMatchingComedyInsteadOfPraise()
+    {
+        var negative = ReleaseGradeComedyPolicy.PickCompatible("B", false, 1,
+            "人声听不清，鼓和低频也太乱。");
+        var neutral = ReleaseGradeComedyPolicy.PickCompatible("B", false, 1,
+            "人声和Beat基本跟上了。");
+
+        Assert.That(negative, Is.EqualTo("看来酒精和烟草这次也没帮上忙。"));
+        Assert.That(neutral, Is.EqualTo("看来酒精和烟草对说唱也有点帮助。"));
+    }
+
+    [Test]
     public void DGradeBossPoolContainsTheThreeOriginalJokes()
     {
         CollectionAssert.AreEqual(new[]

@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 36;
+    private const int CareerSaveVersion = 38;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
@@ -51,6 +51,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool recordStoreUnlocked;
         public bool recordStoreOwnerIntroduced;
         public bool recordStoreOwnerEventPending;
+        public string recordStoreOwnerIntroSongTitle = "";
         public RecordStoreAlbumLedger recordStoreAlbumLedger;
         public float currentGameDay;
         public ViralChallengeRecord viralChallengeRecord;
@@ -95,6 +96,7 @@ public sealed partial class ShowMeTheRapDemo
         public int[] pillSellerDialogueChoices;
 
         public bool[] completedTasks;
+        public bool[] styleArchiveUnlocked;
         public int[] completedTaskScores;
         public int[] completedTaskInternetTraffic;
         public int[] completedTaskVocalScores;
@@ -120,6 +122,7 @@ public sealed partial class ShowMeTheRapDemo
         public float correctionMacro;
         public float textureMacro;
         public float spaceMacro;
+        public float voiceMacro;
         // v30 also snapshots the old controls for forward-compatible access
         // from a future advanced panel.
         public float hyperVocalTune;
@@ -205,6 +208,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool track05MissionAccepted;
         public bool track05BeatActive;
         public bool track05DemoSubmitted;
+        public bool track05First808Placed;
         public int track05ReviewRevealCount;
         public int track05ReviewTier;
         public int track05SubmittedMelodyNotes;
@@ -664,6 +668,7 @@ public sealed partial class ShowMeTheRapDemo
         bool includeHotReloadWorkspace = false)
     {
         ReconcileCareerProgress();
+        EnsureStyleArchiveStateSize();
         var data = new CareerSaveData
         {
             savedAtUtc = DateTime.UtcNow.ToString("O"),
@@ -697,6 +702,7 @@ public sealed partial class ShowMeTheRapDemo
             recordStoreOwnerIntroduced = recordStoreOwnerIntroduced,
             recordStoreOwnerEventPending = recordStoreOwnerEventPending ||
                                            recordStoreOwnerEventActive,
+            recordStoreOwnerIntroSongTitle = recordStoreOwnerIntroSongTitle,
             recordStoreAlbumLedger = recordStoreAlbumLedger == null
                 ? new RecordStoreAlbumLedger()
                 : recordStoreAlbumLedger.Clone(),
@@ -743,6 +749,7 @@ public sealed partial class ShowMeTheRapDemo
             pillSellerDialogueStep = pillSellerDialogueStep,
             pillSellerDialogueChoices = (int[])pillSellerDialogueChoices.Clone(),
             completedTasks = (bool[])completedTasks.Clone(),
+            styleArchiveUnlocked = (bool[])styleArchiveUnlocked.Clone(),
             completedTaskScores = (int[])completedTaskScores.Clone(),
             completedTaskInternetTraffic =
                 (int[])completedTaskInternetTraffic.Clone(),
@@ -769,6 +776,7 @@ public sealed partial class ShowMeTheRapDemo
             correctionMacro = hyperVocalCorrectionMacro,
             textureMacro = hyperVocalTextureMacro,
             spaceMacro = hyperVocalSpaceMacro,
+            voiceMacro = hyperVocalVoiceMacro,
             hyperVocalTune = hyperVocalTune,
             hyperVocalPitchSemitones = hyperVocalPitchSemitones,
             hyperVocalFormantSemitones = hyperVocalFormantSemitones,
@@ -862,6 +870,7 @@ public sealed partial class ShowMeTheRapDemo
             track05MissionAccepted = track05MissionAccepted,
             track05BeatActive = track05BeatActive,
             track05DemoSubmitted = track05DemoSubmitted,
+            track05First808Placed = track05First808Placed,
             track05ReviewRevealCount = track05ReviewRevealCount,
             track05ReviewTier = track05ReviewTier,
             track05SubmittedMelodyNotes = track05SubmittedMelodyNotes,
@@ -1025,7 +1034,8 @@ public sealed partial class ShowMeTheRapDemo
         beatIndex = Mathf.Clamp(data.beatIndex, 0, beatNames.Length - 1);
         firstSongTutorialComplete = data.firstSongTutorialComplete;
         firstSongProductionGuideDismissed = data.firstSongProductionGuideDismissed;
-        firstSongProductionGuideStep = Mathf.Clamp(data.firstSongProductionGuideStep, 0, 1);
+        firstSongProductionGuideStep = Mathf.Clamp(data.firstSongProductionGuideStep,
+            0, FirstSongProductionGuideLastStep);
         firstSongGuidePointerCaptured = false;
         beatKeyboardGuideDismissed = data.beatKeyboardGuideDismissed;
         beatRecordingGuideCompleted = data.beatRecordingGuideCompleted;
@@ -1125,6 +1135,8 @@ public sealed partial class ShowMeTheRapDemo
             completedTasks.Length > 3 && completedTasks[3] &&
             (data.version < 32 || data.recordStoreOwnerEventPending ||
              !data.recordStoreUnlocked);
+        recordStoreOwnerIntroSongTitle =
+            data.recordStoreOwnerIntroSongTitle ?? "";
         recordStoreAlbumLedger = data.recordStoreAlbumLedger == null
             ? new RecordStoreAlbumLedger()
             : data.recordStoreAlbumLedger.Clone();
@@ -1178,7 +1190,9 @@ public sealed partial class ShowMeTheRapDemo
         VoiceFxRenderSettings voiceFx;
         if (data.version >= 30 && data.voiceFxMacrosInitialized)
             voiceFx = HyperVocalEffect.ResolveMacros(data.hyperVocalEnabled,
-                data.correctionMacro, data.textureMacro, data.spaceMacro);
+                data.correctionMacro, data.textureMacro, data.spaceMacro,
+                data.version >= 37 ? data.voiceMacro :
+                    HyperVocalEffect.DefaultVoiceMacro);
         else if (data.version >= 30)
             voiceFx = HyperVocalEffect.MacrosFromLegacy(
                 data.hyperVocalEnabled, data.hyperVocalTune,
@@ -1189,11 +1203,13 @@ public sealed partial class ShowMeTheRapDemo
             voiceFx = HyperVocalEffect.ResolveMacros(false,
                 HyperVocalEffect.DefaultCorrectionMacro,
                 HyperVocalEffect.DefaultTextureMacro,
-                HyperVocalEffect.DefaultSpaceMacro);
+                HyperVocalEffect.DefaultSpaceMacro,
+                HyperVocalEffect.DefaultVoiceMacro);
         hyperVocalEnabled = voiceFx.enabled;
         hyperVocalCorrectionMacro = voiceFx.correctionMacro;
         hyperVocalTextureMacro = voiceFx.textureMacro;
         hyperVocalSpaceMacro = voiceFx.spaceMacro;
+        hyperVocalVoiceMacro = voiceFx.voiceMacro;
         hyperVocalTune = voiceFx.tuneStrength;
         hyperVocalPitchSemitones = voiceFx.pitchSemitones;
         hyperVocalFormantSemitones = voiceFx.formantSemitones;
@@ -1203,6 +1219,26 @@ public sealed partial class ShowMeTheRapDemo
             melodyInstrumentUnlocked, true);
         CopySaveArray(data.soundUnlocked, soundUnlocked, true);
         CopySaveArray(data.storePurchased, storePurchased);
+        EnsureStyleArchiveStateSize();
+        CopySaveArray(data.styleArchiveUnlocked, styleArchiveUnlocked);
+        // Careers created before the archive already encountered some styles.
+        // Migrate those discoveries silently from stable progress checkpoints.
+        if (data.version < 38 || data.styleArchiveUnlocked == null)
+        {
+            if (completedTasks.Length > 0 && completedTasks[0])
+                styleArchiveUnlocked[StyleArchiveIndex("boom_bap")] = true;
+            if (completedTasks.Length > 2 && completedTasks[2])
+                styleArchiveUnlocked[StyleArchiveIndex("trap")] = true;
+            if (emoBoyRequest.accepted || emoBoyRequest.beatCompleted)
+                styleArchiveUnlocked[StyleArchiveIndex("emo_rap")] = true;
+            for (var storeIndex = JazzHipHopStoreBeatStartIndex;
+                 storeIndex < JazzHipHopStoreBeatStartIndex +
+                              JazzHipHopStoreBeatCount &&
+                 storeIndex < storePurchased.Length; storeIndex++)
+                if (storePurchased[storeIndex])
+                    styleArchiveUnlocked[
+                        StyleArchiveIndex("jazz_hiphop")] = true;
+        }
         CopySaveArray(data.gearEquipped, gearEquipped);
         CopySaveArray(data.beatBpms, beatBpms);
         melodyInstrument = Mathf.Clamp(data.melodyInstrument, 0,
@@ -1432,8 +1468,11 @@ public sealed partial class ShowMeTheRapDemo
             data.anonymousTrack05ResponseRevealCount);
         anonymousTrack05NextRevealAt = Time.unscaledTime + .34f;
         track05MissionAccepted = data.track05MissionAccepted;
-        track05BeatActive = data.track05BeatActive && !data.track05DemoSubmitted;
+        // Track 05 used to reopen a dedicated Beat draft. Current saves and
+        // migrated saves always return to the normal, unrestricted studio.
+        track05BeatActive = false;
         track05DemoSubmitted = data.track05DemoSubmitted;
+        track05First808Placed = data.track05First808Placed;
         track05ReviewRevealCount = Mathf.Max(0,
             data.track05ReviewRevealCount);
         track05NextReviewRevealAt = Time.unscaledTime + .34f;
@@ -1482,6 +1521,10 @@ public sealed partial class ShowMeTheRapDemo
                          completedTasks.Length > 2 && completedTasks[2] &&
                          !dissStoryComplete;
         listenerContactNew = data.listenerContactNew;
+        if (ChapterOneStoryPolicy.ShouldRepairDissFromOddOneSettlement(
+                data.version, data.oddOneLastResultRound,
+                dissStoryComplete))
+            CompleteDissStoryIfNeeded();
 
         CopySaveArray(data.careerEventSeen, careerEventSeen);
         careerEventPending = data.careerEventPending;
@@ -1507,6 +1550,8 @@ public sealed partial class ShowMeTheRapDemo
             : producerCollabActive || producerCollabReleased ||
               producerContactAccepted || producerFeatStoryComplete ||
               data.producerFeatDialogueStep >= 2;
+        if (track05MissionAccepted && !track05DemoSubmitted)
+            sfxSamplerUnlocked = true;
         // Sampler placement is fixed. Ignore legacy draggable-device
         // coordinates so old saves also return it to the intended desk spot.
         ResetSfxSamplerStudioDevicePosition();
@@ -2009,6 +2054,16 @@ public sealed partial class ShowMeTheRapDemo
         if (current == null || existing == null ||
             current.completedTasks == null || existing.completedTasks == null)
             return;
+
+        if (current.styleArchiveUnlocked != null &&
+            existing.styleArchiveUnlocked != null)
+        {
+            var styleCount = Math.Min(current.styleArchiveUnlocked.Length,
+                existing.styleArchiveUnlocked.Length);
+            for (var style = 0; style < styleCount; style++)
+                current.styleArchiveUnlocked[style] |=
+                    existing.styleArchiveUnlocked[style];
+        }
 
         var count = Math.Min(current.completedTasks.Length,
             existing.completedTasks.Length);

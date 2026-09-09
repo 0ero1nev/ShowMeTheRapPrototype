@@ -39,33 +39,43 @@ public sealed class ChapterTwoContactGateTests
     }
 
     [Test]
-    public void LegacyUnlockFlagsCannotLeakContactsIntoChapterOne()
+    public void SavedChapterTwoUnlockFlagsRestoreContacts()
     {
         Set("internetChallengeContactUnlocked", true);
         Set("internetChallengeContactUnread", true);
         Set("pillSellerContactUnlocked", true);
         Set("pillSellerContactUnread", true);
 
-        Assert.IsFalse((bool)Call("IsPhoneContactUnlocked", 10));
-        Assert.IsFalse((bool)Call("InternetChallengeContactHasUnread"));
-        Assert.IsFalse((bool)Call("IsPhoneContactUnlocked", 12));
-        Assert.IsFalse((bool)Call("PillSellerHasUnread"));
-        Assert.IsFalse((bool)Call("AnyPhoneMessageUnread"));
+        Assert.IsTrue((bool)Call("IsPhoneContactUnlocked", 10));
+        Assert.IsTrue((bool)Call("InternetChallengeContactHasUnread"));
+        Assert.IsTrue((bool)Call("IsPhoneContactUnlocked", 12));
+        Assert.IsTrue((bool)Call("PillSellerHasUnread"));
+        Assert.IsTrue((bool)Call("AnyPhoneMessageUnread"));
+    }
+
+    [Test]
+    public void InternetDistrictRestoresFromSavedUnlockFlag()
+    {
+        Set("internetDistrictStoryUnlocked", true);
+
+        Assert.IsTrue((bool)Call("IsInternetDistrictUnlocked"),
+            "The chapter-two map hotspot must restore from its saved flag.");
     }
 
 #if UNITY_EDITOR
     [Test]
-    public void EditorStartupDoesNotAutoInjectChapterTwoInvite()
+    public void EditorStartupInjectsUnlockedChapterTwoInvite()
     {
         Set("showingPrologue", false);
+        Set("internetChallengeContactUnlocked", true);
         Set("taskUnread", false);
         Set("contactsUnread", false);
 
         Call("EnsureInternetChallengeDebugAccess");
 
-        Assert.IsFalse(Get<bool>("internetChallengeDebugAccessInitialized"));
-        Assert.IsFalse(Get<bool>("taskUnread"));
-        Assert.IsFalse(Get<bool>("contactsUnread"));
+        Assert.IsTrue(Get<bool>("internetChallengeDebugAccessInitialized"));
+        Assert.IsTrue(Get<bool>("taskUnread"));
+        Assert.IsTrue(Get<bool>("contactsUnread"));
     }
 #endif
 

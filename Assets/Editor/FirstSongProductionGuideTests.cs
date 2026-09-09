@@ -138,16 +138,19 @@ public sealed class FirstSongProductionGuideTests
 
     [TestCase(false, 0)]
     [TestCase(false, 1)]
+    [TestCase(false, 2)]
+    [TestCase(false, 3)]
+    [TestCase(false, 4)]
     [TestCase(true, 1)]
     public void SaveReloadPreservesGuideFlagRegardlessOfArchiveRecovery(bool dismissed, int step)
     {
         Set("studioTaskAccepted", true);
         Set("firstSongProductionGuideStep", step);
         if (dismissed) Call("AcknowledgeFirstSongProductionGuide");
-        var save = Call("BuildCareerSaveData");
+        var save = Call("BuildCareerSaveData", false);
         var restored = JsonUtility.FromJson(JsonUtility.ToJson(save), save.GetType());
         Set("firstSongProductionGuideDismissed", !dismissed);
-        Set("firstSongProductionGuideStep", 1 - step);
+        Set("firstSongProductionGuideStep", step == 0 ? 1 : 0);
         Set("firstSongGuidePointerCaptured", true);
         Call("ApplyCareerSaveData", restored);
         Assert.AreEqual(dismissed, Get<bool>("firstSongProductionGuideDismissed"));
@@ -161,7 +164,7 @@ public sealed class FirstSongProductionGuideTests
     [Test]
     public void OldSaveWithoutGuideFieldDefaultsToUnacknowledged()
     {
-        var save = Call("BuildCareerSaveData");
+        var save = Call("BuildCareerSaveData", false);
         var restored = JsonUtility.FromJson(
             "{\"version\":15,\"briefIndex\":0,\"studioTaskAccepted\":true}", save.GetType());
         Set("firstSongProductionGuideDismissed", true);
@@ -182,7 +185,7 @@ public sealed class FirstSongProductionGuideTests
     [TestCase(800f, 310f)] // Hint card.
     [TestCase(1150f, 20f)] // Settings.
     [TestCase(-12f, 400f)] // Window letterboxing, outside the reference canvas.
-    public void ClickAnywhereAdvancesOnlyToShopAndConsumesTheWholeClick(float x, float y)
+    public void ClickAnywhereAdvancesOnePageAndConsumesTheWholeClick(float x, float y)
     {
         Set("studioTaskAccepted", true);
         var down = Pointer(EventType.MouseDown, x, y);
@@ -200,11 +203,15 @@ public sealed class FirstSongProductionGuideTests
     }
 
     [Test]
-    public void SecondClickFinishesAndItsReleaseCannotOpenTheShop()
+    public void FinalClickFinishesAndItsReleaseCannotOpenTheShop()
     {
         Set("studioTaskAccepted", true);
-        Handle(Pointer(EventType.MouseDown));
-        Handle(Pointer(EventType.MouseUp));
+        for (var step = 0; step < 4; step++)
+        {
+            Handle(Pointer(EventType.MouseDown));
+            Handle(Pointer(EventType.MouseUp));
+        }
+        Assert.AreEqual(4, Get<int>("firstSongProductionGuideStep"));
         Assert.IsTrue(Handle(Pointer(EventType.MouseDown, 1022f, 154f)));
         Assert.IsFalse(Visible);
         Assert.IsTrue(Handle(Pointer(EventType.MouseUp, 1022f, 154f)));
@@ -214,7 +221,7 @@ public sealed class FirstSongProductionGuideTests
     }
 
     [Test]
-    public void HeldClickAndRepaintDoNotSkipTheShopHint()
+    public void HeldClickAndRepaintDoNotSkipTheNextHint()
     {
         Set("studioTaskAccepted", true);
         Handle(Pointer(EventType.MouseDown));

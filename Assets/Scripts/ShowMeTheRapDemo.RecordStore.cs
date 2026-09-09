@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const bool RecordStoreDebugAccess = true;
+    // Shipping flow: the launcher appears only after the owner introduction.
+    private const bool RecordStoreDebugAccess = false;
     private const int RecordStoreOwnerLineCount = 8;
     private const string RecordStoreBackgroundResource =
         "UI/RecordStoreBackground";
@@ -16,6 +18,8 @@ public sealed partial class ShowMeTheRapDemo
         "UI/RecordStoreCounter";
     private const string RecordStoreOwnerIdleResource =
         "UI/RecordStoreOwnerIdleFrames";
+    private const string RecordStoreOwnerCheckoutResource =
+        "UI/RecordStoreOwnerCheckoutFrames";
     private const string RecordStoreLauncherIconResource =
         "UI/RecordStoreLauncherIcon";
     private const string RecordStoreBgmResource =
@@ -24,6 +28,12 @@ public sealed partial class ShowMeTheRapDemo
         "ShowMeTheRap.RecordStorePlacement.v1";
     private const string RecordStoreOwnerThirdScaleMigrationKey =
         "ShowMeTheRap.RecordStoreOwnerThirdScale.v1";
+    private const string RecordStoreOwnerFourNinthScaleMigrationKey =
+        "ShowMeTheRap.RecordStoreOwnerFourNinthScale.v1";
+    private const string RecordStorePosterTwoThirdsScaleMigrationKey =
+        "ShowMeTheRap.RecordStorePosterTwoThirdsScale.v1";
+    private const string RecordStoreTriplePosterPlacementMigrationKey =
+        "ShowMeTheRap.RecordStoreTriplePosterPlacement.v1";
     private const float RecordStoreShelfWidth = 233f;
     private const float RecordStoreShelfHeight = 272f;
     private const float RecordStoreCounterWidth = 333f;
@@ -33,9 +43,13 @@ public sealed partial class ShowMeTheRapDemo
     private const int RecordStoreFixturePlacementCount = 4;
     private const int RecordStoreAlbumRowPlacementStart = 4;
     private const int RecordStoreAlbumRowCount = 8;
+    private const int RecordStoreCustomerWaypointPlacementStart =
+        RecordStoreAlbumRowPlacementStart + RecordStoreAlbumRowCount;
+    private const int RecordStoreCustomerWaypointCount = 4;
+    private const float RecordStoreCustomerWaypointHandleSize = 28f;
     private const int RecordStoreAlbumSlotsPerRow = 4;
     private const int RecordStorePlacementItemCount =
-        RecordStoreFixturePlacementCount + RecordStoreAlbumRowCount;
+        RecordStorePosterPlacementIndex + RecordStorePosterPlacementCount;
     private const float RecordStoreAlbumRowWidth = 198f;
     private const float RecordStoreAlbumRowHeight = 42f;
     private const int RecordStorePageFloor = 0;
@@ -44,6 +58,7 @@ public sealed partial class ShowMeTheRapDemo
     private const int RecordStorePageCoverEditor = 3;
     private const int RecordStorePageAlbumPressing = 4;
     private const int RecordStorePageSales = 5;
+    private const int RecordStorePageMarketing = 6;
     private const int RecordStoreAlbumTrackCount = 3;
     private const int RecordStoreAlbumPressingCount = 20;
     private const int RecordStoreAlbumPressingCost = 300;
@@ -100,10 +115,36 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     [Serializable]
+    private sealed class RecordStoreMarketingCampaignData
+    {
+        public int type;
+        public float startedGameDay;
+        public float endsGameDay;
+        public string albumId = "";
+        public string songId = "";
+        public int posterStyle;
+
+        public RecordStoreMarketingCampaignData Clone()
+        {
+            return new RecordStoreMarketingCampaignData
+            {
+                type = type,
+                startedGameDay = startedGameDay,
+                endsGameDay = endsGameDay,
+                albumId = albumId,
+                songId = songId,
+                posterStyle = posterStyle
+            };
+        }
+    }
+
+    [Serializable]
     private sealed class RecordStoreAlbumLedger
     {
         public List<RecordStoreAlbumData> albums =
             new List<RecordStoreAlbumData>();
+        public List<RecordStoreMarketingCampaignData> marketingCampaigns =
+            new List<RecordStoreMarketingCampaignData>();
         public float lastSettlementGameDay;
         public bool statementUnread;
         public int unvisitedSettlementWeeks;
@@ -114,6 +155,11 @@ public sealed partial class ShowMeTheRapDemo
             copy.lastSettlementGameDay = lastSettlementGameDay;
             copy.statementUnread = statementUnread;
             copy.unvisitedSettlementWeeks = unvisitedSettlementWeeks;
+            if (marketingCampaigns != null)
+                for (var index = 0; index < marketingCampaigns.Count; index++)
+                    if (marketingCampaigns[index] != null)
+                        copy.marketingCampaigns.Add(
+                            marketingCampaigns[index].Clone());
             if (albums == null) return copy;
             for (var index = 0; index < albums.Count; index++)
                 if (albums[index] != null)
@@ -135,8 +181,8 @@ public sealed partial class ShowMeTheRapDemo
         public float counterY = 356f;
         public float counterScale = 1f;
         public float ownerX = 954f;
-        public float ownerY = 334f;
-        public float ownerScale = 1f / 3f;
+        public float ownerY = 302.6667f;
+        public float ownerScale = 4f / 9f;
         public bool ownerHalfSizeApplied = true;
         public bool ownerThirdSizeApplied = true;
         public float[] albumRowX =
@@ -145,6 +191,15 @@ public sealed partial class ShowMeTheRapDemo
             { 275f, 329f, 381f, 431f, 274f, 331f, 385f, 433f };
         public float[] albumRowScale =
             { 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f };
+        public float[] customerWaypointX = { -46f, 270f, 539f, 841f };
+        public float[] customerWaypointY = { 579f, 520f, 520f, 508f };
+        public float posterX = 72f;
+        public float posterY = 420f;
+        public float posterScale = 2f / 3f;
+        public float[] marketingPosterX = { 72f, 210f, 348f };
+        public float[] marketingPosterY = { 420f, 420f, 420f };
+        public float[] marketingPosterScale =
+            { 2f / 3f, 2f / 3f, 2f / 3f };
 
         public RecordStorePlacementSaveData Clone()
         {
@@ -169,7 +224,20 @@ public sealed partial class ShowMeTheRapDemo
                 albumRowY = albumRowY == null ? null :
                     (float[])albumRowY.Clone(),
                 albumRowScale = albumRowScale == null ? null :
-                    (float[])albumRowScale.Clone()
+                    (float[])albumRowScale.Clone(),
+                customerWaypointX = customerWaypointX == null ? null :
+                    (float[])customerWaypointX.Clone(),
+                customerWaypointY = customerWaypointY == null ? null :
+                    (float[])customerWaypointY.Clone(),
+                posterX = posterX,
+                posterY = posterY,
+                posterScale = posterScale,
+                marketingPosterX = marketingPosterX == null ? null :
+                    (float[])marketingPosterX.Clone(),
+                marketingPosterY = marketingPosterY == null ? null :
+                    (float[])marketingPosterY.Clone(),
+                marketingPosterScale = marketingPosterScale == null ? null :
+                    (float[])marketingPosterScale.Clone()
             };
         }
     }
@@ -178,6 +246,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool recordStoreOwnerIntroduced;
     private bool recordStoreOwnerEventPending;
     private bool recordStoreOwnerEventActive;
+    private string recordStoreOwnerIntroSongTitle = "";
     private bool recordStoreOpen;
     private int recordStoreOwnerDialogueIndex;
     private float recordStoreOwnerLineStartedAt;
@@ -187,6 +256,7 @@ public sealed partial class ShowMeTheRapDemo
     private Texture2D recordStoreOwnerTexture;
     private Texture2D recordStoreCounterTexture;
     private Texture2D recordStoreOwnerIdleTexture;
+    private Texture2D recordStoreOwnerCheckoutTexture;
     private Texture2D recordStoreLauncherIconTexture;
     private AudioSource recordStoreBgmSource;
     private RecordStoreAlbumLedger recordStoreAlbumLedger =
@@ -218,10 +288,62 @@ public sealed partial class ShowMeTheRapDemo
     private float recordStorePlacementEditMessageUntil;
     private float recordStoreStatementNoticeUntil;
 
-    private void QueueRecordStoreOwnerIntroduction()
+    private void QueueRecordStoreOwnerIntroduction(MusicFileData song)
     {
         if (recordStoreUnlocked || recordStoreOwnerIntroduced) return;
+        recordStoreOwnerIntroSongTitle = RecordStoreSongTitle(song);
         recordStoreOwnerEventPending = true;
+    }
+
+    private static string RecordStoreSongTitle(MusicFileData song)
+    {
+        if (song == null || string.IsNullOrWhiteSpace(song.displayName))
+            return "";
+        var title = Path.GetFileNameWithoutExtension(song.displayName).Trim();
+        return string.IsNullOrWhiteSpace(title) ? song.displayName.Trim() : title;
+    }
+
+    private string ResolveRecordStoreOwnerIntroSongTitle()
+    {
+        if (!string.IsNullOrWhiteSpace(recordStoreOwnerIntroSongTitle))
+            return recordStoreOwnerIntroSongTitle;
+
+        EnsureFirstChapterMusicLibrary();
+        var releaseOrder = modularRoomController == null ||
+                           modularRoomController.CurrentState == null
+            ? null
+            : modularRoomController.CurrentState.releasedSongIds;
+        if (releaseOrder != null)
+            for (var index = 0; index < releaseOrder.Length; index++)
+            {
+                var file = FindMusicFile(releaseOrder[index]);
+                if (!StudioShelfIsReleasedSong(file) ||
+                    ResolveMusicFileLyricTaskIndex(file) != 3) continue;
+                recordStoreOwnerIntroSongTitle = RecordStoreSongTitle(file);
+                if (!string.IsNullOrWhiteSpace(recordStoreOwnerIntroSongTitle))
+                    return recordStoreOwnerIntroSongTitle;
+            }
+
+        for (var index = firstChapterMusicLibrary.Count - 1;
+             index >= 0; index--)
+        {
+            var file = firstChapterMusicLibrary[index];
+            if (!StudioShelfIsReleasedSong(file) ||
+                ResolveMusicFileLyricTaskIndex(file) != 3) continue;
+            recordStoreOwnerIntroSongTitle = RecordStoreSongTitle(file);
+            if (!string.IsNullOrWhiteSpace(recordStoreOwnerIntroSongTitle))
+                return recordStoreOwnerIntroSongTitle;
+        }
+
+        return SettingsText("Heartbreak", "Heartbreak");
+    }
+
+    private string RecordStoreOwnerIntroductionLine(int line)
+    {
+        var key = "story.record_store.owner.line." + line;
+        return line == 0
+            ? LocFormat(key, ResolveRecordStoreOwnerIntroSongTitle())
+            : Loc(key);
     }
 
     private bool TryBeginRecordStoreOwnerIntroduction()
@@ -251,8 +373,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         DrawRecordStoreOwnerPortrait();
 
-        var text = Loc("story.record_store.owner.line." +
-                       recordStoreOwnerDialogueIndex);
+        var text = RecordStoreOwnerIntroductionLine(
+            recordStoreOwnerDialogueIndex);
         var playerLine = RecordStoreOwnerLineIsPlayer(
             recordStoreOwnerDialogueIndex);
         const float charactersPerSecond = 20f;
@@ -483,8 +605,6 @@ public sealed partial class ShowMeTheRapDemo
 
     private void CloseRecordStore()
     {
-        if (recordStorePlacementEditMode)
-            SetRecordStorePlacementEditMode(false);
         recordStoreOpen = false;
         ClearRecordStoreCustomers();
         StopRecordStoreBgm();
@@ -500,15 +620,17 @@ public sealed partial class ShowMeTheRapDemo
         {
             recordStoreBgmSource = CreatePillMusicAudioSource(
                 "Music · Record Store", PillAudioRole.Music);
-            recordStoreBgmSource.clip = Resources.Load<AudioClip>(
-                RecordStoreBgmResource);
             recordStoreBgmSource.playOnAwake = false;
             recordStoreBgmSource.loop = true;
-            recordStoreBgmSource.volume = .18f;
             recordStoreBgmSource.spatialBlend = 0f;
             recordStoreBgmSource.priority = 0;
             recordStoreBgmSource.ignoreListenerPause = true;
         }
+        var marketingClip = RecordStoreMarketingMusicClip();
+        recordStoreBgmSource.clip = marketingClip != null
+            ? marketingClip
+            : Resources.Load<AudioClip>(RecordStoreBgmResource);
+        recordStoreBgmSource.volume = marketingClip != null ? .26f : .18f;
         if (recordStoreBgmSource.clip == null) return;
         recordStoreBgmSource.time = 0f;
         recordStoreBgmSource.Play();
@@ -548,14 +670,11 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
 
         EnsureRecordStorePlacementLoaded();
-        if (recordStorePage == RecordStorePageFloor)
-            HandleRecordStorePlacementEditInput();
+        DrawRecordStoreMarketingPoster();
         DrawRecordStoreFixtures();
         DrawRecordStoreShelfAlbums();
         DrawRecordStoreCustomers();
         DrawRecordStoreCounterForeground();
-        if (recordStorePlacementEditMode)
-            DrawRecordStoreAlbumRowLocators();
 
         GUI.color = new Color(.004f, .003f, .012f, .88f);
         GUI.DrawTexture(new Rect(0f, 0f, 1180f, 60f), whiteTexture);
@@ -585,30 +704,7 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         if (recordStorePage == RecordStorePageFloor)
-        {
-            var released = Mathf.Min(3, LivehouseSongs().Count);
-            var card = new Rect(30f, 636f, 264f, 92f);
-            GUI.color = new Color(.006f, .004f, .014f, .90f);
-            GUI.DrawTexture(card, whiteTexture);
-            GUI.color = beatRose;
-            DrawLivehousePixelFrame(card, 2f);
-            GUI.color = Color.white;
-            var noteStyle = new GUIStyle(bodyStyle)
-            {
-                alignment = TextAnchor.MiddleLeft,
-                fontSize = 16,
-                wordWrap = true,
-                padding = new RectOffset(0, 0, 0, 0)
-            };
-            noteStyle.normal.textColor = Color.white;
-            GUI.Label(new Rect(card.x + 18f, card.y + 10f,
-                    card.width - 36f, card.height - 20f),
-                LocFormat("record_store.shelf_status", released, 3),
-                noteStyle);
-            GUI.color = Color.white;
             DrawRecordStoreOwnerHotspot();
-            DrawRecordStorePlacementEditLauncher();
-        }
         else if (recordStorePage == RecordStorePageOwner)
             DrawRecordStoreOwnerMenu();
         else if (recordStorePage == RecordStorePageSongPicker)
@@ -619,13 +715,9 @@ public sealed partial class ShowMeTheRapDemo
             DrawRecordStoreAlbumPressing();
         else if (recordStorePage == RecordStorePageSales)
             DrawRecordStoreSalesPage();
+        else if (recordStorePage == RecordStorePageMarketing)
+            DrawRecordStoreMarketingPanel();
 
-        if (recordStorePlacementEditMode &&
-            recordStorePage == RecordStorePageFloor)
-        {
-            DrawRecordStorePlacementSelection();
-            DrawRecordStorePlacementEditPanel();
-        }
     }
 
     private void BackFromRecordStorePage()
@@ -638,6 +730,8 @@ public sealed partial class ShowMeTheRapDemo
             recordStorePage = RecordStorePageOwner;
         else if (recordStorePage == RecordStorePageSales)
             recordStorePage = RecordStorePageOwner;
+        else if (recordStorePage == RecordStorePageMarketing)
+            recordStorePage = RecordStorePageOwner;
         else
             recordStorePage = RecordStorePageFloor;
         recordStoreOwnerNotice = "";
@@ -645,17 +739,88 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawRecordStoreOwnerHotspot()
     {
-        if (recordStorePlacementEditMode) return;
         var owner = RecordStorePlacementRect(3);
         var hotspot = new Rect(owner.x, owner.y, owner.width,
             owner.height * .82f);
+        var hint = RecordStoreOwnerHintRect(owner);
+        DrawRecordStoreOwnerEntryHint(hint, owner);
+
+        var tooltip = SettingsText(
+            "和唱片店老板交谈", "TALK TO THE RECORD STORE OWNER");
         UseHandCursor(hotspot);
-        if (!UiButton(hotspot, new GUIContent("", SettingsText(
-                "和唱片店老板交谈", "TALK TO THE RECORD STORE OWNER")),
-                GUIStyle.none)) return;
+        var clicked = UiButton(hotspot, new GUIContent("", tooltip),
+            GUIStyle.none);
+        UseHandCursor(hint);
+        clicked |= UiButton(hint, new GUIContent("", tooltip),
+            GUIStyle.none);
+        if (!clicked) return;
         recordStoreOwnerShowingSales = false;
         recordStoreOwnerNotice = "";
         recordStorePage = RecordStorePageOwner;
+    }
+
+    private static Rect RecordStoreOwnerHintRect(Rect owner)
+    {
+        const float width = 310f;
+        const float height = 112f;
+        var x = Mathf.Clamp(owner.center.x - width * .5f,
+            24f, 1180f - width - 24f);
+        var y = Mathf.Max(72f, owner.y - height - 16f);
+        return new Rect(Mathf.Round(x), Mathf.Round(y), width, height);
+    }
+
+    private void DrawRecordStoreOwnerEntryHint(Rect bubble, Rect owner)
+    {
+        GUI.color = new Color(.012f, .007f, .025f, .96f);
+        GUI.DrawTexture(bubble, whiteTexture);
+        GUI.color = new Color(1f, .34f, .62f, .96f);
+        DrawOutline(bubble, 2f);
+
+        var tailX = Mathf.Clamp(owner.center.x - 8f,
+            bubble.x + 18f, bubble.xMax - 34f);
+        GUI.DrawTexture(new Rect(tailX, bubble.yMax, 24f, 5f),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(tailX + 5f, bubble.yMax + 5f, 18f, 5f),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(tailX + 10f, bubble.yMax + 10f, 12f, 5f),
+            whiteTexture);
+        GUI.color = Color.white;
+
+        var speaker = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 12,
+            fontStyle = FontStyle.Bold
+        };
+        speaker.normal.textColor = acid;
+        GUI.Label(new Rect(bubble.x + 16f, bubble.y + 8f,
+                bubble.width - 32f, 20f),
+            Loc("story.record_store.owner.name"), speaker);
+
+        var dialogue = new GUIStyle(bodyStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 16,
+            fontStyle = FontStyle.Bold,
+            wordWrap = true,
+            clipping = TextClipping.Clip
+        };
+        dialogue.normal.textColor = Color.white;
+        GUI.Label(new Rect(bubble.x + 16f, bubble.y + 29f,
+            bubble.width - 32f, 53f), RecordStoreOwnerGreeting(), dialogue);
+
+        var prompt = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.MiddleRight,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold
+        };
+        prompt.normal.textColor = beatIce;
+        GUI.Label(new Rect(bubble.x + 16f, bubble.yMax - 25f,
+                bubble.width - 32f, 18f),
+            SettingsText("点击老板开始对话  ▶",
+                "CLICK THE OWNER TO TALK  ▶"), prompt);
+        GUI.color = Color.white;
     }
 
     private void DrawRecordStoreOwnerMenu()
@@ -691,6 +856,8 @@ public sealed partial class ShowMeTheRapDemo
             294f, 52f);
         var sales = new Rect(panel.x + 338f, panel.y + 145f,
             294f, 52f);
+        var marketing = new Rect(panel.x + 648f, panel.y + 145f,
+            294f, 52f);
         if (UiButton(newAlbum,
                 SettingsText("我有新专辑", "I HAVE A NEW ALBUM"),
                 buttonStyle))
@@ -724,6 +891,13 @@ public sealed partial class ShowMeTheRapDemo
             recordStoreSalesTab = 0;
             recordStoreSalesScroll = Vector2.zero;
             recordStorePage = RecordStorePageSales;
+        }
+        if (UiButton(marketing,
+                SettingsText("进行营销活动", "RUN MARKETING"),
+                buttonStyle))
+        {
+            recordStoreOwnerNotice = "";
+            recordStorePage = RecordStorePageMarketing;
         }
     }
 
@@ -798,7 +972,8 @@ public sealed partial class ShowMeTheRapDemo
             var quality = RecordStoreAlbumAverageScore(album.songIds);
             var daily = Mathf.Clamp(Mathf.RoundToInt(1f + quality / 32f +
                 album.cohesion * 2f + fans / 700f), 1, 8);
-            album.salesRemainder += daily * elapsedDays;
+            album.salesRemainder += RecordStoreSalesForPeriod(
+                daily, salesStart, settlementEnd);
             var availableSales = Mathf.FloorToInt(
                 album.salesRemainder + .0001f);
             if (availableSales <= 0)
@@ -828,6 +1003,8 @@ public sealed partial class ShowMeTheRapDemo
             recordStoreAlbumLedger.lastSettlementGameDay = settlementEnd;
             changed = true;
         }
+        if (PruneSettledRecordStoreMarketingCampaigns(settlementEnd))
+            changed = true;
         if (totalSoldNow > 0)
         {
             recordStoreAlbumLedger.statementUnread = true;
@@ -970,7 +1147,10 @@ public sealed partial class ShowMeTheRapDemo
         var subtitle = new GUIStyle(bodyStyle)
         {
             fontSize = 13,
-            alignment = TextAnchor.MiddleLeft
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(),
+            clipping = TextClipping.Clip,
+            wordWrap = false
         };
         subtitle.normal.textColor = beatLavender;
         GUI.Label(new Rect(30f, 111f, 390f, 24f), SettingsText(
@@ -1067,7 +1247,10 @@ public sealed partial class ShowMeTheRapDemo
         {
             fontSize = 25,
             fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(),
+            clipping = TextClipping.Clip,
+            wordWrap = false
         };
         iconStyle.normal.textColor = beatLavender;
         GUI.Label(new Rect(rect.x + 8f, rect.y + 10f, 46f, 46f),
@@ -1075,20 +1258,26 @@ public sealed partial class ShowMeTheRapDemo
         var labelStyle = new GUIStyle(smallStyle)
         {
             fontSize = 10,
-            alignment = TextAnchor.UpperLeft
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(),
+            clipping = TextClipping.Clip,
+            wordWrap = false
         };
         labelStyle.normal.textColor = beatLavender;
-        GUI.Label(new Rect(rect.x + 58f, rect.y + 10f,
-            rect.width - 66f, 20f), label, labelStyle);
+        GUI.Label(new Rect(rect.x + 58f, rect.y + 7f,
+            rect.width - 66f, 18f), label, labelStyle);
         var valueStyle = new GUIStyle(titleStyle)
         {
             fontSize = 22,
             fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.UpperLeft
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(),
+            clipping = TextClipping.Clip,
+            wordWrap = false
         };
         valueStyle.normal.textColor = beatRose;
-        GUI.Label(new Rect(rect.x + 58f, rect.y + 30f,
-            rect.width - 66f, 31f), value, valueStyle);
+        GUI.Label(new Rect(rect.x + 58f, rect.y + 27f,
+            rect.width - 66f, 34f), value, valueStyle);
     }
 
     private bool DrawRecordStoreSalesTab(Rect rect, string label,
@@ -1191,7 +1380,9 @@ public sealed partial class ShowMeTheRapDemo
             fontSize = 14,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleLeft,
-            clipping = TextClipping.Clip
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(),
+            wordWrap = false
         };
         titleStyleLocal.normal.textColor = Color.white;
         GUI.Label(new Rect(rect.x + 11f, rect.y + 179f,
@@ -1200,7 +1391,10 @@ public sealed partial class ShowMeTheRapDemo
         var detailStyle = new GUIStyle(smallStyle)
         {
             fontSize = 10,
-            alignment = TextAnchor.MiddleLeft
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(),
+            clipping = TextClipping.Clip,
+            wordWrap = false
         };
         detailStyle.normal.textColor = beatLavender;
         var unitPrice = RecordStoreAlbumUnitPrice(album);
@@ -1230,7 +1424,10 @@ public sealed partial class ShowMeTheRapDemo
         var incomeStyle = new GUIStyle(bodyStyle)
         {
             fontSize = 11,
-            alignment = TextAnchor.MiddleLeft
+            alignment = TextAnchor.MiddleLeft,
+            padding = new RectOffset(),
+            clipping = TextClipping.Clip,
+            wordWrap = false
         };
         incomeStyle.normal.textColor = beatLavender;
         GUI.Label(new Rect(rect.x + 11f, rect.y + 259f,
@@ -1240,7 +1437,10 @@ public sealed partial class ShowMeTheRapDemo
         {
             fontSize = 16,
             fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleRight
+            alignment = TextAnchor.MiddleRight,
+            padding = new RectOffset(),
+            clipping = TextClipping.Clip,
+            wordWrap = false
         };
         amountStyle.normal.textColor = beatRose;
         GUI.Label(new Rect(rect.x + 118f, rect.y + 258f,
@@ -1248,12 +1448,28 @@ public sealed partial class ShowMeTheRapDemo
 
         var restock = new Rect(rect.x + 11f, rect.y + 288f,
             rect.width - 22f, 34f);
+        var restockLabel = SettingsText(
+            $"补货 {RecordStoreAlbumPressingCount} 张 · ¥{RecordStoreAlbumPressingCost}",
+            $"RESTOCK {RecordStoreAlbumPressingCount} · ¥{RecordStoreAlbumPressingCost}");
+        var restockLabelStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 16,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            padding = new RectOffset(),
+            margin = new RectOffset(),
+            clipping = TextClipping.Clip,
+            wordWrap = false
+        };
+        restockLabelStyle.normal.textColor = Color.white;
         var enabled = GUI.enabled;
         GUI.enabled = enabled && cash >= RecordStoreAlbumPressingCost;
-        if (UiButton(restock, SettingsText(
-                $"补货 {RecordStoreAlbumPressingCount} 张 · ¥{RecordStoreAlbumPressingCost}",
-                $"RESTOCK {RecordStoreAlbumPressingCount} · ¥{RecordStoreAlbumPressingCost}"),
-                buttonStyle))
+        // Draw the button surface and its label separately. The shared button
+        // skin reserves 24 pixels of vertical padding, which compresses this
+        // compact 34-pixel control and makes CJK glyphs overlap.
+        var restockClicked = UiButton(restock, GUIContent.none, buttonStyle);
+        GUI.Label(restock, restockLabel, restockLabelStyle);
+        if (restockClicked)
             RestockRecordStoreAlbum(album);
         GUI.enabled = enabled;
     }
@@ -1311,11 +1527,11 @@ public sealed partial class ShowMeTheRapDemo
     {
         var panel = new Rect(30f, 584f, 1096f, 146f);
         DrawRecordStoreOverlayPanel(panel, new Color(.27f, .19f, .35f));
+        var portrait = RecordStoreSalesOwnerPortraitRect(panel);
         if (recordStoreOwnerIdleTexture != null)
         {
             GUI.color = Color.white;
-            GUI.DrawTextureWithTexCoords(new Rect(panel.x + 18f,
-                panel.y - 11f, 83f, 146f), recordStoreOwnerIdleTexture,
+            GUI.DrawTextureWithTexCoords(portrait, recordStoreOwnerIdleTexture,
                 new Rect(.025f, .18f, .20f, .65f), true);
         }
         var owner = new GUIStyle(smallStyle)
@@ -1324,7 +1540,7 @@ public sealed partial class ShowMeTheRapDemo
             fontStyle = FontStyle.Bold
         };
         owner.normal.textColor = beatLavender;
-        GUI.Label(new Rect(panel.x + 118f, panel.y + 24f, 510f, 18f),
+        GUI.Label(RecordStoreSalesOwnerNameRect(panel),
             SettingsText("老板", "OWNER"), owner);
         var quote = new GUIStyle(bodyStyle)
         {
@@ -1332,8 +1548,8 @@ public sealed partial class ShowMeTheRapDemo
             wordWrap = true
         };
         quote.normal.textColor = Color.white;
-        GUI.Label(new Rect(panel.x + 118f, panel.y + 49f,
-            615f, 70f), RecordStoreSalesOwnerQuote(weeklySold), quote);
+        GUI.Label(RecordStoreSalesOwnerQuoteRect(panel),
+            RecordStoreSalesOwnerQuote(weeklySold), quote);
 
         var collect = new Rect(panel.xMax - 280f, panel.y + 20f,
             250f, 104f);
@@ -1347,6 +1563,15 @@ public sealed partial class ShowMeTheRapDemo
         GUI.enabled = enabled;
     }
 
+    private static Rect RecordStoreSalesOwnerPortraitRect(Rect panel) =>
+        new Rect(panel.x + 18f, panel.y - 11f, 83f, 146f);
+
+    private static Rect RecordStoreSalesOwnerNameRect(Rect panel) =>
+        new Rect(panel.x + 150f, panel.y + 24f, 478f, 18f);
+
+    private static Rect RecordStoreSalesOwnerQuoteRect(Rect panel) =>
+        new Rect(panel.x + 150f, panel.y + 49f, 583f, 70f);
+
     private string RecordStoreSalesOwnerQuote(int weeklySold)
     {
         if (recordStoreAlbumLedger?.albums == null ||
@@ -1354,8 +1579,8 @@ public sealed partial class ShowMeTheRapDemo
             return SettingsText("“架子空着的时候，账也最好算。”",
                 "\"EMPTY SHELVES MAKE EASY ACCOUNTING.\"");
         if (weeklySold <= 0)
-            return SettingsText("“这周很安静。再等等，或者换张封面。”",
-                "\"QUIET WEEK. WAIT IT OUT, OR TRY A BETTER COVER.\"");
+            return SettingsText("“这周很安静。再等等，别急着乱动。”",
+                "\"QUIET WEEK. WAIT IT OUT. DON'T PANIC.\"");
         if (weeklySold < 6)
             return SettingsText("“有人在买。别急着把钱全花了。”",
                 "\"PEOPLE ARE BUYING. DON'T SPEND IT ALL YET.\"");
@@ -2162,15 +2387,46 @@ public sealed partial class ShowMeTheRapDemo
         }
         if (recordStoreOwnerIdleTexture == null) return;
 
-        var phase = Mathf.FloorToInt(Time.unscaledTime / .36f) % 10;
-        var frame = phase == 3 || phase == 4 ? 1 :
-            phase == 7 ? 2 : phase == 9 ? 3 : 0;
+        var checkoutClock = RecordStoreOwnerCheckoutAnimationClock();
+        if (checkoutClock >= 0f && recordStoreOwnerCheckoutTexture == null)
+        {
+            recordStoreOwnerCheckoutTexture =
+                LoadBundledTexture(RecordStoreOwnerCheckoutResource);
+            if (recordStoreOwnerCheckoutTexture != null)
+            {
+                recordStoreOwnerCheckoutTexture.filterMode = FilterMode.Point;
+                recordStoreOwnerCheckoutTexture.wrapMode =
+                    TextureWrapMode.Clamp;
+            }
+        }
+
         const float cellWidth = .25f;
-        var uv = new Rect(frame * cellWidth + .025f, .18f,
-            .20f, .65f);
+        var drawRect = RecordStorePlacementRect(3);
+        Texture2D texture;
+        Rect uv;
+        if (checkoutClock >= 0f && recordStoreOwnerCheckoutTexture != null)
+        {
+            var frame = Mathf.Clamp(
+                Mathf.FloorToInt(checkoutClock / .2875f), 0, 3);
+            texture = recordStoreOwnerCheckoutTexture;
+            uv = new Rect(frame * cellWidth, .18f, cellWidth, .65f);
+            // Checkout hands extend into the normal horizontal crop margin.
+            // Widen the draw rect by the same ratio so the body keeps its idle
+            // size while the full gesture remains visible toward the left.
+            drawRect.x -= drawRect.width * .125f;
+            drawRect.width *= 1.25f;
+        }
+        else
+        {
+            var phase = Mathf.FloorToInt(Time.unscaledTime / .36f) % 10;
+            var frame = phase == 3 || phase == 4 ? 1 :
+                phase == 7 ? 2 : phase == 9 ? 3 : 0;
+            texture = recordStoreOwnerIdleTexture;
+            uv = new Rect(frame * cellWidth + .025f, .18f,
+                .20f, .65f);
+        }
         GUI.color = Color.white;
-        GUI.DrawTextureWithTexCoords(RecordStorePlacementRect(3),
-            recordStoreOwnerIdleTexture, uv, true);
+        GUI.DrawTextureWithTexCoords(drawRect, texture, uv, true);
     }
 
     private static Texture2D BuildRecordStoreFixtureCutout(Texture2D source)
@@ -2269,6 +2525,12 @@ public sealed partial class ShowMeTheRapDemo
         if (string.IsNullOrEmpty(json))
         {
             PlayerPrefs.SetInt(RecordStoreOwnerThirdScaleMigrationKey, 1);
+            PlayerPrefs.SetInt(
+                RecordStoreOwnerFourNinthScaleMigrationKey, 1);
+            PlayerPrefs.SetInt(
+                RecordStorePosterTwoThirdsScaleMigrationKey, 1);
+            PlayerPrefs.SetInt(
+                RecordStoreTriplePosterPlacementMigrationKey, 1);
             PlayerPrefs.Save();
             return;
         }
@@ -2289,6 +2551,12 @@ public sealed partial class ShowMeTheRapDemo
                 }
                 var albumRowsMigrated =
                     EnsureRecordStoreAlbumRowPlacementData(
+                        recordStorePlacement);
+                var customerWaypointsMigrated =
+                    EnsureRecordStoreCustomerWaypointPlacementData(
+                        recordStorePlacement);
+                var posterPlacementMigrated =
+                    EnsureRecordStorePosterPlacementData(
                         recordStorePlacement);
                 var ownerPlacementMigrated = false;
                 if (recordStorePlacement.ownerScale <= 0f)
@@ -2345,7 +2613,68 @@ public sealed partial class ShowMeTheRapDemo
                         RecordStoreOwnerThirdScaleMigrationKey, 1);
                     ownerPlacementMigrated = true;
                 }
-                if (ownerPlacementMigrated || albumRowsMigrated)
+                if (PlayerPrefs.GetInt(
+                        RecordStoreOwnerFourNinthScaleMigrationKey, 0) == 0)
+                {
+                    // Enlarge the counter portrait by one third while keeping
+                    // its feet anchored to the same bottom edge.
+                    var oldHeight = RecordStoreIdleOwnerHeight *
+                                    recordStorePlacement.ownerScale;
+                    recordStorePlacement.ownerScale *= 4f / 3f;
+                    var newHeight = RecordStoreIdleOwnerHeight *
+                                    recordStorePlacement.ownerScale;
+                    recordStorePlacement.ownerY += oldHeight - newHeight;
+                    PlayerPrefs.SetInt(
+                        RecordStoreOwnerFourNinthScaleMigrationKey, 1);
+                    ownerPlacementMigrated = true;
+                }
+                var posterScaleMigrated = false;
+                if (PlayerPrefs.GetInt(
+                        RecordStorePosterTwoThirdsScaleMigrationKey, 0) == 0)
+                {
+                    if (!posterPlacementMigrated)
+                    {
+                        // Shrink the existing poster by one third while
+                        // keeping its feet on the same floor position.
+                        var oldHeight = RecordStorePosterStandHeight *
+                                        recordStorePlacement.posterScale;
+                        recordStorePlacement.posterScale *= 2f / 3f;
+                        var newHeight = RecordStorePosterStandHeight *
+                                        recordStorePlacement.posterScale;
+                        recordStorePlacement.posterY += oldHeight - newHeight;
+                    }
+                    PlayerPrefs.SetInt(
+                        RecordStorePosterTwoThirdsScaleMigrationKey, 1);
+                    posterScaleMigrated = true;
+                }
+                var triplePosterPlacementMigrated = false;
+                if (PlayerPrefs.GetInt(
+                        RecordStoreTriplePosterPlacementMigrationKey, 0) == 0)
+                {
+                    // Keep the user's original poster as the first stand and
+                    // place the two new variants beside it for F8 positioning.
+                    var firstX = recordStorePlacement.posterX;
+                    var firstY = recordStorePlacement.posterY;
+                    var firstScale = recordStorePlacement.posterScale;
+                    recordStorePlacement.marketingPosterX = new[]
+                    {
+                        firstX, firstX + 138f, firstX + 276f
+                    };
+                    recordStorePlacement.marketingPosterY = new[]
+                    {
+                        firstY, firstY, firstY
+                    };
+                    recordStorePlacement.marketingPosterScale = new[]
+                    {
+                        firstScale, firstScale, firstScale
+                    };
+                    PlayerPrefs.SetInt(
+                        RecordStoreTriplePosterPlacementMigrationKey, 1);
+                    triplePosterPlacementMigrated = true;
+                }
+                if (ownerPlacementMigrated || albumRowsMigrated ||
+                    customerWaypointsMigrated || posterPlacementMigrated ||
+                    posterScaleMigrated || triplePosterPlacementMigrated)
                 {
                     PlayerPrefs.SetString(RecordStorePlacementSaveKey,
                         JsonUtility.ToJson(recordStorePlacement));
@@ -2357,6 +2686,12 @@ public sealed partial class ShowMeTheRapDemo
         {
             recordStorePlacement = new RecordStorePlacementSaveData();
             PlayerPrefs.SetInt(RecordStoreOwnerThirdScaleMigrationKey, 1);
+            PlayerPrefs.SetInt(
+                RecordStoreOwnerFourNinthScaleMigrationKey, 1);
+            PlayerPrefs.SetInt(
+                RecordStorePosterTwoThirdsScaleMigrationKey, 1);
+            PlayerPrefs.SetInt(
+                RecordStoreTriplePosterPlacementMigrationKey, 1);
             PlayerPrefs.Save();
         }
     }
@@ -2395,6 +2730,31 @@ public sealed partial class ShowMeTheRapDemo
         return changed;
     }
 
+    private static bool EnsureRecordStoreCustomerWaypointPlacementData(
+        RecordStorePlacementSaveData placement)
+    {
+        if (placement == null) return false;
+        var defaults = new RecordStorePlacementSaveData();
+        var changed = false;
+        if (placement.customerWaypointX == null ||
+            placement.customerWaypointX.Length !=
+            RecordStoreCustomerWaypointCount)
+        {
+            placement.customerWaypointX =
+                (float[])defaults.customerWaypointX.Clone();
+            changed = true;
+        }
+        if (placement.customerWaypointY == null ||
+            placement.customerWaypointY.Length !=
+            RecordStoreCustomerWaypointCount)
+        {
+            placement.customerWaypointY =
+                (float[])defaults.customerWaypointY.Clone();
+            changed = true;
+        }
+        return changed;
+    }
+
     private void SaveRecordStorePlacements()
     {
         EnsureRecordStorePlacementLoaded();
@@ -2408,7 +2768,26 @@ public sealed partial class ShowMeTheRapDemo
         EnsureRecordStorePlacementLoaded();
         var position = RecordStorePlacementPosition(index);
         var scale = Mathf.Max(.1f, RecordStorePlacementScale(index));
-        var albumRow = index >= RecordStoreAlbumRowPlacementStart;
+        var customerWaypoint =
+            index >= RecordStoreCustomerWaypointPlacementStart &&
+            index < RecordStorePosterPlacementIndex;
+        if (customerWaypoint)
+        {
+            var half = RecordStoreCustomerWaypointHandleSize * .5f;
+            var visibleCenter = new Vector2(
+                Mathf.Clamp(position.x, half, 1180f - half),
+                Mathf.Clamp(position.y, 60f + half, 760f - half));
+            return new Rect(visibleCenter.x - half,
+                visibleCenter.y - half,
+                RecordStoreCustomerWaypointHandleSize,
+                RecordStoreCustomerWaypointHandleSize);
+        }
+        if (RecordStoreIsPosterPlacement(index))
+            return new Rect(position.x, position.y,
+                RecordStorePosterStandWidth * scale,
+                RecordStorePosterStandHeight * scale);
+        var albumRow = index >= RecordStoreAlbumRowPlacementStart &&
+                       index < RecordStoreCustomerWaypointPlacementStart;
         var width = albumRow ? RecordStoreAlbumRowWidth :
             index == 2 ? RecordStoreCounterWidth :
             index == 3 ? RecordStoreIdleOwnerWidth :
@@ -2436,6 +2815,23 @@ public sealed partial class ShowMeTheRapDemo
         if (index == 3)
             return new Vector2(recordStorePlacement.ownerX,
                 recordStorePlacement.ownerY);
+        if (RecordStoreIsPosterPlacement(index))
+        {
+            var poster = index - RecordStorePosterPlacementIndex;
+            return new Vector2(
+                recordStorePlacement.marketingPosterX[poster],
+                recordStorePlacement.marketingPosterY[poster]);
+        }
+        if (index >= RecordStoreCustomerWaypointPlacementStart &&
+            index < RecordStorePosterPlacementIndex)
+        {
+            var waypoint = Mathf.Clamp(
+                index - RecordStoreCustomerWaypointPlacementStart,
+                0, RecordStoreCustomerWaypointCount - 1);
+            return new Vector2(
+                recordStorePlacement.customerWaypointX[waypoint],
+                recordStorePlacement.customerWaypointY[waypoint]);
+        }
         var row = Mathf.Clamp(index - RecordStoreAlbumRowPlacementStart,
             0, RecordStoreAlbumRowCount - 1);
         return new Vector2(recordStorePlacement.albumRowX[row],
@@ -2449,6 +2845,11 @@ public sealed partial class ShowMeTheRapDemo
         if (index == 1) return recordStorePlacement.rightScale;
         if (index == 2) return recordStorePlacement.counterScale;
         if (index == 3) return recordStorePlacement.ownerScale;
+        if (RecordStoreIsPosterPlacement(index))
+            return recordStorePlacement.marketingPosterScale[
+                index - RecordStorePosterPlacementIndex];
+        if (index >= RecordStoreCustomerWaypointPlacementStart &&
+            index < RecordStorePosterPlacementIndex) return 1f;
         var row = Mathf.Clamp(index - RecordStoreAlbumRowPlacementStart,
             0, RecordStoreAlbumRowCount - 1);
         return recordStorePlacement.albumRowScale[row];
@@ -2482,6 +2883,26 @@ public sealed partial class ShowMeTheRapDemo
             recordStorePlacement.ownerX = Mathf.Round(position.x);
             recordStorePlacement.ownerY = Mathf.Round(position.y);
             recordStorePlacement.ownerScale = scale;
+        }
+        else if (RecordStoreIsPosterPlacement(index))
+        {
+            var poster = index - RecordStorePosterPlacementIndex;
+            recordStorePlacement.marketingPosterX[poster] =
+                Mathf.Round(position.x);
+            recordStorePlacement.marketingPosterY[poster] =
+                Mathf.Round(position.y);
+            recordStorePlacement.marketingPosterScale[poster] = scale;
+        }
+        else if (index >= RecordStoreCustomerWaypointPlacementStart &&
+                 index < RecordStorePosterPlacementIndex)
+        {
+            var waypoint = Mathf.Clamp(
+                index - RecordStoreCustomerWaypointPlacementStart,
+                0, RecordStoreCustomerWaypointCount - 1);
+            recordStorePlacement.customerWaypointX[waypoint] =
+                Mathf.Round(position.x);
+            recordStorePlacement.customerWaypointY[waypoint] =
+                Mathf.Round(position.y);
         }
         else
         {
@@ -2517,6 +2938,24 @@ public sealed partial class ShowMeTheRapDemo
         {
             position = new Vector2(defaults.ownerX, defaults.ownerY);
             scale = defaults.ownerScale;
+        }
+        else if (RecordStoreIsPosterPlacement(index))
+        {
+            var poster = index - RecordStorePosterPlacementIndex;
+            position = new Vector2(defaults.marketingPosterX[poster],
+                defaults.marketingPosterY[poster]);
+            scale = defaults.marketingPosterScale[poster];
+        }
+        else if (index >= RecordStoreCustomerWaypointPlacementStart &&
+                 index < RecordStorePosterPlacementIndex)
+        {
+            var waypoint = Mathf.Clamp(
+                index - RecordStoreCustomerWaypointPlacementStart,
+                0, RecordStoreCustomerWaypointCount - 1);
+            position = new Vector2(
+                defaults.customerWaypointX[waypoint],
+                defaults.customerWaypointY[waypoint]);
+            scale = 1f;
         }
         else
         {
@@ -2570,6 +3009,10 @@ public sealed partial class ShowMeTheRapDemo
             recordStorePlacementSelected = -1;
             var hitOrder = new[]
             {
+                RecordStorePosterPlacementIndex + 2,
+                RecordStorePosterPlacementIndex + 1,
+                RecordStorePosterPlacementIndex,
+                15, 14, 13, 12,
                 11, 10, 9, 8, 7, 6, 5, 4,
                 2, 3, 1, 0
             };
@@ -2667,9 +3110,17 @@ public sealed partial class ShowMeTheRapDemo
             case KeyCode.DownArrow:
                 positionValue.y += step; changed = true; break;
             case KeyCode.LeftBracket:
-                scaleValue -= .02f; changed = true; break;
+                if (RecordStorePlacementSupportsScale(selected))
+                {
+                    scaleValue -= .02f; changed = true;
+                }
+                break;
             case KeyCode.RightBracket:
-                scaleValue += .02f; changed = true; break;
+                if (RecordStorePlacementSupportsScale(selected))
+                {
+                    scaleValue += .02f; changed = true;
+                }
+                break;
             case KeyCode.R:
                 PushRecordStorePlacementUndo(recordStorePlacement);
                 ResetRecordStorePlacement(selected);
@@ -2678,12 +3129,14 @@ public sealed partial class ShowMeTheRapDemo
                 current.Use();
                 return;
         }
-        if (!changed && current.character == '[')
+        if (!changed && current.character == '[' &&
+            RecordStorePlacementSupportsScale(selected))
         {
             scaleValue -= .02f;
             changed = true;
         }
-        else if (!changed && current.character == ']')
+        else if (!changed && current.character == ']' &&
+                 RecordStorePlacementSupportsScale(selected))
         {
             scaleValue += .02f;
             changed = true;
@@ -2756,6 +3209,44 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
+    private void DrawRecordStoreCustomerWaypointHandles()
+    {
+        var markerStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset()
+        };
+        markerStyle.normal.textColor = Color.black;
+        var labelStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 8,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset()
+        };
+        labelStyle.normal.textColor = new Color(1f, .9f, .25f);
+
+        for (var waypoint = 0; waypoint <
+             RecordStoreCustomerWaypointCount; waypoint++)
+        {
+            var index = RecordStoreCustomerWaypointPlacementStart +
+                        waypoint;
+            var rect = RecordStorePlacementRect(index);
+            GUI.color = new Color(1f, .82f, .12f, .94f);
+            GUI.DrawTexture(rect, whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(rect, (waypoint + 1).ToString(), markerStyle);
+            var label = waypoint == 0 ? "DOOR" :
+                waypoint == 1 ? "LEFT SHELF" :
+                waypoint == 2 ? "RIGHT SHELF" : "COUNTER";
+            GUI.Label(new Rect(rect.center.x - 48f, rect.y - 18f,
+                96f, 16f), label, labelStyle);
+        }
+        GUI.color = Color.white;
+    }
+
     private void DrawRecordStorePlacementEditPanel()
     {
         var panel = RecordStorePlacementEditPanelRect();
@@ -2798,8 +3289,23 @@ public sealed partial class ShowMeTheRapDemo
         };
         body.normal.textColor = new Color(.86f, .88f, .96f);
         var selected = recordStorePlacementSelected;
-        var selectedName = selected == 2 ? "COUNTER" :
+        var selectedName = RecordStoreIsPosterPlacement(selected)
+            ? "MARKETING POSTER " +
+              (selected - RecordStorePosterPlacementIndex + 1) :
+            selected == 2 ? "COUNTER" :
             selected == 3 ? "OWNER" :
+            selected >= RecordStoreCustomerWaypointPlacementStart
+                ? "CUSTOMER · " +
+                  (selected == RecordStoreCustomerWaypointPlacementStart
+                      ? "DOOR"
+                      : selected ==
+                        RecordStoreCustomerWaypointPlacementStart + 1
+                          ? "LEFT SHELF"
+                          : selected ==
+                            RecordStoreCustomerWaypointPlacementStart + 2
+                              ? "RIGHT SHELF"
+                              : "COUNTER")
+                :
             selected >= RecordStoreAlbumRowPlacementStart
                 ? string.Format("SHELF {0} · ALBUM ROW {1}",
                     (selected - RecordStoreAlbumRowPlacementStart) / 4 + 1,

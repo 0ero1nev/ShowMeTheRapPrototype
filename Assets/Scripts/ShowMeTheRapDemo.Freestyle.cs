@@ -278,6 +278,9 @@ public sealed partial class ShowMeTheRapDemo
     {
         freestyleHostReaction = FreestyleFeedbackPolicy.SelectHostReaction(
             analysis, timedOut);
+        var nearRhyme = analysis != null && analysis.rhymeBonus > 0f &&
+                        FreestyleLineUsesNearRhyme(analysis.playerLine,
+                            freestyleRound);
         if (timedOut && string.IsNullOrWhiteSpace(analysis.playerLine))
         {
             PlayFreestyleReactionSfx(freestyleHostReaction);
@@ -313,7 +316,9 @@ public sealed partial class ShowMeTheRapDemo
             freestyleFeedbackHeadline = LocFormat("freestyle.feedback.fire",
                 Mathf.RoundToInt(analysis.wordplayScore));
             freestyleFeedbackDetail = analysis.rhymeBonus > 0f
-                ? LocFormat("freestyle.feedback.fire_rhyme",
+                ? LocFormat(nearRhyme
+                        ? "freestyle.feedback.fire_near_rhyme"
+                        : "freestyle.feedback.fire_rhyme",
                     Mathf.RoundToInt(analysis.rhymeBonus), freestyleCombo)
                 : LocFormat("freestyle.feedback.fire_combo", freestyleCombo);
             return;
@@ -322,7 +327,9 @@ public sealed partial class ShowMeTheRapDemo
         PlayFreestyleReactionSfx(freestyleHostReaction);
         freestyleFeedbackHeadline = Loc("freestyle.feedback.word_hit");
         freestyleFeedbackDetail = analysis.rhymeBonus > 0f
-            ? LocFormat("freestyle.feedback.rhyme_combo",
+            ? LocFormat(nearRhyme
+                    ? "freestyle.feedback.near_rhyme_combo"
+                    : "freestyle.feedback.rhyme_combo",
                 Mathf.RoundToInt(analysis.rhymeBonus), freestyleCombo)
             : LocFormat("freestyle.feedback.coherent", freestyleCombo);
     }
@@ -753,15 +760,18 @@ public sealed partial class ShowMeTheRapDemo
         for (var index = 1; index < freestyleAnalyses.Count; index++)
         {
             if (freestyleAnalyses[index].rhymeBonus <= 0f) continue;
-            if (!TryFindFreestyleRhymeMatch(
+            if (!TryFindFreestyleRhymeMatchDetails(
                     freestyleAnalyses[index].playerLine, index,
-                    out var matchedLine, out _)) continue;
-            var previous = BuildRhymeLine(matchedLine);
-            var current = BuildRhymeLine(freestyleAnalyses[index].playerLine);
-            previousEnding = string.IsNullOrWhiteSpace(previous.highlightToken)
-                ? previousEnding : previous.highlightToken;
-            currentEnding = string.IsNullOrWhiteSpace(current.highlightToken)
-                ? currentEnding : current.highlightToken;
+                    out var matchedLine, out _, out var matchingUnits,
+                    out _)) continue;
+            var previous = FreestyleRhymeHighlightToken(matchedLine,
+                matchingUnits);
+            var current = FreestyleRhymeHighlightToken(
+                freestyleAnalyses[index].playerLine, matchingUnits);
+            previousEnding = string.IsNullOrWhiteSpace(previous)
+                ? previousEnding : previous;
+            currentEnding = string.IsNullOrWhiteSpace(current)
+                ? currentEnding : current;
             return true;
         }
         return false;
@@ -1538,8 +1548,10 @@ public sealed partial class ShowMeTheRapDemo
             lockedStyle.richText = true;
             GUI.Label(new Rect(inputRect.x + 18f, inputRect.y + 10f,
                 inputRect.width - 36f, inputRect.height - 20f),
-                HighlightFreestyleRhymeToken(freestyleBars[freestyleRound],
-                    currentRhymeHit), lockedStyle);
+                HighlightFreestyleRhymeTokenWithUnits(
+                    freestyleBars[freestyleRound], currentRhymeHit,
+                    FreestyleBarRhymeMatchingUnits(freestyleRound)),
+                lockedStyle);
         }
 
         GUI.enabled = freestylePhase == FreestylePhase.Writing &&
@@ -1560,10 +1572,13 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (freestyleRound <= 0) return;
         var matchedLine = "";
-        var matched = rhymeHit && TryFindFreestyleRhymeMatch(freestyleInput,
-            freestyleRound, out matchedLine, out _);
+        var matchingUnits = 0;
+        var similarity = 0f;
+        var matched = rhymeHit && TryFindFreestyleRhymeMatchDetails(
+            freestyleInput, freestyleRound, out matchedLine, out _,
+            out matchingUnits, out similarity);
         var ending = matched
-            ? BuildRhymeLine(matchedLine).highlightToken
+            ? FreestyleRhymeHighlightToken(matchedLine, matchingUnits)
             : FreestylePriorEndingsLabel();
         if (string.IsNullOrWhiteSpace(ending))
             ending = SettingsText("未填写", "EMPTY");
@@ -1597,7 +1612,9 @@ public sealed partial class ShowMeTheRapDemo
             };
             GUI.Label(new Rect(panel.x + 244f, panel.y + 6f,
                     panel.width - 256f, panel.height - 12f),
-                SettingsText("押韵命中", "RHYME LINK"), hitStyle);
+                matched && similarity < .68f
+                    ? SettingsText("近押命中", "NEAR RHYME")
+                    : SettingsText("押韵命中", "RHYME LINK"), hitStyle);
         }
         GUI.color = Color.white;
     }
@@ -1616,15 +1633,26 @@ public sealed partial class ShowMeTheRapDemo
     private bool TryFindFreestyleRhymeMatch(string currentLine,
         int priorLineCount, out string matchedLine, out int matchedIndex)
     {
+        return TryFindFreestyleRhymeMatchDetails(currentLine, priorLineCount,
+            out matchedLine, out matchedIndex, out _, out _);
+    }
+
+    private bool TryFindFreestyleRhymeMatchDetails(string currentLine,
+        int priorLineCount, out string matchedLine, out int matchedIndex,
+        out int matchingUnits, out float similarity)
+    {
         matchedLine = "";
         matchedIndex = -1;
+        matchingUnits = 0;
+        similarity = 0f;
         if (string.IsNullOrWhiteSpace(currentLine)) return false;
         var lastPrior = Mathf.Min(priorLineCount, freestyleAnalyses.Count) - 1;
         for (var index = lastPrior; index >= 0; index--)
         {
             var analysis = freestyleAnalyses[index];
             if (analysis == null || string.IsNullOrWhiteSpace(analysis.playerLine) ||
-                !FreestyleLinesRhyme(analysis.playerLine, currentLine)) continue;
+                !TryCompareFreestyleRhyme(analysis.playerLine, currentLine,
+                    out matchingUnits, out similarity)) continue;
             matchedLine = analysis.playerLine.Trim();
             matchedIndex = index;
             return true;
@@ -1651,6 +1679,15 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool FreestyleLinesRhyme(string previousLine, string currentLine)
     {
+        return TryCompareFreestyleRhyme(previousLine, currentLine,
+            out _, out _);
+    }
+
+    private bool TryCompareFreestyleRhyme(string previousLine,
+        string currentLine, out int matchingUnits, out float similarity)
+    {
+        matchingUnits = 0;
+        similarity = 0f;
         if (string.IsNullOrWhiteSpace(previousLine) ||
             string.IsNullOrWhiteSpace(currentLine)) return false;
         var previous = BuildRhymeLine(previousLine);
@@ -1665,15 +1702,25 @@ public sealed partial class ShowMeTheRapDemo
         // Repeating an ending is still a rhyme in the Freestyle rules. Keep
         // the pronunciation score intact instead of applying the recording
         // analyser's repeated-token penalty.
-        return CompareRhymeLines(previous, current, out _, false) >= .55f;
+        similarity = CompareRhymeLines(previous, current, out matchingUnits,
+            false);
+        if (similarity >= .55f) return true;
+        matchingUnits = 0;
+        return false;
     }
 
     private string HighlightFreestyleRhymeToken(string line, bool rhymeHit)
     {
+        return HighlightFreestyleRhymeTokenWithUnits(line, rhymeHit, 1);
+    }
+
+    private string HighlightFreestyleRhymeTokenWithUnits(string line,
+        bool rhymeHit, int matchingUnits)
+    {
         if (string.IsNullOrEmpty(line)) return "";
         if (!rhymeHit) return EscapeRichText(line);
 
-        var token = BuildRhymeLine(line).highlightToken;
+        var token = FreestyleRhymeHighlightToken(line, matchingUnits);
         if (string.IsNullOrWhiteSpace(token)) return EscapeRichText(line);
         var position = line.LastIndexOf(token,
             StringComparison.OrdinalIgnoreCase);
@@ -1683,6 +1730,50 @@ public sealed partial class ShowMeTheRapDemo
                EscapeRichText(line.Substring(position, token.Length)) +
                "</color></b>" +
                EscapeRichText(line.Substring(position + token.Length));
+    }
+
+    private string FreestyleRhymeHighlightToken(string line,
+        int matchingUnits)
+    {
+        var rhymeLine = BuildRhymeLine(line);
+        if (string.IsNullOrWhiteSpace(rhymeLine.highlightToken)) return "";
+        if (rhymeLine.lastToken.Length != 1 ||
+            rhymeLine.lastToken[0] < 0x3400 || rhymeLine.lastToken[0] > 0x9fff)
+            return rhymeLine.highlightToken;
+        var length = Mathf.Clamp(matchingUnits, 1, rhymeLine.ending.Length);
+        return rhymeLine.ending.Substring(rhymeLine.ending.Length - length);
+    }
+
+    private bool FreestyleLineUsesNearRhyme(string line, int priorLineCount)
+    {
+        return TryFindFreestyleRhymeMatchDetails(line, priorLineCount,
+                   out _, out _, out _, out var similarity) &&
+               similarity < .68f;
+    }
+
+    private int FreestyleBarRhymeMatchingUnits(int barIndex)
+    {
+        if (barIndex < 0 || barIndex >= freestyleAnalyses.Count ||
+            freestyleAnalyses[barIndex] == null)
+            return 0;
+        var best = 0;
+        var current = freestyleAnalyses[barIndex];
+        if (current.rhymeBonus > 0f &&
+            TryFindFreestyleRhymeMatchDetails(current.playerLine, barIndex,
+                out _, out _, out var ownUnits, out _))
+            best = Mathf.Max(best, ownUnits);
+
+        for (var index = barIndex + 1; index < freestyleAnalyses.Count; index++)
+        {
+            var analysis = freestyleAnalyses[index];
+            if (analysis == null || analysis.rhymeBonus <= 0f ||
+                string.IsNullOrWhiteSpace(analysis.playerLine)) continue;
+            if (TryFindFreestyleRhymeMatchDetails(analysis.playerLine, index,
+                    out _, out var matchedIndex, out var laterUnits, out _) &&
+                matchedIndex == barIndex)
+                best = Mathf.Max(best, laterUnits);
+        }
+        return best;
     }
 
     private bool FreestyleBarParticipatesInRhyme(int barIndex)
@@ -1708,9 +1799,11 @@ public sealed partial class ShowMeTheRapDemo
         FreestyleBarAnalysis analysis)
     {
         if (analysis == null || analysis.rhymeBonus <= 0f) return detail;
+        var nearRhyme = FreestyleLineUsesNearRhyme(analysis.playerLine,
+            freestyleRound);
         return detail + "\n" + SettingsText(
-            $"押韵命中  +{Mathf.RoundToInt(analysis.rhymeBonus)}",
-            $"RHYME LINK  +{Mathf.RoundToInt(analysis.rhymeBonus)}");
+            $"{(nearRhyme ? "近押命中" : "押韵命中")}  +{Mathf.RoundToInt(analysis.rhymeBonus)}",
+            $"{(nearRhyme ? "NEAR RHYME" : "RHYME LINK")}  +{Mathf.RoundToInt(analysis.rhymeBonus)}");
     }
 
     private void EnsureFreestyleTypingAudio()
@@ -1843,9 +1936,11 @@ public sealed partial class ShowMeTheRapDemo
             padding = new RectOffset(0, 0, 0, 0)
         };
         var liveMatchedIndex = -1;
+        var liveMatchingUnits = 0;
         var liveRhyme = freestylePhase == FreestylePhase.Writing &&
-                        TryFindFreestyleRhymeMatch(freestyleInput,
-                            freestyleRound, out _, out liveMatchedIndex);
+                        TryFindFreestyleRhymeMatchDetails(freestyleInput,
+                            freestyleRound, out _, out liveMatchedIndex,
+                            out liveMatchingUnits, out _);
         for (var index = 0; index < 4; index++)
         {
             var slot = new Rect(rect.x + 12f + index * (width + gap),
@@ -1861,6 +1956,11 @@ public sealed partial class ShowMeTheRapDemo
                           (FreestyleBarParticipatesInRhyme(index) ||
                            liveRhyme && liveMatchedIndex == index);
             var activeRhyme = active && liveRhyme;
+            var matchingUnits = submitted
+                ? FreestyleBarRhymeMatchingUnits(index) : 0;
+            if (liveRhyme && liveMatchedIndex == index)
+                matchingUnits = Mathf.Max(matchingUnits, liveMatchingUnits);
+            if (activeRhyme) matchingUnits = liveMatchingUnits;
             var accent = successful ? acid : submitted ? warning :
                 active ? beatIce : beatLavender;
             DrawFreestyleInset(slot, accent);
@@ -1907,7 +2007,8 @@ public sealed partial class ShowMeTheRapDemo
                         ? SettingsText("正在输入……", "WRITING…") : freestyleInput
                     : SettingsText("等待本轮", "WAITING");
             if (matched || activeRhyme)
-                sentence = HighlightFreestyleRhymeToken(sentence, true);
+                sentence = HighlightFreestyleRhymeTokenWithUnits(sentence,
+                    true, matchingUnits);
             else
                 sentence = EscapeRichText(sentence);
             GUI.color = successful ? Color.white : submitted
@@ -1969,8 +2070,10 @@ public sealed partial class ShowMeTheRapDemo
                 row.width - 84f, 42f),
                 string.IsNullOrWhiteSpace(freestyleBars[index])
                     ? Loc("freestyle.ui.empty_bar")
-                    : HighlightFreestyleRhymeToken(freestyleBars[index],
-                        FreestyleBarParticipatesInRhyme(index)), lockedLineStyle);
+                    : HighlightFreestyleRhymeTokenWithUnits(
+                        freestyleBars[index],
+                        FreestyleBarParticipatesInRhyme(index),
+                        FreestyleBarRhymeMatchingUnits(index)), lockedLineStyle);
         }
 
         if (DrawFreestyleButton(new Rect(730f, 558f, 432f, 130f),
@@ -2017,8 +2120,9 @@ public sealed partial class ShowMeTheRapDemo
             GUI.Label(new Rect(row.x + 12f, row.y + 7f,
                 row.width - 24f, row.height - 14f),
                 $"{index + 1:00}  " +
-                HighlightFreestyleRhymeToken(freestyleBars[index],
-                    FreestyleBarParticipatesInRhyme(index)),
+                HighlightFreestyleRhymeTokenWithUnits(freestyleBars[index],
+                    FreestyleBarParticipatesInRhyme(index),
+                    FreestyleBarRhymeMatchingUnits(index)),
                 oneTakeLineStyle);
         }
 

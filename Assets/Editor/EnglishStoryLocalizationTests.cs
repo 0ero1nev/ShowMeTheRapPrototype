@@ -53,6 +53,12 @@ public sealed class EnglishStoryLocalizationTests
             "contact.unknown.track05.merge.1",
             "contact.unknown.track05.merge.2",
             "contact.unknown.track05.merge.3",
+            "contact.unknown.track05.merge.4",
+            "contact.unknown.track05.merge.5",
+            "contact.unknown.track05.merge.6",
+            "contact.unknown.track05.merge.7",
+            "contact.unknown.track05.first_insert.0",
+            "contact.unknown.track05.first_insert.1",
             "contact.unknown.track05.return.0",
             "contact.unknown.track05.return.1",
             "contact.unknown.track05.return.2",
@@ -99,17 +105,17 @@ public sealed class EnglishStoryLocalizationTests
     }
 
     [Test]
-    public void Track05EnglishReviewsMatchTheirProductionFailure()
+    public void Track05EnglishReviewsMatchTheir808Outcome()
     {
         var success = GameLocalization.Get(GameUiLanguage.English,
-            "contact.unknown.track05.review.0.0");
-        var melody = GameLocalization.Get(GameUiLanguage.English,
-            "contact.unknown.track05.review.1.2");
-        var drums = GameLocalization.Get(GameUiLanguage.English,
-            "contact.unknown.track05.review.2.2");
-        Assert.That(success.ToLowerInvariant(), Does.Contain("got it"));
-        Assert.That(melody.ToLowerInvariant(), Does.Contain("notes"));
-        Assert.That(drums.ToLowerInvariant(), Does.Contain("vocal"));
+            "contact.unknown.track05.review.0.3");
+        var overused = GameLocalization.Get(GameUiLanguage.English,
+            "contact.unknown.track05.review.1.0");
+        var misplaced = GameLocalization.Get(GameUiLanguage.English,
+            "contact.unknown.track05.review.2.3");
+        Assert.That(success.ToLowerInvariant(), Does.Contain("hit"));
+        Assert.That(overused.ToLowerInvariant(), Does.Contain("money"));
+        Assert.That(misplaced.ToLowerInvariant(), Does.Contain("where"));
     }
 
     [Test]

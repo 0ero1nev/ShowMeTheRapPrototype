@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
@@ -380,6 +381,37 @@ public sealed class LyricRhymeFeedbackTests
     {
         Assert.IsTrue((bool)Call("FreestyleLinesRhyme", previousLine,
             currentLine));
+    }
+
+    [Test]
+    public void FreestyleNearRhymeHighlightsOnlyTheMatchingFinalSyllable()
+    {
+        const string previous = "我阳台上的仙人掌 你走了就没人管";
+        const string current = "雨水打湿它的叶子 好像";
+
+        Assert.IsTrue((bool)Call("FreestyleLinesRhyme", previous, current));
+        var analyses = Get<List<FreestyleBarAnalysis>>("freestyleAnalyses");
+        analyses.Add(new FreestyleBarAnalysis { playerLine = previous });
+        analyses.Add(new FreestyleBarAnalysis
+        {
+            playerLine = current,
+            rhymeBonus = 3f
+        });
+        Set("freestyleRound", 1);
+
+        var previousUnits = (int)Call("FreestyleBarRhymeMatchingUnits", 0);
+        var currentUnits = (int)Call("FreestyleBarRhymeMatchingUnits", 1);
+        Assert.AreEqual(1, previousUnits);
+        Assert.AreEqual(1, currentUnits);
+        Assert.AreEqual("管", Call("FreestyleRhymeHighlightToken",
+            previous, previousUnits));
+        Assert.AreEqual("像", Call("FreestyleRhymeHighlightToken",
+            current, currentUnits));
+        Assert.IsTrue((bool)Call("FreestyleLineUsesNearRhyme", current, 1));
+        var highlighted = (string)Call("HighlightFreestyleRhymeTokenWithUnits",
+            current, true, currentUnits);
+        StringAssert.Contains(">像</color></b>", highlighted);
+        StringAssert.DoesNotContain(">好像</color></b>", highlighted);
     }
 
     [MenuItem("Tools/Show Me The Rap/Tests/Lyric Rhyme Feedback")]

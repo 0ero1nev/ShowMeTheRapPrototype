@@ -177,7 +177,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Street Story / 地下往事",
         "DREAM // 梦想",
         "HEARTBREAK // 失恋",
-        "TRACK 05 // LESS IS MORE",
+        "TRACK 05 // 808 DROP",
         "妈，我最近挺好的",
         "外卖员最后的温柔",
         "凌晨便利店史诗",
@@ -191,7 +191,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "地下 / 叙事 / 回忆 / 街头",
         "野心 / 未来 / 证明自己",
         "失去 / 回忆 / 放下",
-        "少即是多 / 不找借口",
+        "808 / 落点 / 克制",
         "亲情 / 报喜不报忧",
         "挽回 / 社会关系",
         "小人物 / 史诗",
@@ -205,7 +205,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "记录地下室曾经存在过的故事。必须录制自己的声音，并把它作为采样实际用于 Beat。",
         "现在什么都没有。那就写写以后想拥有什么。",
         "做一首失恋的歌，而且人声不能太干净。要有一种“声音已经坏掉了”的感觉。",
-        "做首简单的。鼓别塞满，Melody 也别绕。让我听听你现在到底会不会留空间。",
+        "购买一个 808 音效，完成一首歌的混音，把 808 放到合适的位置后发布任务曲。",
         "妈妈问你最近过得怎么样。你看了一眼欠租通知，回复“挺好的”。把所有没说出口的话写进歌里。",
         "你被外卖员拉黑了。写一首过度深情的歌挽回他。",
         "楼下便利店凌晨停电。你决定为最后一根烤肠写首史诗。",
@@ -233,7 +233,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "那年地下室 灯光彻夜不灭\n街区的人 都往楼下集结\n旧墙听过 每一段真实经历\n现在轮到我们 把往事说给新人",
         "现在两手空空 也敢抬头看远方\n总有一天名字会越过这面旧墙\n没人替我证明 就自己走到台上\n从地下室出发 把以后写成奖章",
         "钥匙还躺在门边 像你随时会回来\n洗衣机里那件外套 还留着你的尘埃\n我把照片删了 可街角仍在倒带\n不是忘不了你 是生活还没学会放开",
-        "TRACK 05 只提交 Beat Demo，不需要歌词。",
+        "低频落下去 地板跟着震\n不是每一拍 都需要出声\n留到该砸的地方 再让它发生\n这一颗 808 替我把话说狠",
         "别担心 我最近真的挺好\n冰箱虽然空 梦想暂时没倒\n你问老朋友 我说很久没聊\n坏消息留到我成功再讲好",
         "不要香菜 但你别走开\n电话不接 我还在等待\n凌晨三点 门口徘徊\n这单超时 但感情还在",
         "最后一根 在黑暗里发光\n便利店停电 像世界散场\n没人会忘记 它曾经滚烫\n所以我替它 把最后一段唱响",
@@ -246,7 +246,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "STREET STORY",
         "DREAM",
         "HEARTBREAK",
-        "TRACK 05 // LESS IS MORE",
+        "TRACK 05 // 808 DROP",
         "DOING FINE, MOM",
         "DELIVERY DRIVER BLUES",
         "LAST HOT DOG STANDING",
@@ -259,7 +259,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "UNDERGROUND / STORYTELLING / MEMORY / STREET",
         "AMBITION / FUTURE / PROVE YOURSELF",
         "LOSS / MEMORY / LETTING GO",
-        "LESS IS MORE / NO EXCUSES",
+        "808 / IMPACT / RESTRAINT",
         "FAMILY / HIDING THE BAD NEWS",
         "REGRET / CUSTOMER SERVICE",
         "SMALL PEOPLE / EPIC SCALE",
@@ -272,7 +272,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Document the basement's story. Record your own voice and use it as a sample in the beat.",
         "You got nothing right now. Write about what you plan to have someday.",
         "Make a heartbreak song, but do not let the vocal sound too clean. It should feel like the voice itself is breaking.",
-        "Make something simple. Do not fill the drums. Do not make the Melody wander. Show me you know how to leave space.",
+        "Buy an 808 one-shot, finish a mix, place the 808 where it hits, then publish the task song.",
         "Mom asks how you're doing. You look at the overdue rent notice and type “fine.” Put everything you didn't send into the song.",
         "Your delivery driver blocked you. Write an unnecessarily sincere song to win them back.",
         "The convenience store lost power at midnight. Give the final hot dog the epic farewell it deserves.",
@@ -285,7 +285,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "basement story",
         "dream",
         "traces left behind",
-        "leave space",
+        "808 drop",
         "don't worry",
         "no cilantro",
         "last one",
@@ -298,7 +298,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Back in the basement, the lights stayed on\nThe whole block came down when the night ran long\nThese old walls remember every voice and scar\nNow we tell the new kids who we really are",
         "Empty hands, but I can see beyond this room\nOne day our name will make these old walls move\nNo one proves it for me, I will build the truth\nFrom a basement floor to everything I choose",
         "Your key by the door still waits every night\nYour coat on the chair holds the shape of goodbye\nI deleted the pictures, the hallway kept light\nYou left months ago, but this room can't move on",
-        "TRACK 05 submits a Beat Demo only. No lyrics required.",
+        "Low end falling, feel it shake the floor\nNot every beat needs to beg for more\nSave the heavy hit for the point of the bar\nOne clean 808 says what the words are for",
         "Don't worry, Mom, I swear that I am fine\nEmpty fridge humming like a warning sign\nYou ask about the rent, I say give it time\nI'll send the bad news when success is on the line",
         "No cilantro, but please come back tomorrow\nCold food on the doorstep, warm delivery sorrow\nI called twelve times, dignity can follow\nThis order came late, now my whole heart feels hollow",
         "The last one in the heater held the light\nPower cut out and the store became the night\nNobody remembers how it burned so bright\nSo I give that final hot dog one last rite",
@@ -311,7 +311,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         new[] { "不灭", "集结", "经历", "新人" },
         new[] { "远方", "旧墙", "台上", "奖章" },
         new[] { "回来", "尘埃", "倒带", "放开" },
-        new[] { "身边", "明天", "少年", "再见" },
+        new[] { "震", "声", "生", "狠" },
         new[] { "挺好", "没倒", "没聊", "讲好" },
         new[] { "走开", "等待", "徘徊", "还在" },
         new[] { "发光", "散场", "滚烫", "唱响" },
@@ -324,7 +324,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         new[] { "on", "long", "scar", "are" },
         new[] { "room", "move", "truth", "choose" },
         new[] { "night", "goodbye", "light", "on" },
-        new[] { "friend", "end", "send", "again" },
+        new[] { "floor", "more", "bar", "for" },
         new[] { "fine", "sign", "time", "line" },
         new[] { "tomorrow", "sorrow", "follow", "hollow" },
         new[] { "light", "night", "bright", "rite" },
@@ -562,6 +562,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool track05MissionAccepted;
     private bool track05BeatActive;
     private bool track05DemoSubmitted;
+    private bool track05First808Placed;
     private int track05ReviewRevealCount;
     private float track05NextReviewRevealAt;
     private int track05ReviewTier;
@@ -629,7 +630,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string dissOpponentVoiceKey = "default";
     private readonly Dictionary<string, int> dissOpponentVoiceLastTakes =
         new Dictionary<string, int>();
-    private System.Diagnostics.Process dissOpponentVoiceProcess;
     private int dissLastDamage;
     private int dissLastWeakHits;
     private int dissLastRhymeHits;
@@ -817,6 +817,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private const int ArcadeSfxStoreCount = 10;
     private const int StoreVoiceChangerIndex =
         ArcadeSfxStoreStartIndex + ArcadeSfxStoreCount;
+    // New catalog audio is appended after the voice changer so existing save
+    // arrays keep every previously shipped product at the same index.
+    private const int ImportedAudioStoreStartIndex = StoreVoiceChangerIndex + 1;
+    private const int ImportedAudioStoreCount = 4;
+    // TRACK 05 teaches the standalone timeline-SFX workflow with the imported
+    // Rare 808 one-shot. Keeping this tied to the catalog constant preserves
+    // store/save indices when more products are appended later.
+    private const int Track05Required808StoreIndex =
+        ImportedAudioStoreStartIndex;
     private const int DuplicateCrateDrop09StoreIndex = 21;
     private const int CanonicalCrateBeat09StoreIndex = 23;
     private const int SecondChapterStoreItemStartIndex = 22;
@@ -830,11 +839,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private const int StoreMixerBeatCountBeforeArcadeSfx =
         StoreMixerBeatCountBeforeJazz + JazzHipHopStoreBeatCount +
         FirstChapterVocalStoreCount + FirstChapterSfxStoreCount;
-    private const int StoreMixerBeatCount =
+    private const int StoreMixerBeatCountBeforeImportedAudio =
         StoreMixerBeatCountBeforeArcadeSfx + ArcadeSfxStoreCount;
+    private const int StoreMixerBeatCount =
+        StoreMixerBeatCountBeforeImportedAudio + ImportedAudioStoreCount;
     private const float MinimumStoreMixerBeatCatalogSeconds = .9f;
     private readonly bool[] storePurchased =
-        new bool[StoreVoiceChangerIndex + 1];
+        new bool[ImportedAudioStoreStartIndex + ImportedAudioStoreCount];
     private readonly string[] storeMixerBeatResources =
     {
         "Audio/StoreBeats/CrateBeat01", "Audio/StoreBeats/CrateBeat02",
@@ -883,7 +894,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Audio/StoreBeats/ArcadeSfx/CatMeow",
         "Audio/StoreBeats/ArcadeSfx/ZombieDogsBark",
         "Audio/StoreBeats/ArcadeSfx/MachineGun",
-        "Audio/StoreBeats/ArcadeSfx/FireworkRocket"
+        "Audio/StoreBeats/ArcadeSfx/FireworkRocket",
+        "Audio/StoreBeats/UserImports/RARE_2S_NHW_RP_808_F_1",
+        "Audio/StoreBeats/UserImports/BOS_TLC_125_Kit_Vocal_Loop_Freestyle_Verse_Six_Full_Hang_Dry_DSharp",
+        "Audio/StoreBeats/UserImports/MO_WC_vocal_adlib_damn",
+        "Audio/StoreBeats/UserImports/MO_WC_vocal_adlib_what_the_fuck"
     };
     private readonly string[] storeMixerBeatFileNames =
     {
@@ -926,14 +941,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Cat Meow One-shot.wav",
         "Zombie Dogs Bark.wav",
         "Machine Gun Burst.wav",
-        "Firework Rocket.wav"
+        "Firework Rocket.wav",
+        "Rare 808 One-shot (F).wav",
+        "Freestyle Verse Six Vocal Loop (125 BPM, D#).wav",
+        "Damn Vocal Ad-lib.wav",
+        "What the Fuck Vocal Ad-lib.wav"
     };
     private readonly int[] storeMixerBeatBpms =
         { 160, 120, 158, 133, 185, 152, 152, 144, 136,
           162, 136, 0, 160, 170, 129, 152, 108, 152, 123,
           78, 86, 86, 80, 0, 0, 0, 95, 165, 140, 0, 125, 125, 0, 0, 0, 0,
           80, 80, 140, 110, 113,
-          0, 0, 0, 130, 0, 88, 0, 0, 0, 0 };
+          0, 0, 0, 130, 0, 88, 0, 0, 0, 0,
+          0, 125, 0, 0 };
     private readonly bool[] gearEquipped = new bool[3];
     private readonly string[] storeNames =
     {
@@ -949,7 +969,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "劳力士（卖家自称）",
         "匪帮头巾 // 便利店限定",
         "霓虹尘埃 // 朦胧音色切片",
-        "篮板节拍",
+        "篮板 Beat",
         "夜间音箱 01",
         "口袋弹跳 02",
         "铬光冲刺 03",
@@ -1005,7 +1025,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "僵尸犬吠 // 怪物音效",
         "机关枪连射 // 武器音效",
         "烟花火箭 // 爆炸音效",
-        "VOICE FX // 变音器"
+        "VOICE FX // 变音器",
+        "RARE 808 // F 单发",
+        "FREESTYLE VERSE SIX // 125 BPM 人声循环",
+        "DAMN // 人声单发",
+        "WHAT THE FUCK // 人声单发"
     };
     private readonly string[] storeDescriptions =
     {
@@ -1077,7 +1101,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "时长：1.43 秒　｜　僵尸犬连续吠叫，适合恐怖氛围和侵略性转场。",
         "时长：2.12 秒　｜　机关枪连续射击音效，适合密集节奏切片和强势段落。",
         "时长：2.19 秒　｜　烟花升空并爆开的火箭音效，适合高潮、结尾和 Drop。",
-        "改变人声的质感。"
+        "改变人声的质感。",
+        "时长：1.71 秒　｜　F 调 808 单发，适合重拍、Drop 和低频点缀。",
+        "125 BPM · D♯　｜　23.04 秒 Freestyle 干声 Vocal Loop，完整长句适合切片、叠唱或重混。",
+        "时长：0.83 秒　｜　DAMN 干声 Vocal Ad-lib，可作为单发音效插入 Punchline。",
+        "时长：1.67 秒　｜　WHAT THE FUCK 干声 Vocal Ad-lib，可作为反应音效或转场强调。"
     };
     private readonly string[] storeNamesEnglish =
     {
@@ -1137,7 +1165,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "ZOMBIE DOGS // MONSTER BARK",
         "MACHINE GUN // WEAPON BURST",
         "FIREWORK ROCKET // EXPLOSION SFX",
-        "VOICE FX // VOICE CHANGER"
+        "VOICE FX // VOICE CHANGER",
+        "RARE 808 // F ONE-SHOT",
+        "FREESTYLE VERSE SIX // 125 BPM VOCAL LOOP",
+        "DAMN // VOCAL ONE-SHOT",
+        "WHAT THE FUCK // VOCAL ONE-SHOT"
     };
     private readonly string[] storeDescriptionsEnglish =
     {
@@ -1209,7 +1241,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Length: 1.43 sec  |  Zombie-dog bark sequence for horror texture and aggressive transitions.",
         "Length: 2.12 sec  |  Machine-gun burst for dense rhythmic chops and hard sections.",
         "Length: 2.19 sec  |  Rising and exploding firework rocket for climaxes, endings, and drops.",
-        "Change the texture of vocals."
+        "Change the texture of vocals.",
+        "Length: 1.71 sec  |  F-key 808 one-shot for downbeats, drops, and low-end accents.",
+        "125 BPM · D#  |  23.04-sec dry Freestyle vocal loop with a complete phrase for chopping, layering, or remixing.",
+        "Length: 0.83 sec  |  Dry DAMN vocal ad-lib for punchline one-shots.",
+        "Length: 1.67 sec  |  Dry WHAT THE FUCK vocal ad-lib for reactions and transition accents."
     };
     private readonly int[] storePrices =
         { 0, 0, 0, 0, 0, 0, 0, 0, 0, 150, 100, 0, 100,
@@ -1219,7 +1255,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
           60, 60, 70, 100, 160, 150, 60, 140, 130, 130, 70, 100, 100, 90,
           150, 150, 110, 90, 60,
           50, 70, 50, 100, 100, 90, 50, 70, 90, 80,
-          300 };
+          300,
+          60, 140, 50, 60 };
     private int briefIndex;
     private int beatIndex;
     private int uiLanguageIndex = -1;
@@ -1337,6 +1374,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private System.Diagnostics.Process ollamaServerProcess;
     private bool qwenLiveServerStarting;
     private System.Diagnostics.Process finalWhisperProcess;
+    private readonly AiRuntimeProcessRegistry aiRuntimeProcesses =
+        new AiRuntimeProcessRegistry();
+    private readonly List<UnityWebRequest> activeOllamaRequests =
+        new List<UnityWebRequest>();
+    private bool aiRuntimeShuttingDown;
+    private bool aiRuntimeShutdownComplete;
     private int transcriptionGeneration;
     private AudioClip autoToneClip;
     private AudioSource beatSource;
@@ -1507,7 +1550,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int releaseChaosBonusPlays;
     private float releaseMemePotential;
     private string releaseBossReview = "";
-    private bool releaseBossReviewUsesAi;
+    private string releaseBossReviewPoolId = "";
+    private readonly List<string> recentReleaseBossReviewIds =
+        new List<string>();
+    private const int RecentReleaseBossReviewLimit = 12;
     private float releaseSequenceStartedAt = -100f;
     private int releaseSequenceCueMask;
     private int releaseVisibleCommentCount;
@@ -1538,7 +1584,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "你到底往这首歌里放了什么？"
     };
     private int releaseCommentTarget = 4;
-    private int releaseAiCommentSlots;
     private int releaseCommentFirstVisible;
     private bool localAiEnabled = true;
     private LocalAiState localAiState = LocalAiState.Starting;
@@ -1794,6 +1839,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void Awake()
     {
         Application.runInBackground = true;
+        Application.wantsToQuit -= HandleApplicationWantsToQuit;
+        Application.wantsToQuit += HandleApplicationWantsToQuit;
+        AppDomain.CurrentDomain.UnhandledException -= HandleUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += HandleUnhandledException;
         // Always begin a fresh application session at the opening comic.
         // This is explicit because projects migrated from Tuanjie can retain
         // play-mode object state when domain/scene reload settings are imported.
@@ -1822,6 +1871,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             gameLanguageIndex = DetectInitialGameLanguage();
         LoadBossReactionMemory();
         LoadBeatBossReactionMemory();
+        LoadReleaseBossReviewMemory();
         dreamAmbitionChoice = (DreamAmbitionChoice)Mathf.Clamp(
             DemoPreferences.LoadDreamAmbitionChoice(0), 0, 3);
         status = Loc("app.audio.local");
@@ -1953,10 +2003,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             !CareerSaveSuppressedForHotReload())
             SaveCareerProgress();
         StopCustomMelodyCapture(true);
-        CancelLiveTranscription(false);
-        CancelFinalTranscription();
-        StopQwenLiveServer();
-        StopBundledOllamaServer();
+        ShutdownAiRuntime("OnDestroy");
         StopOpponentDissVoice();
         DisposeTitleScreenMotionResources();
         DisposeInternetStudioMotionResources();
@@ -2028,7 +2075,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void Update()
     {
         UpdatePillAudioFxLifecycle();
-        UpdateRoomPlacementEditDrag();
         if (roomAnimationController != null)
             roomAnimationController.SetRoomVisible(
                 !showingPrologue && stage == Stage.Brief &&
@@ -2077,16 +2123,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (recordStoreOpen)
         {
+            UpdateRecordStoreMarketingAudio();
             UpdateRecordStoreCustomers();
             if (Input.GetKeyDown(KeyCode.Escape))
             {
-                if (recordStorePlacementEditMode)
-                    SetRecordStorePlacementEditMode(false);
-                else if (recordStorePage != RecordStorePageFloor)
+                if (recordStorePage != RecordStorePageFloor)
                     BackFromRecordStorePage();
                 else
                     CloseRecordStore();
             }
+            return;
+        }
+        if (rapArchiveOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) CloseRapArchive();
             return;
         }
         if (TryBeginFirstReleaseKitEvent())
@@ -2131,8 +2181,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 #if UNITY_EDITOR
-        // Plain F8 belongs to Room Placement Edit Mode. The existing editor
-        // shortcut remains available as Shift+F8.
+        // Keep the explicit editor-only freestyle shortcut on Shift+F8.
         if (Input.GetKey(KeyCode.LeftShift) &&
             Input.GetKeyDown(KeyCode.F8) && !showingPrologue &&
             stage != Stage.Freestyle &&
@@ -2159,7 +2208,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (Input.GetKeyDown(KeyCode.Escape))
         {
-            if (ShouldShowHeartbreakVoiceFxGuide())
+            if (ShouldShowHeartbreakVoiceFxMixerGuide())
+                AcknowledgeHeartbreakVoiceFxMixerGuide();
+            else if (ShouldShowProducerFeatSfxGuide())
+                AcknowledgeProducerFeatSfxGuide();
+            else if (ShouldShowHeartbreakVoiceFxGuide())
                 AcknowledgeHeartbreakVoiceFxGuide();
             else if (ShouldShowDreamStyleGuide())
                 AcknowledgeDreamStyleGuide();
@@ -2244,6 +2297,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void OnApplicationQuit()
     {
         SaveCareerProgress();
+        ShutdownAiRuntime("OnApplicationQuit");
     }
 
     private void UpdateEconomyGameClock()
@@ -2282,7 +2336,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // The challenge owns its music, including setup and results. It uses
         // a separate Update path, so never leave studio ambience fading here
         // or let the underlying Lyrics page stop the selected song.
-        if (viralChallengeOpen)
+        if (viralChallengeOpen || sfxSamplerDesktopOpen)
         {
             StopLobbyBgm();
             return;
@@ -2304,7 +2358,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // also runs underneath the opening comic instead of waiting for the
         // player to finish the prologue.
         var shouldPlay = !dissBattleOpen && archivedTaskPlaybackTask < 0 &&
-                         !viralChallengeOpen &&
+                         !viralChallengeOpen && !sfxSamplerDesktopOpen &&
                          (titleScreenOpen || showingPrologue ||
                           stage == Stage.Brief ||
                           ordinaryLyricsPage);
@@ -2590,6 +2644,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
+        if (rapArchiveOpen)
+        {
+            DrawRapArchive();
+            DrawGlobalPillVisualFx(1180f, canvasHeight);
+            GUI.matrix = oldMatrix;
+            return;
+        }
+
         // The feedback card is a true modal: skip the interactive scene so
         // clicks cannot leak through to the studio or phone behind it.
         if (surveyFeedbackPromptOpen)
@@ -2601,7 +2663,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
-        if (HandleHeartbreakVoiceFxGuideInput(Event.current) ||
+        if (HandleTaskEquipmentGuideInput(Event.current) ||
             HandleDreamStyleGuideInput(Event.current) ||
             HandleBeatKeyboardGuideInput(Event.current) ||
             HandleFirstSongProductionGuideInput(Event.current) ||
@@ -2701,6 +2763,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     !internetStudioIntroActive)
                 {
                     DrawStudioCareerHud();
+                    DrawStudioCareerTime();
                     DrawStudioSurveyLauncher();
                     DrawLivehouseLauncher();
                     DrawRecordStoreLauncher();
@@ -2836,8 +2899,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             DrawSurveyFeedbackPrompt();
         else if (!settingsOpen)
             DrawTooltip();
-        DrawHeartbreakVoiceFxGuide();
+        DrawTaskEquipmentGuide();
         DrawDreamStyleGuide();
+        DrawStyleArchiveDiscoveryToast();
 
         DrawGlobalPillVisualFx(1180f, canvasHeight);
         GUI.matrix = oldMatrix;

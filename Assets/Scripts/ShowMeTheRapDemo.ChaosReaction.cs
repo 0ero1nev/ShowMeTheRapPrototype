@@ -231,7 +231,6 @@ public sealed partial class ShowMeTheRapDemo
             LogReleaseCommentTrace(trace, liveComments.Count - 1);
         }
         releaseCommentFirstVisible = 0;
-        releaseAiCommentSlots = 0;
         commentsScroll = Vector2.zero;
         aiGenerating = false;
         aiCommentStatus = SettingsText(

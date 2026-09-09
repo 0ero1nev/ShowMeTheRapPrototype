@@ -68,6 +68,38 @@ public sealed class TaskLyricRelevancePolicyTests
     }
 
     [Test]
+    public void HeartbreakCannotBorrowHighRelevanceFromGeneratedContext()
+    {
+        const string generatedContext =
+            "钥匙还躺在门边，像你随时会回来\n" +
+            "我好几次想把它收起来，可今天吃面\n" +
+            "你留下的东西越来越少，我准备坐地铁\n" +
+            "天气不错所以早点回家睡觉";
+
+        Assert.That(TaskLyricRelevancePolicy.Score(3, generatedContext),
+            Is.GreaterThanOrEqualTo(60));
+        Assert.That(TaskLyricRelevancePolicy.ScoreCompletedDraft(
+            3, generatedContext,
+            new[] { "今天吃面", "准备坐地铁", "天气不错所以早点回家睡觉" }),
+            Is.LessThan(40));
+    }
+
+    [Test]
+    public void HeartbreakKeepsHighRelevanceWhenPlayerFillsDevelopTheBrief()
+    {
+        const string completedLyrics =
+            "钥匙还躺在门边，像你随时会回来\n" +
+            "我好几次想把它收起来，可还是想念\n" +
+            "你留下的东西越来越少，照片却在倒带\n" +
+            "我终于决定放开，不再等你回来";
+
+        Assert.That(TaskLyricRelevancePolicy.ScoreCompletedDraft(
+            3, completedLyrics,
+            new[] { "还是想念", "照片却在倒带", "我终于决定放开，不再等你回来" }),
+            Is.GreaterThanOrEqualTo(60));
+    }
+
+    [Test]
     public void APassingAudioScoreStillFallsToDWhenTheSongIsOffBrief()
     {
         Assert.That(TaskLyricRelevancePolicy.ApplyToTaskRating(72, 0),

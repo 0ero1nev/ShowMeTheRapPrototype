@@ -491,6 +491,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Read again after the route/picker controls, including same-frame changes.
         selectedMix = SelectedReleaseMusicFile();
         var missingTaskBeat = !MeetsProducerFeatBeatRequirement(selectedMix);
+        var missingTrack05808 = !MeetsTrack05808Requirement(selectedMix);
         var taskReadiness = TaskReleaseReadinessFor(selectedMix);
         var missingTaskWork = taskReadiness != TaskReleaseReadiness.Ready;
         var alreadyReleased = ReleaseMasterAlreadyPublished(selectedMix);
@@ -500,6 +501,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             alreadyReleased ? ReleaseAlreadyPublishedMessage()
                 : selectedMix != null && missingTaskBeat
                 ? ProducerFeatMissingBeatMessage()
+                : selectedMix != null && missingTrack05808
+                    ? Track05808RequirementMessage()
                 : selectedMix != null && missingTaskWork
                     ? TaskReleaseRequirementMessage(taskReadiness)
                 : selectedMix != null
@@ -1178,6 +1181,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         RememberVisibleLegacyRelease();
         var completedProducerFeat = producerCollabReleased;
+        var completedTrack05 = track05DemoSubmitted &&
+                               !storyFlags.producerContact3Complete;
         // Task completion is normally archived inside GenerateRelease(). Keep
         // this defensive checkpoint and announce the producer's follow-up once
         // the result screen returns to the studio.
@@ -1191,7 +1196,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (completedProducerFeat)
             CompleteProducerFeatCareerCheckpoint(true);
-        status = Loc("release.status.returned");
+        if (completedTrack05)
+        {
+            anonymousContactUnread = true;
+            taskUnread = true;
+            contactsUnread = true;
+            ShowPhoneMessagePopup(UnknownContactIndex);
+            status = SettingsText(
+                "TRACK 05 已发布 · 陌生号码发来了评价",
+                "TRACK 05 RELEASED · UNKNOWN SENT A REVIEW");
+        }
+        else
+            status = Loc("release.status.returned");
         SaveCareerProgress();
     }
 
@@ -1381,7 +1397,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (!string.IsNullOrWhiteSpace(incompleteTakeReview))
         {
             releaseBossReview = incompleteTakeReview;
-            releaseBossReviewUsesAi = false;
+            releaseBossReviewPoolId = "";
+        }
+        else if (!string.IsNullOrWhiteSpace(releaseBossReviewPoolId))
+        {
+            var entry = ReleaseBossReviewPolicy.Find(releaseBossReviewPoolId);
+            if (entry != null)
+                releaseBossReview = ReleaseBossReviewPolicy.Localized(entry,
+                    UsesEnglishContent());
         }
         if (string.IsNullOrWhiteSpace(releaseBossReview))
             releaseBossReview = PickBossReview();
@@ -2060,21 +2083,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Ordinary forum posts are complete, authored listener reactions.
         // Perception changes tag weights only; it is never rendered into an
         // explanatory sentence and ordinary posts never depend on local AI.
-        releaseAiCommentSlots = 0;
         pendingAiDiscussionComments.Clear();
         AddListenerReactionComments(Mathf.Max(0,
             releaseCommentTarget - liveComments.Count));
         commentsScroll = Vector2.zero;
 
-        if (!localAiEnabled || !releaseBossReviewUsesAi)
-        {
-            aiGenerating = false;
-            aiCommentStatus = $"评论区已加载 {liveComments.Count} 条";
-            return;
-        }
-        aiGenerating = true;
-        aiCommentStatus = "老板正在整理反馈……";
-        StartCoroutine(GenerateAiComments(releaseGeneration));
+        aiGenerating = false;
+        aiCommentStatus = SettingsText(
+            $"评论区已加载 {liveComments.Count} 条",
+            $"{liveComments.Count} COMMENTS LOADED");
     }
 
     private int TargetReleaseCommentCount()
@@ -4995,7 +5012,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var multipleAudibleElements = reliableAudibleVocal &&
                                       ReleaseHasAudibleBeat(master) ||
                                       ReleaseAudibleBeatElementCount(master) >= 2;
-        if (!reliableAudibleVocal &&
+        if (!listenerReaction && !reliableAudibleVocal &&
             (ReleaseAudienceCommentPolicy.ClaimsUnverifiedMissingVocalCause(
                  comment) && !verifiedMissingVocalTopic ||
              ReleaseAudienceCommentPolicy.RequiresAudibleVocal(comment) &&
@@ -5014,7 +5031,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             comment = NaturalDiscussionFallback(null,
                 StableCommentSeed(author) + liveComments.Count + 43);
         }
-        if ((takeKind == VocalTakeKind.Performed || takeKind == VocalTakeKind.Unscripted ||
+        if (!listenerReaction &&
+            (takeKind == VocalTakeKind.Performed || takeKind == VocalTakeKind.Unscripted ||
              takeKind == VocalTakeKind.Fragmented || takeKind == VocalTakeKind.Unknown) &&
             ReleaseAudienceCommentPolicy.ClaimsNoVocal(comment))
         {
@@ -5032,7 +5050,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 comment = ResolveUniqueReleaseComment(author, persona,
                     UnknownVocalComment(persona), allowRecentRepeat);
         }
-        if (ReleaseAudienceCommentPolicy.ClaimsUnverifiedLayerCollision(comment) &&
+        if (!listenerReaction &&
+            ReleaseAudienceCommentPolicy.ClaimsUnverifiedLayerCollision(comment) &&
             !HasVerifiedMixCollisionEvidence(trace))
         {
             trace.sourceType = ReleaseCommentSourceType.DiscussionFallback;
@@ -6033,314 +6052,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         public HumanObservation observation;
         public CommentReaction reactionPlan;
         public EnglishInternetVoicePlan englishVoice;
-    }
-
-    private IEnumerator GenerateAiComments(int generation)
-    {
-        var takeKind = AnalyzeVocalTake(out _, out _);
-        var englishMode = UsesEnglishContent();
-        var transcriptAvailable = !string.IsNullOrWhiteSpace(ReleaseTranscript);
-        var safeLyrics = ReleaseLyricCommentText;
-        var lyricEvidenceAllowed =
-            ReleaseLyricEvidenceAvailableForComments(takeKind);
-        // The boss is a private professional channel. It is deliberately a
-        // separate request so audience generation can never see ratings,
-        // assignment wording, keyword checks, or producer diagnostics.
-        if (releaseBossReviewUsesAi)
-        {
-            var bossRequestData = new OllamaRequest
-            {
-                prompt = BuildBossOnlyAiPrompt(takeKind, safeLyrics,
-                    lyricEvidenceAllowed, englishMode),
-                options = new OllamaOptions
-                {
-                    temperature = .42f,
-                    num_predict = 150
-                }
-            };
-            using (var bossRequest = CreateOllamaRequest(bossRequestData, 30))
-            {
-                yield return bossRequest.SendWebRequest();
-                if (generation != releaseGeneration) yield break;
-                if (bossRequest.result == UnityWebRequest.Result.Success)
-                {
-                    OllamaResponse response;
-                    try
-                    {
-                        response = JsonUtility.FromJson<OllamaResponse>(
-                            bossRequest.downloadHandler.text);
-                    }
-                    catch
-                    {
-                        response = null;
-                    }
-                    var lines = CleanAiLines(
-                        response != null ? response.response : "", 1, 0);
-                    if (lines.Count > 0)
-                    {
-                        var review = StripBossPrefix(lines[0]);
-                        if (review.Length >= 8 && review.Length <= 180 &&
-                            IsProfessionalBossReview(review) &&
-                            GeneratedTextMatchesLanguage(review, englishMode) &&
-                            (!(takeKind == VocalTakeKind.Performed ||
-                               takeKind == VocalTakeKind.Unscripted ||
-                               takeKind == VocalTakeKind.Fragmented ||
-                               takeKind == VocalTakeKind.Unknown) ||
-                             !ReleaseAudienceCommentPolicy.ClaimsNoVocal(review)))
-                            releaseBossReview = AppendBossComedyTag(
-                                PrefixChaosBossReview(review));
-                    }
-                }
-            }
-        }
-
-        if (briefIndex >= 0 && briefIndex < completedTasks.Length &&
-            completedTasks[briefIndex])
-            completedTaskBossComments[briefIndex] = releaseBossReview;
-
-        if (releaseAiCommentSlots <= 0)
-        {
-            aiGenerating = false;
-            aiCommentStatus = SettingsText(
-                $"评论区已加载 {liveComments.Count} 条",
-                $"{liveComments.Count} COMMENTS LOADED");
-            yield break;
-        }
-
-        var slots = pendingAiDiscussionComments.ToList();
-        var audienceRequestData = new OllamaRequest
-        {
-            prompt = BuildAudienceOnlyAiPrompt(slots, englishMode),
-            options = new OllamaOptions
-            {
-                temperature = .68f,
-                num_predict = Mathf.Clamp(90 + slots.Count * 34, 150, 330)
-            }
-        };
-
-        List<string> generatedLines = null;
-        var audienceFailureReason = "";
-        using (var audienceRequest = CreateOllamaRequest(
-                   audienceRequestData, 30))
-        {
-            yield return audienceRequest.SendWebRequest();
-            if (generation != releaseGeneration) yield break;
-            if (audienceRequest.result == UnityWebRequest.Result.Success)
-            {
-                OllamaResponse response;
-                try
-                {
-                    response = JsonUtility.FromJson<OllamaResponse>(
-                        audienceRequest.downloadHandler.text);
-                }
-                catch
-                {
-                    response = null;
-                }
-                generatedLines = CleanAiLines(
-                    response != null ? response.response : "",
-                    slots.Count, 0);
-            }
-            else
-            {
-                audienceFailureReason = audienceRequest.error != null &&
-                                        audienceRequest.error.Contains("timed out")
-                    ? "AI request timed out" : "AI request unavailable";
-                aiCommentStatus = audienceRequest.error != null &&
-                                  audienceRequest.error.Contains("timed out")
-                    ? SettingsText("网友还在路上 · 已使用离线评论包",
-                        "AUDIENCE TIMED OUT · USING OFFLINE COMMENTS")
-                    : SettingsText("本地舆情服务暂未响应 · 已使用离线评论包",
-                        "LOCAL AUDIENCE UNAVAILABLE · USING OFFLINE COMMENTS");
-            }
-        }
-
-        aiCommentStatus = SettingsText("评论正在涌入……",
-            "COMMENTS ARE COMING IN...");
-        for (var index = 0; index < slots.Count; index++)
-        {
-            if (generation != releaseGeneration) yield break;
-            yield return new WaitForSecondsRealtime(.7f);
-            var slot = slots[index];
-            // AI is expression-only. Grade overlay copy is already authored,
-            // fact-checked and budgeted, so an AI slot must not rewrite it.
-            if (slot?.reactionPlan?.gradeOverlay == true)
-            {
-                var overlayOutcome = BuildGradeOverlayReaction(slot, "");
-                slot.reactionPlan.text = overlayOutcome.text;
-                AddReleaseComment(slot.author, slot.persona,
-                    overlayOutcome.text, true, overlayOutcome.trace);
-                commentsScroll.y = 100000f;
-                continue;
-            }
-            var comment = "";
-            if (generatedLines != null)
-                for (var lineIndex = 0;
-                     lineIndex < generatedLines.Count; lineIndex++)
-                    if (TryParsePlannedAudienceComment(
-                            generatedLines[lineIndex], slot, out comment))
-                        break;
-
-            var failureReason = audienceFailureReason;
-            if (string.IsNullOrWhiteSpace(comment) &&
-                string.IsNullOrWhiteSpace(failureReason))
-                failureReason = "AI output did not match reaction id/account";
-            else if (!string.IsNullOrWhiteSpace(comment) &&
-                     !GeneratedAudienceTextMatchesLanguage(comment,
-                         englishMode))
-                failureReason = "AI output language mismatch";
-            else if (!string.IsNullOrWhiteSpace(comment) &&
-                     !IsNaturalAudienceComment(comment))
-                failureReason = "AI output was not a natural single comment";
-            else if (!string.IsNullOrWhiteSpace(comment) &&
-                     ReleaseAudienceCommentPolicy.HasRepeatedStancePrefix(
-                         comment, englishMode))
-                failureReason = "AI output repeated a stance/replay prefix";
-            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
-                     ReleaseAudienceCommentPolicy
-                         .LooksLikeMeaninglessEnglishNounNumber(comment))
-                failureReason = "AI output used a meaningless noun-number phrase";
-            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
-                     !ReleaseAudienceCommentPolicy.UsesOnlyTrustedTimestamp(
-                         comment, slot.englishVoice?.allowTimestamp == true
-                             ? slot.englishVoice.trustedTimestamp : ""))
-                failureReason = "AI output invented a timestamp";
-            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
-                     (ReleaseAudienceCommentPolicy.EnglishSlangCount(comment) > 2 ||
-                      slot.englishVoice?.allowSlang != true &&
-                      ReleaseAudienceCommentPolicy.EnglishSlangCount(comment) > 0))
-                failureReason = "AI output exceeded the slang plan";
-            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
-                     ReleaseAudienceCommentPolicy.EmojiCount(comment) !=
-                     (slot.englishVoice?.emojiCount ?? 0))
-                failureReason = "AI output exceeded the emoji plan";
-            else if (englishMode && !string.IsNullOrWhiteSpace(comment) &&
-                     ReleaseAudienceCommentPolicy.IsHighGenericnessEnglish(
-                         comment) && !EnglishGenericCommentBudgetAvailable())
-                failureReason = "AI output exceeded the generic-comment budget";
-            else if (!string.IsNullOrWhiteSpace(comment) &&
-                     slot.reactionPlan != null &&
-                     !slot.reactionPlan.metaphorAllowed &&
-                     LooksLikeAudienceMetaphor(comment, englishMode))
-                failureReason = "AI output exceeded the topic metaphor quota";
-            else if (!string.IsNullOrWhiteSpace(comment) &&
-                     slot.topic?.perceptionFacts?.Count > 0 &&
-                     !ReleaseListenerWordingPolicy
-                         .ValidateTechnicalityForPersona(comment,
-                             slot.wordingLevel, englishMode,
-                             out failureReason))
-                failureReason = "AI wording technicality failed: " +
-                                failureReason;
-            else if (!string.IsNullOrWhiteSpace(comment) &&
-                     !ReleaseAudienceCommentPolicy.FitsLengthBand(
-                         comment, slot.lengthBand, englishMode))
-                failureReason = "AI output missed the requested length band";
-            else if (!string.IsNullOrWhiteSpace(comment) &&
-                     !ReleaseAudienceCommentPolicy.IsAcceptable(slot.author,
-                         comment, englishMode, lyricEvidenceAllowed,
-                         safeLyrics, IsProducerCollabRelease()))
-                failureReason = "AI output failed grounding or account-lane validation";
-
-            ReleaseCommentTrace trace;
-            if (!string.IsNullOrWhiteSpace(failureReason) ||
-                ReleaseCommentAlreadyUsed(comment, true))
-            {
-                if (string.IsNullOrWhiteSpace(failureReason))
-                    failureReason = "AI output duplicated an existing comment";
-                var outcome = BuildDiscussionSkeletonFallback(slot, takeKind,
-                    failureReason);
-                comment = outcome.text;
-                trace = outcome.trace;
-                trace.aiUsed = true;
-                trace.aiFailed = true;
-            }
-            else
-            {
-                trace = DiscussionTrace(slot, slot.reactionPlan,
-                    ReleaseCommentSourceType.DiscussionAI, "",
-                    "LocalAudienceAI", true, false, "");
-                if (HasOverlappingDiscussionFact(trace, comment))
-                {
-                    var outcome = BuildDiscussionSkeletonFallback(slot,
-                        takeKind,
-                        "AI output repeated a four-character topic fact");
-                    comment = outcome.text;
-                    trace = outcome.trace;
-                    trace.aiUsed = true;
-                    trace.aiFailed = true;
-                }
-            }
-
-            if (slot.reactionPlan != null)
-                slot.reactionPlan.text = comment;
-
-            AddReleaseComment(slot.author, slot.persona, comment, true, trace);
-            commentsScroll.y = 100000f;
-        }
-
-        FillOfflineCommentsToTarget(takeKind);
-        aiGenerating = false;
-        aiCommentStatus = SettingsText(
-            $"评论区已加载 {liveComments.Count} 条 · 录音未发送",
-            $"{liveComments.Count} COMMENTS LOADED · AUDIO STAYED LOCAL");
-    }
-
-    private string BuildBossOnlyAiPrompt(VocalTakeKind takeKind,
-        string safeLyrics, bool lyricEvidenceAllowed, bool englishMode)
-    {
-        if (safeLyrics.Length > 320)
-            safeLyrics = safeLyrics.Substring(0, 320);
-        var themeEvidence = releaseTaskRelevanceScore >= 0
-            ? TaskLyricRelevancePolicy.BuildProducerFeedback(
-                briefIndex, safeLyrics, englishMode,
-                releaseTaskRelevanceScore)
-            : "";
-        var assignment = producerCollabActive || producerCollabReleased
-            ? englishMode
-                ? "Producer collaboration; judge how the vocal works on the supplied beat."
-                : "制作人合作；评价人声如何处理对方提供的Beat。"
-            : specialDissActive
-                ? englishMode
-                    ? "Diss performance; judge the attack and delivery."
-                    : "Diss演出；评价攻击性和演唱。"
-                : freeSessionMode
-                    ? englishMode
-                        ? "Independent release with no assignment."
-                        : "自由发布，没有创作委托。"
-                : CurrentBriefDescription();
-        var chaosEvidence = ChaosBossEvidence(englishMode);
-        if (englishMode)
-            return "/no_think\n" +
-                   "Write one private label-boss note, not an audience comment. " +
-                   "Use one concrete lyric observation and one actionable studio observation. " +
-                   "Be direct, professional, and slightly sarcastic. Do not list numbers or categories. " +
-                   "Do not invent lyrics. Output one line only, at most 180 characters.\n" +
-                   $"Assignment: {assignment}\n" +
-                   $"Professional writing note: {themeEvidence}\n" +
-                   $"Actual performed words: {(lyricEvidenceAllowed ? safeLyrics : "unavailable")}\n" +
-                   $"Vocal result: {ReleaseRecordingScore()}/100; beat result: {ReleaseBeatScore()}/100; overall: {rating}/100.\n" +
-                   $"Vocal state: {takeKind}.\n" +
-                   $"Mix quality context: {chaosEvidence}";
-        return "/no_think\n" +
-               "只写一条厂牌老板的私下反馈，不是网友评论。引用一个具体唱词观察，再给一个可执行的录音室判断。" +
-               "直接、专业、略毒舌，不要逐项报分，不要编造歌词。只输出一行，最多180字。\n" +
-               $"创作委托：{assignment}\n" +
-               $"词作专业意见：{themeEvidence}\n" +
-               $"实际演唱内容：{(lyricEvidenceAllowed ? safeLyrics : "不可用")}\n" +
-               $"人声结果：{ReleaseRecordingScore()}/100；Beat结果：{ReleaseBeatScore()}/100；综合：{rating}/100。\n" +
-               $"演唱状态：{takeKind}。\n" +
-               $"混音质量背景：{chaosEvidence}";
-    }
-
-    private static string StripBossPrefix(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return "";
-        var trimmed = value.Trim();
-        if (!trimmed.StartsWith("BOSS", StringComparison.OrdinalIgnoreCase))
-            return trimmed;
-        var separator = trimmed.IndexOfAny(new[] { '|', '｜', ':', '：' });
-        return separator >= 0 ? trimmed.Substring(separator + 1).Trim() :
-            trimmed.Substring(4).Trim();
     }
 
     private List<PlannedAudienceComment> BuildPlannedAudienceComments(
@@ -7407,7 +7118,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     //  Ollama communication  (lines 14464 – 14534)
     // ──────────────────────────────────────────────
 
-    private static UnityWebRequest CreateOllamaRequest(OllamaRequest data, int timeoutSeconds)
+    private UnityWebRequest CreateOllamaRequest(OllamaRequest data,
+        int timeoutSeconds)
     {
         var ollamaUrl = ResolveOllamaRequestUrl();
         var request = new UnityWebRequest(ollamaUrl, "POST");
@@ -7416,6 +7128,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         request.downloadHandler = new DownloadHandlerBuffer();
         request.SetRequestHeader("Content-Type", "application/json");
         request.timeout = timeoutSeconds;
+        if (aiRuntimeShuttingDown)
+            request.Abort();
+        else
+            activeOllamaRequests.Add(request);
         return request;
     }
 
@@ -7517,6 +7233,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private TaskReleaseReadiness TaskReleaseReadinessFor(MusicFileData master)
     {
         if (!IsTaskReleaseRoute()) return TaskReleaseReadiness.Ready;
+        // TRACK 05 deliberately accepts any player-made mix. Its only contract
+        // rule is checked from the rendered master's Rare 808 placements.
+        if (track05MissionAccepted && briefIndex == 4)
+            return TaskReleaseReadiness.Ready;
         // FEAT is an assigned-beat delivery, not a lyric/performance task.
         // The selected master is validated separately by provenance below.
         if (producerCollabActive) return TaskReleaseReadiness.Ready;
@@ -7580,7 +7300,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         => releaseRouteSelection >= 0 && file != null && file.type == MusicFileType.FullMix &&
            file.clip != null && !ReleaseMasterAlreadyPublished(file) &&
            MeetsProducerFeatBeatRequirement(file) &&
+           MeetsTrack05808Requirement(file) &&
            TaskReleaseReadinessFor(file) == TaskReleaseReadiness.Ready;
+
+    private bool MeetsTrack05808Requirement(MusicFileData master)
+    {
+        if (!IsTaskReleaseRoute() || !track05MissionAccepted ||
+            briefIndex != 4) return true;
+        var requiredId = Track05Required808MusicFileId();
+        return master?.sfxPlacements != null && master.sfxPlacements.Any(item =>
+            item != null && item.sfxFileId == requiredId);
+    }
+
+    private string Track05808RequirementMessage()
+    {
+        return SettingsText(
+            "任务曲暂不能发布：先完成任意混音，再用音效器插入 RARE 808 // F 单发并生成新成品。",
+            "TASK SONG LOCKED: FINISH ANY MIX, INSERT RARE 808 // F WITH THE SFX SAMPLER, THEN RENDER A NEW MASTER.");
+    }
 
     private string ReleaseAlreadyPublishedMessage() => SettingsText(
         "这个版本已经发行。请重新混音并保存新成品后再发布。",
@@ -7620,6 +7357,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (!MeetsProducerFeatBeatRequirement(alchemyMix))
         {
             status = ProducerFeatMissingBeatMessage();
+            return false;
+        }
+        if (!MeetsTrack05808Requirement(alchemyMix))
+        {
+            status = Track05808RequirementMessage();
             return false;
         }
         if (producerCollabActive && IsTaskReleaseRoute() && alchemyMix?.clip == null)
@@ -7841,66 +7583,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             streetReputation + releaseLabelGain + releaseObjectiveRewardRep,
             0, 999);
         internetTraffic = Mathf.Max(0, internetTraffic + plays);
-        // Reuse the focused lyric reaction chosen when the verse was finished.
-        // The release screen must not discard a noticed "55" and replace it
-        // with a generic multi-category report. Songs without builder evidence
-        // retain the original professional release review path.
-        // A reaction to words in the lyric editor is not evidence that those
-        // words made it into the released take.  Reuse it only when the final
-        // recording contains a usable vocal performance; otherwise the boss
-        // must react to the missing/silent/fragmented take instead.
-        var hasUsableVocalPerformance =
-            takeKind == VocalTakeKind.Performed ||
-            takeKind == VocalTakeKind.Unscripted;
-        var hasFocusedLyricReaction = ReleaseEvidenceMaster == null && hasUsableVocalPerformance &&
-                                      !string.IsNullOrWhiteSpace(bossLyricResponse) &&
-                                      bossLyricReaction != null;
-        var focusedLyricReactionIsDirect = hasFocusedLyricReaction &&
-            !ReleaseReviewVoicePolicy.TryFindAiProducerMetaphor(
-                bossLyricResponse, out _);
-        releaseBossReview = focusedLyricReactionIsDirect
-            ? bossLyricResponse : PickBossReview();
-        if (alchemyMix?.evaluationResult != null)
-        {
-            releaseBossReview = SongDNAEvaluationPolicy.Feedback(
-                alchemyMix.evaluationResult, UsesEnglishContent());
-            releaseBossReviewUsesAi = false;
-        }
-        if (focusedLyricReactionIsDirect)
-            releaseBossReview = PrefixChaosBossReview(releaseBossReview);
-        if (releaseTaskRelevanceScore >= 0 &&
-            releaseTaskRelevanceScore < 60)
-        {
-            releaseBossReview = TaskLyricRelevancePolicy.BuildProducerFeedback(
-                briefIndex, evaluatedLyrics, UsesEnglishContent(),
-                releaseTaskRelevanceScore);
-            if (string.IsNullOrWhiteSpace(releaseBossReview))
-                releaseBossReview = SettingsText(
-                    "这次成品没有留下可读的唱词证据，我不能假装听懂了任务主题。",
-                    "This master has no readable lyric evidence, so I cannot pretend I heard the brief being answered.");
-            releaseBossReview = PrefixChaosBossReview(releaseBossReview);
-            if (alchemyMix?.evaluationResult != null)
-                releaseBossReview = SongDNAEvaluationPolicy.Feedback(
-                    alchemyMix.evaluationResult, UsesEnglishContent()) + "\n" +
-                    releaseBossReview;
-            releaseBossReviewUsesAi = false;
-        }
-        // The authored grade joke is part of the boss's identity, not an AI
-        // fallback. Keep it on focused lyric, Song DNA and relevance reviews
-        // too; a successful local-AI rewrite applies the same suffix later.
-        if (hasUsableVocalPerformance)
-            releaseBossReview = AppendBossComedyTag(releaseBossReview);
-        releaseBossReviewUsesAi = alchemyMix?.evaluationResult == null &&
-                                  hasUsableVocalPerformance &&
-                                  !focusedLyricReactionIsDirect &&
-                                  (releaseTaskRelevanceScore < 0 ||
-                                   releaseTaskRelevanceScore >= 60) &&
-                                  localAiEnabled && UnityEngine.Random.value < .5f;
+        // A published song gets one authored post-release reaction. Do not
+        // reuse the writing-room AI line and do not ask local AI to rewrite it.
+        // The pool policy chooses from the final master evidence instead.
+        releaseBossReviewPoolId = "";
+        releaseBossReview = PickBossReview();
         // The first-contract verdict now arrives through the boss's phone
         // thread. Do not arm the retired full-screen ending presentation.
         firstReleaseKitEventPending = false;
         if (producerCollabReleased) StoreProducerFeatArchiveSnapshot();
         StoreTaskArchiveSnapshot();
+        CompleteTrack05808Release(alchemyMix);
         if (alchemyMix != null)
         {
             alchemyMix.hasBeenReleased = true;
@@ -8107,7 +7800,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (briefIndex == 3 && firstCompletion)
         {
             PrepareHeartbreakReview(SelectedReleaseMusicFile());
-            QueueRecordStoreOwnerIntroduction();
+            QueueRecordStoreOwnerIntroduction(SelectedReleaseMusicFile());
             // UNKNOWN reacts to HEARTBREAK before the radio invitation. The
             // player must finish this second anonymous exchange before the
             // linear story can expose Freestyle.
@@ -8371,107 +8064,70 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private string PickBossReview()
     {
-        if (AnalyzeVocalTake(out _, out _) == VocalTakeKind.Unknown)
+        var takeKind = AnalyzeVocalTake(out _, out _);
+        if (takeKind == VocalTakeKind.Unknown)
             return SettingsText("这个旧成品缺少分轨记录，先不对人声下结论。", "This older master has no stem record, so I can't judge its vocals reliably.");
         if (ReleaseEvidenceMaster != null && !ReleaseHasMeasuredVocal &&
             !ReleaseUsesAuthoredVocalScore &&
-            AnalyzeVocalTake(out _, out _) == VocalTakeKind.Performed)
+            takeKind == VocalTakeKind.Performed)
             return SettingsText("人声在，词也留着；这版缺少原始演唱评分记录，先听成品。", "The vocal and lyric sheet are here; the old performance scores weren't saved, so let's hear the master.");
-        return UsesEnglishContent()
-            ? BuildProfessionalBossReviewEnglish()
-            : BuildProfessionalBossReview();
-    }
-
-    private string BuildProfessionalBossReview()
-    {
-        var takeKind = AnalyzeVocalTake(out _, out _);
-        var incompleteTakeReview = IncompleteVocalBossReview(takeKind);
+        var incompleteTakeReview = UsesEnglishContent()
+            ? IncompleteVocalBossReviewEnglish(takeKind)
+            : IncompleteVocalBossReview(takeKind);
         if (!string.IsNullOrWhiteSpace(incompleteTakeReview))
             return incompleteTakeReview;
-        var recordingScore = ReleaseRecordingScore();
-        var beatScore = ReleaseBeatScore();
-        var lyricEvidenceAvailable =
-            ReleaseLyricEvidenceAvailableForComments(takeKind);
-        string songReview;
-        if (!lyricEvidenceAvailable)
-            songReview = beatScore >= 70
-                ? "Beat没问题，但人声像隔着一堵墙录的"
-                : "人声听不清，鼓和低频也太乱";
-        else if (recordingScore >= 75 && beatScore >= 75 && flowRhymeHits > 0)
-            songReview = "歌词有回收，Flow也跟得上鼓";
-        else if (recordingScore < 50)
-            songReview = "歌词有内容，但人声一直赶拍";
-        else if (beatScore < 58)
-            songReview = "歌词有几个点，但鼓和低频太挤";
-        else if (flowRhymeHits == 0)
-            songReview = "人声跟得上Beat，但几个句尾没押上";
-        else if (recordingScore >= 72)
-            songReview = "押韵对，Flow也跟得上鼓，但副歌还差一句能记住的";
-        else
-            songReview = "歌词不是空的，但Flow没跟上Beat";
-        songReview = PrefixChaosBossReview(songReview);
-        var performedLyrics = ReleaseLyricCommentText;
-        var themeReview = releaseTaskRelevanceScore >= 0
-            ? TaskLyricRelevancePolicy.BuildProducerFeedback(
-                briefIndex, performedLyrics, false,
-                releaseTaskRelevanceScore) : "";
-        return AppendBossComedyTag(string.IsNullOrWhiteSpace(themeReview)
-            ? songReview
-            : $"{themeReview}{songReview}");
+
+        var lyricScoreAvailable = ReleaseLyricScoreAvailable;
+        var lyricScore = lyricScoreAvailable ? ReleaseLyricScore : -1;
+        // Missing the brief is still lyric evidence, but it should push the
+        // authored selection toward the weak/strange lyric pool.
+        if (lyricScoreAvailable && releaseTaskRelevanceScore >= 0)
+            lyricScore = Mathf.Min(lyricScore, releaseTaskRelevanceScore);
+        var input = new ReleaseBossReviewInput
+        {
+            vocalScore = ReleaseRecordingScore(),
+            beatScore = ReleaseBeatScore(),
+            lyricScore = lyricScore,
+            lyricScoreAvailable = lyricScoreAvailable,
+            overallScore = ReleaseOverallGradeAvailable ? rating : 50,
+            mixChaos = currentReleaseMixChaos,
+            seed = releaseCount * 397 + briefIndex * 37 + rating * 11
+        };
+        var excluded = new HashSet<string>(recentReleaseBossReviewIds,
+            StringComparer.OrdinalIgnoreCase);
+        var selected = ReleaseBossReviewPolicy.Select(input, excluded);
+        if (selected == null)
+        {
+            releaseBossReviewPoolId = "";
+            return SettingsText("还行吧。", "It's alright.");
+        }
+        releaseBossReviewPoolId = selected.id;
+        RememberReleaseBossReview(selected.id);
+        return ReleaseBossReviewPolicy.Localized(selected,
+            UsesEnglishContent());
     }
 
-    private string ChaosBossEvidence(bool englishMode)
+    private void RememberReleaseBossReview(string id)
     {
-        var chaos = Mathf.Clamp(currentReleaseMixChaos, 0f, 100f);
-        if (chaos >= HeavyMixChaosThreshold)
-            return englishMode
-                ? "extremely chaotic and uncontrolled; layers collide, so judge the production as a serious weakness even if the reaction may be fascinating"
-                : "混音极度混乱且失控；多个层次互相冲撞，应把制作质量视为严重问题，即使评论区可能觉得它很有意思";
-        if (chaos >= MediumMixChaosThreshold)
-            return englishMode
-                ? "crowded and unstable; treat the production as a clear weakness while allowing the audience to be divided"
-                : "混音拥挤且不稳定；制作质量是明确短板，但可以承认听众会意见分裂";
-        if (chaos >= LightMixChaosThreshold)
-            return englishMode
-                ? "noticeably rough around the edges; mention the production flaw without assuming the audience hates it"
-                : "混音有明显毛刺；指出制作问题，但不要假设听众一定讨厌它";
-        return englishMode ? "controlled enough that no chaos warning is needed" : "整体可控，不需要额外强调混乱";
+        if (string.IsNullOrWhiteSpace(id)) return;
+        recentReleaseBossReviewIds.RemoveAll(existing => string.Equals(
+            existing, id, StringComparison.OrdinalIgnoreCase));
+        recentReleaseBossReviewIds.Add(id);
+        while (recentReleaseBossReviewIds.Count >
+               RecentReleaseBossReviewLimit)
+            recentReleaseBossReviewIds.RemoveAt(0);
+        DemoPreferences.SaveReleaseBossReviewMemory(
+            recentReleaseBossReviewIds.ToArray());
     }
 
-    private string PrefixChaosBossReview(string review)
+    private void LoadReleaseBossReviewMemory()
     {
-        if (string.IsNullOrWhiteSpace(review)) return review;
-        var chaos = Mathf.Clamp(currentReleaseMixChaos, 0f, 100f);
-        if (chaos < LightMixChaosThreshold) return review;
-        var prefix = chaos >= HeavyMixChaosThreshold
-            ? SettingsText("混音已经失控：", "The mix is out of control: ")
-            : chaos >= MediumMixChaosThreshold
-                ? SettingsText("混音太拥挤：", "The mix is too crowded: ")
-                : SettingsText("这版有点毛躁：", "This version is rough around the edges: ");
-        return prefix + review;
-    }
-
-    private string BuildProfessionalBossReviewEnglish()
-    {
-        var takeKind = AnalyzeVocalTake(out _, out _);
-        var incompleteTakeReview = IncompleteVocalBossReviewEnglish(takeKind);
-        if (!string.IsNullOrWhiteSpace(incompleteTakeReview))
-            return incompleteTakeReview;
-        var recordingScore = ReleaseRecordingScore();
-        var beatScore = ReleaseBeatScore();
-        var lyricEvidenceAvailable =
-            ReleaseLyricEvidenceAvailableForComments(takeKind);
-        var songReview = EnglishReleaseReviewPolicy.ContextReview(
-            lyricEvidenceAvailable, recordingScore, beatScore, flowRhymeHits);
-        songReview = PrefixChaosBossReview(songReview);
-        var performedLyrics = ReleaseLyricCommentText;
-        var themeReview = releaseTaskRelevanceScore >= 0
-            ? TaskLyricRelevancePolicy.BuildProducerFeedback(
-                briefIndex, performedLyrics, true,
-                releaseTaskRelevanceScore) : "";
-        return AppendBossComedyTag(string.IsNullOrWhiteSpace(themeReview)
-            ? songReview
-            : $"{themeReview} {songReview}");
+        recentReleaseBossReviewIds.Clear();
+        var ids = DemoPreferences.LoadReleaseBossReviewMemory();
+        var start = Mathf.Max(0, ids.Length - RecentReleaseBossReviewLimit);
+        for (var index = start; index < ids.Length; index++)
+            if (!string.IsNullOrWhiteSpace(ids[index]))
+                recentReleaseBossReviewIds.Add(ids[index]);
     }
 
     private string IncompleteVocalBossReview(VocalTakeKind takeKind)
@@ -8513,95 +8169,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             case VocalTakeKind.Quiet: return ReleaseVocalEvidence.Quiet;
             default: return ReleaseVocalEvidence.Usable;
         }
-    }
-
-    private string BossComedyTag()
-    {
-        return ReleaseGradeComedyPolicy.Pick(ReleaseGrade(), false,
-            releaseGeneration + briefIndex + rating);
-    }
-
-    private string BossComedyTagEnglish()
-    {
-        return ReleaseGradeComedyPolicy.Pick(ReleaseGrade(), true,
-            releaseGeneration + briefIndex + rating);
-    }
-
-    private string AppendBossComedyTag(string review)
-    {
-        if (string.IsNullOrWhiteSpace(review) ||
-            !ReleaseOverallGradeAvailable)
-            return review;
-        var tag = UsesEnglishContent()
-            ? BossComedyTagEnglish() : BossComedyTag();
-        if (review.IndexOf(tag, StringComparison.Ordinal) >= 0)
-            return review;
-        var trimmed = review.TrimEnd();
-        var hasEndingPunctuation = trimmed.EndsWith("。") ||
-                                   trimmed.EndsWith("！") ||
-                                   trimmed.EndsWith("？") ||
-                                   trimmed.EndsWith(".") ||
-                                   trimmed.EndsWith("!") ||
-                                   trimmed.EndsWith("?");
-        return trimmed + (hasEndingPunctuation
-            ? " " : UsesEnglishContent() ? ". " : "。") + tag;
-    }
-
-    private static bool IsProfessionalBossReview(string review)
-    {
-        if (string.IsNullOrWhiteSpace(review)) return false;
-        if (ReleaseReviewVoicePolicy.TryFindAiProducerMetaphor(
-                review, out _)) return false;
-        var lower = review.ToLowerInvariant();
-        var mentionsLyrics = lower.Contains("lyric") || lower.Contains("bar") ||
-                             review.Contains("歌词") || review.Contains("押韵") ||
-                             review.Contains("唱词") || review.Contains("词");
-        var mentionsFlow = lower.Contains("flow") || lower.Contains("pocket") ||
-                           review.Contains("踩拍") || review.Contains("节奏");
-        var mentionsBeat = lower.Contains("beat") || lower.Contains("kick") ||
-                           lower.Contains("808") || review.Contains("鼓") ||
-                           review.Contains("低频");
-        var usesReportLabel = lower.Contains("boss note") ||
-                              lower.Contains("summary") ||
-                              lower.Contains("extra note") ||
-                              lower.Contains("advice") ||
-                              review.Contains("老板补充") ||
-                              review.Contains("总结") ||
-                              review.Contains("额外评价") ||
-                              review.Contains("建议");
-        var firstSentenceBreak = review.IndexOfAny(
-            new[] { '.', '!', '?', '。', '！', '？' });
-        var hasNaturalComedyFollowup = firstSentenceBreak >= 0 &&
-                                       firstSentenceBreak < review.Length - 4;
-        var mentionedAreas = (mentionsLyrics ? 1 : 0) +
-                             (mentionsFlow ? 1 : 0) +
-                             (mentionsBeat ? 1 : 0);
-        var readsLikeScorecard = review.Contains("歌词：") ||
-                                 lower.Contains("lyrics:") ||
-                                 lower.Contains("/100") ||
-                                 review.Contains("分，") ||
-                                 review.Contains("分；") ||
-                                 CountCharacter(review, ';') +
-                                 CountCharacter(review, '；') >= 2;
-        return mentionedAreas >= 2 && hasNaturalComedyFollowup &&
-               !usesReportLabel && !readsLikeScorecard;
-    }
-
-    private static int CountCharacter(string value, char target)
-    {
-        var count = 0;
-        foreach (var character in value)
-            if (character == target)
-                count++;
-        return count;
-    }
-
-    private string[] BossReviewPoolForGrade()
-    {
-        if (!ReleaseOverallGradeAvailable)
-            return new[] { SettingsText("评分记录不全，先不评演唱等级。", "Performance scores are missing; leave the overall grade open.") };
-        return ReleaseGradeComedyPolicy.Pool(ReleaseGrade(),
-            UsesEnglishContent());
     }
 
     // ──────────────────────────────────────────────
@@ -8725,7 +8292,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         liveCommentTraces.Clear();
         occupiedDiscussionFamilies.Clear();
         releaseCommentFirstVisible = 0;
-        releaseAiCommentSlots = 0;
         activeReleaseDiscussionProfile = null;
         activeReleaseAudiencePerception = null;
         activeReleaseDiscussionPlan.Clear();
@@ -8745,7 +8311,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseChaosBonusPlays = 0;
         releaseMemePotential = 0f;
         releaseBossReview = "";
-        releaseBossReviewUsesAi = false;
+        releaseBossReviewPoolId = "";
         releaseTaskRelevanceScore = -1;
         producerCollabReleased = false;
         producerCollabSucceeded = false;

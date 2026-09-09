@@ -1839,6 +1839,11 @@ public sealed partial class ShowMeTheRapDemo
         bool liveRequest,
         Action<bool, string> completed)
     {
+        if (aiRuntimeShuttingDown)
+        {
+            completed(false, "");
+            yield break;
+        }
         StartQwenLiveServer();
         if (qwenLiveServerProcess == null && !qwenLiveServerStarting)
         {
@@ -2064,7 +2069,8 @@ public sealed partial class ShowMeTheRapDemo
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
-            liveWhisperProcess = System.Diagnostics.Process.Start(startInfo);
+            liveWhisperProcess = aiRuntimeProcesses.Start(startInfo,
+                "Whisper");
         }
         catch (Exception exception)
         {
@@ -2112,7 +2118,7 @@ public sealed partial class ShowMeTheRapDemo
         liveTranscriptionBusy = false;
         if (ReferenceEquals(liveWhisperProcess, process))
             liveWhisperProcess = null;
-        process.Dispose();
+        aiRuntimeProcesses.Release(process);
     }
 
     private void ApplyLiveHypothesis(string incoming)
@@ -3525,7 +3531,7 @@ public sealed partial class ShowMeTheRapDemo
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
-            process = System.Diagnostics.Process.Start(startInfo);
+            process = aiRuntimeProcesses.Start(startInfo, "Whisper");
             finalWhisperProcess = process;
         }
         catch (Exception exception)
@@ -3591,7 +3597,7 @@ public sealed partial class ShowMeTheRapDemo
                 "COULD NOT HEAR THE ACTUAL PERFORMANCE");
         SyncTranscriptToCapturedVocalFile();
         isTranscribing = false;
-        process.Dispose();
+        aiRuntimeProcesses.Release(process);
         if (finalWhisperProcess == process) finalWhisperProcess = null;
     }
 
@@ -3606,6 +3612,11 @@ public sealed partial class ShowMeTheRapDemo
         int generation,
         Action<bool, string> completed)
     {
+        if (aiRuntimeShuttingDown)
+        {
+            completed(false, "");
+            yield break;
+        }
         var pythonExecutable = ResolveQwenPythonExecutable();
         var scriptPath = ResolveQwenExperimentScript();
         if (string.IsNullOrWhiteSpace(pythonExecutable) || !File.Exists(scriptPath))
@@ -3639,7 +3650,7 @@ public sealed partial class ShowMeTheRapDemo
                 CreateNoWindow = true
             };
             ConfigureQwenProcessEnvironment(startInfo);
-            process = System.Diagnostics.Process.Start(startInfo);
+            process = aiRuntimeProcesses.Start(startInfo, "Qwen ASR");
             finalWhisperProcess = process;
         }
         catch
@@ -3681,7 +3692,7 @@ public sealed partial class ShowMeTheRapDemo
             }
             catch { }
         }
-        process.Dispose();
+        aiRuntimeProcesses.Release(process);
         if (finalWhisperProcess == process) finalWhisperProcess = null;
         completed(IsUsefulTranscriptForCurrentTake(transcript, false),
             transcript);
@@ -3733,31 +3744,12 @@ public sealed partial class ShowMeTheRapDemo
         return MergeLiveTranscript(liveFallback, finalTranscript);
     }
 
-    private static void TerminateProcessInBackground(System.Diagnostics.Process process)
+    private void TerminateProcessInBackground(System.Diagnostics.Process process)
     {
-        if (process == null)
-            return;
-
-        // Killing a Python/Whisper process can synchronously wait on macOS.
-        // Never perform it from an IMGUI click or a rendered game frame.
-        System.Threading.ThreadPool.QueueUserWorkItem(_ =>
-        {
-            try
-            {
-                if (!process.HasExited)
-                    process.Kill();
-            }
-            catch
-            {
-                // The process may already have ended or been disposed by another
-                // cancellation request.
-            }
-            finally
-            {
-                try { process.Dispose(); }
-                catch { }
-            }
-        });
+        // Runtime cancellation stays off the rendered frame. Application
+        // shutdown uses the registry's synchronous ShutdownAll path so Steam
+        // cannot observe a helper after the game process exits.
+        aiRuntimeProcesses.TerminateInBackground(process);
     }
 
     private static bool ProcessIsRunning(System.Diagnostics.Process process)

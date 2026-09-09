@@ -508,20 +508,16 @@ public sealed class AudiencePromptIsolationTests
     }
 
     [Test]
-    public void BossPromptRemainsASeparateProfessionalChannel()
+    public void PostReleaseBossReviewUsesAuthoredPoolWithoutAiPrompt()
     {
-        const string lyrics = "Your key by the door still waits every night.";
-        var vocalType = typeof(ShowMeTheRapDemo).GetNestedType(
-            "VocalTakeKind", BindingFlags.NonPublic);
-        var performed = System.Enum.Parse(vocalType, "Performed");
+        var asset = Resources.Load<TextAsset>(
+            ReleaseBossReviewPolicy.ResourcePath);
 
-        var prompt = (string)typeof(ShowMeTheRapDemo).GetMethod(
-                "BuildBossOnlyAiPrompt", Private)
-            .Invoke(demo, new[] { performed, lyrics, true, true });
-
-        StringAssert.Contains("private label-boss note", prompt);
-        StringAssert.Contains("49/100", prompt);
-        StringAssert.Contains("key by the door", prompt);
+        Assert.That(asset, Is.Not.Null);
+        Assert.That(ReleaseBossReviewPolicy.Parse(asset.text).Count,
+            Is.GreaterThan(100));
+        Assert.That(typeof(ShowMeTheRapDemo).GetMethod(
+            "BuildBossOnlyAiPrompt", Private), Is.Null);
     }
 }
 

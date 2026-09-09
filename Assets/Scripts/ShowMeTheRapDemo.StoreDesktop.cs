@@ -13,7 +13,6 @@ public sealed partial class ShowMeTheRapDemo
     private const int StoreDesktopCategoryEffects = 5;
     private const int StoreDesktopCategoryGear = 6;
     private const int StoreDesktopCategoryOwned = 7;
-    private const int StoreDesktopCategoryAdvertisement = 8;
     private const int StoreDesktopWaveformBars = 42;
     private const int StoreDesktopWaveformSampleCount = 1024;
     private readonly float[] storeDesktopWaveformSamples =
@@ -36,11 +35,6 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect StoreDesktopPreviewPanelRect()
     {
         return ReleaseDesktopRect(1180f, 187f, 375f, 610f);
-    }
-
-    private static Rect StoreDesktopAdvertisementPanelRect()
-    {
-        return ReleaseDesktopRect(359f, 187f, 1196f, 610f);
     }
 
     private static Rect StoreDesktopStatusRect()
@@ -175,14 +169,6 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStoreDesktopContent(List<int> catalog)
     {
-        if (storeCategory == StoreDesktopCategoryAdvertisement)
-        {
-            storeSelectedItem = -1;
-            DrawStoreDesktopCategories(catalog);
-            DrawStoreDesktopAdvertisement();
-            return;
-        }
-
         var filtered = FilterStoreCatalogItems(catalog);
         var pageCount = Mathf.Max(1,
             Mathf.CeilToInt(filtered.Count / (float)StoreDesktopItemsPerPage));
@@ -208,31 +194,28 @@ public sealed partial class ShowMeTheRapDemo
         var labels = new[]
         {
             SettingsText("全部", "ALL"),
-            SettingsText("节拍", "BEATS"),
+            SettingsText("Beat", "BEATS"),
             SettingsText("人声", "VOCALS"),
             SettingsText("音效", "SFX"),
             SettingsText("音色", "SOUNDS"),
             SettingsText("效果器", "EFFECTS"),
             SettingsText("行头", "GEAR"),
-            SettingsText("已拥有", "OWNED"),
-            SettingsText("广告位", "AD SPACE")
+            SettingsText("已拥有", "OWNED")
         };
         for (var category = 0; category < labels.Length; category++)
         {
             var count = StoreDesktopCategoryCount(catalog, category);
             var row = ReleaseDesktopRect(48f, 246f + category * 38f, 276f, 34f);
-            var isAdvertisement = category == StoreDesktopCategoryAdvertisement;
-            var label = isAdvertisement ? labels[category] :
-                $"{labels[category]}   {count}";
+            var label = $"{labels[category]}   {count}";
             DrawStoreDesktopCategoryRow(row, label,
                 category == storeCategory,
-                isAdvertisement || count > 0 || category == StoreDesktopCategoryAll,
+                count > 0 || category == StoreDesktopCategoryAll,
                 category);
         }
 
-        ReleaseDesktopPanel(ReleaseDesktopRect(48f, 596f, 276f, 174f),
+        ReleaseDesktopPanel(ReleaseDesktopRect(48f, 558f, 276f, 174f),
             new Color(.77f, .74f, .82f), new Color(.52f, .46f, .60f));
-        ReleaseDesktopLabel(ReleaseDesktopRect(62f, 607f, 246f, 29f),
+        ReleaseDesktopLabel(ReleaseDesktopRect(62f, 569f, 246f, 29f),
             SettingsText("货架规则", "SHELF RULES"), releaseDesktopSmall,
             ReleaseDesktopBlue);
         var noteStyle = new GUIStyle(releaseDesktopTiny)
@@ -241,7 +224,7 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.UpperLeft,
             clipping = TextClipping.Clip
         };
-        ReleaseDesktopLabel(ReleaseDesktopRect(62f, 642f, 246f, 111f),
+        ReleaseDesktopLabel(ReleaseDesktopRect(62f, 604f, 246f, 111f),
             SettingsText(
                 "• 缺失音轨自动下架\n• 短音频仅作为音效上架\n• 同源重复 Beat 只保留一份",
                 "• MISSING TRACKS ARE HIDDEN\n• SHORT AUDIO IS LISTED AS SFX\n• DUPLICATE AUDIO IS LISTED ONCE"),
@@ -271,22 +254,6 @@ public sealed partial class ShowMeTheRapDemo
             storeSelectedItem = -1;
         }
         GUI.enabled = previous;
-    }
-
-    private void DrawStoreDesktopAdvertisement()
-    {
-        var panel = StoreDesktopAdvertisementPanelRect();
-        ReleaseDesktopFill(panel, Color.red);
-        var advertisementStyle = new GUIStyle(releaseDesktopTitleBarText)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            fontStyle = FontStyle.Bold,
-            fontSize = 72,
-            wordWrap = true
-        };
-        ReleaseDesktopLabel(panel,
-            SettingsText("广告位招租", "AD SPACE FOR RENT"),
-            advertisementStyle, Color.black);
     }
 
     private void DrawStoreDesktopCatalog(List<int> filtered, int pageCount)
@@ -681,6 +648,7 @@ public sealed partial class ShowMeTheRapDemo
                 !IsFirstChapterVocalStoreIndex(index) &&
                 index != FirstChapterWoohSfxStoreIndex &&
                 !IsArcadeSfxStoreIndex(index) &&
+                !IsImportedAudioStoreIndex(index) &&
                 index != StoreVoiceChangerIndex;
             if (belongsToSecondChapter != internetStudioActive) continue;
             items.Add(index);
@@ -711,9 +679,78 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool HeartbreakVoiceFxShoppingRequired()
     {
+        // FEAT temporarily reuses brief slot 3, but its new device is the SFX
+        // sampler. Only the completed HEARTBREAK briefing may request the
+        // voice changer.
         return studioTaskAccepted && briefIndex == 3 &&
+               !producerCollabActive && HeartbreakIntroComplete() &&
                completedTasks != null && completedTasks.Length > 3 &&
                !completedTasks[3] && !VoiceChangerUnlocked();
+    }
+
+    private bool Track05808ShoppingRequired()
+    {
+        return track05MissionAccepted && !track05DemoSubmitted &&
+               !Track05Required808Owned();
+    }
+
+    private bool Track05Required808Owned()
+    {
+        return Track05Required808StoreIndex >= 0 &&
+               Track05Required808StoreIndex < storePurchased.Length &&
+               storePurchased[Track05Required808StoreIndex];
+    }
+
+    private string Track05Required808MusicFileId()
+    {
+        var slot = StoreMixerBeatSlot(Track05Required808StoreIndex);
+        return $"store_mixer_beat_{slot + 1:00}";
+    }
+
+    private void OpenTrack05808Store()
+    {
+        PlayDialogueChoiceConfirm();
+        phoneOpen = false;
+        selectedPublisher = -1;
+        storeOpen = true;
+        storePage = 0;
+        storeCategory = StoreDesktopCategorySfx;
+        storeSelectedItem = Track05Required808StoreIndex;
+        storeSearch = "";
+        status = SettingsText(
+            "TRACK 05 // 已定位 RARE 808 // F 单发",
+            "TRACK 05 // RARE 808 // F ONE-SHOT SELECTED");
+    }
+
+    private bool ShouldShowProducerFeatSfxGuide()
+    {
+        return studioTaskAccepted && producerCollabActive &&
+               sfxSamplerUnlocked && stage == Stage.Brief &&
+               !DemoPreferences.LoadProducerFeatSfxGuideDismissed() &&
+               !showingPrologue && !titleScreenOpen && !tutorialRunActive &&
+               !phoneOpen && !storeOpen && !notebookOpen &&
+               !microphoneInspectOpen && !cityMapOpen && !dissBattleOpen &&
+               !settingsOpen && !surveyFeedbackPromptOpen &&
+               !viralChallengeOpen && !feyaArrivalActive &&
+               !internetEpilogueActive && !internetStudioIntroActive &&
+               !MusicFileNamingOpen() && !MusicLibraryCapacityOpen();
+    }
+
+    private int TaskGuidedStoreCategory()
+    {
+        if (Track05808ShoppingRequired())
+            return StoreDesktopCategorySfx;
+        if (HeartbreakVoiceFxShoppingRequired())
+            return StoreDesktopCategoryEffects;
+        return StoreDesktopCategoryAll;
+    }
+
+    private int TaskGuidedStoreSelectedItem()
+    {
+        if (Track05808ShoppingRequired())
+            return Track05Required808StoreIndex;
+        return HeartbreakVoiceFxShoppingRequired()
+            ? StoreVoiceChangerIndex : -1;
     }
 
     private bool ShouldShowHeartbreakVoiceFxGuide()
@@ -738,20 +775,42 @@ public sealed partial class ShowMeTheRapDemo
             "NEW STORE ITEM · BUY VOICE FX // VOICE CHANGER");
     }
 
-    private bool HandleHeartbreakVoiceFxGuideInput(Event input)
+    private void AcknowledgeProducerFeatSfxGuide()
     {
-        if (input == null || !ShouldShowHeartbreakVoiceFxGuide()) return false;
+        if (!ShouldShowProducerFeatSfxGuide()) return;
+        DemoPreferences.MarkProducerFeatSfxGuideDismissed();
+    }
+
+    private bool HandleTaskEquipmentGuideInput(Event input)
+    {
+        if (input == null) return false;
+        var mixerGuide = ShouldShowHeartbreakVoiceFxMixerGuide();
+        var featGuide = ShouldShowProducerFeatSfxGuide();
+        var heartbreakGuide = ShouldShowHeartbreakVoiceFxGuide();
+        if (!mixerGuide && !featGuide && !heartbreakGuide) return false;
         if (input.type == EventType.MouseDown && input.button == 0)
         {
-            AcknowledgeHeartbreakVoiceFxGuide();
-            storeOpen = true;
-            storePage = 0;
-            storeCategory = StoreDesktopCategoryEffects;
-            storeSelectedItem = StoreVoiceChangerIndex;
-            storeSearch = "";
-            status = SettingsText(
-                "已定位新商品 · 购买 VOICE FX // 变音器",
-                "NEW ITEM SELECTED · BUY VOICE FX // VOICE CHANGER");
+            if (mixerGuide)
+            {
+                AcknowledgeHeartbreakVoiceFxMixerGuide();
+            }
+            else if (featGuide)
+            {
+                AcknowledgeProducerFeatSfxGuide();
+                OpenSfxSamplerDesktop();
+            }
+            else
+            {
+                AcknowledgeHeartbreakVoiceFxGuide();
+                storeOpen = true;
+                storePage = 0;
+                storeCategory = StoreDesktopCategoryEffects;
+                storeSelectedItem = StoreVoiceChangerIndex;
+                storeSearch = "";
+                status = SettingsText(
+                    "已定位新商品 · 购买 VOICE FX // 变音器",
+                    "NEW ITEM SELECTED · BUY VOICE FX // VOICE CHANGER");
+            }
             input.Use();
             return true;
         }
@@ -765,9 +824,15 @@ public sealed partial class ShowMeTheRapDemo
         return false;
     }
 
-    private void DrawHeartbreakVoiceFxGuide()
+    private void DrawTaskEquipmentGuide()
     {
-        if (!ShouldShowHeartbreakVoiceFxGuide()) return;
+        if (ShouldShowHeartbreakVoiceFxMixerGuide())
+        {
+            DrawHeartbreakVoiceFxMixerGuide();
+            return;
+        }
+        var featGuide = ShouldShowProducerFeatSfxGuide();
+        if (!featGuide && !ShouldShowHeartbreakVoiceFxGuide()) return;
 
         GUI.color = new Color(0f, 0f, 0f, .72f);
         GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
@@ -777,7 +842,8 @@ public sealed partial class ShowMeTheRapDemo
             card.width - 20f, card.height - 20f);
         GUI.color = new Color(.006f, .011f, .019f, .99f);
         GUI.DrawTexture(screen, whiteTexture);
-        GUI.color = beatRose;
+        var accent = featGuide ? acid : beatRose;
+        GUI.color = accent;
         GUI.DrawTexture(new Rect(screen.x, screen.y, 4f, screen.height),
             whiteTexture);
 
@@ -804,18 +870,28 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
         DrawPinnedLabel(new Rect(screen.x + 24f, screen.y + 18f,
                 screen.width - 48f, 34f),
-            SettingsText("【新的制作要求】", "【NEW PRODUCTION REQUIREMENT】"),
-            title, beatRose);
+            featGuide
+                ? SettingsText("【新设备已解锁】", "【NEW DEVICE UNLOCKED】")
+                : SettingsText("【新的制作要求】",
+                    "【NEW PRODUCTION REQUIREMENT】"),
+            title, accent);
         DrawPinnedLabel(new Rect(screen.x + 24f, screen.y + 67f,
                 screen.width - 48f, 154f),
-            SettingsText(
-                "这次的人声需要有一点失真和破碎感。\n\n你目前没有能改变人声音色的设备。\n\n商店已上新 VOICE FX // 变音器，购买后可在 Mixer 中使用。",
-                "THIS VOCAL NEEDS A DISTORTED, BROKEN TEXTURE.\n\nYOU DO NOT OWN A DEVICE THAT CAN CHANGE VOCAL TONE YET.\n\nVOICE FX // VOICE CHANGER IS NOW IN THE STORE. BUY IT TO USE VOICE MOD IN THE MIXER."),
+            featGuide
+                ? SettingsText(
+                    "@808档案室送来的音效器已经放到桌面。\n\n你可以把枪声、猫叫或爆炸声放到歌曲的指定时间。\n\nFEAT 的唯一要求仍然是成品包含 BASEMENT CHROME。",
+                    "THE SFX SAMPLER FROM @808ARCHIVE IS NOW ON YOUR DESK.\n\nPLACE GUNSHOTS, MEOWS, OR EXPLOSIONS AT EXACT TIMES IN A SONG.\n\nFEAT'S ONLY REQUIREMENT IS STILL TO INCLUDE BASEMENT CHROME.")
+                : SettingsText(
+                    "这次的人声需要有一点失真和破碎感。\n\n你目前没有能改变人声音色的设备。\n\n商店已上新 VOICE FX // 变音器，购买后可在 Mixer 中使用。",
+                    "THIS VOCAL NEEDS A DISTORTED, BROKEN TEXTURE.\n\nYOU DO NOT OWN A DEVICE THAT CAN CHANGE VOCAL TONE YET.\n\nVOICE FX // VOICE CHANGER IS NOW IN THE STORE. BUY IT TO USE VOICE MOD IN THE MIXER."),
             body, Color.white);
         DrawPinnedLabel(new Rect(screen.x + 24f, screen.yMax - 31f,
                 screen.width - 48f, 18f),
-            SettingsText("点击任意区域继续 · 然后前往商店",
-                "CLICK ANYWHERE · THEN OPEN THE STORE"), foot, beatIce);
+            featGuide
+                ? SettingsText("点击任意区域 · 打开音效器",
+                    "CLICK ANYWHERE · OPEN SFX SAMPLER")
+                : SettingsText("点击任意区域继续 · 然后前往商店",
+                    "CLICK ANYWHERE · THEN OPEN THE STORE"), foot, beatIce);
         GUI.color = Color.white;
     }
 
@@ -870,7 +946,6 @@ public sealed partial class ShowMeTheRapDemo
     private bool StoreDesktopItemMatchesCategory(int storeIndex, int category)
     {
         if (category == StoreDesktopCategoryAll) return true;
-        if (category == StoreDesktopCategoryAdvertisement) return false;
         if (category == StoreDesktopCategoryOwned)
             return storeIndex >= 0 && storeIndex < storePurchased.Length &&
                    storePurchased[storeIndex];
@@ -916,7 +991,7 @@ public sealed partial class ShowMeTheRapDemo
                         $"VOCAL · {bpm} BPM{duration}")
                     : SettingsText($"人声 · 自由速度{duration}",
                         $"VOCAL · FREE TEMPO{duration}");
-            return SettingsText($"节拍 · {bpm} BPM{duration}",
+            return SettingsText($"Beat · {bpm} BPM{duration}",
                 $"BEAT · {bpm} BPM{duration}");
         }
         switch (StoreDesktopItemCategory(storeIndex))
@@ -942,7 +1017,7 @@ public sealed partial class ShowMeTheRapDemo
                 }
                 return SettingsText("人声效果器", "VOCAL EFFECT");
             case StoreDesktopCategoryBeats:
-                return SettingsText("节拍 · 工程素材", "BEAT · PROJECT ASSET");
+                return SettingsText("Beat · 工程素材", "BEAT · PROJECT ASSET");
             case StoreDesktopCategoryVocals:
                 return SettingsText("人声 · 工程素材", "VOCAL · PROJECT ASSET");
             case StoreDesktopCategorySfx:
@@ -1036,6 +1111,8 @@ public sealed partial class ShowMeTheRapDemo
                 return english ? "BOOM BAP VOCAL" : "BOOM BAP 人声";
             case FirstChapterClubVocalStoreIndex:
                 return english ? "CLUB RAP" : "俱乐部 RAP";
+            case ImportedAudioStoreStartIndex + 1:
+                return english ? "FREESTYLE RAP" : "FREESTYLE RAP";
             default:
                 return StoreDesktopItemCategory(storeIndex) ==
                        StoreDesktopCategoryVocals
@@ -1086,6 +1163,8 @@ public sealed partial class ShowMeTheRapDemo
                 return english ? "RAW / CONFIDENT" : "粗粝 / 自信";
             case FirstChapterClubVocalStoreIndex:
                 return english ? "BOLD / PROVOCATIVE" : "大胆 / 挑衅";
+            case ImportedAudioStoreStartIndex + 1:
+                return english ? "RAW / CONFIDENT" : "粗粝 / 自信";
             default:
                 return StoreDesktopItemCategory(storeIndex) ==
                        StoreDesktopCategoryVocals

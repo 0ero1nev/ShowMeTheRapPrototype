@@ -9,12 +9,6 @@ public enum ViralMomentTimingDecision
 
 public static class ViralMomentTimingPolicy
 {
-    public static bool CardClickAttemptsTiming(float timingDelta,
-        float badWindow)
-    {
-        return timingDelta >= -badWindow;
-    }
-
     public static ViralMomentTimingDecision Evaluate(float timingDelta,
         float perfectWindow, float goodWindow, float badWindow)
     {

@@ -18,6 +18,10 @@ public sealed class ModularRoomController : MonoBehaviour
         "CollectionShelfSlot";
     public const string ReleaseShelfDisplayPlacementKey =
         "ReleaseShelfDisplay";
+    public const string SfxShelfDisplayPlacementKey =
+        "SfxShelfDisplay";
+    public const string VoiceChangerPlacementKey =
+        "VoiceChangerDevice";
     public const float SourceWidth = 1563f;
     public const float SourceHeight = 1006f;
     public const float DeskSurfaceLeft = 213f;
@@ -53,6 +57,16 @@ public sealed class ModularRoomController : MonoBehaviour
     private float releaseShelfDisplayRuntimeScale = 1f;
     private int releaseShelfDisplayRuntimeSortingOrder = 100;
     private bool releaseShelfDisplayHidden;
+    private bool hasSfxShelfDisplayOverride;
+    private Vector2 sfxShelfDisplayRuntimePosition;
+    private float sfxShelfDisplayRuntimeScale = 1f;
+    private int sfxShelfDisplayRuntimeSortingOrder = 99;
+    private bool sfxShelfDisplayHidden;
+    private bool hasVoiceChangerPlacementOverride;
+    private Vector2 voiceChangerRuntimePosition;
+    private float voiceChangerRuntimeScale = 1f;
+    private int voiceChangerRuntimeSortingOrder = 35;
+    private bool voiceChangerEditHidden;
 
     public Texture2D StaticBackground { get; private set; }
     public Texture2D[] CatIdleFrames { get; private set; }
@@ -111,6 +125,8 @@ public sealed class ModularRoomController : MonoBehaviour
     public Rect LampSourcePixelRect => new Rect(265f, 95f, 150f, 159f);
     public Rect ReleaseShelfDisplaySourcePixelRect =>
         ResolveReleaseShelfDisplay().visualRect;
+    public Rect SfxShelfDisplaySourcePixelRect =>
+        ResolveSfxShelfDisplay().visualRect;
 
     private void Awake() => Initialize();
 
@@ -188,6 +204,8 @@ public sealed class ModularRoomController : MonoBehaviour
         foreach (var pair in decorations)
             result.Add(pair.Value.ToEditItem());
         result.Add(ResolveReleaseShelfDisplay());
+        result.Add(ResolveSfxShelfDisplay());
+        result.Add(ResolveVoiceChangerPlacement());
         result.Sort((left, right) =>
             left.sortingOrder.CompareTo(right.sortingOrder));
         return result.ToArray();
@@ -225,6 +243,10 @@ public sealed class ModularRoomController : MonoBehaviour
                string.Equals(key, ChairPlacementKey,
                    StringComparison.Ordinal) ||
                string.Equals(key, ReleaseShelfDisplayPlacementKey,
+                   StringComparison.Ordinal) ||
+               string.Equals(key, SfxShelfDisplayPlacementKey,
+                   StringComparison.Ordinal) ||
+               string.Equals(key, VoiceChangerPlacementKey,
                    StringComparison.Ordinal);
     }
 
@@ -239,6 +261,16 @@ public sealed class ModularRoomController : MonoBehaviour
     private bool ApplyPlacementEditUnchecked(string key, Vector2 position,
         float scale, int sortingOrder, bool hidden)
     {
+        if (string.Equals(key, VoiceChangerPlacementKey,
+                StringComparison.Ordinal))
+        {
+            hasVoiceChangerPlacementOverride = true;
+            voiceChangerRuntimePosition = position;
+            voiceChangerRuntimeScale = Mathf.Max(.05f, scale);
+            voiceChangerRuntimeSortingOrder = sortingOrder;
+            voiceChangerEditHidden = hidden;
+            return true;
+        }
         if (string.Equals(key, ReleaseShelfDisplayPlacementKey,
                 StringComparison.Ordinal))
         {
@@ -247,6 +279,16 @@ public sealed class ModularRoomController : MonoBehaviour
             releaseShelfDisplayRuntimeScale = Mathf.Max(.05f, scale);
             releaseShelfDisplayRuntimeSortingOrder = sortingOrder;
             releaseShelfDisplayHidden = hidden;
+            return true;
+        }
+        if (string.Equals(key, SfxShelfDisplayPlacementKey,
+                StringComparison.Ordinal))
+        {
+            hasSfxShelfDisplayOverride = true;
+            sfxShelfDisplayRuntimePosition = position;
+            sfxShelfDisplayRuntimeScale = Mathf.Max(.05f, scale);
+            sfxShelfDisplayRuntimeSortingOrder = sortingOrder;
+            sfxShelfDisplayHidden = hidden;
             return true;
         }
         if (string.Equals(key, CatPlacementKey, StringComparison.Ordinal))
@@ -280,6 +322,16 @@ public sealed class ModularRoomController : MonoBehaviour
 
     private bool ResetPlacementEditUnchecked(string key)
     {
+        if (string.Equals(key, VoiceChangerPlacementKey,
+                StringComparison.Ordinal))
+        {
+            hasVoiceChangerPlacementOverride = false;
+            voiceChangerRuntimePosition = Vector2.zero;
+            voiceChangerRuntimeScale = 1f;
+            voiceChangerRuntimeSortingOrder = 35;
+            voiceChangerEditHidden = false;
+            return true;
+        }
         if (string.Equals(key, ReleaseShelfDisplayPlacementKey,
                 StringComparison.Ordinal))
         {
@@ -288,6 +340,16 @@ public sealed class ModularRoomController : MonoBehaviour
             releaseShelfDisplayRuntimeScale = 1f;
             releaseShelfDisplayRuntimeSortingOrder = 100;
             releaseShelfDisplayHidden = false;
+            return true;
+        }
+        if (string.Equals(key, SfxShelfDisplayPlacementKey,
+                StringComparison.Ordinal))
+        {
+            hasSfxShelfDisplayOverride = false;
+            sfxShelfDisplayRuntimePosition = Vector2.zero;
+            sfxShelfDisplayRuntimeScale = 1f;
+            sfxShelfDisplayRuntimeSortingOrder = 99;
+            sfxShelfDisplayHidden = false;
             return true;
         }
         if (string.Equals(key, CatPlacementKey, StringComparison.Ordinal))
@@ -319,6 +381,8 @@ public sealed class ModularRoomController : MonoBehaviour
             pair.Value.SetVisible();
         catEditHidden = false;
         releaseShelfDisplayHidden = false;
+        sfxShelfDisplayHidden = false;
+        voiceChangerEditHidden = false;
     }
 
     public RoomPlacementEditState CapturePlacementEditState(
@@ -718,6 +782,56 @@ public sealed class ModularRoomController : MonoBehaviour
             scale = scale,
             sortingOrder = sortingOrder,
             hidden = releaseShelfDisplayHidden
+        };
+    }
+
+    private RoomPlacementEditItem ResolveSfxShelfDisplay()
+    {
+        // Until the player moves it, mirror the released-record display's
+        // current scale and width. This keeps both collection rows aligned
+        // even when an older placement save resized the release row.
+        var release = ResolveReleaseShelfDisplay();
+        var scale = hasSfxShelfDisplayOverride
+            ? sfxShelfDisplayRuntimeScale : release.scale;
+        var size = new Vector2(478f, 180f) * scale;
+        var position = hasSfxShelfDisplayOverride
+            ? sfxShelfDisplayRuntimePosition
+            : new Vector2(release.position.x,
+                release.visualRect.yMax + 32f + size.y * .5f);
+        return new RoomPlacementEditItem
+        {
+            key = SfxShelfDisplayPlacementKey,
+            assetId = "sfx_shelf_display",
+            visualRect = new Rect(position - size * .5f, size),
+            position = position,
+            scale = scale,
+            sortingOrder = hasSfxShelfDisplayOverride
+                ? sfxShelfDisplayRuntimeSortingOrder : 99,
+            hidden = sfxShelfDisplayHidden
+        };
+    }
+
+    private RoomPlacementEditItem ResolveVoiceChangerPlacement()
+    {
+        // The device is unlocked by gameplay, but its authored room position
+        // lives with the other placement-edit data so F8 can move and persist
+        // it without coupling the room controller to progression state.
+        var position = hasVoiceChangerPlacementOverride
+            ? voiceChangerRuntimePosition : new Vector2(1186f, 575f);
+        var scale = hasVoiceChangerPlacementOverride
+            ? voiceChangerRuntimeScale : 1f;
+        var sortingOrder = hasVoiceChangerPlacementOverride
+            ? voiceChangerRuntimeSortingOrder : 35;
+        var size = new Vector2(112f, 82f) * scale;
+        return new RoomPlacementEditItem
+        {
+            key = VoiceChangerPlacementKey,
+            assetId = "voice_changer_mixer_01",
+            visualRect = new Rect(position - size * .5f, size),
+            position = position,
+            scale = scale,
+            sortingOrder = sortingOrder,
+            hidden = voiceChangerEditHidden
         };
     }
 

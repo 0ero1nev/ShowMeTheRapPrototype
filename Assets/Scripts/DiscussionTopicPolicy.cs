@@ -50,11 +50,12 @@ public enum ReleaseCommentSourceType
 {
     SpecialEvent,
     GradeOverlay,
-    ListenerReaction,
     DiscussionSkeleton,
     DiscussionAI,
     DiscussionFallback,
-    FreeListenerReaction
+    FreeListenerReaction,
+    // Appended to preserve the serialized numeric values of legacy sources.
+    ListenerReaction
 }
 
 public static class FreeListenerReactionPolicy

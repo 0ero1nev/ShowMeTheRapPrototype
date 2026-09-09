@@ -1,0 +1,173 @@
+# id|category|weight|zh|en
+overall_good_01|overall_good|8|这首不错。|This one's good.
+overall_good_02|overall_good|8|可以啊，这首。|Okay, this is actually good.
+overall_good_03|overall_good|8|这首我喜欢。|I like this one.
+overall_good_04|overall_good|8|这首挺好听的。|This one sounds good.
+overall_good_05|overall_good|8|这次真不错。|You did good on this one.
+overall_good_06|overall_good|6|我还真听了两遍。|I actually played this twice.
+overall_good_07|overall_good|7|这首比我想的好。|This is better than I expected.
+overall_good_08|overall_good|7|这首应该会有人喜欢。|I can see people liking this one.
+overall_good_09|overall_good|7|副歌挺好听的。|That hook is good.
+overall_good_10|overall_good|7|Beat 和人声挺搭的。|Your voice works with this beat.
+overall_good_11|overall_good|8|这首听着挺顺。|This one flows really well.
+overall_good_12|overall_good|8|没什么好说的，挺好的。|Not much to say. It's good.
+overall_good_13|overall_good|7|这首有点东西。|There's something here.
+overall_good_14|overall_good|6|行，这首我记住了。|Yeah, I'll remember this one.
+overall_good_15|overall_good|2|你终于整了首正常的。|You finally made a normal song.
+overall_average_01|overall_average|9|还行吧。|It's alright.
+overall_average_02|overall_average|9|能听。|It's listenable.
+overall_average_03|overall_average|9|一般。|It's okay.
+overall_average_04|overall_average|9|没什么大问题。|Nothing really wrong with it.
+overall_average_05|overall_average|9|就那样吧。|It's fine, I guess.
+overall_average_06|overall_average|7|听完没什么感觉。|Didn't really feel much from this one.
+overall_average_07|overall_average|7|我可能不会听第二遍。|I probably wouldn't play it twice.
+overall_average_08|overall_average|8|副歌还行。|The hook's alright.
+overall_average_09|overall_average|8|Beat 还可以。|Beat's decent.
+overall_average_10|overall_average|8|词还可以。|Lyrics are alright.
+overall_average_11|overall_average|8|没哪里特别差，也没哪里特别好。|Nothing terrible, nothing great either.
+overall_average_12|overall_average|5|我听完已经快忘了。|I already kinda forgot what it sounded like.
+overall_average_13|overall_average|6|发都发了，就这样吧。|It's already out. It is what it is.
+overall_average_14|overall_average|7|至少听着不烦。|At least it's not annoying.
+overall_average_15|overall_average|3|嗯……下一首。|Yeah... next one.
+vocal_good_01|vocal_good|8|你这首唱得挺好的。|You sound good on this one.
+vocal_good_02|vocal_good|7|这首主要就是你唱得好。|Your vocals kinda carry this one.
+vocal_good_03|vocal_good|8|副歌唱得不错。|You sound good on the hook.
+vocal_good_04|vocal_good|8|这 Beat 还挺适合你声音的。|This beat fits your voice.
+vocal_good_05|vocal_good|8|你这首声音挺舒服的。|Your voice sounds nice on this one.
+vocal_good_06|vocal_good|4|这次终于没被 Beat 盖住。|I can actually hear you over the beat this time.
+vocal_good_07|vocal_good|8|有几句唱得真不错。|Some of those lines sound really good.
+vocal_good_08|vocal_good|7|这首你一开口就对了。|You sound right on this from the first line.
+vocal_good_09|vocal_good|7|Verse 比我想的好。|The verse is better than I expected.
+vocal_good_10|vocal_good|7|你声音还真挺适合这种歌。|Your voice actually works really well for this kind of track.
+vocal_bad_01|vocal_bad|8|你这首怎么唱得这么没劲。|Why do you sound so tired on this one?
+vocal_bad_02|vocal_bad|8|有几句我都没听清。|I couldn't even make out a few lines.
+vocal_bad_03|vocal_bad|7|Beat 一响，你人快没了。|The beat comes in and you basically disappear.
+vocal_bad_04|vocal_bad|8|这首主要就是你没唱好。|The vocals are the main problem here.
+vocal_bad_05|vocal_bad|8|你唱得跟这个 Beat 不太搭。|You don't really fit this beat.
+vocal_bad_06|vocal_bad|8|有几句明显没跟上。|You're clearly off on a few lines.
+vocal_bad_07|vocal_bad|8|副歌唱得有点弱。|The hook sounds kinda weak.
+vocal_bad_08|vocal_bad|7|前面还行，后面越来越没劲。|Starts alright, then you kinda lose it.
+vocal_bad_09|vocal_bad|4|Beat 比你有精神。|The beat has more energy than you do.
+vocal_bad_10|vocal_bad|3|你今天是不是困了？|Were you tired when you recorded this?
+vocal_bad_11|vocal_bad|5|这首听着像 Beat 在拖着你走。|Sounds like the beat is dragging you along.
+vocal_bad_12|vocal_bad|7|词我听见了，情绪没听见。|I heard the words. Didn't hear much feeling.
+vocal_bad_13|vocal_bad|8|这首你有几句真的很赶。|You really rushed a few lines on this one.
+vocal_bad_14|vocal_bad|4|人声一出来，歌反而弱了。|The song actually gets weaker when the vocals come in.
+vocal_bad_15|vocal_bad|6|这 Beat 对你来说是不是有点快？|Is this beat a little too fast for you?
+beat_good_01|beat_good|9|这个 Beat 不错。|This beat's good.
+beat_good_02|beat_good|9|鼓挺好听的。|Drums sound good.
+beat_good_03|beat_good|8|这个 808 可以。|That 808 is nice.
+beat_good_04|beat_good|9|我挺喜欢这个旋律的。|I like the melody.
+beat_good_05|beat_good|8|Beat 比我想的好。|Beat's better than I expected.
+beat_good_06|beat_good|7|这个鼓一进来就好听了。|It gets good as soon as those drums come in.
+beat_good_07|beat_good|8|这 Beat 挺适合你的。|This beat suits you.
+beat_good_08|beat_good|8|旋律挺简单，但挺好听。|Melody's simple, but it works.
+beat_good_09|beat_good|7|这首 Beat 是最好的部分。|The beat's probably the best part of this track.
+beat_good_10|beat_good|1|我不说话的时候其实是在听 Beat。|I wasn't quiet because of you. I was listening to the beat.
+beat_bad_01|beat_bad|9|这个鼓有点乱。|The drums are kinda messy.
+beat_bad_02|beat_bad|9|Beat 太满了。|There's way too much going on in this beat.
+beat_bad_03|beat_bad|8|808 有点吵。|That 808 is loud as hell.
+beat_bad_04|beat_bad|8|旋律还行，鼓不太行。|Melody's alright. Drums aren't.
+beat_bad_05|beat_bad|8|鼓还行，这旋律我不喜欢。|Drums are fine. Don't like the melody.
+beat_bad_06|beat_bad|9|这 Beat 怎么这么挤。|Why is this beat so crowded?
+beat_bad_07|beat_bad|8|人声都快被 Beat 盖住了。|The beat almost buries the vocals.
+beat_bad_08|beat_bad|7|这个 808 从头轰到尾。|That 808 just pounds the whole way through.
+beat_bad_09|beat_bad|8|前面还行，东西一多就乱了。|Starts fine, then everything piles up.
+beat_bad_10|beat_bad|5|你这 Beat 比你唱得还抢戏。|Your beat is fighting you for attention.
+beat_bad_11|beat_bad|7|鼓和人声感觉各唱各的。|The drums and vocals feel like they're on two different songs.
+beat_bad_12|beat_bad|6|这首是不是塞太多东西了？|Did you really need this much stuff in one track?
+beat_bad_13|beat_bad|5|我耳朵不知道该听哪个。|I don't even know what I'm supposed to listen to.
+beat_bad_14|beat_bad|8|低频有点太多了。|There's way too much low end.
+beat_bad_15|beat_bad|7|这个 Beat 听久了有点累。|This beat gets tiring pretty fast.
+lyrics_good_01|lyrics_good|9|这首词不错。|Lyrics are good on this one.
+lyrics_good_02|lyrics_good|8|副歌那几句写得挺好。|Those lines in the hook are nice.
+lyrics_good_03|lyrics_good|9|有几句我挺喜欢的。|I actually like a few of these lines.
+lyrics_good_04|lyrics_good|7|这首词比歌有意思。|The lyrics are more interesting than the song.
+lyrics_good_05|lyrics_good|9|这句写得可以。|That's a good line.
+lyrics_good_06|lyrics_good|5|这次至少听得出来你认真写了。|At least I can tell you actually tried with the lyrics this time.
+lyrics_good_07|lyrics_good|8|有两句我记住了。|A couple lines actually stuck with me.
+lyrics_good_08|lyrics_good|8|这词放这个 Beat 上挺合适。|These lyrics fit the beat pretty well.
+lyrics_good_09|lyrics_good|7|Verse 写得比副歌好。|The verse is written better than the hook.
+lyrics_good_10|lyrics_good|7|歌一般，词我倒挺喜欢。|Song's whatever, but I like the lyrics.
+lyrics_bad_01|lyrics_bad|8|你这写的什么？|What did you even write here?
+lyrics_bad_02|lyrics_bad|9|这句什么意思？|What does this line even mean?
+lyrics_bad_03|lyrics_bad|8|你自己看得懂这句吗？|Do you even know what this line means?
+lyrics_bad_04|lyrics_bad|9|这词有点尬。|These lyrics are kinda rough.
+lyrics_bad_05|lyrics_bad|7|前两句还行，后面开始乱写了是吧。|First two lines were fine. Then you just gave up, huh?
+lyrics_bad_06|lyrics_bad|6|我没听懂，但你唱得挺自信。|I have no idea what you meant, but you sounded confident.
+lyrics_bad_07|lyrics_bad|5|有几句挺好笑的，我不知道是不是故意的。|A few lines are hilarious. Not sure if you meant them to be.
+lyrics_bad_08|lyrics_bad|5|这句我建议大家不要细想。|Probably better if nobody thinks too hard about that line.
+lyrics_bad_09|lyrics_bad|7|我听懂每个字了，但合起来没听懂。|I understood every word. Just not when you put them together.
+lyrics_bad_10|lyrics_bad|5|你押上韵了，然后呢？|Okay, it rhymes. Now what?
+lyrics_bad_11|lyrics_bad|6|这首词跟做梦写的一样。|These lyrics sound like you wrote them in a dream.
+lyrics_bad_12|lyrics_bad|7|你是不是想到什么就写什么？|Did you just write down whatever came to mind?
+lyrics_bad_13|lyrics_bad|2|我最喜欢的是 Beat 没有歌词。|My favorite part is when there aren't any lyrics.
+lyrics_bad_14|lyrics_bad|3|我不评价，你自己开心就好。|I'm not touching this one. As long as you're happy.
+lyrics_bad_15|lyrics_bad|3|这词发出去以后就是互联网的了。|Well, these lyrics belong to the internet now.
+mix_chaos_01|mix_chaos|9|怎么这么吵？|Why is this so loud?
+mix_chaos_02|mix_chaos|6|等会儿，我耳机没坏吧？|Hold on. My headphones aren't broken, right?
+mix_chaos_03|mix_chaos|9|你这首所有东西都挤一块了。|Everything in this song is on top of everything else.
+mix_chaos_04|mix_chaos|9|我听不清你到底想让我听哪个。|I can't tell what I'm supposed to be listening to.
+mix_chaos_05|mix_chaos|9|鼓、人声、旋律，全在抢。|Drums, vocals, melody—everybody's fighting.
+mix_chaos_06|mix_chaos|8|后面直接糊成一块了。|The whole thing just turns into mush near the end.
+mix_chaos_07|mix_chaos|6|这首戴耳机听有点折磨。|This is kinda painful in headphones.
+mix_chaos_08|mix_chaos|7|我音量已经够小了，还是吵。|I turned it down and it's still loud.
+mix_chaos_09|mix_chaos|5|你这是混音还是把所有轨道一起扔进去了？|Did you mix this or just throw every track in at once?
+mix_chaos_10|mix_chaos|2|等一下，我检查一下音箱。\n……行，音箱没坏。|Hold on, let me check the speakers.\n...Okay. Speakers are fine.
+mix_chaos_11|mix_chaos|5|我刚才以为软件出问题了。|I thought something was wrong with the software.
+mix_chaos_12|mix_chaos|6|后面那是什么声音？|What the hell is that sound near the end?
+mix_chaos_13|mix_chaos|6|为什么什么声音都有？|Why is everything in here?
+mix_chaos_14|mix_chaos|2|这首挺适合测试音箱能不能炸。|Good track for testing how much your speakers can take.
+overall_bad_01|overall_bad|8|什么东西？|What is this?
+overall_bad_02|overall_bad|8|你认真的？|You serious?
+overall_bad_03|overall_bad|5|……|...
+overall_bad_04|overall_bad|6|行。|Alright.
+overall_bad_05|overall_bad|8|我不知道说什么。|I don't even know what to say.
+overall_bad_06|overall_bad|7|你自己听过吗？|Did you listen to this before you dropped it?
+overall_bad_07|overall_bad|7|这也发了？|You actually dropped this?
+overall_bad_08|overall_bad|3|牛逼。|Incredible.
+overall_bad_09|overall_bad|7|至少发出来了。|Well, at least you released it.
+overall_bad_10|overall_bad|5|我尊重你的勇气。|I respect the confidence.
+overall_bad_11|overall_bad|5|我们就当没听过。|Let's pretend we never heard this.
+overall_bad_12|overall_bad|4|我听完了。这已经是我能给你的最高评价了。|I finished it. That's the nicest thing I can say.
+overall_bad_13|overall_bad|6|评论区交给你自己看吧。|I'll let the comments handle this one.
+overall_bad_14|overall_bad|3|这首应该不会有人偷。|At least nobody's stealing this one.
+overall_bad_15|overall_bad|6|下一首。|Next.
+vocal_good_beat_bad_01|vocal_good_beat_bad|9|你唱得不错，可惜这个 Beat 不太行。|You sound good. Shame about the beat.
+vocal_good_beat_bad_02|vocal_good_beat_bad|9|人声挺好的，Beat 有点拖后腿。|Vocals are good. Beat's holding it back.
+vocal_good_beat_bad_03|vocal_good_beat_bad|8|这首主要问题真不在你。|You're honestly not the problem on this one.
+vocal_good_beat_bad_04|vocal_good_beat_bad|8|你唱得比这个 Beat 好。|You're better than this beat.
+vocal_good_beat_bad_05|vocal_good_beat_bad|5|人声我喜欢，下面那堆东西就算了。|I like the vocals. Whatever's happening underneath, not so much.
+vocal_good_beat_bad_06|vocal_good_beat_bad|6|你一开口还行，Beat 一抢进来就乱了。|You sound fine until the beat starts fighting you.
+beat_good_vocal_bad_01|beat_good_vocal_bad|5|Beat 挺好的。你一开口我就开始担心了。|Beat's good. Then you started rapping.
+beat_good_vocal_bad_02|beat_good_vocal_bad|9|这首 Beat 比你表现好。|The beat did better than you on this one.
+beat_good_vocal_bad_03|beat_good_vocal_bad|9|Beat 没什么问题。|The beat isn't the problem here.
+beat_good_vocal_bad_04|beat_good_vocal_bad|7|这 Beat 挺可惜的。|Kinda feel bad for this beat.
+beat_good_vocal_bad_05|beat_good_vocal_bad|5|我本来挺喜欢的，直到你开始唱。|I was liking it until you came in.
+beat_good_vocal_bad_06|beat_good_vocal_bad|7|伴奏挺好听。就说到这吧。|Instrumental sounds good. That's all I'm gonna say.
+lyrics_good_other_average_01|lyrics_good_other_average|9|词写得不错，歌就一般。|Good lyrics. Average song.
+lyrics_good_other_average_02|lyrics_good_other_average|8|这词配得上更好的表现。|These lyrics deserved better.
+lyrics_good_other_average_03|lyrics_good_other_average|8|有几句挺好的，可惜歌没撑起来。|Some good lines in here. Song doesn't really do them justice.
+lyrics_good_other_average_04|lyrics_good_other_average|8|我最后记住的只有词。|The lyrics are the only thing I remember.
+lyrics_good_other_average_05|lyrics_good_other_average|7|你这首最值钱的是词。|The lyrics are doing most of the work here.
+lyrics_good_other_average_06|lyrics_good_other_average|5|看歌词比听歌有意思。|Reading the lyrics might be better than listening to the song.
+all_excellent_01|all_excellent|9|这首真不错。|This one's actually really good.
+all_excellent_02|all_excellent|9|这首我真挺喜欢的。|I really like this one.
+all_excellent_03|all_excellent|8|行，这次你赢了。|Alright. You got me this time.
+all_excellent_04|all_excellent|9|我没什么好挑的。|I don't really have anything to complain about.
+all_excellent_05|all_excellent|5|这首我会自己听。|I'd actually listen to this on my own.
+all_excellent_06|all_excellent|7|这首应该能火。|This one might actually do numbers.
+all_excellent_07|all_excellent|6|我刚才又放了一遍。|I just played it again.
+all_excellent_08|all_excellent|9|这次真可以。|Yeah. This one's legit.
+all_excellent_09|all_excellent|8|……不错。|...Not bad.
+all_excellent_10|all_excellent|6|这首留在歌单里。|This one's staying in the playlist.
+odd_01|odd|8|我不知道为什么，但我不讨厌。|I don't know why, but I don't hate it.
+odd_02|odd|8|奇怪，这首居然还行。|Weird. This is actually alright.
+odd_03|odd|5|你是不是背着我偷偷学了点东西？|Did you secretly learn something without telling me?
+odd_04|odd|5|我本来准备骂你的。|I was ready to talk shit, too.
+odd_05|odd|6|今天先不骂你。|I'll leave you alone today.
+odd_06|odd|4|我听完了，你应该感谢我。|I listened to the whole thing. You're welcome.
+odd_07|odd|5|这首至少证明设备都还能用。|At least this proves the equipment still works.
+odd_08|odd|3|我还是喜欢你没发歌的时候。|I liked you better before you started dropping music.
+odd_09|odd|7|我不知道这算不算进步，但确实不一样了。|I don't know if this is progress, but it's definitely different.
+odd_10|odd|7|行吧，互联网会决定你的命运。|Alright. Let the internet decide your fate.

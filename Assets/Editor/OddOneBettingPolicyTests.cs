@@ -89,4 +89,29 @@ public sealed class OddOneBettingPolicyTests
         Assert.IsFalse(result.advances);
         Assert.AreEqual(OddOneBettingPolicy.RoundCount, 3);
     }
+
+    [Test]
+    public void FinalRoundCounterAlwaysRemovesAtLeastFiveHealthSegments()
+    {
+        Assert.AreEqual(50, OddOneBettingPolicy.OpponentDamage(3, 32),
+            "The opening final-round counter must remove five of ten segments.");
+        Assert.GreaterOrEqual(OddOneBettingPolicy.OpponentDamage(3, 36), 50,
+            "Stronger final-round counters must retain their extra damage.");
+    }
+
+    [Test]
+    public void EarlierRoundsKeepTheirConfiguredDamageScaling()
+    {
+        Assert.AreEqual(28, OddOneBettingPolicy.OpponentDamage(1, 32));
+        Assert.AreEqual(36, OddOneBettingPolicy.OpponentDamage(2, 32));
+    }
+
+    [Test]
+    public void SeriesEndsOnlyAfterWinningAndSettlingRoundThree()
+    {
+        Assert.IsTrue(OddOneBettingPolicy.SeriesComplete(true, true, 3));
+        Assert.IsFalse(OddOneBettingPolicy.SeriesComplete(false, true, 3));
+        Assert.IsFalse(OddOneBettingPolicy.SeriesComplete(true, false, 3));
+        Assert.IsFalse(OddOneBettingPolicy.SeriesComplete(true, true, 2));
+    }
 }

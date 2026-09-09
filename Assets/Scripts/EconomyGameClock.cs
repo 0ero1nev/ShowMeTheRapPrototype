@@ -9,6 +9,7 @@ public sealed class EconomyGameClock
     [SerializeField] private float currentGameDay;
 
     public float CurrentGameDay => currentGameDay;
+    public int CurrentDayNumber => Mathf.FloorToInt(currentGameDay) + 1;
 
     public void Advance(float unscaledDeltaTime, float secondsPerGameDay,
         bool gameIsRunning)

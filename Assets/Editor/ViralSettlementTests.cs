@@ -198,6 +198,41 @@ public sealed class ViralSettlementTests
     }
 
     [Test]
+    public void GiftRushTriggersOnceFreezesHypeAndCanRepeatAfterReset()
+    {
+        Set("viralHype", 100f);
+        Set("viralTargetHype", 100f);
+        Invoke("StartViralGiftRush");
+        Invoke("StartViralGiftRush");
+        Assert.AreEqual(1, Get<int>("viralGiftRushCount"));
+        Assert.AreEqual("GiftRush",
+            Get<object>("viralMomentInteractionState").ToString());
+
+        Invoke("ApplyViralHypeChange", -30f, 0);
+        Assert.AreEqual(100f, Get<float>("viralHype"));
+        Assert.AreEqual(100f, Get<float>("viralTargetHype"));
+
+        Invoke("EndViralGiftRush");
+        Assert.AreEqual(60f, Get<float>("viralHype"));
+        Assert.AreEqual(60f, Get<float>("viralTargetHype"));
+        Assert.Greater(Get<int>("viralGiftRushIncome"), 0);
+        Assert.Greater(Get<int>("viralGiftRushFansGain"), 0);
+
+        Invoke("StartViralGiftRush");
+        Assert.AreEqual(2, Get<int>("viralGiftRushCount"));
+        Invoke("EndViralGiftRush");
+        var giftIncome = Get<int>("viralGiftRushIncome");
+        var giftFans = Get<int>("viralGiftRushFansGain");
+        Invoke("FinishViralChallenge");
+        var record = Get<object>("viralChallengeRecord");
+        Assert.AreEqual(500 + giftIncome, Get<int>("cash"));
+        Assert.AreEqual(100 + giftFans, Get<int>("fans"));
+        Assert.AreEqual(2, Field<int>(record, "giftRushCount"));
+        Assert.AreEqual(giftIncome, Field<int>(record, "giftIncome"));
+        Assert.AreEqual(giftFans, Field<int>(record, "giftFansGain"));
+    }
+
+    [Test]
     public void ProducerFeatUsesItsArchiveScoreWithoutInheritingItsSpecialIdAsTaskTier()
     {
         Set("viralSelectedSong", 100);

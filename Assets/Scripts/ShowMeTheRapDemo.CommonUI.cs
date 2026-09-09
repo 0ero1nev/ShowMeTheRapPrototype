@@ -910,7 +910,10 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawStudioCurrentTaskBar()
     {
         var producerFeatTask = producerCollabActive;
+        var track05Task = !EmoRapBeatTaskActive && briefIndex == 4 &&
+                          track05MissionAccepted;
         if (!EmoRapBeatTaskActive && !producerFeatTask &&
+            !track05Task &&
             (!studioTaskAccepted || briefIndex < 0 ||
             briefIndex >= completedTasks.Length || completedTasks[briefIndex]))
             return;
@@ -921,8 +924,9 @@ public sealed partial class ShowMeTheRapDemo
         var heartbreakTask = !EmoRapBeatTaskActive && briefIndex == 3;
         var bar = StudioCurrentTaskBarRect(stillAliveTask);
         if (streetStoryTask) bar.height = 146f;
-        if (dreamTask) bar.height = 146f;
+        if (dreamTask) bar.height = 196f;
         if (heartbreakTask) bar.height = 160f;
+        if (track05Task) bar.height = 160f;
         if (producerFeatTask) bar.height = 176f;
         DrawBeatChassisPanel(bar, true);
         var screen = new Rect(bar.x + 9f, bar.y + 8f,
@@ -1017,6 +1021,16 @@ public sealed partial class ShowMeTheRapDemo
                     screen.width - 22f, 24f),
                 SettingsText("指定风格 // TRAP",
                     "REQUIRED STYLE // TRAP"), requirementStyle);
+            var introductionStyle = new GUIStyle(requirementStyle)
+            {
+                fontSize = 9,
+                fontStyle = FontStyle.Normal
+            };
+            GUI.color = new Color(.74f, .85f, .88f);
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 121f,
+                    screen.width - 22f, 56f),
+                RequiredMusicStyleIntroduction(briefIndex),
+                introductionStyle);
         }
         else if (heartbreakTask)
         {
@@ -1036,6 +1050,27 @@ public sealed partial class ShowMeTheRapDemo
                     screen.width - 22f, 42f),
                 SettingsText("特殊要求 // 让人声产生失真效果",
                     "SPECIAL REQUEST // DISTORT THE VOCAL"),
+                requirementStyle);
+        }
+        else if (track05Task)
+        {
+            var requirementStyle = new GUIStyle(moodStyle)
+            {
+                fontSize = 10,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.UpperLeft
+            };
+            GUI.color = beatLavender;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 66f,
+                    screen.width - 22f, 22f),
+                SettingsText("自由制作 // 任意歌曲与混音",
+                    "OPEN PRODUCTION // ANY SONG OR MIX"),
+                requirementStyle);
+            GUI.color = beatIce;
+            GUI.Label(new Rect(screen.x + 11f, screen.y + 94f,
+                    screen.width - 22f, 42f),
+                SettingsText("唯一要求 // 成品插入 RARE 808 音效",
+                    "ONLY RULE // INSERT THE RARE 808 SFX"),
                 requirementStyle);
         }
         else if (producerFeatTask)
@@ -1425,19 +1460,8 @@ public sealed partial class ShowMeTheRapDemo
                 beatSource.Stop();
                 padSource.Stop();
                 stage = Stage.Brief;
-                if (track05BeatActive)
-                {
-                    phoneOpen = true;
-                    phoneAppPage = 4;
-                    selectedPublisher = UnknownContactIndex;
-                    phoneScroll = new Vector2(0f, 99999f);
-                    status = SettingsText(
-                        "已返回 TRACK 05 消息 · Beat 草稿仍然保留",
-                        "BACK TO TRACK 05 CHAT · BEAT DRAFT KEPT");
-                }
-                else
-                    status = SettingsText("已回到录音室 · 当前 Beat 草稿仍然保留",
-                        "BACK IN THE STUDIO · CURRENT BEAT DRAFT KEPT");
+                status = SettingsText("已回到录音室 · 当前 Beat 草稿仍然保留",
+                    "BACK IN THE STUDIO · CURRENT BEAT DRAFT KEPT");
                 break;
             case Stage.Lyrics:
                 beatSource.Stop();
@@ -2160,7 +2184,10 @@ public sealed partial class ShowMeTheRapDemo
         var totalW = rack.width - 20f;
         var segW = (totalW - (labels.Length - 1) * 5f) / labels.Length;
         var firstSongGuide = ShouldShowFirstSongProductionGuide() &&
-                            firstSongProductionGuideStep == 0;
+                             firstSongProductionGuideStep != 1;
+        var guidedProductionIndex = firstSongProductionGuideStep == 0 ? 0 :
+            firstSongProductionGuideStep == 2 ? 1 :
+            firstSongProductionGuideStep == 3 ? 2 : labels.Length - 1;
         var progressLabelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             fontSize = 9,
@@ -2180,7 +2207,7 @@ public sealed partial class ShowMeTheRapDemo
             // cassette-era display modules used throughout the studio.
             var screen = new Rect(x, barY, segW, 48f);
             var hovered = screen.Contains(Event.current.mousePosition);
-            var guided = firstSongGuide && i == 0;
+            var guided = firstSongGuide && i == guidedProductionIndex;
             if (studioHomeRoomTexture != null)
                 DrawStudioHomeHotspotGlow(screen,
                     guided ? acid : i % 2 == 0 ? beatRose : beatIce,
@@ -2236,6 +2263,59 @@ public sealed partial class ShowMeTheRapDemo
         }
         GUI.color = Color.white;
         DrawStudioCurrentTaskBar();
+    }
+
+    private static Rect StudioCareerTimeRect() =>
+        new Rect(958f, 688f, 202f, 68f);
+
+    private void DrawStudioCareerTime()
+    {
+        var panel = StudioCareerTimeRect();
+        DrawBeatChassisPanel(panel, true);
+
+        var screen = new Rect(panel.x + 10f, panel.y + 8f,
+            panel.width - 20f, 48f);
+        GUI.color = new Color(.006f, .009f, .018f, .97f);
+        GUI.DrawTexture(screen, whiteTexture);
+        GUI.color = new Color(.26f, .22f, .34f, .92f);
+        GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 1f),
+            whiteTexture);
+        GUI.DrawTexture(new Rect(screen.x, screen.y, 1f, screen.height),
+            whiteTexture);
+        GUI.color = new Color(.008f, .006f, .014f, .96f);
+        GUI.DrawTexture(new Rect(screen.x + 3f, screen.y + 3f,
+            screen.width - 6f, screen.height - 6f), whiteTexture);
+        GUI.color = Color.white;
+
+        var captionStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            fontSize = 9,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var dayStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            fontSize = 18,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        DrawPinnedLabel(new Rect(screen.x + 4f, screen.y + 3f,
+                screen.width - 8f, 13f),
+            SettingsText("时间", "TIME"), captionStyle,
+            new Color(.58f, .63f, .73f));
+        var day = economyGameClock.CurrentDayNumber;
+        DrawPinnedLabel(new Rect(screen.x + 4f, screen.y + 16f,
+                screen.width - 8f, 27f),
+            SettingsText($"第 {day} 天", $"DAY {day}"), dayStyle, beatIce);
+        GUI.Label(panel, new GUIContent("", SettingsText(
+            "游戏时间从第 1 天开始，暂停和设置时不会流逝。",
+            "Game time begins on Day 1 and stops while paused or in settings.")),
+            GUIStyle.none);
     }
 
     private int[] StudioProductionFlowSteps()

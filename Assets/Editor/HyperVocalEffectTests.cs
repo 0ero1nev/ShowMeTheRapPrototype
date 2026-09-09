@@ -8,10 +8,16 @@ public sealed class HyperVocalEffectTests
     public static void RunMacroChecks()
     {
         var effects = new HyperVocalEffectTests();
-        effects.MacroMappingUsesThreeNonLinearPlayerControls();
+        effects.MacroMappingKeepsIndependentNonLinearPlayerControls();
+        effects.VoiceMacroMapsCenterChildAndDeepEndpoints();
+        effects.VoiceMacroReachesSignalsmithPitchAndFormantStage();
+        effects.TextureParametersFavorMusicalOverloadOverDegradation();
+        effects.TextureDebugStagesAreLoudnessMatched();
+        effects.RequestedSeventeenNinetySevenNinetyCaseStaysCenterLed();
         effects.MacroDefaultsMatchHeartbreakRecommendedCenter();
         effects.TextureNoiseFallsSilentAfterVocalEnvelope();
         effects.SpaceMacroCreatesStereoShadowsForMonoVocal();
+        effects.SpaceNinetyHasAudibleButCenterSafeSideEnergy();
         effects.LegacyControlsCanBeMigratedWithoutDeletingTheirSnapshot();
         new MixSourcePagingTests()
             .VoiceEffectHintsFitInsidePanelWithoutCoveringMixButton();
@@ -24,7 +30,7 @@ public sealed class HyperVocalEffectTests
             HeartbreakReviewTier.Okay);
         heartbreak.TextureAndClarityShapeHeartbreakVerdict(86f, .65f,
             HeartbreakReviewTier.Weird);
-        Debug.Log("[VOICE FX MACROS] 10 focused checks passed.");
+        Debug.Log("[VOICE FX MACROS] 16 focused checks passed.");
     }
 
     [Test]
@@ -93,7 +99,7 @@ public sealed class HyperVocalEffectTests
     }
 
     [Test]
-    public void MacroMappingUsesThreeNonLinearPlayerControls()
+    public void MacroMappingKeepsIndependentNonLinearPlayerControls()
     {
         var clean = HyperVocalEffect.Parameters.ForMacros(0f, 0f, 0f);
         var middle = HyperVocalEffect.Parameters.ForMacros(.5f, .5f, .5f);
@@ -105,12 +111,157 @@ public sealed class HyperVocalEffectTests
         Assert.That(broken.tuneStrength, Is.EqualTo(1f).Within(.0001f));
         Assert.Greater(clean.retuneMs, middle.retuneMs);
         Assert.Greater(middle.retuneMs, broken.retuneMs);
-        Assert.That(middle.saturationWet, Is.EqualTo(.30f).Within(.001f));
-        Assert.That(emo.gritWet, Is.InRange(.35f, .65f));
+        Assert.That(middle.saturationWet, Is.EqualTo(.25f).Within(.001f));
+        Assert.That(emo.gritWet, Is.LessThan(.003f));
         Assert.Greater(emo.noiseTexture, middle.noiseTexture);
         Assert.Greater(broken.clipWet, emo.clipWet);
-        Assert.Less(broken.shelfDb, emo.shelfDb);
+        Assert.That(broken.shelfDb, Is.GreaterThan(-1f));
         Assert.Greater(broken.doublerWet, emo.doublerWet);
+    }
+
+    [Test]
+    public void VoiceMacroMapsCenterChildAndDeepEndpoints()
+    {
+        var center = HyperVocalEffect.Parameters.ForMacros(0f, 0f, 0f, .5f);
+        var child = HyperVocalEffect.Parameters.ForMacros(0f, 0f, 0f, 1f);
+        var deep = HyperVocalEffect.Parameters.ForMacros(0f, 0f, 0f, 0f);
+        var familiarChild = HyperVocalEffect.Parameters.ForMacros(
+            0f, 0f, 0f, .8f);
+
+        Assert.That(center.pitch, Is.EqualTo(0f).Within(.0001f));
+        Assert.That(center.formant, Is.EqualTo(0f).Within(.0001f));
+        Assert.That(child.pitch, Is.EqualTo(4f).Within(.0001f));
+        Assert.That(child.formant, Is.EqualTo(7f).Within(.0001f));
+        Assert.That(deep.pitch, Is.EqualTo(-5f).Within(.0001f));
+        Assert.That(deep.formant, Is.EqualTo(-7f).Within(.0001f));
+        Assert.That(familiarChild.pitch, Is.InRange(2f, 2.5f));
+        Assert.That(familiarChild.formant, Is.InRange(3.6f, 4.3f));
+    }
+
+    [Test]
+    public void VoiceMacroReachesSignalsmithPitchAndFormantStage()
+    {
+        const int sampleRate = 8000;
+        var samples = new float[sampleRate];
+        for (var index = 0; index < samples.Length; index++)
+            samples[index] = Mathf.Sin(2f * Mathf.PI * 220f * index /
+                sampleRate) * .20f;
+        var effect = new HyperVocalEffect(sampleRate, 1, samples.Length);
+        effect.SetMacroControls(0f, 0f, 0f, 1f);
+        effect.Reset();
+        effect.ProcessAudio(samples);
+
+        Assert.That(effect.LastPitchShiftSemitones,
+            Is.EqualTo(4f).Within(.001f));
+        Assert.That(effect.LastFormantShiftSemitones,
+            Is.EqualTo(7f).Within(.001f));
+        Assert.AreEqual(1, effect.FormantInvocationCount);
+    }
+
+    [Test]
+    public void TextureParametersFavorMusicalOverloadOverDegradation()
+    {
+        var half = HyperVocalEffect.GetTextureParameters(.5f);
+        var threeQuarters = HyperVocalEffect.GetTextureParameters(.75f);
+        var emo = HyperVocalEffect.GetTextureParameters(.70f);
+        var target = HyperVocalEffect.GetTextureParameters(.97f);
+        var maximum = HyperVocalEffect.GetTextureParameters(1f);
+
+        Assert.That(half.preGainDb, Is.EqualTo(4f).Within(.001f));
+        Assert.That(threeQuarters.preGainDb, Is.EqualTo(8f).Within(.001f));
+        Assert.That(maximum.preGainDb, Is.EqualTo(12f).Within(.001f));
+        Assert.That(emo.parallelDirtyMix, Is.EqualTo(.18f).Within(.001f));
+        Assert.That(target.compressorRatio, Is.InRange(5.35f, 5.55f));
+        Assert.That(target.compressorAttackMs, Is.InRange(12f, 14f));
+        Assert.That(target.compressorReleaseMs, Is.InRange(80f, 85f));
+        Assert.That(target.saturationDrive, Is.InRange(2.7f, 3f));
+        Assert.That(target.positiveSoftClipDrive, Is.GreaterThan(
+            target.negativeSoftClipDrive));
+        Assert.That(target.parallelDirtyMix, Is.InRange(.30f, .34f));
+        Assert.That(target.presenceGainDb, Is.GreaterThan(2f));
+        Assert.That(target.highRollOffDb, Is.GreaterThan(-1f));
+        Assert.That(target.noiseMix, Is.LessThanOrEqualTo(.03f));
+        Assert.That(HyperVocalEffect.GetTextureParameters(.90f).bitCrushMix,
+            Is.EqualTo(0f).Within(.00001f));
+        Assert.That(target.bitCrushMix, Is.LessThan(.005f));
+    }
+
+    [Test]
+    public void TextureDebugStagesAreLoudnessMatched()
+    {
+        const int sampleRate = 8000;
+        var source = new float[sampleRate];
+        for (var index = 0; index < source.Length; index++)
+        {
+            var amplitude = index < sampleRate / 2 ? .06f : .34f;
+            source[index] = (Mathf.Sin(2f * Mathf.PI * 180f * index /
+                sampleRate) + Mathf.Sin(2f * Mathf.PI * 540f * index /
+                sampleRate) * .18f) * amplitude;
+        }
+        var sourceRms = Rms(source);
+        foreach (HyperVocalTextureDebugStage stage in
+                 System.Enum.GetValues(typeof(HyperVocalTextureDebugStage)))
+        {
+            var samples = (float[])source.Clone();
+            var effect = new HyperVocalEffect(sampleRate, 1, samples.Length);
+            effect.SetTextureDebugStage(stage);
+            effect.Reset();
+            effect.ProcessAudio(samples);
+            Assert.That(Mathf.Abs(20f * Mathf.Log10(Rms(samples) / sourceRms)),
+                Is.LessThan(1.25f), $"{stage} must be RMS matched for A/B.");
+        }
+    }
+
+    [Test]
+    public void RequestedSeventeenNinetySevenNinetyCaseStaysCenterLed()
+    {
+        const int sampleRate = 8000;
+        var clip = AudioClip.Create("voice fx 17 97 90", sampleRate, 1,
+            sampleRate, false);
+        var source = new float[sampleRate];
+        for (var index = 0; index < source.Length; index++)
+        {
+            var phrase = .12f + .22f * Mathf.Sin(Mathf.PI * index /
+                source.Length);
+            source[index] = (Mathf.Sin(2f * Mathf.PI * 190f * index /
+                sampleRate) + .16f * Mathf.Sin(2f * Mathf.PI * 2470f * index /
+                sampleRate)) * phrase;
+        }
+        Assert.IsTrue(clip.SetData(source, 0));
+        var file = new MusicFileData
+            { id = "target-texture-vocal", type = MusicFileType.Vocal, clip = clip };
+        var analysis = new MixAnalysisResult
+        {
+            anchorIndex = 0, archetype = MixArchetype.Clean,
+            fileName = "voice fx target result"
+        };
+        analysis.inputInfluences.Add(1f);
+
+        var result = AudioMixProcessor.Render(new[] { file }, analysis, 17,
+            hyperVocalEnabled: true, correctionMacro: .17f,
+            textureMacro: .97f, spaceMacro: .90f);
+        Assert.IsNotNull(result);
+        Assert.AreEqual(2, result.channels);
+        var rendered = new float[result.samples * 2];
+        Assert.IsTrue(result.GetData(rendered, 0));
+        double centerEnergy = 0d;
+        double sideEnergy = 0d;
+        for (var frame = 0; frame < result.samples; frame++)
+        {
+            var center = (rendered[frame * 2] + rendered[frame * 2 + 1]) * .5f;
+            var side = (rendered[frame * 2] - rendered[frame * 2 + 1]) * .5f;
+            centerEnergy += center * center;
+            sideEnergy += side * side;
+            Assert.IsFalse(float.IsNaN(rendered[frame * 2]));
+            Assert.IsFalse(float.IsNaN(rendered[frame * 2 + 1]));
+        }
+        Assert.Greater(sideEnergy, centerEnergy * .0001d,
+            "Space 90 must retain audible stereo shadows.");
+        Assert.Less(sideEnergy, centerEnergy * .25d,
+            "The complete center vocal must remain dominant.");
+
+        Object.DestroyImmediate(result);
+        Object.DestroyImmediate(clip);
     }
 
     [Test]
@@ -192,6 +343,54 @@ public sealed class HyperVocalEffectTests
     }
 
     [Test]
+    public void SpaceNinetyHasAudibleButCenterSafeSideEnergy()
+    {
+        const int sampleRate = 8000;
+        var clip = AudioClip.Create("space 90 audibility", sampleRate, 1,
+            sampleRate, false);
+        var source = new float[sampleRate];
+        for (var index = 0; index < source.Length; index++)
+            source[index] = (Mathf.Sin(2f * Mathf.PI * 187f * index /
+                sampleRate) + .22f * Mathf.Sin(2f * Mathf.PI * 1300f * index /
+                sampleRate)) * .24f;
+        Assert.IsTrue(clip.SetData(source, 0));
+        var file = new MusicFileData
+            { id = "space-90-vocal", type = MusicFileType.Vocal, clip = clip };
+        var analysis = new MixAnalysisResult
+        {
+            anchorIndex = 0, archetype = MixArchetype.Clean,
+            fileName = "space 90 result"
+        };
+        analysis.inputInfluences.Add(1f);
+
+        var result = AudioMixProcessor.Render(new[] { file }, analysis, 90,
+            hyperVocalEnabled: true, correctionMacro: 0f,
+            textureMacro: 0f, spaceMacro: .90f);
+        Assert.IsNotNull(result);
+        var rendered = new float[result.samples * result.channels];
+        Assert.IsTrue(result.GetData(rendered, 0));
+        double centerEnergy = 0d;
+        double sideEnergy = 0d;
+        for (var frame = sampleRate / 20; frame < result.samples; frame++)
+        {
+            var left = rendered[frame * 2];
+            var right = rendered[frame * 2 + 1];
+            var center = (left + right) * .5f;
+            var side = (left - right) * .5f;
+            centerEnergy += center * center;
+            sideEnergy += side * side;
+        }
+        var sideToCenter = sideEnergy / centerEnergy;
+        Assert.Greater(sideToCenter, .0025d,
+            "Space 90 must be obvious on headphones and stereo speakers.");
+        Assert.Less(sideToCenter, .25d,
+            "Space must not replace the centered lead with side voices.");
+
+        Object.DestroyImmediate(result);
+        Object.DestroyImmediate(clip);
+    }
+
+    [Test]
     public void LegacyControlsCanBeMigratedWithoutDeletingTheirSnapshot()
     {
         var migrated = HyperVocalEffect.MacrosFromLegacy(true,
@@ -200,6 +399,7 @@ public sealed class HyperVocalEffectTests
         Assert.That(migrated.correctionMacro, Is.EqualTo(.6f).Within(.001f));
         Assert.That(migrated.textureMacro, Is.EqualTo(.52f).Within(.001f));
         Assert.That(migrated.spaceMacro, Is.EqualTo(.75f).Within(.001f));
+        Assert.That(migrated.voiceMacro, Is.LessThan(.5f));
         Assert.That(migrated.tuneStrength, Is.GreaterThan(.6f));
     }
 

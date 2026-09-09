@@ -74,4 +74,14 @@ public sealed class StudioCareerHudLayoutTests
         Assert.AreEqual(new Vector2(5f, -3f), source.contentOffset);
         Assert.AreEqual(8, source.padding.left);
     }
+
+    [Test]
+    public void CareerTimeOccupiesTheBottomRightRail()
+    {
+        var rect = (Rect)Call("StudioCareerTimeRect");
+
+        Assert.AreEqual(new Rect(958f, 688f, 202f, 68f), rect);
+        Assert.LessOrEqual(rect.xMax, 1180f);
+        Assert.LessOrEqual(rect.yMax, 760f);
+    }
 }

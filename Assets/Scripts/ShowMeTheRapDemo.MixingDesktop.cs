@@ -40,6 +40,11 @@ public sealed partial class ShowMeTheRapDemo
         return MixDesktopRect(976f, 170f, 580f, 392f);
     }
 
+    private static Rect MixDesktopFilesPanelRect()
+    {
+        return MixDesktopRect(236f, 170f, 720f, 392f);
+    }
+
     private static Rect MixDesktopSlotNameRect(int index)
     {
         return MixDesktopRect(1088f, 229f + index * 61f, 410f, 24f);
@@ -76,25 +81,28 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Rect MixDesktopVoiceChangerPanelRect()
     {
-        return MixDesktopRect(590f, 591f, 383f, 118f);
+        return MixDesktopRect(550f, 591f, 383f, 120f);
     }
 
     private static Rect MixDesktopVoiceControlRect(int index)
     {
-        return MixDesktopRect(604f, 625f + Mathf.Clamp(index, 0, 2) * 25f,
+        return MixDesktopRect(564f, 623f + Mathf.Clamp(index, 0, 3) * 22f,
             352f, 21f);
     }
 
     private static Rect MixDesktopStartMixingButtonRect()
     {
-        return MixDesktopRect(785f, 716f, 188f, 42f);
+        return MixDesktopRect(745f, 716f, 188f, 42f);
     }
 
     private static Rect MixDesktopControlPanelRect()
     {
-        // Keep the action button inside the panel after the voice controls
-        // push it below the expanded voice-effects section.
-        return MixDesktopRect(236f, 582f, 760f, 182f);
+        return MixDesktopRect(236f, 582f, 720f, 182f);
+    }
+
+    private static Rect MixDesktopPreviewPanelRect()
+    {
+        return MixDesktopRect(976f, 582f, 580f, 182f);
     }
 
     private static Rect MixDesktopInsertEffectDropRect()
@@ -282,12 +290,13 @@ public sealed partial class ShowMeTheRapDemo
         MixDesktopFill(MixDesktopRect(220, 83, 1340, 40), MixDesktopEdge);
         MixDesktopLabel(MixDesktopRect(234, 84, 730, 35),
             "MIXING ALCHEMY.EXE", mixDesktopWhiteStyle);
-        MixDesktopPanel(MixDesktopRect(236, 170, 720, 392), MixDesktopPaper, MixDesktopEdge);
+        MixDesktopPanel(MixDesktopFilesPanelRect(), MixDesktopPaper,
+            MixDesktopEdge);
         MixDesktopPanel(MixDesktopSlotsPanelRect(),
             new Color(.735f, .69f, .80f), MixDesktopEdge);
         MixDesktopPanel(MixDesktopControlPanelRect(),
             new Color(.815f, .75f, .835f), beatRose);
-        MixDesktopPanel(MixDesktopRect(1016, 582, 540, 182),
+        MixDesktopPanel(MixDesktopPreviewPanelRect(),
             new Color(.17f, .105f, .23f), acid);
         MixDesktopPanel(MixDesktopRect(0, 842, 1600, 58),
             new Color(.67f, .61f, .755f), new Color(.92f, .87f, .98f));
@@ -935,7 +944,7 @@ public sealed partial class ShowMeTheRapDemo
         var inputs = CurrentAlchemyInputs();
         var voiceChangerUnlocked = VoiceChangerUnlocked();
         if (!voiceChangerUnlocked) hyperVocalEnabled = false;
-        var infoWidth = voiceChangerUnlocked ? 310f : 700f;
+        var infoWidth = voiceChangerUnlocked ? 270f : 680f;
         MixDesktopLabel(MixDesktopRect(257, 594, infoWidth, 31),
             SettingsText($"已装入 {inputs.Count}/5 个文件", $"LOADED {inputs.Count}/5 FILES"),
             mixDesktopHeadingStyle);
@@ -965,14 +974,14 @@ public sealed partial class ShowMeTheRapDemo
         var panel = MixDesktopVoiceChangerPanelRect();
         MixDesktopPanel(panel, new Color(.82f, .785f, .875f),
             hyperVocalEnabled ? acid : new Color(.48f, .38f, .56f));
-        MixDesktopLabel(MixDesktopRect(604, 596, 210, 25),
+        MixDesktopLabel(MixDesktopRect(564, 596, 210, 25),
             SettingsText("人声效果", "VOICE FX"), mixDesktopHeadingStyle,
-            SettingsText("下面三个滑杆只改变人声，不会改变 Beat。",
-                "THE THREE SLIDERS BELOW CHANGE VOCALS, NOT THE BEAT."));
+            SettingsText("下面四个滑杆只改变人声，不会改变 Beat。",
+                "THE FOUR SLIDERS BELOW CHANGE VOCALS, NOT THE BEAT."));
         var switchTooltip = SettingsText(
-            "人声效果总开关：关掉后，下面三种效果都不会加入最终混音。",
-            "VOCAL FX MASTER SWITCH: WHEN OFF, NONE OF THE THREE EFFECTS ARE ADDED TO THE FINAL MIX.");
-        if (MixDesktopButton(MixDesktopRect(872, 596, 84, 25),
+            "人声效果总开关：关掉后，下面四种效果都不会加入最终混音。",
+            "VOCAL FX MASTER SWITCH: WHEN OFF, NONE OF THE FOUR EFFECTS ARE ADDED TO THE FINAL MIX.");
+        if (MixDesktopButton(MixDesktopRect(832, 596, 84, 25),
                 hyperVocalEnabled ? SettingsText("效果：开", "FX: ON") :
                 SettingsText("效果：关", "FX: OFF"), canEdit,
                 hyperVocalEnabled ? acid : new Color(.60f, .53f, .67f),
@@ -998,6 +1007,11 @@ public sealed partial class ShowMeTheRapDemo
                 "中心主唱保持清楚，只把延迟和轻微变调的影子铺到左右两侧。",
                 "KEEPS THE DRY LEAD CLEAR IN THE CENTER AND SPREADS QUIET DELAYED, SLIGHTLY DETUNED SHADOWS TO THE SIDES."),
             ref hyperVocalSpaceMacro, canEdit);
+        DrawMixDesktopMacroControl(3, "音高", "PITCH", "低沉", "DEEP",
+            "高音", "HIGH", SettingsText(
+                "50 保持原声；向右同时抬高音高与共振峰，声音更高、更尖亮；向左变得更低沉、厚重。",
+                "50 KEEPS THE ORIGINAL VOICE; RIGHT RAISES PITCH AND FORMANTS FOR A HIGHER, SHARPER VOICE, LEFT MAKES IT DEEPER AND HEAVIER."),
+            ref hyperVocalVoiceMacro, canEdit);
     }
 
     private void DrawMixDesktopMacroControl(int index, string chineseLabel,
@@ -1011,20 +1025,21 @@ public sealed partial class ShowMeTheRapDemo
         MixDesktopLabel(new Rect(row.x, row.y, MixDesktopRect(0, 0, 43, 0).width,
             row.height), SettingsText(chineseLabel, englishLabel),
             mixDesktopSmallStyle, tooltip);
-        var low = MixDesktopRect(648f, 625f + index * 25f, 39f, 21f);
+        var rowTop = 623f + index * 22f;
+        var low = MixDesktopRect(608f, rowTop, 39f, 21f);
         MixDesktopLabel(low, SettingsText(chineseLow, englishLow),
             mixDesktopControlHintStyle, tooltip);
         var oldValue = value;
         var oldEnabled = GUI.enabled;
         GUI.enabled = canEdit;
-        var slider = MixDesktopRect(691f, 628f + index * 25f, 169f, 15f);
+        var slider = MixDesktopRect(651f, rowTop + 3f, 169f, 15f);
         value = GUI.HorizontalSlider(slider,
             value, 0f, 1f);
         GUI.enabled = oldEnabled;
-        var high = MixDesktopRect(864f, 625f + index * 25f, 50f, 21f);
+        var high = MixDesktopRect(824f, rowTop, 50f, 21f);
         MixDesktopLabel(high, SettingsText(chineseHigh, englishHigh),
             mixDesktopControlHintStyle, tooltip);
-        var valueRect = MixDesktopRect(918f, 625f + index * 25f, 38f, 21f);
+        var valueRect = MixDesktopRect(878f, rowTop, 38f, 21f);
         MixDesktopFill(valueRect, new Color(.72f, .68f, .79f));
         MixDesktopLabel(valueRect, $"{Mathf.RoundToInt(value * 100f)}",
             mixDesktopSmallStyle, tooltip);
@@ -1043,20 +1058,22 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText("混音完成", "MIX COMPLETE") : SettingsText("波形预览", "WAVEFORM PREVIEW");
         var old = mixDesktopWhiteStyle.normal.textColor;
         mixDesktopWhiteStyle.normal.textColor = acid;
-        MixDesktopLabel(MixDesktopRect(1035, 598, 500, 27), title, mixDesktopWhiteStyle);
+        MixDesktopLabel(MixDesktopRect(995, 598, 540, 27), title,
+            mixDesktopWhiteStyle);
         mixDesktopWhiteStyle.normal.textColor = old;
         if (result && !mixAlchemyRendering)
         {
-            DrawMusicFileDesktopIcon(MixDesktopRect(1032, 628, 54, 54), mixAlchemyResult);
-            var name = MixDesktopRect(1094, 630, 440, 29);
+            DrawMusicFileDesktopIcon(MixDesktopRect(992, 628, 54, 54),
+                mixAlchemyResult);
+            var name = MixDesktopRect(1054, 630, 480, 29);
             MixDesktopLabel(name, MixDesktopShortName(mixAlchemyResult.displayName,
                 name.width, mixDesktopWhiteStyle), mixDesktopWhiteStyle, mixAlchemyResult.displayName);
-            MixDesktopLabel(MixDesktopRect(1094, 660, 440, 21),
+            MixDesktopLabel(MixDesktopRect(1054, 660, 480, 21),
                 FindMusicFile(mixAlchemyResult.id) != null
                     ? SettingsText("已保存至成品文件夹", "SAVED TO SONGS")
                     : SettingsText("已生成 · 命名后保存至成品", "NEW MIX · SAVED AFTER NAMING"),
                 mixDesktopWhiteStyle);
-            if (MixDesktopButton(MixDesktopRect(1035, 694, 500, 37),
+            if (MixDesktopButton(MixDesktopRect(995, 694, 540, 37),
                     MixDesktopFilePlaying(mixAlchemyResult) ? SettingsText("■ 停止", "■ STOP") :
                     SettingsText("▶ 试听新作品", "▶ PLAY MIX"), canInteract, acid))
                 ToggleAlchemyResultPreview();
@@ -1073,7 +1090,7 @@ public sealed partial class ShowMeTheRapDemo
                 .15f + (i * 17 % 47) / 100f;
             var height = 8f + level * 49f;
             var pillOffset = PillWaveformVisualOffset(i);
-            MixDesktopFill(MixDesktopRect(1039 + i * 14 + pillOffset.x,
+            MixDesktopFill(MixDesktopRect(999 + i * 14 + pillOffset.x,
                     711 - height + pillOffset.y, 6, height),
                 playing || mixAlchemyRendering ? acid : new Color(.32f, .42f, .16f));
         }
@@ -1081,7 +1098,7 @@ public sealed partial class ShowMeTheRapDemo
         var caption = mixAlchemyRendering ? SettingsText("拆分频段 / 合并音轨 / 离线渲染",
                 "SPLIT BANDS / COMBINE / RENDER") : playing && previewFile != null ? previewFile.displayName :
             SettingsText("单击文件试听", "CLICK A FILE TO PREVIEW");
-        var captionRect = MixDesktopRect(1035, 719, 500, 22);
+        var captionRect = MixDesktopRect(995, 719, 540, 22);
         MixDesktopLabel(captionRect, MixDesktopShortName(caption, captionRect.width,
             mixDesktopWhiteStyle), mixDesktopWhiteStyle, caption);
     }

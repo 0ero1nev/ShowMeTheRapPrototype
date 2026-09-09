@@ -3,22 +3,9 @@ using UnityEngine;
 
 public sealed class ViralMomentTimingPolicyTests
 {
-    private const float PerfectWindow = .18f;
-    private const float GoodWindow = .42f;
-    private const float BadWindow = .72f;
-
-    [TestCase(-2f, false)]
-    [TestCase(-.73f, false)]
-    [TestCase(-.72f, true)]
-    [TestCase(0f, true)]
-    [TestCase(.42f, true)]
-    public void CardClickBecomesTimingInputAtTheMoment(float delta,
-        bool expected)
-    {
-        Assert.AreEqual(expected,
-            ViralMomentTimingPolicy.CardClickAttemptsTiming(delta,
-                BadWindow));
-    }
+    private const float PerfectWindow = .16f;
+    private const float GoodWindow = .34f;
+    private const float BadWindow = .58f;
 
     [Test]
     public void NodeAtJudgeLineIsAlwaysPerfect()
@@ -36,13 +23,13 @@ public sealed class ViralMomentTimingPolicyTests
                 GoodWindow, BadWindow));
     }
 
-    [TestCase(-.18f, ViralMomentTimingDecision.Perfect)]
-    [TestCase(.18f, ViralMomentTimingDecision.Perfect)]
-    [TestCase(-.42f, ViralMomentTimingDecision.Good)]
-    [TestCase(.42f, ViralMomentTimingDecision.Good)]
-    [TestCase(-.72f, ViralMomentTimingDecision.Bad)]
-    [TestCase(.72f, ViralMomentTimingDecision.Bad)]
-    [TestCase(.73f, ViralMomentTimingDecision.Miss)]
+    [TestCase(-.16f, ViralMomentTimingDecision.Perfect)]
+    [TestCase(.16f, ViralMomentTimingDecision.Perfect)]
+    [TestCase(-.34f, ViralMomentTimingDecision.Good)]
+    [TestCase(.34f, ViralMomentTimingDecision.Good)]
+    [TestCase(-.58f, ViralMomentTimingDecision.Bad)]
+    [TestCase(.58f, ViralMomentTimingDecision.Bad)]
+    [TestCase(.59f, ViralMomentTimingDecision.Miss)]
     public void TimingBandsMatchVisibleMomentWindow(float delta,
         ViralMomentTimingDecision expected)
     {

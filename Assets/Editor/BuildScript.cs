@@ -91,18 +91,16 @@ public static class BuildScript
         CopyDirectory(Path.Combine(home, ".rapordie-ai", "whisper-x86_64"),
             whisperRoot);
         var whisperModels = Path.Combine(whisperRoot, "models");
+        RecreateDirectory(whisperModels);
         var sourceWhisperModels = Path.Combine(home, "whisper-models");
         CopyFileCreatingDirectory(
             Path.Combine(sourceWhisperModels, "ggml-base.bin"),
             Path.Combine(whisperModels, "ggml-base.bin"));
-        CopyFileCreatingDirectory(
-            Path.Combine(sourceWhisperModels, "ggml-large-v3-turbo.bin"),
-            Path.Combine(whisperModels, "ggml-large-v3-turbo.bin"));
 
         var ollamaRoot = Path.Combine(runtimeRoot, "Ollama");
         var ollamaModels = Path.Combine(ollamaRoot, "models");
-        Directory.CreateDirectory(ollamaModels);
         CopyDirectory("/Applications/Ollama.app/Contents/Resources", ollamaRoot);
+        RecreateDirectory(ollamaModels);
         CopyOllamaCommentModel(home, ollamaModels);
 
         File.WriteAllText(Path.Combine(runtimeRoot, "THIRD_PARTY_NOTICES.txt"),
@@ -125,20 +123,20 @@ public static class BuildScript
         var whisperRoot = Path.Combine(runtimeRoot, "Whisper");
         CopyDirectory(Path.Combine(home, ".rapordie-ai", "whisper-windows-x86_64"),
             whisperRoot);
+        PruneWindowsWhisperRuntime(whisperRoot);
         var whisperModels = Path.Combine(whisperRoot, "models");
+        RecreateDirectory(whisperModels);
         var sourceWhisperModels = Path.Combine(home, "whisper-models");
         CopyFileCreatingDirectory(
             Path.Combine(sourceWhisperModels, "ggml-base.bin"),
             Path.Combine(whisperModels, "ggml-base.bin"));
-        CopyFileCreatingDirectory(
-            Path.Combine(sourceWhisperModels, "ggml-large-v3-turbo.bin"),
-            Path.Combine(whisperModels, "ggml-large-v3-turbo.bin"));
 
         var ollamaRoot = Path.Combine(runtimeRoot, "Ollama");
         CopyDirectory(Path.Combine(home, ".rapordie-ai", "ollama-windows-x86_64"),
             ollamaRoot);
+        PruneWindowsOllamaRuntime(ollamaRoot);
         var ollamaModels = Path.Combine(ollamaRoot, "models");
-        Directory.CreateDirectory(ollamaModels);
+        RecreateDirectory(ollamaModels);
         CopyOllamaCommentModel(home, ollamaModels);
 
         File.WriteAllText(Path.Combine(runtimeRoot, "THIRD_PARTY_NOTICES.txt"),
@@ -175,8 +173,8 @@ public static class BuildScript
 
         var ollamaRoot = Path.Combine(runtimeRoot, "Ollama");
         var ollamaModels = Path.Combine(ollamaRoot, "models");
-        Directory.CreateDirectory(ollamaModels);
         CopyDirectory("/Applications/Ollama.app/Contents/Resources", ollamaRoot);
+        RecreateDirectory(ollamaModels);
         CopyOllamaCommentModel(home, ollamaModels);
 
         File.WriteAllText(Path.Combine(runtimeRoot, "THIRD_PARTY_NOTICES.txt"),
@@ -206,6 +204,36 @@ public static class BuildScript
         foreach (var blob in qwen25Blobs)
             CopyFileCreatingDirectory(Path.Combine(sourceModels, "blobs", blob),
                 Path.Combine(ollamaModels, "blobs", blob));
+    }
+
+    private static void PruneWindowsWhisperRuntime(string whisperRoot)
+    {
+        // whisper-cli imports whisper.dll and ggml.dll. SDL2 is used by the
+        // interactive examples and parakeet.dll belongs to a different ASR
+        // backend; neither is loaded by Rap Or Die's CLI path.
+        DeleteFileIfPresent(Path.Combine(whisperRoot, "SDL2.dll"));
+        DeleteFileIfPresent(Path.Combine(whisperRoot, "parakeet.dll"));
+    }
+
+    private static void PruneWindowsOllamaRuntime(string ollamaRoot)
+    {
+        // Rap Or Die serves an existing model. Quantization is a developer tool
+        // and is not part of either `ollama serve` or llama-server inference.
+        var library = Path.Combine(ollamaRoot, "lib", "ollama");
+        DeleteFileIfPresent(Path.Combine(library, "llama-quantize.exe"));
+        DeleteFileIfPresent(Path.Combine(library,
+            "libllama-quantize-impl.dll"));
+    }
+
+    private static void DeleteFileIfPresent(string path)
+    {
+        if (File.Exists(path)) File.Delete(path);
+    }
+
+    private static void RecreateDirectory(string path)
+    {
+        if (Directory.Exists(path)) Directory.Delete(path, true);
+        Directory.CreateDirectory(path);
     }
 
     private static void CopyFileCreatingDirectory(string source, string destination)

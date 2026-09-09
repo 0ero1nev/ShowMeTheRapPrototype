@@ -9,6 +9,33 @@ public static class ReleaseGradeComedyPolicy
         return pool[index];
     }
 
+    public static string PickCompatible(string grade, bool english, int seed,
+        string review)
+    {
+        grade = string.IsNullOrWhiteSpace(grade)
+            ? "D" : grade.Trim().ToUpperInvariant();
+        if (grade == "B" && HasClearlyNegativeSetup(review, english))
+            return english
+                ? "Apparently alcohol and cigarettes did not help this one."
+                : "看来酒精和烟草这次也没帮上忙。";
+        return Pick(grade, english, seed);
+    }
+
+    private static bool HasClearlyNegativeSetup(string review, bool english)
+    {
+        if (string.IsNullOrWhiteSpace(review)) return false;
+        var lower = review.ToLowerInvariant();
+        if (english)
+            return lower.Contains("unclear") || lower.Contains("too loud") ||
+                   lower.Contains("too crowded") || lower.Contains("messy") ||
+                   lower.Contains("out of control") || lower.Contains("can't hear") ||
+                   lower.Contains("cannot hear") || lower.Contains("rough");
+        return review.Contains("听不清") || review.Contains("太乱") ||
+               review.Contains("太挤") || review.Contains("失控") ||
+               review.Contains("赶拍") || review.Contains("没跟上") ||
+               review.Contains("盖住") || review.Contains("毛躁");
+    }
+
     public static string[] Pool(string grade, bool english)
     {
         grade = string.IsNullOrWhiteSpace(grade)

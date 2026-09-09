@@ -21,12 +21,18 @@ internal static class DemoPreferences
     private const string BossMemoryKey = "show_me_the_rap.boss_response_memory";
     private const string BeatBossMemoryKey =
         "show_me_the_rap.beat_boss_response_memory";
+    private const string ReleaseBossReviewMemoryKey =
+        "show_me_the_rap.release_boss_review_memory_v1";
     private const string DreamAmbitionChoiceKey =
         "show_me_the_rap.dream_ambition_choice";
     private const string DreamStyleGuideDismissedKey =
         "show_me_the_rap.dream_style_guide_dismissed";
     private const string HeartbreakVoiceFxGuideDismissedKey =
-        "show_me_the_rap.heartbreak_voice_fx_guide_dismissed";
+        "show_me_the_rap.heartbreak_voice_fx_guide_dismissed_v2";
+    private const string HeartbreakVoiceFxMixerGuideDismissedKey =
+        "show_me_the_rap.heartbreak_voice_fx_mixer_guide_dismissed";
+    private const string ProducerFeatSfxGuideDismissedKey =
+        "show_me_the_rap.producer_feat_sfx_guide_dismissed";
 
     public static float LoadMasterVolume(float fallback)
     {
@@ -95,6 +101,17 @@ internal static class DemoPreferences
         return PlayerPrefs.GetInt(HeartbreakVoiceFxGuideDismissedKey, 0) == 1;
     }
 
+    public static bool LoadHeartbreakVoiceFxMixerGuideDismissed()
+    {
+        return PlayerPrefs.GetInt(
+            HeartbreakVoiceFxMixerGuideDismissedKey, 0) == 1;
+    }
+
+    public static bool LoadProducerFeatSfxGuideDismissed()
+    {
+        return PlayerPrefs.GetInt(ProducerFeatSfxGuideDismissedKey, 0) == 1;
+    }
+
     public static void SetMasterVolume(float volume)
     {
         PlayerPrefs.SetFloat(MasterVolumeKey, Mathf.Clamp01(volume));
@@ -149,6 +166,24 @@ internal static class DemoPreferences
         PlayerPrefs.Save();
     }
 
+    public static void MarkHeartbreakVoiceFxMixerGuideDismissed()
+    {
+        PlayerPrefs.SetInt(HeartbreakVoiceFxMixerGuideDismissedKey, 1);
+        PlayerPrefs.Save();
+    }
+
+    public static void ResetHeartbreakVoiceFxMixerGuide()
+    {
+        PlayerPrefs.DeleteKey(HeartbreakVoiceFxMixerGuideDismissedKey);
+        PlayerPrefs.Save();
+    }
+
+    public static void MarkProducerFeatSfxGuideDismissed()
+    {
+        PlayerPrefs.SetInt(ProducerFeatSfxGuideDismissedKey, 1);
+        PlayerPrefs.Save();
+    }
+
     public static void ResetTutorialProgress()
     {
         PlayerPrefs.DeleteKey(TutorialCompleteKey);
@@ -161,8 +196,11 @@ internal static class DemoPreferences
         PlayerPrefs.DeleteKey(DreamAmbitionChoiceKey);
         PlayerPrefs.DeleteKey(DreamStyleGuideDismissedKey);
         PlayerPrefs.DeleteKey(HeartbreakVoiceFxGuideDismissedKey);
+        PlayerPrefs.DeleteKey(HeartbreakVoiceFxMixerGuideDismissedKey);
+        PlayerPrefs.DeleteKey(ProducerFeatSfxGuideDismissedKey);
         PlayerPrefs.DeleteKey(BossMemoryKey);
         PlayerPrefs.DeleteKey(BeatBossMemoryKey);
+        PlayerPrefs.DeleteKey(ReleaseBossReviewMemoryKey);
         PlayerPrefs.Save();
     }
 
@@ -195,6 +233,18 @@ internal static class DemoPreferences
         out string[] jokeKeys)
     {
         LoadResponseMemory(BeatBossMemoryKey, out responses, out jokeKeys);
+    }
+
+    public static void SaveReleaseBossReviewMemory(string[] reviewIds)
+    {
+        SaveResponseMemory(ReleaseBossReviewMemoryKey,
+            Array.Empty<string>(), reviewIds);
+    }
+
+    public static string[] LoadReleaseBossReviewMemory()
+    {
+        LoadResponseMemory(ReleaseBossReviewMemoryKey, out _, out var ids);
+        return ids;
     }
 
     private static void SaveResponseMemory(string key, string[] responses,

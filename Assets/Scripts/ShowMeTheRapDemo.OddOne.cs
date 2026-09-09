@@ -21,6 +21,28 @@ public sealed partial class ShowMeTheRapDemo
         completedTasks != null && completedTasks.Length > 2 &&
         completedTasks[2];
 
+    private bool OddOneSeriesComplete => OddOneBettingPolicy.SeriesComplete(
+        oddOneSettlementShown, oddOneLastBattleWon, oddOneLastResultRound);
+
+    private void ShowOddOneSeriesCompleteStatus()
+    {
+        status = SettingsText(
+            "ODD ONE 三轮已经完成 · 地下赛程已结束",
+            "ODD ONE COMPLETE · THE THREE-ROUND EVENT HAS ENDED");
+    }
+
+    private void TryOpenOddOneApp()
+    {
+        if (OddOneSeriesComplete)
+        {
+            ShowOddOneSeriesCompleteStatus();
+            return;
+        }
+        phoneAppPage = 8;
+        phoneScroll = Vector2.zero;
+        status = SettingsText("ODD ONE 已打开", "ODD ONE OPENED");
+    }
+
     private OddOneBettingPolicy.RoundConfig OddOneCurrentConfig()
     {
         return OddOneBettingPolicy.GetRound(oddOneCurrentRound);
@@ -395,6 +417,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private void PlaceOddOneBet()
     {
+        if (OddOneSeriesComplete)
+        {
+            ShowOddOneSeriesCompleteStatus();
+            return;
+        }
         if (!OddOneDissUnlocked)
         {
             status = SettingsText("DISS 战尚未开启。", "DISS BATTLE IS LOCKED.");
@@ -417,6 +444,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private void StartOddOneBattle()
     {
+        if (OddOneSeriesComplete)
+        {
+            ShowOddOneSeriesCompleteStatus();
+            return;
+        }
         if (!OddOneDissUnlocked)
         {
             status = SettingsText("DISS 战尚未开启。", "DISS BATTLE IS LOCKED.");
@@ -437,6 +469,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private void LaunchOddOneBattle()
     {
+        if (OddOneSeriesComplete)
+        {
+            ShowOddOneSeriesCompleteStatus();
+            return;
+        }
         if (!OddOneDissUnlocked || !oddOneBetLocked || oddOneBattleActive)
             return;
         oddOneDossierPending = false;
@@ -465,7 +502,10 @@ public sealed partial class ShowMeTheRapDemo
         if (result.advances)
             oddOneHighestUnlockedRound = Mathf.Max(oddOneHighestUnlockedRound,
                 oddOneCurrentRound + 1);
-        status = battleWon
+        status = result.completes
+            ? SettingsText("ODD ONE · 三轮完成，地下赛程结束",
+                "ODD ONE · THREE ROUNDS COMPLETE, EVENT ENDED")
+            : battleWon
             ? SettingsText("ODD ONE · 本场赢了，下一轮已解锁",
                 "ODD ONE · BATTLE WON, NEXT ROUND UNLOCKED")
             : SettingsText("ODD ONE · 本场输了，当前轮仍锁定",
@@ -476,7 +516,6 @@ public sealed partial class ShowMeTheRapDemo
     private int ApplyOddOneOpponentDamage(int damage)
     {
         if (!oddOneBattleActive) return damage;
-        var multiplier = OddOneCurrentConfig().opponentDamageMultiplier;
-        return Mathf.Max(1, Mathf.CeilToInt(damage * (float)multiplier));
+        return OddOneBettingPolicy.OpponentDamage(oddOneCurrentRound, damage);
     }
 }

@@ -66,7 +66,7 @@ public sealed class StoreLocalizationTests
             Call("StoreDisplayName", 53));
         Assert.AreEqual("鸢尾电钢琴 // 80 BPM",
             Call("StoreDisplayName", 54));
-        StringAssert.StartsWith("节拍 · 78 BPM",
+        StringAssert.StartsWith("Beat · 78 BPM",
             (string)Call("StoreDesktopItemMeta", 32));
         StringAssert.Contains("秒",
             (string)Call("StoreDesktopItemMeta", 38));

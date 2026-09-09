@@ -189,6 +189,34 @@ public sealed class DissWeaknessAnalyzerTests
         Assert.AreEqual(0, analysis.HitCount, line);
     }
 
+    [TestCase("3123213323")]
+    [TestCase("1 2 3 4 5")]
+    [TestCase("!?! / ---")]
+    [TestCase("")]
+    public void NumbersAndPunctuationDoNotCountAsValidWords(string line)
+    {
+        Assert.IsFalse(DissWeaknessAnalyzer.ContainsLexicalContent(line), line);
+        Assert.IsFalse(DissWeaknessAnalyzer.IsCompleteAttackSentence(line),
+            line);
+    }
+
+    [TestCase("你1234")]
+    [TestCase("是123456789")]
+    public void NumbersDoNotPadShortTextIntoACompleteSentence(string line)
+    {
+        Assert.IsTrue(DissWeaknessAnalyzer.ContainsLexicalContent(line), line);
+        Assert.IsFalse(DissWeaknessAnalyzer.IsCompleteAttackSentence(line),
+            line);
+    }
+
+    [TestCase("fake")]
+    [TestCase("假货")]
+    [TestCase("you're 100 percent fake")]
+    public void WrittenWordsAreRecognizedAsLexicalContent(string line)
+    {
+        Assert.IsTrue(DissWeaknessAnalyzer.ContainsLexicalContent(line), line);
+    }
+
     [TestCase("金链就是批发市场的假货")]
     [TestCase("外卖都能送到你家")]
     [TestCase("Your chain is fake")]

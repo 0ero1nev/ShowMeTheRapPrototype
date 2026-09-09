@@ -148,9 +148,96 @@ public sealed class StudioHomeRoomTests
         Assert.AreEqual(808f, effects.x);
         Assert.AreEqual(808f, sounds.x);
         Assert.AreEqual(1169f, releases.xMax);
+        Assert.AreEqual(releases.width, effects.width);
+        Assert.AreEqual(releases.height, effects.height);
         Assert.Less(releases.yMax, effects.yMin);
         Assert.Less(effects.yMax, sounds.yMin);
         Assert.LessOrEqual(sounds.yMax, 625f);
+    }
+
+    [TestCase(24, true)]
+    [TestCase(39, true)]
+    [TestCase(49, true)]
+    [TestCase(57, true)]
+    [TestCase(58, true)]
+    [TestCase(67, true)]
+    [TestCase(69, true)]
+    [TestCase(71, true)]
+    [TestCase(72, true)]
+    [TestCase(13, false)]
+    [TestCase(50, false)]
+    [TestCase(68, false)]
+    [TestCase(73, false)]
+    public void SoundShelfContainsOnlyOneShotSfx(int storeIndex,
+        bool expected)
+    {
+        Assert.AreEqual(expected,
+            Call<bool>("StudioShelfStoreItemIsSound", storeIndex));
+    }
+
+    [TestCase(24, 0, 0)]
+    [TestCase(45, 0, 4)]
+    [TestCase(49, 1, 0)]
+    [TestCase(60, 1, 4)]
+    [TestCase(58, 2, 0)]
+    [TestCase(63, 2, 4)]
+    [TestCase(64, 3, 0)]
+    [TestCase(69, 3, 4)]
+    public void SoundShelfChoosesTheExpectedAtlasCell(int storeIndex,
+        int expectedAtlas, int expectedSlot)
+    {
+        var arguments = new object[] { storeIndex, -1, -1 };
+        Assert.IsTrue(Call<bool>("StudioSfxShelfIconAddress", arguments));
+        Assert.AreEqual(expectedAtlas, arguments[1]);
+        Assert.AreEqual(expectedSlot, arguments[2]);
+    }
+
+    [TestCase(0, 0f, .5f)]
+    [TestCase(2, .6666667f, .5f)]
+    [TestCase(3, 0f, 0f)]
+    [TestCase(4, .3333333f, 0f)]
+    public void SoundShelfAtlasUvMatchesTheThreeByTwoGrid(int slot,
+        float expectedX, float expectedY)
+    {
+        var uv = Call<Rect>("StudioSfxShelfIconUv", slot);
+        Assert.AreEqual(expectedX, uv.x, .0001f);
+        Assert.AreEqual(expectedY, uv.y, .0001f);
+        Assert.AreEqual(1f / 3f, uv.width, .0001f);
+        Assert.AreEqual(.5f, uv.height, .0001f);
+    }
+
+    [Test]
+    public void SoundShelfTransparencyRemovesOutsideGrayButKeepsWhiteIcon()
+    {
+        var source = new Texture2D(9, 9, TextureFormat.RGBA32, false);
+        var pixels = new Color32[81];
+        for (var index = 0; index < pixels.Length; index++)
+            pixels[index] = index % 2 == 0
+                ? new Color32(253, 253, 254, 255)
+                : new Color32(218, 219, 220, 255);
+        for (var y = 3; y <= 5; y++)
+            for (var x = 3; x <= 5; x++)
+                pixels[y * 9 + x] = new Color32(18, 12, 25, 255);
+        pixels[4 * 9 + 4] = new Color32(255, 255, 255, 255);
+        source.SetPixels32(pixels);
+        source.Apply();
+
+        Texture2D result = null;
+        try
+        {
+            result = Call<Texture2D>(
+                "BuildTransparentSfxShelfAtlasTexture", source, "test");
+            Assert.AreEqual(0f, result.GetPixel(0, 0).a);
+            Assert.AreEqual(0f, result.GetPixel(1, 1).a);
+            Assert.AreEqual(1f, result.GetPixel(3, 3).a);
+            Assert.AreEqual(1f, result.GetPixel(4, 4).a);
+        }
+        finally
+        {
+            Object.DestroyImmediate(source);
+            if (result != null && result != source)
+                Object.DestroyImmediate(result);
+        }
     }
 
     [Test]

@@ -21,6 +21,15 @@ public sealed partial class ShowMeTheRapDemo
         "UI/ViralPlayerActions/ViralPlayerShrugFramesV2",
         "UI/ViralPlayerActions/ViralPlayerWaveFramesV2"
     };
+    private static readonly string[] StudioSfxShelfIconAtlasResources =
+    {
+        "UI/StudioSfxShelf/SfxCartridgeAtlas01",
+        "UI/StudioSfxShelf/SfxCartridgeAtlas02",
+        "UI/StudioSfxShelf/SfxCartridgeAtlas03",
+        "UI/StudioSfxShelf/SfxCartridgeAtlas04"
+    };
+    private const string StudioSfxShelfRuntimeTexturePrefix =
+        "Studio SFX Shelf Icon Atlas Transparent V2 ";
     private const string ViralInfluencerFramesResource =
         "UI/ViralInfluencerFramesPixelatedV5";
     private const string ViralInfluencerRuntimeTextureName =
@@ -261,6 +270,7 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref careerCityMapTexture, "UI/CareerCityMap");
         LoadTextureIfMissing(ref careerMapLauncherIconTexture,
             "UI/CareerMapLauncherIcon");
+        EnsureStudioSfxShelfIconAtlases();
 
         ConfigureDissAnimationTexture(dissCrowdFramesTexture);
         ConfigureDissAnimationTexture(dissForegroundCrowdFramesTexture);
@@ -541,12 +551,115 @@ public sealed partial class ShowMeTheRapDemo
         EnsureBeatHardwarePlateVisualResource();
         EnsureRecordHardwarePlateVisualResource();
         EnsureViralInfluencerVisualResource();
+        EnsureStudioSfxShelfIconAtlases();
         if (BundledVisualResourcesReady() ||
             Time.unscaledTime < nextBundledVisualResourceRetryAt)
             return;
 
         nextBundledVisualResourceRetryAt = Time.unscaledTime + 1f;
         LoadBundledVisualResources();
+    }
+
+    private void EnsureStudioSfxShelfIconAtlases()
+    {
+        for (var index = 0;
+             index < studioSfxShelfIconAtlases.Length &&
+             index < StudioSfxShelfIconAtlasResources.Length; index++)
+        {
+            var runtimeName = StudioSfxShelfRuntimeTexturePrefix +
+                              (index + 1);
+            if (studioSfxShelfIconAtlases[index] != null &&
+                studioSfxShelfIconAtlases[index].name == runtimeName)
+                continue;
+
+            var source = LoadBundledTexture(
+                StudioSfxShelfIconAtlasResources[index]);
+            if (source == null) continue;
+            var replacement = BuildTransparentSfxShelfAtlasTexture(source,
+                runtimeName);
+            if (replacement == null) continue;
+
+            var previous = studioSfxShelfIconAtlases[index];
+            studioSfxShelfIconAtlases[index] = replacement;
+            ConfigureBundledTexture(studioSfxShelfIconAtlases[index]);
+            if (previous != null && previous.name.StartsWith(
+                    "Studio SFX Shelf Icon Atlas Transparent"))
+                Destroy(previous);
+        }
+    }
+
+    private static Texture2D BuildTransparentSfxShelfAtlasTexture(
+        Texture2D source, string textureName)
+    {
+        if (source == null || !source.isReadable) return source;
+        var width = source.width;
+        var height = source.height;
+        var pixels = source.GetPixels32();
+        var outside = new bool[pixels.Length];
+        var queue = new Queue<int>();
+
+        bool IsBackground(int index)
+        {
+            var pixel = pixels[index];
+            var maximum = Mathf.Max(pixel.r, Mathf.Max(pixel.g, pixel.b));
+            var minimum = Mathf.Min(pixel.r, Mathf.Min(pixel.g, pixel.b));
+            // The generated checkerboard is not perfectly flat: JPEG-like
+            // ringing creates gray values well below the original squares.
+            // Restrict the broader key to near-neutral pixels reached from an
+            // atlas edge, so white artwork enclosed by the dark cartridge is
+            // kept intact.
+            return maximum >= 145 && maximum - minimum <= 30;
+        }
+
+        void Enqueue(int index)
+        {
+            if (index < 0 || index >= pixels.Length || outside[index] ||
+                !IsBackground(index)) return;
+            outside[index] = true;
+            queue.Enqueue(index);
+        }
+
+        for (var x = 0; x < width; x++)
+        {
+            Enqueue(x);
+            Enqueue((height - 1) * width + x);
+        }
+        for (var y = 0; y < height; y++)
+        {
+            Enqueue(y * width);
+            Enqueue(y * width + width - 1);
+        }
+        while (queue.Count > 0)
+        {
+            var index = queue.Dequeue();
+            var x = index % width;
+            var y = index / width;
+            for (var offsetY = -1; offsetY <= 1; offsetY++)
+                for (var offsetX = -1; offsetX <= 1; offsetX++)
+                {
+                    if (offsetX == 0 && offsetY == 0) continue;
+                    var neighborX = x + offsetX;
+                    var neighborY = y + offsetY;
+                    if (neighborX < 0 || neighborX >= width ||
+                        neighborY < 0 || neighborY >= height)
+                        continue;
+                    Enqueue(neighborY * width + neighborX);
+                }
+        }
+        for (var index = 0; index < pixels.Length; index++)
+            if (outside[index]) pixels[index].a = 0;
+
+        var result = new Texture2D(width, height, TextureFormat.RGBA32,
+            false)
+        {
+            name = textureName,
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.DontSave
+        };
+        result.SetPixels32(pixels);
+        result.Apply(false, false);
+        return result;
     }
 
     private void EnsureRecordHardwarePlateVisualResource()

@@ -389,6 +389,14 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.MiddleLeft,
             padding = new RectOffset(12, 12, 0, 0)
         };
+        // Unity positions an empty TextField's caret from padding.top even
+        // when the style uses MiddleLeft. Symmetric vertical padding keeps the
+        // caret on the same centered baseline as typed text and placeholder.
+        var inputLineHeight = Mathf.Max(input.lineHeight, input.fontSize + 2f);
+        var centeredInputPadding = Mathf.Max(0, Mathf.RoundToInt(
+            (field.height - inputLineHeight) * .5f));
+        input.padding = new RectOffset(12, 12, centeredInputPadding,
+            centeredInputPadding);
         input.normal.background = null;
         input.hover.background = null;
         input.active.background = null;

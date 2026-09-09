@@ -67,6 +67,8 @@ public sealed partial class ShowMeTheRapDemo
         HyperVocalEffect.DefaultTextureMacro;
     private float hyperVocalSpaceMacro =
         HyperVocalEffect.DefaultSpaceMacro;
+    private float hyperVocalVoiceMacro =
+        HyperVocalEffect.DefaultVoiceMacro;
     private Task mixAlchemyResultWriteTask;
     private AudioClip mixAlchemyStartSfxClip;
     private AudioClip mixAlchemyCompleteSfxClip;
@@ -1317,7 +1319,7 @@ public sealed partial class ShowMeTheRapDemo
         var applyVoiceChanger = hyperVocalEnabled && VoiceChangerUnlocked();
         var voiceFx = HyperVocalEffect.ResolveMacros(applyVoiceChanger,
             hyperVocalCorrectionMacro, hyperVocalTextureMacro,
-            hyperVocalSpaceMacro);
+            hyperVocalSpaceMacro, hyperVocalVoiceMacro);
         // Preserve the old DSP fields as the resolved internal controls. They
         // remain available if an Advanced Voice FX panel is introduced later.
         hyperVocalTune = voiceFx.tuneStrength;
@@ -1338,6 +1340,7 @@ public sealed partial class ShowMeTheRapDemo
             analysis.resultTags.Add($"voicefx-correction:{Mathf.RoundToInt(hyperVocalCorrectionMacro * 100f)}");
             analysis.resultTags.Add($"voicefx-texture:{Mathf.RoundToInt(hyperVocalTextureMacro * 100f)}");
             analysis.resultTags.Add($"voicefx-space:{Mathf.RoundToInt(hyperVocalSpaceMacro * 100f)}");
+            analysis.resultTags.Add($"voicefx-voice:{Mathf.RoundToInt(hyperVocalVoiceMacro * 100f)}");
         }
         ReplacementEffectResult catVocalizerResult;
         var clip = RenderMixAlchemyAudio(inputs, analysis, seed,
@@ -1346,7 +1349,7 @@ public sealed partial class ShowMeTheRapDemo
             hyperVocalCrush, hyperVocalWidth,
             out catVocalizerResult, inputBpms,
             hyperVocalCorrectionMacro, hyperVocalTextureMacro,
-            hyperVocalSpaceMacro);
+            hyperVocalSpaceMacro, hyperVocalVoiceMacro);
         if (clip == null)
         {
             status = catVocalizerResult != null
@@ -1521,7 +1524,7 @@ public sealed partial class ShowMeTheRapDemo
         out ReplacementEffectResult catVocalizerResult,
         IReadOnlyList<float> inputBpms = null,
         float? correctionMacro = null, float? textureMacro = null,
-        float? spaceMacro = null)
+        float? spaceMacro = null, float? voiceMacro = null)
     {
         catVocalizerResult = null;
         if (inputs == null || analysis == null) return null;
@@ -1531,7 +1534,7 @@ public sealed partial class ShowMeTheRapDemo
                 hyperEnabled, .5f, inputVolumes, hyperTune,
                 HyperVocalEffect.DefaultChild, hyperCrush, hyperWidth,
                 inputBpms, hyperPitchSemitones, hyperFormantSemitones,
-                correctionMacro, textureMacro, spaceMacro);
+                correctionMacro, textureMacro, spaceMacro, voiceMacro);
 
         var target = inputs.FirstOrDefault(file =>
             file != null && file.type == MusicFileType.Vocal);
@@ -1747,7 +1750,7 @@ public sealed partial class ShowMeTheRapDemo
                 hyperEnabled, .5f, inputVolumes, hyperTune,
                 HyperVocalEffect.DefaultChild, hyperCrush, hyperWidth,
                 inputBpms, hyperPitchSemitones, hyperFormantSemitones,
-                correctionMacro, textureMacro, spaceMacro);
+                correctionMacro, textureMacro, spaceMacro, voiceMacro);
         }
         finally
         {
@@ -2076,13 +2079,28 @@ public sealed partial class ShowMeTheRapDemo
                IsJazzHipHopStoreBeatIndex(storeIndex) ||
                IsFirstChapterVocalStoreIndex(storeIndex) ||
                storeIndex == FirstChapterWoohSfxStoreIndex ||
-               IsArcadeSfxStoreIndex(storeIndex);
+               IsArcadeSfxStoreIndex(storeIndex) ||
+               IsImportedAudioStoreIndex(storeIndex);
     }
 
     private static bool IsArcadeSfxStoreIndex(int storeIndex)
     {
         return storeIndex >= ArcadeSfxStoreStartIndex &&
                storeIndex < ArcadeSfxStoreStartIndex + ArcadeSfxStoreCount;
+    }
+
+    private static bool IsImportedAudioStoreIndex(int storeIndex)
+    {
+        return storeIndex >= ImportedAudioStoreStartIndex &&
+               storeIndex < ImportedAudioStoreStartIndex +
+                            ImportedAudioStoreCount;
+    }
+
+    private static bool IsImportedAudioStoreSfxIndex(int storeIndex)
+    {
+        return storeIndex == ImportedAudioStoreStartIndex ||
+               storeIndex == ImportedAudioStoreStartIndex + 2 ||
+               storeIndex == ImportedAudioStoreStartIndex + 3;
     }
 
     private bool VoiceChangerUnlocked()
@@ -2107,6 +2125,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private static int StoreMixerBeatSlot(int storeIndex)
     {
+        if (IsImportedAudioStoreIndex(storeIndex))
+            return StoreMixerBeatCountBeforeImportedAudio + storeIndex -
+                   ImportedAudioStoreStartIndex;
         if (IsArcadeSfxStoreIndex(storeIndex))
             return StoreMixerBeatCountBeforeArcadeSfx + storeIndex -
                    ArcadeSfxStoreStartIndex;
@@ -2133,6 +2154,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private static int StoreMixerBeatStoreIndex(int slot)
     {
+        if (slot >= StoreMixerBeatCountBeforeImportedAudio)
+            return ImportedAudioStoreStartIndex + slot -
+                   StoreMixerBeatCountBeforeImportedAudio;
         if (slot >= StoreMixerBeatCountBeforeArcadeSfx)
             return ArcadeSfxStoreStartIndex + slot -
                    StoreMixerBeatCountBeforeArcadeSfx;
@@ -2561,33 +2585,38 @@ public sealed partial class ShowMeTheRapDemo
               58f, 64f, 56f, 52f, 72f, 76f, 68f, 80f, 92f, 86f,
               74f, 72f, 74f, 62f, 86f, 68f, 62f, 58f, 62f, 76f, 72f,
               68f,
-              72f, 74f, 58f, 82f, 84f, 90f, 48f, 76f, 96f, 88f }[slot];
+              72f, 74f, 58f, 82f, 84f, 90f, 48f, 76f, 96f, 88f,
+              88f, 72f, 66f, 76f }[slot];
         file.chaos = new[]
             { 22f, 15f, 30f, 18f, 28f, 20f, 22f, 18f, 16f,
               26f, 16f, 10f, 18f, 22f, 12f, 20f, 24f, 20f, 14f,
               8f, 10f, 20f, 12f, 16f, 12f, 20f, 24f, 32f, 26f,
               14f, 20f, 24f, 14f, 26f, 18f, 12f, 9f, 10f, 16f, 20f,
               22f,
-              62f, 38f, 32f, 54f, 70f, 74f, 18f, 58f, 86f, 78f }[slot];
+              62f, 38f, 32f, 54f, 70f, 74f, 18f, 58f, 86f, 78f,
+              18f, 24f, 12f, 26f }[slot];
         file.darkness = new[]
             { 68f, 38f, 54f, 72f, 58f, 48f, 52f, 62f, 66f,
               54f, 66f, 48f, 58f, 62f, 72f, 46f, 50f, 68f, 64f,
               38f, 44f, 56f, 48f, 34f, 26f, 38f, 48f, 72f, 66f,
               30f, 32f, 38f, 30f, 58f, 72f, 68f, 30f, 34f, 54f, 46f,
               34f,
-              46f, 22f, 62f, 56f, 72f, 76f, 28f, 68f, 70f, 42f }[slot];
+              46f, 22f, 62f, 56f, 72f, 76f, 28f, 68f, 70f, 42f,
+              54f, 42f, 34f, 58f }[slot];
         file.aggression = new[]
             { 76f, 52f, 84f, 62f, 82f, 72f, 74f, 68f, 64f,
               80f, 64f, 52f, 66f, 70f, 58f, 78f, 88f, 74f, 60f,
               42f, 48f, 38f, 34f, 44f, 38f, 50f, 76f, 88f, 82f,
               46f, 40f, 46f, 42f, 82f, 56f, 42f, 28f, 32f, 68f, 64f,
               40f,
-              38f, 20f, 30f, 62f, 72f, 82f, 12f, 76f, 98f, 86f }[slot];
+              38f, 20f, 30f, 62f, 72f, 82f, 12f, 76f, 98f, 86f,
+              82f, 58f, 44f, 62f }[slot];
         file.tags = desiredType == MusicFileType.SFX
             ? storeIndex == FirstChapterWoohSfxStoreIndex
                 ? new List<string>
                     { "sfx", "one-shot", "vocal-shot", "wooh", "store" }
-                : IsArcadeSfxStoreIndex(storeIndex)
+                : IsArcadeSfxStoreIndex(storeIndex) ||
+                  IsImportedAudioStoreSfxIndex(storeIndex)
                     ? new List<string>
                         { "sfx", "one-shot", "store", "sound-effect" }
                     : new List<string> { "sfx", "one-shot", "internet" }
@@ -2598,6 +2627,12 @@ public sealed partial class ShowMeTheRapDemo
                     : storeIndex == FirstChapterClubVocalStoreIndex
                         ? new List<string>
                             { "vocal", "dry", "loop", "club", "store" }
+                    : storeIndex == ImportedAudioStoreStartIndex + 1
+                        ? new List<string>
+                        {
+                            "vocal", "male", "dry", "loop", "freestyle",
+                            "store"
+                        }
                     : new List<string> { "vocal", "hook", "internet" }
                 : IsJazzHipHopStoreBeatIndex(storeIndex)
                     ? new List<string>
@@ -2670,6 +2705,7 @@ public sealed partial class ShowMeTheRapDemo
                storeIndex < InternetStoreSfxExpansionStartIndex +
                             InternetStoreSfxExpansionCount ||
                storeIndex == FirstChapterWoohSfxStoreIndex ||
+               IsImportedAudioStoreSfxIndex(storeIndex) ||
                IsArcadeSfxStoreIndex(storeIndex);
     }
 
@@ -2680,7 +2716,8 @@ public sealed partial class ShowMeTheRapDemo
                storeIndex >= InternetStoreVocalExpansionStartIndex &&
                storeIndex < InternetStoreVocalExpansionStartIndex +
                             InternetStoreVocalExpansionCount ||
-               IsFirstChapterVocalStoreIndex(storeIndex);
+               IsFirstChapterVocalStoreIndex(storeIndex) ||
+               storeIndex == ImportedAudioStoreStartIndex + 1;
     }
 
     private static MusicFileType StoreMixerMusicFileType(int storeIndex)
@@ -2708,6 +2745,8 @@ public sealed partial class ShowMeTheRapDemo
             case 37: return "Eb major";
             case StoreMixerBeatCountBeforeArcadeSfx + 3:
                 return "C# minor";
+            case StoreMixerBeatCountBeforeImportedAudio: return "F";
+            case StoreMixerBeatCountBeforeImportedAudio + 1: return "D#";
             default: return "";
         }
     }

@@ -51,7 +51,8 @@ public sealed class StoreDesktopTests
         {
             32, 34, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20,
             36, 37, 38, 46, 53, 54, 55, 56, 57,
-            58, 59, 60, 61, 62, 63, 64, 65, 66, 67
+            58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
+            69, 70, 71, 72
         }, Call<List<int>>("BuildStoreCatalogItems"));
     }
 
@@ -72,7 +73,6 @@ public sealed class StoreDesktopTests
         var categories = Call<Rect>("StoreDesktopCategoryPanelRect");
         var catalog = Call<Rect>("StoreDesktopCatalogPanelRect");
         var preview = Call<Rect>("StoreDesktopPreviewPanelRect");
-        var advertisement = Call<Rect>("StoreDesktopAdvertisementPanelRect");
         var status = Call<Rect>("StoreDesktopStatusRect");
 
         Assert.Less(categories.xMax, catalog.xMin);
@@ -82,9 +82,6 @@ public sealed class StoreDesktopTests
         Assert.Less(preview.yMax, status.yMin);
         Assert.LessOrEqual(preview.xMax, 1180f);
         Assert.LessOrEqual(status.yMax, 708f);
-        Assert.AreEqual(catalog.xMin, advertisement.xMin);
-        Assert.AreEqual(preview.xMax, advertisement.xMax);
-        Assert.Less(advertisement.yMax, status.yMin);
     }
 
     [Test]
@@ -102,20 +99,6 @@ public sealed class StoreDesktopTests
         Assert.Less(meta.yMax, price.yMin);
         Assert.LessOrEqual(price.yMax, card.yMax);
         Assert.That(name.height, Is.GreaterThanOrEqualTo(40f));
-    }
-
-    [Test]
-    public void AdvertisementCategoryIsAlwaysSelectableButContainsNoProducts()
-    {
-        const int advertisementCategory = 8;
-        Set("internetStudioActive", false);
-        var catalog = Call<List<int>>("BuildStoreCatalogItems");
-
-        Assert.AreEqual(0, Call<int>("StoreDesktopCategoryCount", catalog,
-            advertisementCategory));
-        foreach (var index in catalog)
-            Assert.IsFalse(Call<bool>("StoreDesktopItemMatchesCategory", index,
-                advertisementCategory));
     }
 
     [Test]
@@ -150,7 +133,7 @@ public sealed class StoreDesktopTests
         }
         Assert.That(Call<AudioClip>("LoadStoreDesktopPreviewClip",
             grumpyCatVocalizer).length, Is.GreaterThan(2f));
-        Assert.AreEqual(69, Get<bool[]>("storePurchased").Length);
+        Assert.AreEqual(73, Get<bool[]>("storePurchased").Length);
         Assert.AreEqual(120, Get<int[]>("storePrices")[catVocalizer]);
         Assert.AreEqual(140, Get<int[]>("storePrices")[grumpyCatVocalizer]);
     }
@@ -159,6 +142,10 @@ public sealed class StoreDesktopTests
     public void VoiceChangerCostsThreeHundredAndUnlocksVoiceMod()
     {
         const int voiceChanger = 68;
+        const string mixerGuideKey =
+            "show_me_the_rap.heartbreak_voice_fx_mixer_guide_dismissed";
+        PlayerPrefs.SetInt(mixerGuideKey, 1);
+        Set("showingPrologue", false);
         Set("internetStudioActive", false);
         Set("heartbreakDialogueStep", 4);
         var choices = Get<int[]>("heartbreakDialogueChoices");
@@ -173,12 +160,43 @@ public sealed class StoreDesktopTests
         Assert.IsFalse(Call<bool>("VoiceChangerUnlocked"));
 
         Set("cash", 300);
+        Set("storeOpen", true);
         Set("hyperVocalEnabled", true);
         Call("BuyStoreItem", voiceChanger);
 
         Assert.IsTrue(Call<bool>("VoiceChangerUnlocked"));
         Assert.AreEqual(0, Get<int>("cash"));
         Assert.IsFalse(Get<bool>("hyperVocalEnabled"));
+        Assert.IsFalse(Get<bool>("storeOpen"));
+        Assert.IsTrue(Call<bool>("ShouldShowVoiceChangerStudioDevice"));
+        Assert.AreEqual(0, PlayerPrefs.GetInt(mixerGuideKey, 0));
+        PlayerPrefs.DeleteKey(mixerGuideKey);
+    }
+
+    [Test]
+    public void VoiceChangerDeviceOpensMixerAndPointsOutVoiceFx()
+    {
+        const string mixerGuideKey =
+            "show_me_the_rap.heartbreak_voice_fx_mixer_guide_dismissed";
+        PlayerPrefs.DeleteKey(mixerGuideKey);
+        try
+        {
+            Get<bool[]>("storePurchased")[68] = true;
+            Set("showingPrologue", false);
+            Set("internetStudioActive", false);
+
+            Assert.IsTrue(Call<bool>("ShouldShowVoiceChangerStudioDevice"));
+            Call("OpenVoiceChangerMixerFromStudio");
+
+            Assert.AreEqual("Mix", Get<object>("stage").ToString());
+            Assert.IsTrue(Call<bool>("ShouldShowHeartbreakVoiceFxMixerGuide"));
+            Call("AcknowledgeHeartbreakVoiceFxMixerGuide");
+            Assert.IsFalse(Call<bool>("ShouldShowHeartbreakVoiceFxMixerGuide"));
+        }
+        finally
+        {
+            PlayerPrefs.DeleteKey(mixerGuideKey);
+        }
     }
 
     [Test]
@@ -203,7 +221,7 @@ public sealed class StoreDesktopTests
     public void HeartbreakGuideTakesThePlayerToTheNewVoiceChanger()
     {
         const string guideKey =
-            "show_me_the_rap.heartbreak_voice_fx_guide_dismissed";
+            "show_me_the_rap.heartbreak_voice_fx_guide_dismissed_v2";
         PlayerPrefs.DeleteKey(guideKey);
         try
         {
@@ -211,14 +229,53 @@ public sealed class StoreDesktopTests
             Set("titleScreenOpen", false);
             Set("studioTaskAccepted", true);
             Set("briefIndex", 3);
+            Set("heartbreakDialogueStep", 4);
+            var choices = Get<int[]>("heartbreakDialogueChoices");
+            for (var index = 0; index < choices.Length; index++)
+                choices[index] = 0;
+            Set("heartbreakDialogueRevealCount", 99);
             var input = new Event { type = EventType.MouseDown, button = 0 };
 
-            Assert.IsTrue(Call<bool>("HandleHeartbreakVoiceFxGuideInput",
+            Assert.IsTrue(Call<bool>("HandleTaskEquipmentGuideInput",
                 input));
             Assert.IsTrue(Get<bool>("storeOpen"));
             Assert.AreEqual(5, Get<int>("storeCategory"));
             Assert.AreEqual(68, Get<int>("storeSelectedItem"));
             Assert.IsFalse(Call<bool>("VoiceChangerUnlocked"));
+        }
+        finally
+        {
+            PlayerPrefs.DeleteKey(guideKey);
+        }
+    }
+
+    [Test]
+    public void FeatGuideOpensSfxSamplerWithoutBorrowingHeartbreakVoiceFx()
+    {
+        const string guideKey =
+            "show_me_the_rap.producer_feat_sfx_guide_dismissed";
+        PlayerPrefs.DeleteKey(guideKey);
+        try
+        {
+            Set("showingPrologue", false);
+            Set("titleScreenOpen", false);
+            Set("studioTaskAccepted", true);
+            Set("briefIndex", 3);
+            Set("producerCollabActive", true);
+            Set("sfxSamplerUnlocked", true);
+            Set("firstChapterMusicLibraryLoaded", true);
+            var input = new Event { type = EventType.MouseDown, button = 0 };
+
+            Assert.IsFalse(Call<bool>("HeartbreakVoiceFxShoppingRequired"));
+            Assert.IsFalse(Call<bool>("ShouldShowHeartbreakVoiceFxGuide"));
+            Assert.IsTrue(Call<bool>("ShouldShowProducerFeatSfxGuide"));
+            Assert.IsTrue(Call<bool>("HandleTaskEquipmentGuideInput", input));
+            Assert.IsTrue(Get<bool>("sfxSamplerDesktopOpen"),
+                "The FEAT equipment guide must open the SFX sampler.");
+            Assert.IsFalse(Get<bool>("storeOpen"),
+                "FEAT must not open the store's vocal-effects category.");
+            Assert.AreEqual(0, Call<int>("TaskGuidedStoreCategory"));
+            Assert.AreEqual(-1, Call<int>("TaskGuidedStoreSelectedItem"));
         }
         finally
         {

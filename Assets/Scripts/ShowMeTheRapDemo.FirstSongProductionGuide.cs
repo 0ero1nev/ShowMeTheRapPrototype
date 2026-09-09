@@ -2,8 +2,9 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    // Two desk hints, separate from the legacy production tutorial. Keep the
+    // Five desk hints, separate from the legacy production tutorial. Keep the
     // old dismissed flag so existing careers do not replay completed guidance.
+    private const int FirstSongProductionGuideLastStep = 4;
     private bool firstSongProductionGuideDismissed;
     private int firstSongProductionGuideStep;
     private bool firstSongGuidePointerCaptured;
@@ -13,8 +14,8 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect StudioStoreLauncherRect() =>
         new Rect(18f, 211f, 72f, 76f);
 
-    private static Rect FirstSongProductionGuideCardRect(bool shopStep) =>
-        shopStep
+    private static Rect FirstSongProductionGuideCardRect(bool pointsAtShop) =>
+        pointsAtShop
             // The shop now lives on the left rail, so its explanation sits
             // beside it instead of below the old top-right launcher.
             ? new Rect(130f, 180f, 704f, 134f)
@@ -59,8 +60,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             if (visible && !firstSongGuidePointerCaptured && input.button == 0)
             {
-                if (firstSongProductionGuideStep == 0)
-                    firstSongProductionGuideStep = 1;
+                if (firstSongProductionGuideStep < FirstSongProductionGuideLastStep)
+                    firstSongProductionGuideStep++;
                 else
                     AcknowledgeFirstSongProductionGuide();
                 SaveCareerProgress();
@@ -83,9 +84,16 @@ public sealed partial class ShowMeTheRapDemo
         if (!ShouldShowFirstSongProductionGuide()) return;
 
         var rack = StudioProductionRackRect();
-        var shopStep = firstSongProductionGuideStep == 1;
-        var target = shopStep ? StudioStoreLauncherRect() :
-            new Rect(rack.x + 10f, rack.y + 8f, (rack.width - 35f) / 4f, 48f);
+        var pointsAtShop = firstSongProductionGuideStep == 1;
+        var productionStepCount = sfxSamplerUnlocked ? 5 : 4;
+        var productionIndex = firstSongProductionGuideStep == 0 ? 0 :
+            firstSongProductionGuideStep == 2 ? 1 :
+            firstSongProductionGuideStep == 3 ? 2 : productionStepCount - 1;
+        var segmentWidth = (rack.width - 20f - (productionStepCount - 1) * 5f) /
+                           productionStepCount;
+        var target = pointsAtShop ? StudioStoreLauncherRect() : new Rect(
+            rack.x + 10f + productionIndex * (segmentWidth + 5f),
+            rack.y + 8f, segmentWidth, 48f);
         var oldColor = GUI.color;
         var pulse = .7f + .3f * Mathf.Sin(Time.unscaledTime * 3.5f);
         GUI.color = new Color(acid.r, acid.g, acid.b, .75f + .25f * pulse);
@@ -96,7 +104,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.DrawTexture(new Rect(border.x, border.y, 2f, border.height), whiteTexture);
         GUI.DrawTexture(new Rect(border.xMax - 2f, border.y, 2f, border.height), whiteTexture);
 
-        if (shopStep)
+        if (pointsAtShop)
         {
             // The shop is on the left now. Point into its right edge so the
             // guide never crosses the window boundary.
@@ -124,7 +132,7 @@ public sealed partial class ShowMeTheRapDemo
                     arrowY - row * 2f, 4f + row * 4f, 2f), whiteTexture);
         }
 
-        var card = FirstSongProductionGuideCardRect(shopStep);
+        var card = FirstSongProductionGuideCardRect(pointsAtShop);
         DrawBeatChassisPanel(card, true);
         GUI.color = new Color(.008f, .013f, .021f, .98f);
         GUI.DrawTexture(new Rect(card.x + 8f, card.y + 8f,
@@ -145,27 +153,64 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
         var body = new GUIStyle(title) { fontSize = 11, fontStyle = FontStyle.Normal };
         var titleRect = new Rect(card.x + 20f, card.y + 15f, card.width - 40f, 25f);
-        var titleText = shopStep
-            ? SettingsText("商店 · 素材与装备", "SHOP · BEATS & GEAR")
-            : SettingsText("点击开始制作第一首歌", "START YOUR FIRST SONG");
+        string titleText;
+        string description;
+        string detail;
+        switch (firstSongProductionGuideStep)
+        {
+            case 0:
+                titleText = SettingsText("01 · 从 BEAT 开始", "01 · START WITH A BEAT");
+                description = SettingsText("你可以在这里从零制作自己的 Beat。",
+                    "BUILD YOUR OWN BEAT HERE FROM SCRATCH.");
+                detail = SettingsText("做好后回到工作台，继续完成整首歌。",
+                    "WHEN IT IS READY, RETURN TO THE DESK TO CONTINUE YOUR SONG.");
+                break;
+            case 1:
+                titleText = SettingsText("02 · 商店也有现成素材", "02 · OR USE READY-MADE MATERIAL");
+                description = SettingsText("商店可以购买 Beat，也可以购买 Vocal。",
+                    "THE SHOP SELLS BOTH BEATS AND VOCALS.");
+                detail = SettingsText("购买的素材会加入作品文档，可直接用于混音。",
+                    "PURCHASES GO TO YOUR MUSIC LIBRARY, READY FOR THE MIXER.");
+                break;
+            case 2:
+                titleText = SettingsText("03 · 制作你的 VOCAL", "03 · CREATE YOUR VOCAL");
+                description = SettingsText("进入「写词+录音」：先写词，再录下人声。",
+                    "OPEN WRITE + REC: WRITE LYRICS, THEN RECORD YOUR VOICE.");
+                detail = SettingsText("也可以跳过录音，使用商店购买的 Vocal。",
+                    "OR SKIP RECORDING AND USE A VOCAL BOUGHT FROM THE SHOP.");
+                break;
+            case 3:
+                titleText = SettingsText("04 · 混成完整歌曲", "04 · BUILD THE COMPLETE SONG");
+                description = SettingsText("把 Beat 和 Vocal 放进 Mixer，调整音量与效果。",
+                    "PUT THE BEAT AND VOCAL IN THE MIXER; TUNE LEVELS AND FX.");
+                detail = SettingsText("混音完成后，你就拥有一首可发布的完整歌曲。",
+                    "FINISH THE MIX TO CREATE A COMPLETE, RELEASE-READY SONG.");
+                break;
+            default:
+                titleText = SettingsText("05 · 发布并完成任务", "05 · RELEASE AND COMPLETE THE JOB");
+                description = SettingsText("进入「发布」，把完整歌曲发布到 UNDERGO 论坛。",
+                    "OPEN RELEASE AND POST THE COMPLETE SONG TO THE UNDERGO BBS.");
+                detail = SettingsText("歌曲发布成功后，本次任务才会完成。",
+                    "THE JOB IS COMPLETE ONCE THE SONG IS PUBLISHED.");
+                break;
+        }
         while (title.fontSize > 11 && title.CalcSize(new GUIContent(titleText)).x > titleRect.width)
             title.fontSize--;
         DrawPinnedLabel(titleRect, titleText, title, acid);
         DrawPinnedLabel(new Rect(card.x + 20f, card.y + 43f, card.width - 40f, 20f),
-            shopStep ? SettingsText("可以从商店购买 Beat 素材，", "BUY BEAT MATERIALS FROM THE SHOP,")
-                : SettingsText("这里是歌曲制作区域", "THIS IS YOUR SONG PRODUCTION AREA"),
-            body, Color.white);
+            description, body, Color.white);
 
-        var flow = shopStep ? SettingsText("或者道具装备。", "OR PICK UP ITEMS AND EQUIPMENT.") :
-            SettingsText("制作 Beat → 写词录音 → 混音 → 发布",
-                "MAKE BEAT → WRITE + REC → MIX → RELEASE");
+        var flow = detail;
         var flowRect = new Rect(card.x + 20f, card.y + 70f, card.width - 40f, 20f);
         while (body.fontSize > 8 && body.CalcSize(new GUIContent(flow)).x > flowRect.width)
             body.fontSize--;
         DrawPinnedLabel(flowRect, flow, body, new Color(.74f, .85f, .88f));
         DrawPinnedLabel(new Rect(card.x + 20f, card.y + 101f, card.width - 40f, 18f),
-            shopStep ? SettingsText("点击任意区域结束引导  ·  2/2", "CLICK ANYWHERE TO FINISH  ·  2/2")
-                : SettingsText("点击任意区域继续  ·  1/2", "CLICK ANYWHERE TO CONTINUE  ·  1/2"),
+            firstSongProductionGuideStep == FirstSongProductionGuideLastStep
+                ? SettingsText("点击任意区域开始创作  ·  5/5",
+                    "CLICK ANYWHERE TO START CREATING  ·  5/5")
+                : SettingsText($"点击任意区域继续  ·  {firstSongProductionGuideStep + 1}/5",
+                    $"CLICK ANYWHERE TO CONTINUE  ·  {firstSongProductionGuideStep + 1}/5"),
             body, acid);
         GUI.color = oldColor;
     }

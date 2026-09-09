@@ -21,6 +21,68 @@ public sealed partial class ShowMeTheRapDemo
 {
     private string qwenLiveServerOwnerToken = "";
 
+    private bool HandleApplicationWantsToQuit()
+    {
+        ShutdownAiRuntime("Application.wantsToQuit");
+        return true;
+    }
+
+    private void HandleUnhandledException(object sender,
+        UnhandledExceptionEventArgs exception)
+    {
+        if (!exception.IsTerminating) return;
+        aiRuntimeShuttingDown = true;
+        Debug.LogError("[Shutdown] Terminating AI runtime after an unhandled exception");
+        aiRuntimeProcesses.ShutdownAll(0, 1200);
+    }
+
+    private void ShutdownAiRuntime(string reason)
+    {
+        if (aiRuntimeShutdownComplete) return;
+        aiRuntimeShutdownComplete = true;
+        aiRuntimeShuttingDown = true;
+        Debug.Log($"[Shutdown] AI runtime cleanup started ({reason})");
+
+        Application.wantsToQuit -= HandleApplicationWantsToQuit;
+        AppDomain.CurrentDomain.UnhandledException -= HandleUnhandledException;
+
+        // Prevent coroutine continuations from submitting another request while
+        // the owned servers are being stopped.
+        StopAllCoroutines();
+        liveTranscriptionGeneration++;
+        transcriptionGeneration++;
+        liveTranscriptionBusy = false;
+        isTranscribing = false;
+        isPreparingRecordedTake = false;
+        qwenLiveServerStarting = false;
+
+        foreach (var request in activeOllamaRequests)
+        {
+            if (request == null) continue;
+            try { request.Abort(); }
+            catch { }
+            try { request.Dispose(); }
+            catch { }
+        }
+        activeOllamaRequests.Clear();
+        beatBossActiveRequest = null;
+
+        // Deleting the per-session owner token asks the persistent Qwen worker
+        // to stop before the process timeout falls back to force termination.
+        InvalidateQwenLiveServerOwner();
+        liveWhisperProcess = null;
+        finalWhisperProcess = null;
+        qwenLiveServerProcess = null;
+        ollamaServerProcess = null;
+
+        var allExited = aiRuntimeProcesses.ShutdownAll(300, 1200);
+        CleanupQwenLiveServerDirectory();
+        if (allExited)
+            Debug.Log("[Shutdown] All child processes terminated");
+        else
+            Debug.LogError("[Shutdown] One or more child processes could not be confirmed terminated");
+    }
+
     private static int DetectInitialUiLanguage()
     {
         switch (Application.systemLanguage)
@@ -292,6 +354,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void StartBundledOllamaServer()
     {
+        if (aiRuntimeShuttingDown) return;
         var executable = ResolveBundledOllamaExecutable();
         var models = Path.Combine(BundledRuntimeRoot(), "Ollama", "models");
         if (!File.Exists(executable) || !Directory.Exists(models))
@@ -312,12 +375,14 @@ public sealed partial class ShowMeTheRapDemo
             startInfo.EnvironmentVariables["OLLAMA_HOST"] = "127.0.0.1:11435";
             startInfo.EnvironmentVariables["OLLAMA_MODELS"] = models;
             startInfo.EnvironmentVariables["OLLAMA_ORIGINS"] = "*";
-            ollamaServerProcess = System.Diagnostics.Process.Start(startInfo);
+            startInfo.EnvironmentVariables["OLLAMA_NO_CLOUD"] = "1";
+            ollamaServerProcess = aiRuntimeProcesses.Start(startInfo, "Ollama");
         }
-        catch
+        catch (Exception exception)
         {
             ollamaServerProcess = null;
             if (localAiEnabled) localAiState = LocalAiState.Error;
+            Debug.LogError($"[AI Runtime] Ollama failed to start: {exception.Message}");
         }
     }
 
@@ -382,8 +447,26 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
+    private static void CleanupQwenLiveServerDirectory()
+    {
+        var serverDirectory = QwenLiveServerDirectory();
+        if (!Directory.Exists(serverDirectory)) return;
+        try
+        {
+            foreach (var path in Directory.GetFiles(serverDirectory))
+                File.Delete(path);
+            Directory.Delete(serverDirectory, false);
+        }
+        catch
+        {
+            // The directory is session-scoped and will be ignored on the next
+            // launch even if antivirus briefly retains one of its files.
+        }
+    }
+
     private void StartQwenLiveServer()
     {
+        if (aiRuntimeShuttingDown) return;
         if (qwenLiveServerProcess != null)
         {
             try
@@ -463,16 +546,18 @@ public sealed partial class ShowMeTheRapDemo
                 CreateNoWindow = true
             };
             ConfigureQwenProcessEnvironment(startInfo);
-            qwenLiveServerProcess = System.Diagnostics.Process.Start(startInfo);
+            qwenLiveServerProcess = aiRuntimeProcesses.Start(startInfo,
+                "Qwen ASR");
             qwenLiveServerStarting = qwenLiveServerProcess != null;
             if (qwenLiveServerStarting)
                 StartCoroutine(WatchQwenLiveServerStartup(qwenLiveServerProcess));
         }
-        catch
+        catch (Exception exception)
         {
             qwenLiveServerProcess = null;
             qwenLiveServerStarting = false;
             InvalidateQwenLiveServerOwner();
+            Debug.LogError($"[AI Runtime] Qwen ASR failed to start: {exception.Message}");
         }
     }
 
@@ -506,7 +591,7 @@ public sealed partial class ShowMeTheRapDemo
             {
                 if (process.HasExited)
                 {
-                    process.Dispose();
+                    aiRuntimeProcesses.Release(process);
                     qwenLiveServerProcess = null;
                     InvalidateQwenLiveServerOwner();
                 }

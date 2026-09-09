@@ -55,6 +55,25 @@ public sealed class SfxSamplerDesktopTests
     }
 
     [Test]
+    public void SamplerDesktopKeepsLobbyBackgroundMusicStopped()
+    {
+        Set("sfxSamplerUnlocked", true);
+        var lobbySource = host.AddComponent<AudioSource>();
+        lobbySource.volume = .14f;
+        Set("lobbyBgmSource", lobbySource);
+
+        Call("OpenSfxSamplerDesktop");
+
+        Assert.IsTrue((bool)Get("sfxSamplerDesktopOpen"));
+        Assert.That(lobbySource.volume, Is.EqualTo(0f).Within(.001f));
+
+        lobbySource.volume = .14f;
+        Call("UpdateLobbyBgm");
+
+        Assert.That(lobbySource.volume, Is.EqualTo(0f).Within(.001f));
+    }
+
+    [Test]
     public void DesktopDeviceUsesLockedFeatPosition()
     {
         Set("sfxSamplerDevicePositionCustomized", true);
@@ -149,6 +168,93 @@ public sealed class SfxSamplerDesktopTests
     }
 
     [Test]
+    public void AddingPlacementRebuildsRunningPreviewWithTimelineEffect()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 320, .45f));
+        Library().Add(song);
+        Library().Add(effect);
+        Set("sfxSamplerSelectedSongId", song.id);
+        var activeAudioHost = new GameObject("Active arrangement preview");
+        var songSource = activeAudioHost.AddComponent<AudioSource>();
+        songSource.clip = song.clip;
+        songSource.Play();
+        songSource.time = .2f;
+        Set("sfxSamplerPreviewSource", songSource);
+        Set("sfxSamplerPreviewFileId", song.id);
+
+        Call("AddSfxSamplerPlacement", effect.id, .5f);
+
+        var arrangement = (AudioClip)Get(
+            "sfxSamplerArrangementPreviewClip");
+        Assert.IsNotNull(arrangement);
+        Assert.AreSame(arrangement, songSource.clip);
+        Assert.AreNotSame(song.clip, songSource.clip);
+        Assert.AreEqual(song.id, Get("sfxSamplerPreviewFileId"));
+        Assert.That(songSource.time, Is.EqualTo(.2f).Within(.04f));
+        var samples = new float[arrangement.samples * arrangement.channels];
+        Assert.IsTrue(arrangement.GetData(samples, 0));
+        Assert.That(PeakAround(samples, 4000, 180), Is.GreaterThan(.05f));
+        var placements = (List<SfxPlacementData>)Get(
+            "sfxSamplerPlacements");
+        Assert.That(placements[0].gain, Is.EqualTo(1.15f).Within(.001f));
+        Call("StopSfxSamplerPreview");
+        Object.DestroyImmediate(activeAudioHost);
+    }
+
+    [Test]
+    public void AddingPlacementStartsSongPreviewWhenTransportIsStopped()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 320, .45f));
+        Library().Add(song);
+        Library().Add(effect);
+        Set("sfxSamplerSelectedSongId", song.id);
+
+        Call("AddSfxSamplerPlacement", effect.id, .5f);
+
+        var songSource = (AudioSource)Get("sfxSamplerPreviewSource");
+        var arrangement = (AudioClip)Get(
+            "sfxSamplerArrangementPreviewClip");
+        Assert.IsNotNull(arrangement);
+        Assert.AreSame(arrangement, songSource.clip);
+        Assert.AreEqual(song.id, Get("sfxSamplerPreviewFileId"));
+        var samples = new float[arrangement.samples * arrangement.channels];
+        Assert.IsTrue(arrangement.GetData(samples, 0));
+        Assert.That(PeakAround(samples, 4000, 180), Is.GreaterThan(.05f));
+        Assert.That(songSource.volume,
+            Is.EqualTo(.74f).Within(.001f));
+        Call("StopSfxSamplerPreview");
+    }
+
+    [Test]
+    public void PreviewCanSeekWhilePaused()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        Library().Add(song);
+        Set("sfxSamplerSelectedSongId", song.id);
+        var activeAudioHost = new GameObject("Active seek preview source");
+        var source = activeAudioHost.AddComponent<AudioSource>();
+        source.clip = song.clip;
+        source.Play();
+        source.Pause();
+        Set("sfxSamplerPreviewSource", source);
+        Set("sfxSamplerPreviewFileId", song.id);
+        Set("sfxSamplerPausedFileId", song.id);
+
+        Call("SeekSfxSamplerPreview", song, .625f);
+
+        Assert.That(source.time, Is.EqualTo(.625f).Within(.002f));
+        Assert.AreEqual(song.id, Get("sfxSamplerPausedFileId"));
+        Object.DestroyImmediate(activeAudioHost);
+    }
+
+    [Test]
     public void SamplerLibrarySeparatesSongsFromOwnedOneShots()
     {
         Library().Add(File("master", MusicFileType.FullMix,
@@ -179,6 +285,38 @@ public sealed class SfxSamplerDesktopTests
 
         Assert.AreEqual("GLITCH", Call("SfxSamplerFriendlyName", arcade));
         Assert.AreEqual("CAT MEOW", Call("SfxSamplerFriendlyName", cat));
+    }
+
+    [Test]
+    public void StoreSoundEffectsHaveDistinctSamplerGlyphLabels()
+    {
+        var displayNames = new[]
+        {
+            "Oval Wooh SFX (113 BPM).wav",
+            "Arcade Glitch Notification.wav",
+            "Happy Retro Arcade.wav",
+            "Arcade Game Over.wav",
+            "Live Arcade Synth FX (130 BPM, C# minor).wav",
+            "Police Siren Pass By.wav",
+            "Hyper Cop Car Siren (88 BPM).wav",
+            "Cat Meow One-shot.wav",
+            "Zombie Dogs Bark.wav",
+            "Machine Gun Burst.wav",
+            "Firework Rocket.wav"
+        };
+        var labels = new HashSet<string>();
+
+        foreach (var displayName in displayNames)
+        {
+            var effect = File(displayName, MusicFileType.SFX,
+                PulseClip(displayName, 200, .4f));
+            effect.displayName = displayName;
+            labels.Add((string)Call("SfxSamplerFriendlyName", effect));
+        }
+
+        Assert.AreEqual(displayNames.Length, labels.Count);
+        CollectionAssert.Contains(labels, "SIREN");
+        CollectionAssert.Contains(labels, "SIREN // HYPER");
     }
 
     [Test]

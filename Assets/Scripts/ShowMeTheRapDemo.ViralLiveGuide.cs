@@ -91,7 +91,7 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect ViralLiveRhythmPanelRect() => new Rect(8f, 446f, 1164f, 306f);
 
     private static Rect ViralLiveChatFeedRect(Rect room) =>
-        new Rect(room.x + 22f, room.y + 84f,
+        new Rect(room.xMax - Mathf.Min(306f, room.width * .34f), room.y + 60f,
             Mathf.Min(292f, room.width * .34f),
             Mathf.Min(286f, room.height - 108f));
 

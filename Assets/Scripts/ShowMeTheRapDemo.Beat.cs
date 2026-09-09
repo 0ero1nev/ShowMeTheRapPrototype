@@ -1705,10 +1705,8 @@ public sealed partial class ShowMeTheRapDemo
         var tutorialLocked = tutorialRunActive &&
                              (!tutorialBeatEdited || !tutorialMelodyAdded || !tutorialBeatPreviewed);
         var saveLineOne = tutorialLocked ? Loc("beat.control.finish") :
-            track05BeatActive ? Loc("beat.control.send_beat") :
             Loc("beat.control.save_beat");
         var saveLineTwo = tutorialLocked ? Loc("beat.control.tutorial") :
-            track05BeatActive ? Loc("beat.control.demo") :
             Loc("beat.control.record");
         if (DrawPlateCaptionControl(advance,
                 BeatPlateScreenRect(1411f, 806f, 194f, 30f), saveLineOne,
@@ -1719,13 +1717,8 @@ public sealed partial class ShowMeTheRapDemo
             if (melodyPadMode) StopMelodyPadRecording();
             beatSource.Stop();
             beatSource.time = 0f;
-            if (track05BeatActive)
-                SubmitTrack05BeatDemo();
-            else
-            {
-                CaptureCurrentBeatMusicFile();
-                FinishBeatDocumentSave();
-            }
+            CaptureCurrentBeatMusicFile();
+            FinishBeatDocumentSave();
         }
         GUI.enabled = wasEnabled;
     }

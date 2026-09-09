@@ -3,6 +3,14 @@ using NUnit.Framework;
 public sealed class EconomyGameClockTests
 {
     [Test]
+    public void NewClockDisplaysDayOne()
+    {
+        var clock = new EconomyGameClock();
+
+        Assert.AreEqual(1, clock.CurrentDayNumber);
+    }
+
+    [Test]
     public void ThreeHundredUnscaledSecondsAdvanceOneGameDay()
     {
         var clock = new EconomyGameClock();
@@ -10,6 +18,7 @@ public sealed class EconomyGameClockTests
         clock.Advance(300f, 300f, true);
 
         Assert.AreEqual(1f, clock.CurrentGameDay, .0001f);
+        Assert.AreEqual(2, clock.CurrentDayNumber);
     }
 
     [Test]

@@ -22,7 +22,7 @@ public static class AudioMixProcessor
         float? hyperPitchSemitones = null,
         float? hyperFormantSemitones = null,
         float? correctionMacro = null, float? textureMacro = null,
-        float? spaceMacro = null)
+        float? spaceMacro = null, float? voiceMacro = null)
     {
         if (files == null || files.Count < 1 || analysis == null)
             return null;
@@ -100,7 +100,9 @@ public static class AudioMixProcessor
                 if (correctionMacro.HasValue && textureMacro.HasValue &&
                     spaceMacro.HasValue)
                     hyper.SetMacroControls(correctionMacro.Value,
-                        textureMacro.Value, spaceMacro.Value);
+                        textureMacro.Value, spaceMacro.Value,
+                        voiceMacro.GetValueOrDefault(
+                            HyperVocalEffect.DefaultVoiceMacro));
                 else if (hyperPitchSemitones.HasValue &&
                     hyperFormantSemitones.HasValue)
                     hyper.SetVoiceControls(hyperTune,
@@ -138,7 +140,9 @@ public static class AudioMixProcessor
         var hyperParameters = correctionMacro.HasValue &&
                               textureMacro.HasValue && spaceMacro.HasValue
             ? HyperVocalEffect.Parameters.ForMacros(correctionMacro.Value,
-                textureMacro.Value, spaceMacro.Value)
+                textureMacro.Value, spaceMacro.Value,
+                voiceMacro.GetValueOrDefault(
+                    HyperVocalEffect.DefaultVoiceMacro))
             : hyperPitchSemitones.HasValue &&
                               hyperFormantSemitones.HasValue
             ? HyperVocalEffect.Parameters.ForVoiceControls(hyperTune,
@@ -205,8 +209,8 @@ public static class AudioMixProcessor
                         hyperParameters.doublerWet > 0f)
                     {
                         var widthAmount = Mathf.Clamp01(
-                            hyperParameters.doublerWet / .08f);
-                        var baseDelay = channel == 0 ? .012d : .020d;
+                            hyperParameters.doublerWet / .12f);
+                        var baseDelay = channel == 0 ? .011d : .023d;
                         var phase = time * .42d * Math.PI * 2d +
                                     (channel == 0 ? 0d : Math.PI);
                         // Sub-millisecond motion is a tiny pitch variation,
@@ -221,10 +225,11 @@ public static class AudioMixProcessor
                             250f / sampleRate);
                         hyperDoublerLow[stateIndex] += (delayed -
                             hyperDoublerLow[stateIndex]) * coefficient;
-                        // WIDTH=100% adds one deliberately quiet (-20 dB)
-                        // filtered copy per side; the centered lead remains
-                        // dominant instead of sounding like a second take.
-                        var copyGain = .16f * widthAmount;
+                        // SPACE=100% adds a clearly audible but subordinate
+                        // (-8 dB) filtered shadow per side. Unequal delays and
+                        // opposite modulation create width while the dry lead
+                        // remains unchanged and dominant in the center.
+                        var copyGain = .40f * widthAmount;
                         value += (delayed - hyperDoublerLow[stateIndex]) *
                                  copyGain;
                     }
@@ -320,7 +325,7 @@ public static class AudioMixProcessor
     public static float[] InsertOneShotSamples(float[] mixSamples,
         int mixChannels, int mixFrequency, float[] effectSamples,
         int effectChannels, int effectFrequency, float startSeconds,
-        float gain = .72f)
+        float gain = .72f, bool normalize = true)
     {
         if (mixSamples == null || effectSamples == null ||
             mixChannels < 1 || effectChannels < 1 ||
@@ -335,33 +340,39 @@ public static class AudioMixProcessor
             (int)Math.Round(startSeconds * mixFrequency)));
         var effectFrameCount = Math.Max(1, (int)Math.Ceiling(
             sourceEffectFrames / (double)effectFrequency * mixFrequency));
-        var outputFrameCount = mixFrameCount + effectFrameCount;
+        // An insert effect is a layer on the existing timeline, not a splice.
+        // Keep the beat/vocal frames in place while the one-shot plays, and
+        // only extend the master when the effect has a tail past its end.
+        var outputFrameCount = Math.Max(mixFrameCount,
+            startFrame + effectFrameCount);
         var output = new float[outputFrameCount * mixChannels];
         for (var frame = 0; frame < outputFrameCount; frame++)
         {
             var insideEffect = frame >= startFrame &&
                                frame < startFrame + effectFrameCount;
-            var mixFrame = frame < startFrame
-                ? frame : frame - effectFrameCount;
             for (var channel = 0; channel < mixChannels; channel++)
             {
+                var value = frame < mixFrameCount
+                    ? mixSamples[frame * mixChannels + channel] : 0f;
                 if (insideEffect)
                 {
                     var effectTime = (frame - startFrame) /
                                      (double)mixFrequency;
-                    output[frame * mixChannels + channel] = SampleAtPcm(
+                    value += SampleAtPcm(
                         effectSamples, effectChannels, effectFrequency,
                         sourceEffectFrames, effectTime, channel) * gain;
                 }
-                else if (mixFrame >= 0 && mixFrame < mixFrameCount)
-                {
-                    output[frame * mixChannels + channel] =
-                        mixSamples[mixFrame * mixChannels + channel];
-                }
+                output[frame * mixChannels + channel] = value;
             }
         }
-        Normalize(output, .94f);
+        if (normalize) Normalize(output, .94f);
         return output;
+    }
+
+    public static void NormalizeOneShotMix(float[] samples)
+    {
+        if (samples == null || samples.Length == 0) return;
+        Normalize(samples, .94f);
     }
 
     private static float SampleAtPcm(float[] samples, int channels,

@@ -147,7 +147,7 @@ public sealed class ViralChallengeAudioTests
         Assert.IsTrue(Handle(EventType.MouseUp));
         Assert.IsFalse(Handle(EventType.MouseDown));
         Assert.AreEqual(-1, Get<int>("viralMomentSelectedCard"));
-        Assert.AreEqual("Watching", Get<object>("viralMomentInteractionState").ToString());
+        Assert.AreEqual("Idle", Get<object>("viralMomentInteractionState").ToString());
     }
 
     [Test]

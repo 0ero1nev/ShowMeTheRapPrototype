@@ -34,9 +34,9 @@ public struct ChapterOneStoryProgress
 public static class ChapterOneStoryPolicy
 {
     public const int AuthoredBriefCount = 5;
-    // The public demo ends after chapter one. This keeps the Internet district
-    // and its influencer challenge unavailable in both Editor and player builds.
-    public const bool FirstDemoEndsAfterChapterOne = true;
+    // Chapter two is enabled: finishing FEYA's return now continues into the
+    // Internet epilogue and unlocks the Internet district.
+    public const bool FirstDemoEndsAfterChapterOne = false;
 
     public static bool ShouldStartInternetEpilogue(
         bool feyaReturnComplete, bool internetDistrictUnlocked)
@@ -178,5 +178,17 @@ public static class ChapterOneStoryPolicy
         bool dissBattleComplete)
     {
         return dreamComplete && !dissBattleComplete;
+    }
+
+    public static bool ShouldRepairDissFromOddOneSettlement(
+        int sourceSaveVersion, int oddOneLastResultRound,
+        bool dissBattleComplete)
+    {
+        // ODD ONE persistence arrived in v28. A positive result round is only
+        // written by battle settlement and remains in the raw save after the
+        // player dismisses the result card, so it is durable proof that a
+        // Diss match was completed through that entrance.
+        return sourceSaveVersion >= 28 && oddOneLastResultRound > 0 &&
+               !dissBattleComplete;
     }
 }

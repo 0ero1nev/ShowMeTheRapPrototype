@@ -50,6 +50,26 @@ public sealed class OddOneOpponentBindingTests
         Assert.IsTrue(Get<bool>("dissOpponentProfilePrepared"));
     }
 
+    [Test]
+    public void FirstCompletedOddOneBattleUnlocksHeartbreak()
+    {
+        Get<bool[]>("completedTasks")[2] = true;
+        Set("oddOneBattleActive", true);
+        Set("oddOneBetLocked", true);
+        Set("oddOneStake", 100);
+        Set("dissBattlePhase", 1);
+        Set("dissPlayerCrowd", 100);
+        Set("dissOpponentCrowd", 0);
+
+        Call("FinishDissBattle");
+
+        Assert.IsTrue(Get<bool>("dissStoryComplete"));
+        Assert.IsTrue(Get<bool>("listenerContactNew"));
+        Assert.IsFalse(Get<bool>("dissContactNew"));
+        Assert.AreEqual(3, Get<int>("briefIndex"));
+        Assert.AreEqual(0, Get<int>("heartbreakDialogueStep"));
+    }
+
     private void Set(string field, object value) => typeof(ShowMeTheRapDemo)
         .GetField(field, Private).SetValue(demo, value);
 

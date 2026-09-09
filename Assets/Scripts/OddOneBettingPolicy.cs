@@ -8,6 +8,7 @@ using System;
 public static class OddOneBettingPolicy
 {
     public const int RoundCount = 3;
+    public const int FinalRoundOpponentDamageFloor = 50;
 
     public enum Pick
     {
@@ -108,6 +109,25 @@ public static class OddOneBettingPolicy
         var opponentChance = 1m / config.opponentOdds;
         return Math.Max(1, Math.Min(99, (int)Math.Round(
             playerChance / (playerChance + opponentChance) * 100m)));
+    }
+
+    public static int OpponentDamage(int round, int baseDamage)
+    {
+        var config = GetRound(round);
+        var scaled = Math.Max(1, (int)Math.Ceiling(
+            Math.Max(0, baseDamage) * config.opponentDamageMultiplier));
+        // The HUD has ten health segments across 100 support points. The final
+        // battle must remove at least five full segments per counterattack.
+        return round == RoundCount
+            ? Math.Max(FinalRoundOpponentDamageFloor, scaled)
+            : scaled;
+    }
+
+    public static bool SeriesComplete(bool settlementShown,
+        bool lastBattleWon, int lastResultRound)
+    {
+        return settlementShown && lastBattleWon &&
+               lastResultRound >= RoundCount;
     }
 
     public static Settlement Settle(int round, Pick pick, bool battleWon,

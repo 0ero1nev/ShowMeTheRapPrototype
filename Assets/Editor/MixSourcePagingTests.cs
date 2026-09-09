@@ -12,6 +12,23 @@ public sealed class MixSourcePagingTests
         (T)typeof(ShowMeTheRapDemo).GetMethod(name,
             BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, args);
 
+    [Test]
+    public void MixingDesktopUpperAndLowerColumnsShareTheSameWidths()
+    {
+        var upperLeft = Call<Rect>("MixDesktopFilesPanelRect");
+        var upperRight = Call<Rect>("MixDesktopSlotsPanelRect");
+        var lowerLeft = Call<Rect>("MixDesktopControlPanelRect");
+        var lowerRight = Call<Rect>("MixDesktopPreviewPanelRect");
+
+        Assert.AreEqual(upperLeft.x, lowerLeft.x);
+        Assert.AreEqual(upperLeft.width, lowerLeft.width);
+        Assert.AreEqual(upperRight.x, lowerRight.x);
+        Assert.AreEqual(upperRight.width, lowerRight.width);
+        Assert.AreEqual(upperRight.x - upperLeft.xMax,
+            lowerRight.x - lowerLeft.xMax);
+        Assert.AreEqual(upperRight.xMax, lowerRight.xMax);
+    }
+
     [TestCase(true, "CANCEL")]
     [TestCase(true, "取消")]
     [TestCase(false, "CONFIRM NAME")]
@@ -197,7 +214,7 @@ public sealed class MixSourcePagingTests
     [Test]
     public void DesktopFilesAndSlotsHaveSeparateUnclippedHitTargets()
     {
-        var files = Call<Rect>("MixDesktopRect", 236f, 170f, 760f, 392f);
+        var files = Call<Rect>("MixDesktopFilesPanelRect");
         var slots = Call<Rect>("MixDesktopSlotsPanelRect");
         var paging = Call<Rect>("MixDesktopRect", 253f, 515f, 724f, 35f);
         var hits = new List<Rect>();
@@ -248,7 +265,7 @@ public sealed class MixSourcePagingTests
         var controlPanel = Call<Rect>("MixDesktopControlPanelRect");
         var mixButton = Call<Rect>("MixDesktopStartMixingButtonRect");
         var controls = new List<Rect>();
-        for (var index = 0; index < 3; index++)
+        for (var index = 0; index < 4; index++)
         {
             var control = Call<Rect>("MixDesktopVoiceControlRect", index);
             Assert.IsTrue(panel.Contains(control.min) && panel.Contains(control.max));

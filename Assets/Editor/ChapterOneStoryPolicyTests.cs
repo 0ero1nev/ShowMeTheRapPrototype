@@ -97,22 +97,24 @@ public sealed class ChapterOneStoryPolicyTests
     }
 
     [Test]
-    public void FirstDemoStopsAtFeyaAndNeverUnlocksChapterTwo()
+    public void FeyaCompletionContinuesIntoTheInternetChapter()
     {
         Assert.That(ChapterOneStoryPolicy.FirstDemoEndsAfterChapterOne,
-            Is.True);
+            Is.False);
         Assert.That(ChapterOneStoryPolicy
-            .ShouldShowChapterOneCompletionSurvey(true), Is.True);
+            .ShouldShowChapterOneCompletionSurvey(true), Is.False);
         Assert.That(ChapterOneStoryPolicy
             .ShouldShowChapterOneCompletionSurvey(false), Is.False);
         Assert.That(ChapterOneStoryPolicy
-            .ShouldStartInternetEpilogue(true, false), Is.False);
+            .ShouldStartInternetEpilogue(true, false), Is.True);
         Assert.That(ChapterOneStoryPolicy
-            .CanAccessInternetChapter(true, false), Is.False,
-            "An old unlocked save must not expose chapter two.");
+            .ShouldStartInternetEpilogue(true, true), Is.False);
         Assert.That(ChapterOneStoryPolicy
-            .CanAccessInternetChapter(false, true), Is.False,
-            "Editor debug access must respect the first-demo boundary.");
+            .CanAccessInternetChapter(true, false), Is.True,
+            "A story unlock must expose the Internet district.");
+        Assert.That(ChapterOneStoryPolicy
+            .CanAccessInternetChapter(false, true), Is.True,
+            "Editor debug access may expose chapter-two content.");
     }
 
     [Test]
@@ -124,6 +126,26 @@ public sealed class ChapterOneStoryPolicyTests
             Is.False);
         Assert.That(ChapterOneStoryPolicy.ShouldHoldDreamUntilDiss(false, false),
             Is.False);
+    }
+
+    [Test]
+    public void SettledOddOneBattleRepairsMissingDissCheckpoint()
+    {
+        Assert.That(
+            ChapterOneStoryPolicy.ShouldRepairDissFromOddOneSettlement(
+                36, 1, false), Is.True);
+        Assert.That(
+            ChapterOneStoryPolicy.ShouldRepairDissFromOddOneSettlement(
+                36, 0, false), Is.False,
+            "Opening ODD ONE without completing a battle is not evidence.");
+        Assert.That(
+            ChapterOneStoryPolicy.ShouldRepairDissFromOddOneSettlement(
+                27, 1, false), Is.False,
+            "Saves before ODD ONE persistence cannot provide this evidence.");
+        Assert.That(
+            ChapterOneStoryPolicy.ShouldRepairDissFromOddOneSettlement(
+                36, 1, true), Is.False,
+            "An intact checkpoint must not replay the Heartbreak dispatch.");
     }
 
     [Test]

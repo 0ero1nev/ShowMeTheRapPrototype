@@ -807,11 +807,20 @@ public static class DissWeaknessAnalyzer
         return false;
     }
 
+    public static bool ContainsLexicalContent(string source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return false;
+        var text = source.Normalize(NormalizationForm.FormKC);
+        for (var index = 0; index < text.Length; index++)
+            if (char.IsLetter(text[index])) return true;
+        return false;
+    }
+
     private static bool IsCompleteSentenceLine(string source)
     {
         if (string.IsNullOrWhiteSpace(source)) return false;
         var text = source.Trim().Normalize(NormalizationForm.FormKC);
-        var contentCharacters = 0;
+        var lexicalCharacters = 0;
         var cjkCharacters = 0;
         var englishWords = new List<string>();
         var currentWord = new StringBuilder();
@@ -819,10 +828,13 @@ public static class DissWeaknessAnalyzer
         for (var index = 0; index < text.Length; index++)
         {
             var character = text[index];
-            if (char.IsLetterOrDigit(character)) contentCharacters++;
+            // Numbers may be useful inside a real bar, but they are not words
+            // and must not make an otherwise empty submission look complete.
+            if (char.IsLetter(character)) lexicalCharacters++;
             if (IsCjkCharacter(character)) cjkCharacters++;
 
-            if (IsAsciiLetterOrDigit(character) || character == '\'')
+            if ((character <= 127 && char.IsLetter(character)) ||
+                (character == '\'' && currentWord.Length > 0))
             {
                 currentWord.Append(char.ToLowerInvariant(character));
             }
@@ -836,7 +848,7 @@ public static class DissWeaknessAnalyzer
 
         if (cjkCharacters > 0)
         {
-            if (contentCharacters < 5) return false;
+            if (lexicalCharacters < 5) return false;
             if (LooksLikeKeywordList(text)) return false;
             for (var index = 0; index < CjkSentenceCues.Length; index++)
                 if (text.IndexOf(CjkSentenceCues[index],

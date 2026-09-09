@@ -103,7 +103,7 @@ public sealed class MusicFileData
         new List<SfxPlacementData>();
     public float mixQuality;
     public MixArchetype mixArchetype;
-    // The three player-facing Voice FX macros and their resolved legacy DSP
+    // The four player-facing Voice FX macros and their resolved legacy DSP
     // snapshot. Null means the file predates the macro UI or used no Voice FX.
     public VoiceFxRenderSettings voiceFx;
     // Publication belongs to this rendered master ID, not its name or parents.
