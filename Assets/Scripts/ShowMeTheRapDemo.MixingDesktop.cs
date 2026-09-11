@@ -47,7 +47,14 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Rect MixDesktopSlotNameRect(int index)
     {
-        return MixDesktopRect(1088f, 229f + index * 61f, 410f, 24f);
+        // Stop before the remove control. Long user-authored names are then
+        // shortened inside a guaranteed clear lane instead of being painted
+        // underneath the button.
+        var remove = MixDesktopSlotRemoveRect(index);
+        var name = MixDesktopRect(1088f, 229f + index * 61f, 1f, 24f);
+        name.width = Mathf.Max(0f, remove.x - name.x - MixDesktopRect(
+            0f, 0f, 16f, 0f).width);
+        return name;
     }
 
     private static Rect MixDesktopSlotDescriptorRect(int index,
@@ -1068,11 +1075,15 @@ public sealed partial class ShowMeTheRapDemo
             var name = MixDesktopRect(1054, 630, 480, 29);
             MixDesktopLabel(name, MixDesktopShortName(mixAlchemyResult.displayName,
                 name.width, mixDesktopWhiteStyle), mixDesktopWhiteStyle, mixAlchemyResult.displayName);
-            MixDesktopLabel(MixDesktopRect(1054, 660, 480, 21),
-                FindMusicFile(mixAlchemyResult.id) != null
+            var resultStatus = mixAlchemyResult.psychedelicFxLevel > 0
+                ? SettingsText(
+                    $"药效已写入 · 人声 / BEAT · {mixAlchemyResult.psychedelicFxEvents.Count} 个变异点",
+                    $"PILL FX PRINTED · VOCAL / BEAT · {mixAlchemyResult.psychedelicFxEvents.Count} EVENTS")
+                : FindMusicFile(mixAlchemyResult.id) != null
                     ? SettingsText("已保存至成品文件夹", "SAVED TO SONGS")
-                    : SettingsText("已生成 · 命名后保存至成品", "NEW MIX · SAVED AFTER NAMING"),
-                mixDesktopWhiteStyle);
+                    : SettingsText("已生成 · 命名后保存至成品", "NEW MIX · SAVED AFTER NAMING");
+            MixDesktopLabel(MixDesktopRect(1054, 660, 480, 21),
+                resultStatus, mixDesktopWhiteStyle);
             if (MixDesktopButton(MixDesktopRect(995, 694, 540, 37),
                     MixDesktopFilePlaying(mixAlchemyResult) ? SettingsText("■ 停止", "■ STOP") :
                     SettingsText("▶ 试听新作品", "▶ PLAY MIX"), canInteract, acid))

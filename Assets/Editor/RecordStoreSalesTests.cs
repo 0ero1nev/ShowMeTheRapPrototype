@@ -369,6 +369,54 @@ public sealed class RecordStoreSalesTests
     }
 
     [Test]
+    public void VideoShowcaseStaggersCustomersAndCapsTheShopAtThree()
+    {
+        var placementType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "RecordStorePlacementSaveData", BindingFlags.NonPublic);
+        Set("recordStorePlacement", Activator.CreateInstance(placementType));
+
+        Call("ResetRecordStoreCustomers");
+
+        Assert.AreEqual(0, Get<IList>("recordStoreCustomers").Count);
+        Assert.IsTrue(Call<bool>("TrySpawnRecordStoreCustomer", 1f));
+        Assert.AreEqual(1, Get<IList>("recordStoreCustomers").Count);
+        Assert.AreEqual(3, Call<int>("RecordStoreCustomerCapacity"));
+    }
+
+    [Test]
+    public void VideoShowcaseAllowsOnlyOneCustomerToEnterAtATime()
+    {
+        var placementType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "RecordStorePlacementSaveData", BindingFlags.NonPublic);
+        Set("recordStorePlacement", Activator.CreateInstance(placementType));
+
+        Assert.IsFalse(Call<bool>("RecordStoreCustomerIsEntering"));
+        Assert.IsTrue(Call<bool>("TrySpawnRecordStoreCustomer", 1f));
+        Assert.IsTrue(Call<bool>("RecordStoreCustomerIsEntering"));
+    }
+
+    [Test]
+    public void ShowcaseCustomerSaleDoesNotMutateAlbumLedger()
+    {
+        var album = Album(20, 0, 0, 0, 0);
+        SetLedger(album);
+        var customerType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "RecordStoreCustomer", BindingFlags.NonPublic);
+        var customer = Activator.CreateInstance(customerType);
+        Field(customer, "albumIndex").SetValue(customer, 0);
+        Field(customer, "willBuy").SetValue(customer, true);
+        Field(customer, "showcaseOnly").SetValue(customer, true);
+        Field(customer, "position").SetValue(customer,
+            new Vector2(841f, 508f));
+
+        Call("CommitRecordStoreCustomerSale", customer, 1f);
+
+        Assert.AreEqual(0, Field(album, "sold").GetValue(album));
+        Assert.AreEqual(0, Field(album, "weeklyIncome").GetValue(album));
+        Assert.AreEqual(1, Get<IList>("recordStoreSalePopups").Count);
+    }
+
+    [Test]
     public void CustomerWaypointsCanBePositionedIndependently()
     {
         var placementType = typeof(ShowMeTheRapDemo).GetNestedType(

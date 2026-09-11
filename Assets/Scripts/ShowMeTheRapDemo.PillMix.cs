@@ -7,6 +7,13 @@ public sealed partial class ShowMeTheRapDemo
     [SerializeField, HideInInspector] private int pillMixesRemaining;
     [SerializeField] private bool pillEffectActive;
     private long pillEffectActivatedUtcTicks;
+    [SerializeField] private DrugInventory drugInventory = new DrugInventory();
+    private readonly PlayerAlteredState playerAlteredState =
+        new PlayerAlteredState();
+    private int selectedPillUseCount = 1;
+    private bool pillBlackoutActive;
+    private float pillBlackoutStartedAt;
+    private bool pillBlackoutCanContinue;
     private readonly GlobalPillFXController pillVisualFX =
         new GlobalPillFXController();
     private readonly PillAudioFXController pillAudioFX =
@@ -60,7 +67,7 @@ public sealed partial class ShowMeTheRapDemo
         {
             GUI.color = acid;
             GUI.Label(status, Loc("phone.contact.new_message"), timeStyle);
-            DrawPhoneUnreadDot(status);
+            DrawPhoneUnreadAlert(status);
         }
         else GUI.Label(status, "03:33", timeStyle);
         GUI.color = Color.white;
@@ -105,13 +112,7 @@ public sealed partial class ShowMeTheRapDemo
             PillSellerContactIndex);
         if (pillSellerDialogueStep >= 2)
         {
-            GUI.color = pillEffectActive ? acid : beatLavender;
-            GUI.Label(new Rect(contentX, phone.y + 505f, contentWidth, 48f),
-                pillEffectActive
-                    ? SettingsText("药效已生效 · 完成下一次混音后结束",
-                        "EFFECT ACTIVE · ENDS AFTER THE NEXT MIX")
-                    : SettingsText("交易完成", "TRANSACTION COMPLETE"), phoneNavStyle);
-            GUI.color = Color.white;
+            DrawPillInventoryControls(phone, contentX, contentWidth);
             return;
         }
         if (pillSellerPaymentRejected)
@@ -147,33 +148,166 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
+    private void DrawPillInventoryControls(Rect phone, float contentX,
+        float contentWidth)
+    {
+        if (drugInventory == null) drugInventory = new DrugInventory();
+        var panel = new Rect(contentX, phone.y + 475f, contentWidth, 142f);
+        DrawPhoneInsetPanel(panel, new Color(.055f, .027f, .074f), false,
+            false);
+        GUI.color = pillEffectActive ? acid : beatLavender;
+        GUI.Label(new Rect(panel.x + 12f, panel.y + 7f,
+                panel.width - 24f, 23f),
+            pillEffectActive
+                ? SettingsText($"持有 ×{drugInventory.ownedCount} · 药效中",
+                    $"OWNED ×{drugInventory.ownedCount} · EFFECT ACTIVE")
+                : SettingsText($"持有 ×{drugInventory.ownedCount}",
+                    $"OWNED ×{drugInventory.ownedCount}"), phoneNavStyle);
+        GUI.color = Color.white;
+
+        if (DrawPhoneActionButton(new Rect(panel.x + 12f, panel.y + 34f,
+                (panel.width - 30f) * .5f, 34f),
+                SettingsText("购买 1 粒 · ¥500", "BUY 1 · ¥500")))
+            TryPurchasePills(1);
+        if (DrawPhoneActionButton(new Rect(panel.center.x + 3f,
+                panel.y + 34f, (panel.width - 30f) * .5f, 34f),
+                SettingsText("购买 5 粒 · ¥2500", "BUY 5 · ¥2500")))
+            TryPurchasePills(5);
+
+        var useLabelWidth = PillInventoryUseLabelWidth(panel);
+        var useLabel = new Rect(panel.x + 12f, panel.y + 78f,
+            useLabelWidth, 26f);
+        GUI.Label(useLabel,
+            SettingsText("这次吃多少？", "HOW MANY THIS TIME?"),
+            phoneNavStyle);
+        var minus = new Rect(useLabel.xMax + 6f, panel.y + 76f, 32f, 31f);
+        var amount = new Rect(minus.xMax + 4f, panel.y + 76f, 28f, 31f);
+        var plus = new Rect(amount.xMax + 4f, panel.y + 76f, 32f, 31f);
+        if (DrawPhoneActionButton(minus, "−"))
+            selectedPillUseCount = Mathf.Max(1, selectedPillUseCount - 1);
+        GUI.Label(amount, selectedPillUseCount.ToString(), phoneNavStyle);
+        if (DrawPhoneActionButton(plus, "+"))
+            selectedPillUseCount = Mathf.Min(
+                Mathf.Max(1, drugInventory.ownedCount),
+                selectedPillUseCount + 1);
+
+        var wasEnabled = GUI.enabled;
+        GUI.enabled = wasEnabled && !pillEffectActive &&
+                      drugInventory.ownedCount > 0;
+        if (DrawPhoneActionButton(PillInventoryTakeButtonRect(panel),
+                PillInventoryTakeButtonLabel()))
+            UsePills(selectedPillUseCount);
+        GUI.enabled = wasEnabled;
+
+        if (pillSellerPaymentRejected)
+        {
+            GUI.color = warning;
+            GUI.Label(new Rect(panel.x + 12f, panel.y + 112f,
+                    panel.width - 24f, 22f),
+                SettingsText("现金不足。", "NOT ENOUGH CASH."),
+                phoneNavStyle);
+            GUI.color = Color.white;
+        }
+    }
+
+    private static float PillInventoryUseLabelWidth(Rect panel)
+    {
+        return Mathf.Clamp((panel.width - 24f) * .38f, 88f, 116f);
+    }
+
+    private static Rect PillInventoryTakeButtonRect(Rect panel)
+    {
+        var x = panel.x + 12f + PillInventoryUseLabelWidth(panel) +
+                6f + 32f + 4f + 28f + 4f + 32f + 8f;
+        return new Rect(x, panel.y + 76f,
+            Mathf.Max(0f, panel.xMax - 12f - x), 34f);
+    }
+
+    private string PillInventoryTakeButtonLabel()
+    {
+        return SettingsText("服用", "TAKE");
+    }
+
     private List<DjMikeChatLine> BuildPillSellerConversation()
     {
         var lines = new List<DjMikeChatLine>();
         AddPillLine(lines, false, DisplayPlayerId());
-        AddPillLine(lines, true, "？");
-        AddPillLine(lines, false, "听说你写歌的");
-        AddPillLine(lines, false, "我这有个好东西");
+        AddPillLine(lines, true, SettingsText("？", "?"));
+        AddPillLine(lines, false, SettingsText("听说你写歌的",
+            "HEARD YOU MAKE MUSIC"));
+        AddPillLine(lines, false, SettingsText("我这有个好东西",
+            "I'VE GOT SOMETHING GOOD"));
         if (pillSellerDialogueStep <= 0) return lines;
-        AddPillLine(lines, true, PillSellerOptions(0)[pillSellerDialogueChoices[0]].text);
-        var first = pillSellerDialogueChoices[0];
-        if (first == 0) { AddPillLine(lines, false, "不重要"); AddPillLine(lines, false, "重要的是东西"); }
-        else if (first == 1) { AddPillLine(lines, false, "好东西"); AddPillLine(lines, true, "……"); AddPillLine(lines, false, "真是好东西"); }
-        else { AddPillLine(lines, false, "我还知道你写歌"); AddPillLine(lines, true, "所以？"); AddPillLine(lines, false, "所以才找你"); }
-        AddPillLine(lines, false, "💊"); AddPillLine(lines, true, "这什么");
-        AddPillLine(lines, false, "灵感"); AddPillLine(lines, true, "？");
-        AddPillLine(lines, false, "吃了以后写歌特别牛");
+        var first = PillSellerChoice(0);
+        AddPillLine(lines, true, PillSellerOptions(0)[first].text);
+        if (first == 0)
+        {
+            AddPillLine(lines, false, SettingsText("不重要",
+                "DOESN'T MATTER"));
+            AddPillLine(lines, false, SettingsText("重要的是东西",
+                "THE STUFF IS WHAT MATTERS"));
+        }
+        else if (first == 1)
+        {
+            AddPillLine(lines, false, SettingsText("好东西", "GOOD STUFF"));
+            AddPillLine(lines, true, SettingsText("……", "..."));
+            AddPillLine(lines, false, SettingsText("真是好东西",
+                "REALLY GOOD STUFF"));
+        }
+        else
+        {
+            AddPillLine(lines, false, SettingsText("我还知道你写歌",
+                "I ALSO KNOW YOU MAKE MUSIC"));
+            AddPillLine(lines, true, SettingsText("所以？", "SO?"));
+            AddPillLine(lines, false, SettingsText("所以才找你",
+                "THAT'S WHY I REACHED OUT"));
+        }
+        AddPillLine(lines, false, "💊");
+        AddPillLine(lines, true, SettingsText("这什么", "WHAT'S THIS?"));
+        AddPillLine(lines, false, SettingsText("灵感", "INSPIRATION"));
+        AddPillLine(lines, true, SettingsText("？", "?"));
+        AddPillLine(lines, false, SettingsText("吃了以后写歌特别牛",
+            "TAKE IT AND YOU'LL MAKE CRAZY GOOD MUSIC"));
         if (pillSellerDialogueStep <= 1) return lines;
-        AddPillLine(lines, true, PillSellerOptions(1)[pillSellerDialogueChoices[1]].text);
-        var second = pillSellerDialogueChoices[1];
-        if (second == 0) { AddPillLine(lines, false, "真的"); AddPillLine(lines, false, "牛到你自己都听不懂"); }
-        else if (second == 1) { AddPillLine(lines, false, "都说了"); AddPillLine(lines, false, "灵感"); }
-        else { AddPillLine(lines, false, "你问题好多"); AddPillLine(lines, false, "写歌的时候也这样？"); }
-        AddPillLine(lines, false, "一颗 500"); AddPillLine(lines, true, "行");
-        AddPillLine(lines, false, "写歌的时候吃"); AddPillLine(lines, true, "什么感觉？");
-        AddPillLine(lines, false, "你会听见很多以前听不见的东西");
-        AddPillLine(lines, true, "比如？"); AddPillLine(lines, false, "吃了你就知道了");
+        var second = PillSellerChoice(1);
+        AddPillLine(lines, true, PillSellerOptions(1)[second].text);
+        if (second == 0)
+        {
+            AddPillLine(lines, false, SettingsText("真的", "SERIOUSLY"));
+            AddPillLine(lines, false, SettingsText("牛到你自己都听不懂",
+                "SO GOOD EVEN YOU WON'T UNDERSTAND IT"));
+        }
+        else if (second == 1)
+        {
+            AddPillLine(lines, false, SettingsText("都说了", "TOLD YOU"));
+            AddPillLine(lines, false, SettingsText("灵感", "INSPIRATION"));
+        }
+        else
+        {
+            AddPillLine(lines, false, SettingsText("你问题好多",
+                "YOU ASK A LOT OF QUESTIONS"));
+            AddPillLine(lines, false, SettingsText("写歌的时候也这样？",
+                "YOU LIKE THIS WHEN YOU WRITE TOO?"));
+        }
+        AddPillLine(lines, false, SettingsText("一颗 500", "500 EACH"));
+        AddPillLine(lines, true, SettingsText("行", "ALRIGHT"));
+        AddPillLine(lines, false, SettingsText("写歌的时候吃",
+            "TAKE IT WHEN YOU MAKE MUSIC"));
+        AddPillLine(lines, true, SettingsText("什么感觉？",
+            "WHAT DOES IT FEEL LIKE?"));
+        AddPillLine(lines, false, SettingsText(
+            "你会听见很多以前听不见的东西",
+            "YOU'LL HEAR THINGS YOU COULDN'T HEAR BEFORE"));
+        AddPillLine(lines, true, SettingsText("比如？", "LIKE WHAT?"));
+        AddPillLine(lines, false, SettingsText("吃了你就知道了",
+            "YOU'LL KNOW WHEN YOU TAKE IT"));
         return lines;
+    }
+
+    private int PillSellerChoice(int step)
+    {
+        if (step < 0 || step >= pillSellerDialogueChoices.Length) return 0;
+        return Mathf.Clamp(pillSellerDialogueChoices[step], 0, 2);
     }
 
     private static void AddPillLine(List<DjMikeChatLine> lines, bool mine, string text)
@@ -184,13 +318,16 @@ public sealed partial class ShowMeTheRapDemo
     private DjMikeReplyOption[] PillSellerOptions(int step)
     {
         if (step == 0) return new[] {
-            new DjMikeReplyOption { text = "你谁？" },
-            new DjMikeReplyOption { text = "什么东西？" },
-            new DjMikeReplyOption { text = "你怎么知道我名字？" } };
+            new DjMikeReplyOption { text = SettingsText("你谁？", "WHO ARE YOU?") },
+            new DjMikeReplyOption { text = SettingsText("什么东西？", "WHAT IS IT?") },
+            new DjMikeReplyOption { text = SettingsText("你怎么知道我名字？",
+                "HOW DO YOU KNOW MY NAME?") } };
         return new[] {
-            new DjMikeReplyOption { text = "真的假的" },
-            new DjMikeReplyOption { text = "这到底什么东西" },
-            new DjMikeReplyOption { text = "不会吃死人吧" } };
+            new DjMikeReplyOption { text = SettingsText("真的假的", "SERIOUSLY?") },
+            new DjMikeReplyOption { text = SettingsText("这到底什么东西",
+                "WHAT IS THIS STUFF, EXACTLY?") },
+            new DjMikeReplyOption { text = SettingsText("不会吃死人吧",
+                "THIS WON'T KILL ME, RIGHT?") } };
     }
 
     private void SelectPillSellerReply(int choice)
@@ -201,28 +338,64 @@ public sealed partial class ShowMeTheRapDemo
         pillSellerDialogueStep++;
         phoneScroll = new Vector2(0f, 99999f);
         if (pillSellerDialogueStep == 2)
-        {
-            if (cash >= 500)
-            {
-                cash -= 500;
-                ActivatePillEffectSession();
-            }
-            else
-            {
-                pillSellerDialogueStep = 1;
-                pillSellerDialogueChoices[1] = -1;
-                pillSellerPaymentRejected = true;
-                status = SettingsText("现金不足 · 需要 ¥500", "NOT ENOUGH CASH · ¥500 REQUIRED");
-            }
-        }
+            status = SettingsText("联系人已解锁 · 可以单独购买和服用",
+                "CONTACT UNLOCKED · BUY AND TAKE SEPARATELY");
         SaveCareerProgressImmediately();
     }
 
     public void ActivatePillEffectSession()
     {
+        ActivateAlteredState(1);
+    }
+
+    private bool TryPurchasePills(int count)
+    {
+        count = Mathf.Clamp(count, 1, 99);
+        var cost = count * 500;
+        if (cash < cost)
+        {
+            pillSellerPaymentRejected = true;
+            status = SettingsText($"现金不足 · 需要 ¥{cost}",
+                $"NOT ENOUGH CASH · ¥{cost} REQUIRED");
+            return false;
+        }
+        if (drugInventory == null) drugInventory = new DrugInventory();
+        cash -= cost;
+        drugInventory.ownedCount += count;
+        pillSellerPaymentRejected = false;
+        selectedPillUseCount = Mathf.Clamp(selectedPillUseCount, 1,
+            Mathf.Max(1, drugInventory.ownedCount));
+        status = SettingsText($"已购买 {count} 粒 · 持有 {drugInventory.ownedCount}",
+            $"BOUGHT {count} · OWNED {drugInventory.ownedCount}");
+        SaveCareerProgressImmediately();
+        return true;
+    }
+
+    private bool UsePills(int count)
+    {
+        if (pillEffectActive || pillBlackoutActive || drugInventory == null)
+            return false;
+        count = Mathf.Clamp(count, 1, drugInventory.ownedCount);
+        if (drugInventory.ownedCount < count || count <= 0) return false;
+        drugInventory.ownedCount -= count;
+        selectedPillUseCount = Mathf.Clamp(selectedPillUseCount, 1,
+            Mathf.Max(1, drugInventory.ownedCount));
+        if (count >= 5)
+            BeginPillBlackout();
+        else
+            ActivateAlteredState(count);
+        SaveCareerProgressImmediately();
+        return true;
+    }
+
+    private void ActivateAlteredState(int dose)
+    {
+        playerAlteredState.Activate(Mathf.Clamp(dose, 1, 4),
+            economyGameClock.CurrentGameDay);
         pillEffectActive = true;
         pillEffectActivatedUtcTicks = DateTime.UtcNow.Ticks;
         pillMixesRemaining = 0;
+        ResetRecordStoreAlteredDialogueSession();
         pillAudioFX.BeginSession();
         SaveCareerProgressImmediately();
     }
@@ -231,20 +404,194 @@ public sealed partial class ShowMeTheRapDemo
 
     private int CurrentPillFxLevel()
     {
-        if (!pillEffectActive) return 0;
-        var elapsed = PillEffectElapsedSeconds();
-        if (mixAlchemyRendering && elapsed >= 12f) return 3;
-        return elapsed >= 38f ? 3 : elapsed >= 14f ? 2 : 1;
+        return playerAlteredState.CurrentLevel;
     }
 
     private void CompletePillEffectSession()
     {
-        if (!pillEffectActive) return;
+        if (!pillEffectActive && !playerAlteredState.IsActive) return;
+        playerAlteredState.Clear(economyGameClock.CurrentGameDay);
         pillEffectActive = false;
         pillMixesRemaining = 0;
+        CancelRecordStoreAlteredDialogue();
         pillVisualFX.BeginRecovery(.8f);
         pillAudioFX.BeginRecovery(.8f);
         SaveCareerProgressImmediately();
+    }
+
+    private void CompletePillEffectAfterSuccessfulMix(int capturedDoseLevel)
+    {
+        if (capturedDoseLevel <= 0 || !playerAlteredState.IsActive) return;
+        CompletePillEffectSession();
+    }
+
+    private void UpdateAlteredStateLifecycle()
+    {
+        if (pillBlackoutActive)
+        {
+            var elapsed = Time.unscaledTime - pillBlackoutStartedAt;
+            pillBlackoutCanContinue = elapsed >= 2.15f;
+            var fade = Mathf.Clamp01(elapsed / 1.05f);
+            AudioListener.volume = masterVolume * (1f - fade);
+            pillAudioFX.UpdateEffect(true, 1f);
+            return;
+        }
+        if (!playerAlteredState.IsActive)
+        {
+            pillEffectActive = false;
+            return;
+        }
+        pillEffectActive = true;
+        if (!playerAlteredState.Advance(economyGameClock.CurrentGameDay)) return;
+        pillEffectActive = false;
+        CancelRecordStoreAlteredDialogue();
+        pillVisualFX.BeginRecovery(.8f);
+        pillAudioFX.BeginRecovery(.8f);
+        SaveCareerProgressImmediately();
+    }
+
+    private void BeginPillBlackout()
+    {
+        playerAlteredState.Clear(economyGameClock.CurrentGameDay);
+        pillEffectActive = false;
+        CancelRecordStoreAlteredDialogue();
+        pillBlackoutActive = true;
+        pillBlackoutCanContinue = false;
+        pillBlackoutStartedAt = Time.unscaledTime;
+        phoneOpen = false;
+        recordStoreOpen = false;
+        storeOpen = false;
+        pillVisualFX.ForceLevel(4);
+        pillAudioFX.BeginSession();
+        pillAudioFX.Trigger(PillAudioEvent.FilterSweep);
+    }
+
+    private void FinishPillBlackout()
+    {
+        if (!pillBlackoutActive || !pillBlackoutCanContinue) return;
+        pillBlackoutActive = false;
+        pillBlackoutCanContinue = false;
+        economyGameClock.Restore(economyGameClock.CurrentGameDay + 1f);
+        AudioListener.volume = masterVolume;
+        pillVisualFX.BeginRecovery(.8f);
+        pillAudioFX.BeginRecovery(.8f);
+        status = SettingsText("醒过来了。", "YOU CAME TO.");
+        SaveCareerProgressImmediately();
+    }
+
+    private void DrawPillBlackout(float width, float height)
+    {
+        if (!pillBlackoutActive) return;
+        var elapsed = Time.unscaledTime - pillBlackoutStartedAt;
+        var blackAlpha = Mathf.SmoothStep(0f, 1f,
+            Mathf.Clamp01((elapsed - .22f) / .88f));
+        GUI.color = new Color(.18f, .02f, .24f,
+            (1f - blackAlpha) * .34f);
+        GUI.DrawTexture(new Rect(0f, 0f, width, height), whiteTexture);
+        GUI.color = new Color(0f, 0f, 0f, blackAlpha);
+        GUI.DrawTexture(new Rect(0f, 0f, width, height), whiteTexture);
+        GUI.color = Color.white;
+        if (elapsed < 1.30f) return;
+
+        var textStyle = new GUIStyle(titleStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 25,
+            wordWrap = true
+        };
+        textStyle.normal.textColor = Color.white;
+        GUI.Label(new Rect(width * .18f, height * .38f, width * .64f, 80f),
+            SettingsText("磕太多可不行。", "DON'T OVERDO IT."), textStyle);
+        if (!pillBlackoutCanContinue) return;
+        var button = new Rect(width * .5f - 110f, height * .62f, 220f, 44f);
+        if (UiButton(button, SettingsText("继续", "CONTINUE"), buttonStyle))
+            FinishPillBlackout();
+    }
+
+    private void BakeDrugSongFxForRelease(MusicFileData file)
+    {
+        if (!EnsureAlteredSongMetadata(file)) return;
+        var doseLevel = SongAlteredStateLevel(file);
+        if (doseLevel <= 0) return;
+        EnsureMusicFileClip(file);
+        if (file.clip == null) return;
+        if (file.drugFx == null)
+            file.drugFx = DrugSongPostProcessor.Plan(file.id,
+                file.clip.length, doseLevel);
+        RegisterAlteredSongEffect(file);
+        if (file.drugFx == null || file.drugFx.baked) return;
+        if (file.drugFx.fxType == DrugFxType.None)
+        {
+            file.drugFx.baked = true;
+            return;
+        }
+
+        // The initial clean master may still be finishing its asynchronous
+        // write. It must not race and overwrite the permanent post-process.
+        if (mixAlchemyResultWriteTask != null)
+        {
+            try { mixAlchemyResultWriteTask.Wait(); }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"Clean master write failed before Drug FX: {exception.Message}");
+            }
+            mixAlchemyResultWriteTask = null;
+        }
+        var cleanClip = file.clip;
+        var bakedClip = DrugSongPostProcessor.BakePlanned(cleanClip,
+            file.drugFx);
+        if (bakedClip == null || bakedClip == cleanClip) return;
+        file.clip = bakedClip;
+        RegisterAlteredSongEffect(file);
+        WriteMusicFileClip(file);
+        DestroyTransientAlchemyClip(cleanClip);
+    }
+
+    private static void RegisterAlteredSongEffect(MusicFileData file)
+    {
+        if (file?.alteredStateData == null || file.drugFx == null) return;
+        file.alteredStateData.fxSeed = file.drugFx.seed;
+        if (file.drugFx.fxType == DrugFxType.None) return;
+        if (file.alteredStateData.bakedEffects == null)
+            file.alteredStateData.bakedEffects = new List<DrugFxData>();
+        for (var index = 0;
+             index < file.alteredStateData.bakedEffects.Count; index++)
+        {
+            var existing = file.alteredStateData.bakedEffects[index];
+            if (existing == null || existing.seed != file.drugFx.seed ||
+                existing.fxType != file.drugFx.fxType) continue;
+            file.alteredStateData.bakedEffects[index] = file.drugFx;
+            return;
+        }
+        file.alteredStateData.bakedEffects.Add(file.drugFx);
+    }
+
+    private static int SongAlteredStateLevel(MusicFileData file)
+    {
+        if (file?.alteredStateData == null ||
+            !file.alteredStateData.createdUnderInfluence) return 0;
+        return Mathf.Clamp(file.alteredStateData.doseLevel, 0, 4);
+    }
+
+    private static bool EnsureAlteredSongMetadata(MusicFileData file)
+    {
+        if (file == null) return false;
+        if (file.alteredStateData != null)
+            return file.alteredStateData.createdUnderInfluence;
+
+        // Missing metadata is Normal unless an older version left explicit
+        // evidence that this was a drug-task master. This keeps arbitrary old
+        // songs out of the new comments/post-processing path while preserving
+        // already-created altered masters.
+        var legacyLevel = file.drugFx != null && file.drugFx.doseLevel > 0
+            ? file.drugFx.doseLevel
+            : file.psychedelicFxLevel > 0
+                ? file.psychedelicFxLevel
+                : file.drugTaskSong ? 1 : 0;
+        if (legacyLevel <= 0) return false;
+        file.alteredStateData = SongAlteredStateData.Create(
+            Mathf.Clamp(legacyLevel, 1, 4), file.drugFx);
+        return true;
     }
 
     private float PillEffectElapsedSeconds()
@@ -259,6 +606,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         AddPillTag(analysis.resultTags, "psychedelic");
         AddPillTag(analysis.resultTags, "glitch");
+        AddPillTag(analysis.resultTags, "psychedelic-vocal");
+        AddPillTag(analysis.resultTags, "psychedelic-beat");
         if (events.Exists(item => item.effect == "VOCAL CHOP" || item.effect == "STUTTER"))
             AddPillTag(analysis.resultTags, "broken_vocal");
         if (events.Exists(item => item.effect == "BITCRUSH")) AddPillTag(analysis.resultTags, "distorted");
@@ -278,17 +627,54 @@ public sealed partial class ShowMeTheRapDemo
     {
         pillVisualFX.Draw(whiteTexture, new Rect(0f, 0f, canvasWidth, canvasHeight),
             Event.current.mousePosition, stage == Stage.Mix);
+        DrawPillMixConsumptionNotice(canvasWidth);
+        DrawAlteredExclusiveSfxNotice(canvasWidth, canvasHeight);
+    }
+
+    private bool PillMixConsumptionNoticeVisible()
+    {
+        return playerAlteredState.IsActive && !pillBlackoutActive;
+    }
+
+    private void DrawPillMixConsumptionNotice(float canvasWidth)
+    {
+        if (!PillMixConsumptionNoticeVisible()) return;
+        const float noticeWidth = 520f;
+        const float noticeHeight = 42f;
+        var notice = new Rect((canvasWidth - noticeWidth) * .5f, 42f,
+            noticeWidth, noticeHeight);
+        GUI.color = new Color(.025f, .010f, .040f, .94f);
+        GUI.DrawTexture(notice, whiteTexture);
+        GUI.color = new Color(.86f, .62f, 1f, .96f);
+        DrawOutline(notice, 2f);
+        var style = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            wordWrap = false
+        };
+        style.normal.textColor = Color.white;
+        GUI.color = Color.white;
+        GUI.Label(notice,
+            SettingsText("完成一次混音后，药效将结束",
+                "THE EFFECT ENDS AFTER ONE COMPLETED MIX"), style);
+        GUI.color = Color.white;
     }
 
     private void UpdatePillVisualFxLifecycle()
     {
-        var elapsed = PillEffectElapsedSeconds();
-        var intensity = Mathf.Lerp(.35f, .70f, Mathf.Clamp01(elapsed / 48f));
+        if (pillBlackoutActive)
+        {
+            pillVisualFX.UpdateEffect(true, 1f);
+            return;
+        }
+        var intensity = playerAlteredState.VisualIntensity;
         if (stage == Stage.Mix)
         {
-            intensity += .20f;
+            intensity += CurrentPillFxLevel() * .025f;
             if (mixAlchemyRendering)
-                intensity += Mathf.Lerp(0f, .10f, Mathf.Clamp01(
+                intensity += Mathf.Lerp(0f, .06f, Mathf.Clamp01(
                     (Time.unscaledTime - mixAlchemyRenderStartedAt) /
                     MixAlchemyRenderDuration));
         }
@@ -304,15 +690,15 @@ public sealed partial class ShowMeTheRapDemo
 
     private void UpdatePillAudioFxLifecycle()
     {
-        var elapsed = PillEffectElapsedSeconds();
-        var intensity = Mathf.Lerp(.50f, .72f, Mathf.Clamp01(elapsed / 48f));
+        if (pillBlackoutActive) return;
+        var intensity = playerAlteredState.VisualIntensity;
         if (stage == Stage.Mix)
         {
-            intensity += .20f;
+            intensity += CurrentPillFxLevel() * .025f;
             if (mixAlchemyRendering ||
                 (beatSource != null && beatSource.isPlaying) ||
                 (vocalSource != null && vocalSource.isPlaying))
-                intensity += .10f;
+                intensity += .06f;
         }
         pillAudioFX.UpdateEffect(pillEffectActive, Mathf.Min(1f, intensity));
     }
@@ -333,7 +719,7 @@ public sealed partial class ShowMeTheRapDemo
 #if UNITY_EDITOR
     public void DebugForcePillVisualLevel(int level)
     {
-        pillDebugForcedLevel = Mathf.Clamp(level, -1, 3);
+        pillDebugForcedLevel = Mathf.Clamp(level, -1, 4);
         if (pillDebugForcedLevel < 0) UpdatePillVisualFxLifecycle();
         else pillVisualFX.ForceLevel(pillDebugForcedLevel);
     }
@@ -357,13 +743,12 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     public void DebugConfigurePillAudio(bool enabled, bool active,
-        float intensity, float playbackSpeed, float pitchDrift, float delayMix,
+        float intensity, float pitchDrift, float delayMix,
         float vocalSpaceMix, float stereoDrift, float filterAmount,
         float stutterFrequency, float bitcrushAmount)
     {
         pillAudioFX.ConfigureDebug(enabled, active, intensity,
             new PillAudioSettings {
-                playbackSpeed = Mathf.Clamp(playbackSpeed, .35f, 1f),
                 pitchDriftCents = Mathf.Clamp(pitchDrift, 0f, 90f),
                 delayMix = Mathf.Clamp01(delayMix),
                 vocalSpaceMix = Mathf.Clamp01(vocalSpaceMix),

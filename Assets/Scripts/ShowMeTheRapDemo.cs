@@ -133,6 +133,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly bool[,] pattern = new bool[5, 16];
     private readonly int[] melodyPitches = new int[16];
     private readonly int[] melodyLengths = new int[16];
+    // Style-generated notes keep their octave and dynamics internally while
+    // remaining editable on the same five visible pitch lanes.
+    private readonly int[] melodyOctaveOffsets = new int[16];
+    private readonly float[] melodyVelocities = new float[16];
     // A single timeline step can contain several pitch lanes. The legacy
     // one-dimensional arrays remain the primary voice used by the existing
     // synth, while this matrix preserves every placed note (including chords).
@@ -506,6 +510,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] completedTaskGrades = new string[10];
     private readonly string[] completedTaskBossComments = new string[10];
     private readonly string[] completedTaskAudienceComments = new string[10];
+    private readonly string[] completedTaskSongTitles = new string[10];
     private readonly AudioClip[] completedTaskBeatClips = new AudioClip[10];
     private readonly AudioClip[] completedTaskVocalClips = new AudioClip[10];
     private readonly float[] completedTaskVocalOffsets = new float[10];
@@ -1617,6 +1622,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private const int ProducerFeatArchiveAudioId = 99;
     private int producerFeatArchiveScore;
     private int producerFeatArchiveInternetTraffic;
+    private string producerFeatArchiveSongTitle = "";
     private float producerFeatArchiveVocalOffset;
     private AudioClip producerFeatArchiveBeatClip;
     private AudioClip producerFeatArchiveVocalClip;
@@ -1826,6 +1832,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         modularRoomController.Initialize();
         if (modularRoomController.StaticBackground != null)
             studioHomeRoomTexture = modularRoomController.StaticBackground;
+        if (modularRoomController.InternetStaticBackground != null)
+            internetStudioTexture =
+                modularRoomController.InternetStaticBackground;
 
         if (roomAnimationController == null)
             roomAnimationController = GetComponent<RoomAnimationController>();
@@ -1999,6 +2008,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         StopLivehousePerformance();
         StopSfxSamplerPreview();
+        ReleaseChordModePreviewClip();
         if (!suppressCareerSaveForTitleReload &&
             !CareerSaveSuppressedForHotReload())
             SaveCareerProgress();
@@ -2068,6 +2078,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (producerFeatArchiveVocalClip != null)
             Destroy(producerFeatArchiveVocalClip);
         DisposeViralSongCardTextures();
+        DisposeViralFeedbackAudio();
         DisposeAlbumCovers();
         StopMicrophoneInput();
     }
@@ -2076,10 +2087,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         UpdatePillAudioFxLifecycle();
         if (roomAnimationController != null)
+        {
+            // Both studio hubs share the cat's four-frame idle clock. The
+            // first-room lamp overlay is still drawn only by its own room
+            // branch, so keeping this clock alive cannot leak that lighting
+            // into the internet studio.
+            var activeStudioTextureReady = internetStudioActive
+                ? internetStudioTexture != null
+                : studioHomeRoomTexture != null;
             roomAnimationController.SetRoomVisible(
                 !showingPrologue && stage == Stage.Brief &&
-                !internetStudioActive && !livehouseActive && !recordStoreOpen &&
-                studioHomeRoomTexture != null);
+                !livehouseActive && !recordStoreOpen &&
+                activeStudioTextureReady);
+        }
         // New Game is requested from an IMGUI event. Defer scene loading until
         // Update so the current GUI pass can finish before its objects vanish.
         if (freshCareerReloadPending)
@@ -2088,6 +2108,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         UpdateEconomyGameClock();
+        UpdateAlteredStateLifecycle();
         UpdateRecordStoreWeeklySettlement();
 #if UNITY_EDITOR
         // Let F9 jump straight into the influencer live challenge from the
@@ -2560,6 +2581,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         EnsureBundledVisualResources();
         InitStyles();
         UpdatePillVisualFxLifecycle();
+        if (pillBlackoutActive)
+        {
+            DrawGlobalPillVisualFx(Screen.width, Screen.height);
+            DrawPillBlackout(Screen.width, Screen.height);
+            return;
+        }
         if (titleScreenOpen)
         {
             DrawTitleScreenRoot();
@@ -2848,7 +2875,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 !recordStoreOwnerEventActive &&
                 !feyaArrivalActive && !internetEpilogueActive &&
                 !internetStudioIntroActive)
+            {
                 DrawStore();
+                DrawRapArchiveLauncher();
+            }
             GUI.enabled = true;
         }
 

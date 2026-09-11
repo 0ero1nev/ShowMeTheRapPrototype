@@ -22,7 +22,8 @@ public static class AudioMixProcessor
         float? hyperPitchSemitones = null,
         float? hyperFormantSemitones = null,
         float? correctionMacro = null, float? textureMacro = null,
-        float? spaceMacro = null, float? voiceMacro = null)
+        float? spaceMacro = null, float? voiceMacro = null,
+        int psychedelicFxLevel = 0)
     {
         if (files == null || files.Count < 1 || analysis == null)
             return null;
@@ -130,6 +131,10 @@ public static class AudioMixProcessor
                 hyper.Reset();
                 hyper.ProcessAudio(sourceSamples[index]);
             }
+            if (psychedelicFxLevel > 0)
+                PsychedelicFxProcessor.ApplyStemBed(sourceSamples[index],
+                    clip.channels, clip.frequency, files[index].type,
+                    psychedelicFxLevel, variationSeed ^ index * 3571);
         }
 
         var random = new System.Random(variationSeed);

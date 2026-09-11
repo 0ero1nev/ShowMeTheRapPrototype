@@ -14,6 +14,7 @@ public sealed class RoomPlacementEditEntry
     public string assetId = "";
     public Vector2 position;
     public float scale = 1f;
+    public Vector2 size;
     public int sortingOrder;
     public bool hidden;
 }
@@ -25,6 +26,8 @@ public struct RoomPlacementEditItem
     public Rect visualRect;
     public Vector2 position;
     public float scale;
+    public Vector2 size;
+    public bool supportsSizeEditing;
     public int sortingOrder;
     public bool hidden;
 }

@@ -50,7 +50,7 @@ public sealed partial class ShowMeTheRapDemo
         GUI.enabled = controlsWereEnabled && !arrangementLocked;
         DrawBeatDrumRack(BeatPlateRect(14f, 294f, 999f, 456f));
         DrawBeatDrumCutIn();
-        DrawMelodyRoll(BeatPlateRect(1026f, 294f, 632f, 456f));
+        DrawMelodyModule(BeatPlateRect(1026f, 294f, 632f, 456f));
         DrawBeatMelodyCutIn();
         DrawBeatPerformanceKeyHints();
         GUI.enabled = controlsWereEnabled;
@@ -160,7 +160,16 @@ public sealed partial class ShowMeTheRapDemo
         {
             AcknowledgeBeatSoundGuide();
             CycleMelodyInstrument();
-            status = $"MELODY · {MelodyInstrumentPanelName()} · SOLO PREVIEW";
+            if (chordModeOpen && IsChordModeUnlocked())
+            {
+                status = SettingsText(
+                    $"和弦模式 · {melodyInstrumentNames[melodyInstrument]} · 点击播放试听",
+                    $"CHORD MODE · {MelodyInstrumentPanelName()} · PRESS PREVIEW");
+            }
+            else
+            {
+                status = $"MELODY · {MelodyInstrumentPanelName()} · SOLO PREVIEW";
+            }
         }
         DrawBeatLocalizedHardwareCaption(
             BeatPlateRect(1210f, 774f, 118f, 27f),

@@ -412,7 +412,7 @@ public sealed class ViralAudienceChatTests
         var node = Activator.CreateInstance(nodeType, true);
         nodeType.GetField("time").SetValue(node, 20f);
         Get<IList>("viralChallengeNodes").Add(node);
-        Set("viralSongTime", 14f);
+        Set("viralSongTime", 11f);
         Set("viralNextAutoPerformanceAt", float.PositiveInfinity);
 
         Invoke("UpdateViralMomentInteraction");
@@ -424,18 +424,52 @@ public sealed class ViralAudienceChatTests
         foreach (var message in messages)
             Assert.AreNotEqual(ViralChatMessageType.Ambient,
                 Message<ViralChatMessageType>(message, "chatType"));
-        Set("viralSongTime", 16f);
+        Set("viralSongTime", 13f);
         Invoke("UpdateViralMomentInteraction");
         Assert.AreEqual("CardSelect",
             Get<object>("viralMomentInteractionState").ToString());
+        foreach (var message in messages)
+            message.GetType().GetField("bornAt").SetValue(message,
+                Time.unscaledTime - 20f);
+        Set("viralChallengeOpen", true);
+        Invoke("UpdateViralChallenge");
+        Assert.AreEqual(3, messages.Count,
+            "Moment hints must remain visible for the full card choice.");
         var preferred = Get<int>("viralMomentPreferredCard");
+        Set("viralCardSelectionStartedAt", Time.unscaledTime - 3f);
         Invoke("SelectViralResponseCard", preferred);
         Assert.AreEqual("CardLocked",
             Get<object>("viralMomentInteractionState").ToString());
-        Set("viralSongTime", 18f);
+        Assert.AreEqual(-1f, Get<float>("viralCardSelectionStartedAt"));
+        Assert.GreaterOrEqual(Get<float>("viralCardSelectionPausedSeconds"),
+            2.9f);
+        Set("viralSongTime", 16f);
         Invoke("UpdateViralMomentInteraction");
         Assert.AreEqual("Timing",
             Get<object>("viralMomentInteractionState").ToString());
+    }
+
+    [Test]
+    public void CardSelectionTimesOutAfterTenSecondsAndKeepsMomentAhead()
+    {
+        var nodeType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "ViralChallengeNode", BindingFlags.NonPublic);
+        var node = Activator.CreateInstance(nodeType, true);
+        nodeType.GetField("time").SetValue(node, 20f);
+        Set("viralActiveMomentNode", node);
+        Set("viralSongTime", 13f);
+        Set("viralCardSelectionStartedAt", Time.unscaledTime - 10.1f);
+        var stateType = typeof(ShowMeTheRapDemo).GetNestedType(
+            "ViralMomentInteractionState", BindingFlags.NonPublic);
+        Set("viralMomentInteractionState", Enum.Parse(stateType,
+            "CardSelect"));
+
+        Invoke("UpdateViralMomentInteraction");
+
+        Assert.AreEqual("CardLocked",
+            Get<object>("viralMomentInteractionState").ToString());
+        Assert.GreaterOrEqual(Get<int>("viralMomentSelectedCard"), 0);
+        Assert.AreEqual(13f, Get<float>("viralSongTime"));
     }
 
     private static void AssertNaturalClue(string text)

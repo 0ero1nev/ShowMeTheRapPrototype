@@ -232,6 +232,24 @@ public static class GradeCommentOverlayPolicy
         return candidates.FirstOrDefault()?.entry;
     }
 
+    public static List<GradeCommentEntry> SelectBatch(
+        IEnumerable<GradeCommentEntry> pool, string grade, int count,
+        ReleaseEvidence evidence, int seed)
+    {
+        grade = NormalizeGrade(grade);
+        count = Math.Max(0, count);
+        if ((grade != "C" && grade != "D") || count == 0)
+            return new List<GradeCommentEntry>();
+        return (pool ?? Enumerable.Empty<GradeCommentEntry>())
+            .Where(entry => entry != null &&
+                string.Equals(entry.grade, grade,
+                    StringComparison.OrdinalIgnoreCase) &&
+                IsGradeCommentFactuallyAllowed(entry, evidence))
+            .OrderBy(entry => StableHash(entry.id, seed))
+            .Take(count)
+            .ToList();
+    }
+
     public static bool IsNegativeLike(GradeCommentSentiment sentiment) =>
         sentiment == GradeCommentSentiment.Negative ||
         sentiment == GradeCommentSentiment.Roast;

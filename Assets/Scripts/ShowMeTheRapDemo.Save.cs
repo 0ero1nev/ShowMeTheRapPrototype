@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 38;
+    private const int CareerSaveVersion = 42;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
@@ -45,6 +45,9 @@ public sealed partial class ShowMeTheRapDemo
         public bool studioTaskAccepted;
         public bool internetStudioActive;
         public bool internetDistrictStoryUnlocked;
+        public bool chordModeUnlocked;
+        public bool chordModeTutorialSeen;
+        public ChordModeData chordModeData;
         public bool internetStudioIntroSeen;
         public bool internetChallengeContactUnlocked;
         public bool internetChallengeContactUnread;
@@ -90,6 +93,9 @@ public sealed partial class ShowMeTheRapDemo
         public int pillMixesRemaining;
         public bool pillEffectActive;
         public long pillEffectActivatedUtcTicks;
+        public DrugInventory drugInventory;
+        public AlteredStateData alteredState;
+        public string[] unlockedAlteredExclusiveSfxIds;
         public bool pillSellerContactUnlocked;
         public bool pillSellerContactUnread;
         public int pillSellerDialogueStep;
@@ -108,6 +114,7 @@ public sealed partial class ShowMeTheRapDemo
         public string[] completedTaskGrades;
         public string[] completedTaskBossComments;
         public string[] completedTaskAudienceComments;
+        public string[] completedTaskSongTitles;
         public float[] completedTaskVocalOffsets;
         public int[] labelObjectiveTiers;
         public int[] recentReleasePlays;
@@ -241,6 +248,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool producerCollabUsedSfx;
         public int producerFeatArchiveScore;
         public int producerFeatArchiveInternetTraffic;
+        public string producerFeatArchiveSongTitle;
         public float producerFeatArchiveVocalOffset;
         public int producerFeatDialogueStep;
         public int[] producerFeatDialogueChoices;
@@ -256,6 +264,8 @@ public sealed partial class ShowMeTheRapDemo
         public bool[] hotReloadPattern;
         public int[] hotReloadMelodyPitches;
         public int[] hotReloadMelodyLengths;
+        public int[] hotReloadMelodyOctaveOffsets;
+        public float[] hotReloadMelodyVelocities;
         public int[] hotReloadMelodyLaneLengths;
     }
 
@@ -420,6 +430,10 @@ public sealed partial class ShowMeTheRapDemo
         RestoreHotReloadArray(data.hotReloadPattern, pattern);
         RestoreHotReloadArray(data.hotReloadMelodyPitches, melodyPitches);
         RestoreHotReloadArray(data.hotReloadMelodyLengths, melodyLengths);
+        RestoreHotReloadArray(data.hotReloadMelodyOctaveOffsets,
+            melodyOctaveOffsets);
+        RestoreHotReloadArray(data.hotReloadMelodyVelocities,
+            melodyVelocities);
         RestoreHotReloadArray(data.hotReloadMelodyLaneLengths,
             melodyLaneLengths);
         SyncMelodyRollFromPattern();
@@ -462,6 +476,12 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private static void RestoreHotReloadArray(int[] source, int[] target)
+    {
+        if (source == null) return;
+        Array.Copy(source, target, Math.Min(source.Length, target.Length));
+    }
+
+    private static void RestoreHotReloadArray(float[] source, float[] target)
     {
         if (source == null) return;
         Array.Copy(source, target, Math.Min(source.Length, target.Length));
@@ -695,6 +715,9 @@ public sealed partial class ShowMeTheRapDemo
             studioTaskAccepted = studioTaskAccepted,
             internetStudioActive = internetStudioActive,
             internetDistrictStoryUnlocked = internetDistrictStoryUnlocked,
+            chordModeUnlocked = chordModeUnlocked,
+            chordModeTutorialSeen = chordModeTutorialSeen,
+            chordModeData = committedChordModeData?.Clone(),
             internetStudioIntroSeen = internetStudioIntroSeen,
             internetChallengeContactUnlocked = internetChallengeContactUnlocked,
             internetChallengeContactUnread = internetChallengeContactUnread,
@@ -744,6 +767,11 @@ public sealed partial class ShowMeTheRapDemo
             pillMixesRemaining = pillMixesRemaining,
             pillEffectActive = pillEffectActive,
             pillEffectActivatedUtcTicks = pillEffectActivatedUtcTicks,
+            drugInventory = drugInventory == null
+                ? new DrugInventory() : drugInventory.Clone(),
+            alteredState = playerAlteredState.Snapshot(),
+            unlockedAlteredExclusiveSfxIds =
+                unlockedAlteredExclusiveSfxIds.ToArray(),
             pillSellerContactUnlocked = pillSellerContactUnlocked,
             pillSellerContactUnread = pillSellerContactUnread,
             pillSellerDialogueStep = pillSellerDialogueStep,
@@ -763,6 +791,7 @@ public sealed partial class ShowMeTheRapDemo
             completedTaskGrades = (string[])completedTaskGrades.Clone(),
             completedTaskBossComments = (string[])completedTaskBossComments.Clone(),
             completedTaskAudienceComments = (string[])completedTaskAudienceComments.Clone(),
+            completedTaskSongTitles = (string[])completedTaskSongTitles.Clone(),
             completedTaskVocalOffsets = (float[])completedTaskVocalOffsets.Clone(),
             labelObjectiveTiers = (int[])labelObjectiveTiers.Clone(),
             recentReleasePlays = recentReleasePlays.ToArray(),
@@ -906,6 +935,7 @@ public sealed partial class ShowMeTheRapDemo
             producerFeatArchiveScore = producerFeatArchiveScore,
             producerFeatArchiveInternetTraffic =
                 producerFeatArchiveInternetTraffic,
+            producerFeatArchiveSongTitle = producerFeatArchiveSongTitle,
             producerFeatArchiveVocalOffset = producerFeatArchiveVocalOffset,
             producerFeatDialogueStep = producerFeatDialogueStep,
             producerFeatDialogueChoices = (int[])producerFeatDialogueChoices.Clone(),
@@ -921,6 +951,10 @@ public sealed partial class ShowMeTheRapDemo
             data.hotReloadPattern = FlattenHotReloadArray(pattern);
             data.hotReloadMelodyPitches = (int[])melodyPitches.Clone();
             data.hotReloadMelodyLengths = (int[])melodyLengths.Clone();
+            data.hotReloadMelodyOctaveOffsets =
+                (int[])melodyOctaveOffsets.Clone();
+            data.hotReloadMelodyVelocities =
+                (float[])melodyVelocities.Clone();
             data.hotReloadMelodyLaneLengths =
                 FlattenHotReloadArray(melodyLaneLengths);
         }
@@ -1014,6 +1048,9 @@ public sealed partial class ShowMeTheRapDemo
             internetChallengeContactUnlocked = false;
             internetChallengeContactUnread = false;
         }
+        RestoreChordModeSessionData(data.chordModeData,
+            data.chordModeUnlocked || internetDistrictStoryUnlocked,
+            data.chordModeTutorialSeen);
         viralChallengeRecord = data.viralChallengeRecord == null
             ? new ViralChallengeRecord()
             : data.viralChallengeRecord.Clone();
@@ -1114,9 +1151,12 @@ public sealed partial class ShowMeTheRapDemo
         protagonistDeadpan = Mathf.Max(0, data.protagonistDeadpan);
         protagonistWeird = Mathf.Max(0, data.protagonistWeird);
         protagonistSavage = Mathf.Max(0, data.protagonistSavage);
-        pillEffectActive = data.pillEffectActive || data.pillMixesRemaining > 0;
         pillEffectActivatedUtcTicks = data.pillEffectActivatedUtcTicks > 0
             ? data.pillEffectActivatedUtcTicks : DateTime.UtcNow.Ticks;
+        drugInventory = data.version >= 39 && data.drugInventory != null
+            ? data.drugInventory.Clone() : new DrugInventory();
+        selectedPillUseCount = Mathf.Clamp(selectedPillUseCount, 1,
+            Mathf.Max(1, drugInventory.ownedCount));
         // Legacy three-mix saves migrate into one active session.
         pillMixesRemaining = 0;
         pillSellerContactUnlocked = data.pillSellerContactUnlocked ||
@@ -1159,6 +1199,24 @@ public sealed partial class ShowMeTheRapDemo
         economyGameClock.Restore(data.version >= 34
             ? data.currentGameDay
             : 0f);
+        if (data.version >= 39 && data.alteredState != null)
+            playerAlteredState.Restore(data.alteredState,
+                economyGameClock.CurrentGameDay);
+        else if (data.pillEffectActive || data.pillMixesRemaining > 0)
+            playerAlteredState.Activate(1,
+                economyGameClock.CurrentGameDay);
+        else
+            playerAlteredState.Clear(economyGameClock.CurrentGameDay);
+        pillEffectActive = playerAlteredState.IsActive;
+        unlockedAlteredExclusiveSfxIds.Clear();
+        if (data.version >= 40 &&
+            data.unlockedAlteredExclusiveSfxIds != null)
+            foreach (var id in data.unlockedAlteredExclusiveSfxIds)
+                if (AlteredExclusiveSfxCatalog.Find(id) != null &&
+                    !unlockedAlteredExclusiveSfxIds.Contains(id))
+                    unlockedAlteredExclusiveSfxIds.Add(id);
+        if (firstChapterMusicLibraryLoaded)
+            SyncAlteredExclusiveSfxLibrary();
         MigrateRecordStoreEconomyClock(data.version);
         if (briefIndex < 0 || briefIndex >= completedTasks.Length ||
             completedTasks[briefIndex])
@@ -1177,6 +1235,7 @@ public sealed partial class ShowMeTheRapDemo
         CopySaveArray(data.completedTaskBossComments, completedTaskBossComments);
         CopySaveArray(data.completedTaskAudienceComments,
             completedTaskAudienceComments);
+        CopySaveArray(data.completedTaskSongTitles, completedTaskSongTitles);
         CopySaveArray(data.completedTaskVocalOffsets, completedTaskVocalOffsets);
         CopySaveArray(data.labelObjectiveTiers, labelObjectiveTiers);
         ReplaceSaveList(recentReleasePlays, data.recentReleasePlays);
@@ -1226,18 +1285,14 @@ public sealed partial class ShowMeTheRapDemo
         if (data.version < 38 || data.styleArchiveUnlocked == null)
         {
             if (completedTasks.Length > 0 && completedTasks[0])
+            {
                 styleArchiveUnlocked[StyleArchiveIndex("boom_bap")] = true;
+                styleArchiveUnlocked[StyleArchiveIndex("jazz_hiphop")] = true;
+            }
             if (completedTasks.Length > 2 && completedTasks[2])
                 styleArchiveUnlocked[StyleArchiveIndex("trap")] = true;
-            if (emoBoyRequest.accepted || emoBoyRequest.beatCompleted)
+            if (completedTasks.Length > 3 && completedTasks[3])
                 styleArchiveUnlocked[StyleArchiveIndex("emo_rap")] = true;
-            for (var storeIndex = JazzHipHopStoreBeatStartIndex;
-                 storeIndex < JazzHipHopStoreBeatStartIndex +
-                              JazzHipHopStoreBeatCount &&
-                 storeIndex < storePurchased.Length; storeIndex++)
-                if (storePurchased[storeIndex])
-                    styleArchiveUnlocked[
-                        StyleArchiveIndex("jazz_hiphop")] = true;
         }
         CopySaveArray(data.gearEquipped, gearEquipped);
         CopySaveArray(data.beatBpms, beatBpms);
@@ -1561,6 +1616,7 @@ public sealed partial class ShowMeTheRapDemo
             data.producerFeatArchiveScore, 0, 100);
         producerFeatArchiveInternetTraffic = Mathf.Max(0,
             data.producerFeatArchiveInternetTraffic);
+        producerFeatArchiveSongTitle = data.producerFeatArchiveSongTitle ?? "";
         producerFeatArchiveVocalOffset =
             data.producerFeatArchiveVocalOffset;
         producerFeatDialogueStep = Mathf.Max(0,
@@ -2093,6 +2149,8 @@ public sealed partial class ShowMeTheRapDemo
                 existing.completedTaskBossComments, task);
             PreserveTextValue(current.completedTaskAudienceComments,
                 existing.completedTaskAudienceComments, task);
+            PreserveTextValue(current.completedTaskSongTitles,
+                existing.completedTaskSongTitles, task);
         }
 
         if (existing.producerFeatStoryComplete)
@@ -2101,12 +2159,24 @@ public sealed partial class ShowMeTheRapDemo
             current.sfxSamplerUnlocked = true;
         if (existing.producerCollabUsedSfx)
             current.producerCollabUsedSfx = true;
+        var preservedSfx = new System.Collections.Generic.HashSet<string>(
+            current.unlockedAlteredExclusiveSfxIds ?? new string[0],
+            StringComparer.Ordinal);
+        if (existing.unlockedAlteredExclusiveSfxIds != null)
+            foreach (var id in existing.unlockedAlteredExclusiveSfxIds)
+                if (!string.IsNullOrWhiteSpace(id)) preservedSfx.Add(id);
+        current.unlockedAlteredExclusiveSfxIds =
+            new System.Collections.Generic.List<string>(preservedSfx).ToArray();
         current.producerFeatArchiveScore = Math.Max(
             current.producerFeatArchiveScore,
             existing.producerFeatArchiveScore);
         current.producerFeatArchiveInternetTraffic = Math.Max(
             current.producerFeatArchiveInternetTraffic,
             existing.producerFeatArchiveInternetTraffic);
+        if (string.IsNullOrWhiteSpace(current.producerFeatArchiveSongTitle) &&
+            !string.IsNullOrWhiteSpace(existing.producerFeatArchiveSongTitle))
+            current.producerFeatArchiveSongTitle =
+                existing.producerFeatArchiveSongTitle;
         if (Math.Abs(current.producerFeatArchiveVocalOffset) < .0001f &&
             Math.Abs(existing.producerFeatArchiveVocalOffset) >= .0001f)
             current.producerFeatArchiveVocalOffset =

@@ -7,12 +7,16 @@ public sealed partial class ShowMeTheRapDemo
     private bool[] styleArchiveUnlocked =
         new bool[StyleArchiveCatalog.Entries.Count];
     private Texture2D[] styleArchiveImages;
+    private Texture2D rapArchiveLauncherTexture;
     private int selectedStyleArchiveIndex;
     private Vector2 styleArchiveScroll;
     private int styleArchiveLockedShakeIndex = -1;
     private float styleArchiveLockedShakeUntil;
     private string styleArchiveDiscoveryName = "";
     private float styleArchiveDiscoveryUntil;
+
+    private static Rect StudioRapArchiveLauncherRect() =>
+        new Rect(18f, 302f, 72f, 76f);
 
     public bool UnlockStyle(string styleId)
     {
@@ -28,6 +32,23 @@ public sealed partial class ShowMeTheRapDemo
         styleArchiveDiscoveryUntil = Time.unscaledTime + 2f;
         SaveCareerProgressImmediately();
         return true;
+    }
+
+    private void UnlockStylesForStudioTask(int task)
+    {
+        switch (task)
+        {
+            case 0:
+                UnlockStyle("boom_bap");
+                UnlockStyle("jazz_hiphop");
+                break;
+            case 2:
+                UnlockStyle("trap");
+                break;
+            case 3:
+                UnlockStyle("emo_rap");
+                break;
+        }
     }
 
     private int StyleArchiveIndex(string styleId)
@@ -71,9 +92,63 @@ public sealed partial class ShowMeTheRapDemo
     private void CloseRapArchive()
     {
         rapArchiveOpen = false;
-        phoneOpen = true;
-        phoneAppPage = 0;
-        status = SettingsText("已返回手机", "RETURNED TO PHONE");
+        phoneOpen = false;
+        status = SettingsText("已返回工作室", "RETURNED TO STUDIO");
+    }
+
+    private void DrawRapArchiveLauncher()
+    {
+        if (storeOpen || phoneOpen || notebookOpen || microphoneInspectOpen)
+            return;
+
+        var launcher = StudioRapArchiveLauncherRect();
+        if (rapArchiveLauncherTexture == null)
+            rapArchiveLauncherTexture = LoadBundledTexture(
+                "UI/RapArchiveLauncher");
+        var hovered = GUI.enabled && UseHandCursor(launcher);
+        if (studioHomeRoomTexture != null && GUI.enabled)
+            DrawStudioHomeHotspotGlow(launcher, beatLavender, hovered, .8f);
+
+        var pressed = hovered && Input.GetMouseButton(0);
+        var drawn = launcher;
+        if (pressed)
+        {
+            drawn.y += 2f;
+            drawn.height -= 2f;
+        }
+
+        GUI.color = new Color(0f, 0f, 0f, .55f);
+        GUI.DrawTexture(new Rect(drawn.x + 5f, drawn.y + 6f,
+            drawn.width - 2f, drawn.height - 2f), whiteTexture);
+        if (rapArchiveLauncherTexture != null)
+        {
+            GUI.color = hovered ? Color.white : new Color(.88f, .88f, .94f);
+            GUI.DrawTexture(new Rect(drawn.x - 2f, drawn.y - 5f,
+                    drawn.width + 4f, drawn.height + 5f),
+                rapArchiveLauncherTexture, ScaleMode.ScaleToFit, true);
+        }
+        else
+        {
+            GUI.color = new Color(.16f, .10f, .23f);
+            GUI.DrawTexture(drawn, whiteTexture);
+        }
+
+        var labelStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 8,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0),
+            clipping = TextClipping.Clip
+        };
+        GUI.color = hovered ? acid : Color.white;
+        GUI.Label(new Rect(drawn.x + 2f, drawn.yMax - 15f,
+                drawn.width - 4f, 16f),
+            SettingsText("图鉴", "ARCHIVE"), labelStyle);
+        GUI.color = Color.white;
+
+        if (UiButton(launcher, GUIContent.none, GUIStyle.none))
+            OpenRapArchive();
     }
 
     private int FirstUnlockedStyleArchiveIndex()

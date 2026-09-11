@@ -25,7 +25,10 @@ public sealed class PillFXPreset
             cursorSmoothTime=.12f, cursorMaxOffset=30f, cursorGhosts=3 },
         new PillFXPreset { warp=.009f, rgbSplit=.006f, noise=.38f,
             burstMinSeconds=2f, burstMaxSeconds=4f, glitchStrength=.38f,
-            cursorSmoothTime=.17f, cursorMaxOffset=40f, cursorGhosts=5 }
+            cursorSmoothTime=.17f, cursorMaxOffset=40f, cursorGhosts=5 },
+        new PillFXPreset { warp=.016f, rgbSplit=.011f, noise=.54f,
+            burstMinSeconds=1.25f, burstMaxSeconds=2.8f, glitchStrength=.62f,
+            cursorSmoothTime=.21f, cursorMaxOffset=44f, cursorGhosts=7 }
     };
 }
 
@@ -438,8 +441,8 @@ public sealed class GlobalPillFXController
     {
         recovering = false;
         cursor.ObserveClick(Input.GetMouseButtonDown(0));
-        value = Mathf.Clamp(value, 0, 3);
-        intensity = value == 0 ? 0f : value == 1 ? .42f : value == 2 ? .68f : 1f;
+        value = Mathf.Clamp(value, 0, PillFXPreset.Levels.Length - 1);
+        intensity = PlayerAlteredState.IntensityForDose(value);
         cursorIntensity = intensity;
         SetPillLevel(value);
         SetSystemCursorEffectActive(value > 0);
@@ -447,7 +450,7 @@ public sealed class GlobalPillFXController
 
     public void SetPillLevel(int value)
     {
-        value = Mathf.Clamp(value, 0, 3);
+        value = Mathf.Clamp(value, 0, PillFXPreset.Levels.Length - 1);
         if (value == level) { if (level > 0) scheduler.Tick(level, PillFXPreset.Levels[level]); return; }
         level = value;
         if (level == 0) cursor.Reset();
@@ -477,13 +480,13 @@ public sealed class GlobalPillFXController
             var progress = Mathf.InverseLerp(recoveryStartedAt,
                 recoveryEndsAt, Time.unscaledTime);
             intensity = Mathf.Lerp(1.15f, 0f, Mathf.SmoothStep(0f, 1f, progress));
-            SetPillLevel(3);
+            SetPillLevel(PillFXPreset.Levels.Length - 1);
             return;
         }
         intensity = active ? Mathf.Clamp01(targetIntensity) : 0f;
         cursorIntensity = intensity;
-        var targetLevel = !active ? 0 : intensity >= .78f ? 3 :
-            intensity >= .5f ? 2 : 1;
+        var targetLevel = !active ? 0 : intensity >= .90f ? 4 :
+            intensity >= .64f ? 3 : intensity >= .37f ? 2 : 1;
         SetPillLevel(targetLevel);
         SetSystemCursorEffectActive(active);
     }
@@ -498,7 +501,7 @@ public sealed class GlobalPillFXController
         cursorReleaseFromIntensity = Mathf.Max(.35f, cursorIntensity);
         cursorIntensity = cursorReleaseFromIntensity;
         intensity = 1.15f;
-        SetPillLevel(3);
+        SetPillLevel(PillFXPreset.Levels.Length - 1);
         SetSystemCursorEffectActive(true);
         scheduler.Trigger(PillGlitchBurst.Bands, .75f);
     }

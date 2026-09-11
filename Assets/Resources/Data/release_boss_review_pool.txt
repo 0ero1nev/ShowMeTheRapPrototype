@@ -1,4 +1,13 @@
 # id|category|weight|zh|en
+legacy_grade_s_01|grade_comedy_s|6|所以你以前难听都是装的？|So you were pretending to sound bad before?
+legacy_grade_s_02|grade_comedy_s|6|先把门锁上，别让隔壁厂牌听见。|Lock the door before another label hears this.
+legacy_grade_s_03|grade_comedy_s|6|这次先不卖麦克风了。|Fine. We are keeping the microphone.
+legacy_grade_a_01|grade_comedy_a|6|你早这么唱，我们现在至少还能有两个麦克风。|If you had rapped like this sooner, we would still have at least two microphones.
+legacy_grade_b_01|grade_comedy_b|6|看来酒精和烟草对说唱也有点帮助。|Apparently alcohol and cigarettes do help rap after all.
+legacy_grade_c_01|grade_comedy_c|6|发了浪费流量，不发浪费内存。|Releasing it wastes bandwidth. Not releasing it wastes storage.
+legacy_grade_d_01|grade_comedy_d|6|你敢唱，我都不敢听。|You dared to rap it. I did not dare to listen.
+legacy_grade_d_02|grade_comedy_d|6|混音师混完圆寂了。|The mix engineer finished the mix and left the mortal plane.
+legacy_grade_d_03|grade_comedy_d|6|我应该昨天就把麦克风寄走的。|I should have shipped the microphone yesterday.
 overall_good_01|overall_good|8|这首不错。|This one's good.
 overall_good_02|overall_good|8|可以啊，这首。|Okay, this is actually good.
 overall_good_03|overall_good|8|这首我喜欢。|I like this one.

@@ -7,6 +7,10 @@ public sealed partial class ShowMeTheRapDemo
 {
     // Shipping flow: the launcher appears only after the owner introduction.
     private const bool RecordStoreDebugAccess = false;
+    // Capture preset: keeps the shop visually stocked and busy for footage
+    // without changing the player's saved album inventory or sales totals.
+    // Set this to false after the record-store video has been captured.
+    private const bool RecordStoreVideoShowcaseMode = true;
     private const int RecordStoreOwnerLineCount = 8;
     private const string RecordStoreBackgroundResource =
         "UI/RecordStoreBackground";
@@ -59,11 +63,26 @@ public sealed partial class ShowMeTheRapDemo
     private const int RecordStorePageAlbumPressing = 4;
     private const int RecordStorePageSales = 5;
     private const int RecordStorePageMarketing = 6;
+    private const int RecordStorePageAlteredDialogue = 7;
     private const int RecordStoreAlbumTrackCount = 3;
     private const int RecordStoreAlbumPressingCount = 20;
     private const int RecordStoreAlbumPressingCost = 300;
     private const int RecordStoreAlbumSalePrice = 40;
     private const float RecordStoreWeekLengthDays = 7f;
+    private const int RecordStoreShowcaseAlbumCoverCount = 16;
+    private static readonly string[] RecordStoreShowcaseAlbumTitles =
+    {
+        "NIGHT BUS", "NO SIGNAL", "CONCRETE DREAMS", "LAST TRAIN",
+        "BLUE HOUR", "STATIC HEART", "BLOCK STORIES", "AFTER RAIN",
+        "CITY GHOSTS", "LOW BATTERY", "ROOFTOP TAPES", "SIDE B",
+        "NEON DUST", "BASEMENT RADIO", "MISSED CALLS", "MIDNIGHT LOOP"
+    };
+    private static readonly string[] RecordStoreShowcaseAlbumGenres =
+    {
+        "boom bap underground", "hyperpop fast", "trap dark",
+        "emo lonely", "pluggnb dreamy", "old school city",
+        "g-funk warm", "drill aggressive"
+    };
 
     [Serializable]
     private sealed class RecordStoreAlbumData
@@ -258,6 +277,8 @@ public sealed partial class ShowMeTheRapDemo
     private Texture2D recordStoreOwnerIdleTexture;
     private Texture2D recordStoreOwnerCheckoutTexture;
     private Texture2D recordStoreLauncherIconTexture;
+    [NonSerialized] private AlbumCoverData[] recordStoreShowcaseAlbumCovers;
+    [NonSerialized] private bool recordStoreShowcaseCoverWarningLogged;
     private AudioSource recordStoreBgmSource;
     private RecordStoreAlbumLedger recordStoreAlbumLedger =
         new RecordStoreAlbumLedger();
@@ -606,6 +627,7 @@ public sealed partial class ShowMeTheRapDemo
     private void CloseRecordStore()
     {
         recordStoreOpen = false;
+        CancelRecordStoreAlteredDialogue();
         ClearRecordStoreCustomers();
         StopRecordStoreBgm();
         recordStorePage = RecordStorePageFloor;
@@ -693,9 +715,16 @@ public sealed partial class ShowMeTheRapDemo
             Loc("record_store.title"), headingStyle);
 
         var close = new Rect(1060f, 10f, 84f, 40f);
+        var backStyle = new GUIStyle(buttonStyle)
+        {
+            // The shared button padding leaves too little room for "BACK"
+            // inside this compact header control and clips its first glyph.
+            padding = new RectOffset(8, 8, 6, 6),
+            clipping = TextClipping.Clip
+        };
         if (UiButton(close, recordStorePage == RecordStorePageFloor
                 ? Loc("record_store.back")
-                : SettingsText("返回", "BACK"), buttonStyle))
+                : SettingsText("返回", "BACK"), backStyle))
         {
             if (recordStorePage == RecordStorePageFloor)
                 CloseRecordStore();
@@ -717,6 +746,8 @@ public sealed partial class ShowMeTheRapDemo
             DrawRecordStoreSalesPage();
         else if (recordStorePage == RecordStorePageMarketing)
             DrawRecordStoreMarketingPanel();
+        else if (recordStorePage == RecordStorePageAlteredDialogue)
+            DrawRecordStoreAlteredDialogue();
 
     }
 
@@ -732,6 +763,11 @@ public sealed partial class ShowMeTheRapDemo
             recordStorePage = RecordStorePageOwner;
         else if (recordStorePage == RecordStorePageMarketing)
             recordStorePage = RecordStorePageOwner;
+        else if (recordStorePage == RecordStorePageAlteredDialogue)
+        {
+            CancelRecordStoreAlteredDialogue();
+            recordStorePage = RecordStorePageOwner;
+        }
         else
             recordStorePage = RecordStorePageFloor;
         recordStoreOwnerNotice = "";
@@ -790,7 +826,11 @@ public sealed partial class ShowMeTheRapDemo
         {
             alignment = TextAnchor.MiddleLeft,
             fontSize = 12,
-            fontStyle = FontStyle.Bold
+            // Faux bold makes the pixel-font glyphs bleed into each other.
+            fontStyle = FontStyle.Normal,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
         };
         speaker.normal.textColor = acid;
         GUI.Label(new Rect(bubble.x + 16f, bubble.y + 8f,
@@ -825,7 +865,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawRecordStoreOwnerMenu()
     {
-        var panel = new Rect(74f, 486f, 1032f, 222f);
+        var alteredDialogueAvailable =
+            RecordStoreAlteredDialogueOptionAvailable();
+        var panel = alteredDialogueAvailable
+            ? new Rect(74f, 424f, 1032f, 284f)
+            : new Rect(74f, 486f, 1032f, 222f);
         DrawRecordStoreOverlayPanel(panel, beatRose);
         var speaker = new GUIStyle(smallStyle)
         {
@@ -899,6 +943,16 @@ public sealed partial class ShowMeTheRapDemo
             recordStoreOwnerNotice = "";
             recordStorePage = RecordStorePageMarketing;
         }
+        if (!alteredDialogueAvailable) return;
+
+        var alteredDialogue = new Rect(panel.x + 28f, panel.y + 207f,
+            panel.width - 56f, 52f);
+        GUI.color = new Color(.86f, .62f, 1f);
+        var clicked = UiButton(alteredDialogue,
+            SettingsText("跟老板聊几句", "TALK WITH THE OWNER"),
+            buttonStyle);
+        GUI.color = Color.white;
+        if (clicked) BeginRecordStoreAlteredDialogue();
     }
 
     private string RecordStoreOwnerGreeting()
@@ -2300,27 +2354,98 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawRecordStoreShelfAlbums()
     {
-        if (recordStoreAlbumLedger?.albums == null) return;
-        var visibleCount = Mathf.Min(recordStoreAlbumLedger.albums.Count,
-            RecordStoreAlbumRowCount * RecordStoreAlbumSlotsPerRow);
+        var albums = recordStoreAlbumLedger?.albums;
+        var realAlbumCount = albums == null ? 0 : albums.Count;
+        var shelfCapacity = RecordStoreAlbumRowCount *
+                            RecordStoreAlbumSlotsPerRow;
+        var visibleCount = RecordStoreVideoShowcaseMode
+            ? shelfCapacity
+            : Mathf.Min(realAlbumCount, shelfCapacity);
         for (var index = 0; index < visibleCount; index++)
         {
-            var album = recordStoreAlbumLedger.albums[index];
-            if (album == null) continue;
             var cover = RecordStoreAlbumSlotRect(index);
             GUI.color = new Color(0f, 0f, 0f, .48f);
             GUI.DrawTexture(new Rect(cover.x + 2f, cover.y + 2f,
                 cover.width, cover.height), whiteTexture);
             GUI.color = Color.white;
-            if (!DrawRecordStoreAlbumCover(cover, album))
+            var album = index < realAlbumCount ? albums[index] : null;
+            if (album != null)
             {
-                GUI.color = new Color(.10f, .055f, .13f);
-                GUI.DrawTexture(cover, whiteTexture);
+                if (!DrawRecordStoreAlbumCover(cover, album))
+                {
+                    GUI.color = new Color(.10f, .055f, .13f);
+                    GUI.DrawTexture(cover, whiteTexture);
+                }
             }
+            else
+                DrawRecordStoreShowcaseAlbumCover(cover, index);
             GUI.color = new Color(.80f, .43f, .24f, .82f);
             DrawOutline(cover, 1f);
             GUI.color = Color.white;
         }
+    }
+
+    private bool DrawRecordStoreShowcaseAlbumCover(Rect cover, int index)
+    {
+        if (Event.current.type != EventType.Repaint) return true;
+        try
+        {
+            EnsureRecordStoreShowcaseAlbumCovers();
+            var recipe = recordStoreShowcaseAlbumCovers[
+                Mathf.Abs(index) % recordStoreShowcaseAlbumCovers.Length];
+            var texture = CoverService().Get(recipe,
+                MusicLibraryDirectory(), false);
+            if (texture == null) return false;
+            GUI.color = Color.white;
+            GUI.DrawTexture(cover, texture, ScaleMode.ScaleToFit, false);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            if (!recordStoreShowcaseCoverWarningLogged)
+            {
+                recordStoreShowcaseCoverWarningLogged = true;
+                Debug.LogWarning("Record-store showcase covers unavailable: " +
+                                 exception.Message);
+            }
+            return false;
+        }
+    }
+
+    private void EnsureRecordStoreShowcaseAlbumCovers()
+    {
+        if (recordStoreShowcaseAlbumCovers != null) return;
+        var catalog = AlbumCoverService.LoadCatalog();
+        var generatedCovers =
+            new AlbumCoverData[RecordStoreShowcaseAlbumCoverCount];
+        for (var index = 0;
+             index < generatedCovers.Length; index++)
+        {
+            var genre = RecordStoreShowcaseAlbumGenres[
+                index % RecordStoreShowcaseAlbumGenres.Length];
+            var context = new AlbumCoverContext
+            {
+                songId = "record-store-showcase-" + index,
+                title = RecordStoreShowcaseAlbumTitles[index],
+                genre = genre,
+                lyrics = genre,
+                bpm = 82f + index * 7f,
+                energy = 34f + index % 5 * 13f,
+                chaos = 18f + index % 6 * 11f,
+                darkness = index % 3 == 0 ? 76f : 38f,
+                aggression = index % 4 == 0 ? 78f : 42f,
+                cuteness = index % 5 == 1 ? 72f : 20f,
+                beatScore = 68 + index % 4 * 7,
+                vocalScore = 62 + index % 5 * 6,
+                tags = new List<string> { genre }
+            };
+            var seed = AlbumCoverGenerator.StableSeed(context.songId);
+            var recipe = AlbumCoverGenerator.GenerateAlbumCoverConfig(
+                context, catalog, seed);
+            recipe.pngFile = "record_store_showcase_" + index + ".png";
+            generatedCovers[index] = recipe;
+        }
+        recordStoreShowcaseAlbumCovers = generatedCovers;
     }
 
     private Rect RecordStoreAlbumSlotRect(int albumIndex)

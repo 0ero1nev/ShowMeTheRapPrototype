@@ -254,8 +254,30 @@ public sealed class MixSourcePagingTests
             Assert.LessOrEqual(descriptor.xMax, bpm.xMin);
             Assert.LessOrEqual(bpm.xMax, volume.xMin);
             Assert.LessOrEqual(volume.xMax, remove.xMin);
+            Assert.Less(name.xMax, remove.xMin,
+                "The filename needs a visible gutter before the remove button.");
             Assert.IsTrue(row.Contains(remove.min) && row.Contains(remove.max));
         }
+    }
+
+    [Test]
+    public void LongDesktopSlotNamesAreShortenedToTheirClearLane()
+    {
+        var style = new GUIStyle
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),
+            fontSize = 12
+        };
+        const string longName =
+            "this_is_a_very_long_song_name_that_must_not_run_under_remove.wav";
+        const float availableWidth = 150f;
+
+        var shortened = Call<string>("MixDesktopShortName", longName,
+            availableWidth, style);
+
+        StringAssert.EndsWith("…", shortened);
+        Assert.LessOrEqual(style.CalcSize(new GUIContent(shortened)).x,
+            availableWidth);
     }
 
     [Test]

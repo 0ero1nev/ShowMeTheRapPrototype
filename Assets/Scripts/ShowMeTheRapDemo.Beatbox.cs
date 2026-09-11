@@ -338,6 +338,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (beatboxMode) StopBeatboxRecording();
         beatSource.Stop();
         beatSource.clip = null;
+        committedChordModeData = null;
         ClearRecordedMelodyTrack();
         RebuildBeat();
 
@@ -411,6 +412,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             pattern[3, step] = false;
             melodyPitches[step] = -1;
             melodyLengths[step] = 0;
+            melodyOctaveOffsets[step] = 0;
+            melodyVelocities[step] = 1f;
             for (var pitch = 0; pitch < 5; pitch++)
                 melodyLaneLengths[pitch, step] = 0;
         }

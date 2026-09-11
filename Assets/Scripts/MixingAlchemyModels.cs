@@ -92,6 +92,15 @@ public sealed class MusicFileData
     public SongEvaluationResult evaluationResult;
     public int psychedelicFxLevel;
     public List<PsychedelicFxEvent> psychedelicFxEvents = new List<PsychedelicFxEvent>();
+    // Explicit task provenance and the deterministic release-time FX plan.
+    // A None plan is saved too, preventing a reload from rerolling the chance.
+    public bool drugTaskSong;
+    public DrugFxData drugFx;
+    public SongAlteredStateData alteredStateData;
+    // A completed master gets exactly one discovery roll. Persisting both the
+    // resolved flag and outcome prevents reload/re-entry paths from rerolling.
+    public bool alteredExclusiveSfxDiscoveryRolled;
+    public string alteredExclusiveSfxDiscoveredId;
     public List<string> parentIds = new List<string>();
     // Render-time ancestry snapshot. Unlike parentIds, this survives removal
     // of an intermediate mix from the user's limited-capacity library.
@@ -101,6 +110,11 @@ public sealed class MusicFileData
     // checks can distinguish a real timeline arrangement from a plain mix.
     public List<SfxPlacementData> sfxPlacements =
         new List<SfxPlacementData>();
+    // SFX ownership/catalog provenance. Legacy store SFX deserialize to the
+    // Store enum default; altered discoveries always carry an explicit ID.
+    public string sfxDefinitionId;
+    public SfxSource sfxSource;
+    public SfxRarity sfxRarity;
     public float mixQuality;
     public MixArchetype mixArchetype;
     // The four player-facing Voice FX macros and their resolved legacy DSP
@@ -118,6 +132,10 @@ public sealed class MusicFileData
     // A flat event list is used because Unity's serializer does not support
     // multidimensional arrays.
     public BeatPatternData beatPattern;
+    // Optional authoring provenance. Playback always uses the rendered clip
+    // and ordinary Melody events, so old files and future generator changes
+    // cannot alter an already-saved song.
+    public ChordModeData chordModeData;
     // Offline analysis for authored/library vocals. This is intentionally
     // separate from MusicVocalEvidence: it describes the supplied audio asset,
     // never a player's microphone performance.

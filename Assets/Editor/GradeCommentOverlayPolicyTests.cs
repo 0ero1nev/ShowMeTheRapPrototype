@@ -32,47 +32,58 @@ public sealed class GradeCommentOverlayPolicyTests
     }
 
     [Test]
-    public void GradePoolContainsRestoredChineseComedyForBothLowGrades()
+    public void GradePoolContainsOnlyTheCuratedLowGradeComments()
     {
         var asset = Resources.Load<TextAsset>(
             "Data/release_grade_comment_pool");
         Assert.That(asset, Is.Not.Null);
 
         var entries = GradeCommentOverlayPolicy.Parse(asset.text);
-        var cRoasts = entries.Where(item => item.grade == "C" &&
-            item.sentiment == GradeCommentSentiment.Roast).ToList();
-        var dRoasts = entries.Where(item => item.grade == "D" &&
-            item.sentiment == GradeCommentSentiment.Roast).ToList();
-
-        Assert.That(cRoasts.Count, Is.GreaterThanOrEqualTo(7));
-        Assert.That(dRoasts.Count, Is.GreaterThanOrEqualTo(10));
-        Assert.That(cRoasts.Any(item =>
-            item.zh.Contains("暂停键还能用")), Is.True);
-        Assert.That(dRoasts.Any(item =>
-            item.zh.Contains("替音响报警")), Is.True);
+        CollectionAssert.AreEquivalent(new[]
+        {
+            "c_roast_003", "c_roast_005", "d_signature_01", "d_006",
+            "d_signature_02", "d_004", "d_009", "d_roast_031"
+        }, entries.Select(item => item.id));
+        Assert.That(entries.Count(item => item.grade == "C"), Is.EqualTo(2));
+        Assert.That(entries.Count(item => item.grade == "D"), Is.EqualTo(6));
+        Assert.That(entries.All(item =>
+            !string.IsNullOrWhiteSpace(item.zh) &&
+            !string.IsNullOrWhiteSpace(item.en)), Is.True);
     }
 
     [Test]
-    public void TopicSpecificComedyStillRequiresMatchingEvidence()
+    public void RetirementRoastIsAvailableInBothLanguagesForBothLowGrades()
+    {
+        var asset = Resources.Load<TextAsset>(
+            "Data/release_grade_comment_pool");
+        Assert.That(asset, Is.Not.Null);
+
+        const string expectedChinese =
+            "挑一个坏日子隐退吧 那样坏日子就变成好日子了";
+        const string expectedEnglish =
+            "pick a bad day to retire then at least that bad day becomes a good day";
+        var entries = GradeCommentOverlayPolicy.Parse(asset.text);
+
+        CollectionAssert.AreEquivalent(new[] { "C", "D" }, entries
+            .Where(item => item.zh == expectedChinese &&
+                           item.en == expectedEnglish)
+            .Select(item => item.grade));
+    }
+
+    [Test]
+    public void BatchSelectionAddsTwoOrThreeOnlyForLowGrades()
     {
         var asset = Resources.Load<TextAsset>(
             "Data/release_grade_comment_pool");
         var entries = GradeCommentOverlayPolicy.Parse(asset.text);
-        var collisionRoast = entries.Single(item =>
-            item.id == "c_roast_mix_01");
+        var evidence = new ReleaseEvidence();
 
-        Assert.That(GradeCommentOverlayPolicy.IsGradeCommentFactuallyAllowed(
-            collisionRoast, new ReleaseEvidence
-            {
-                hasBeat = true,
-                hasMixCollision = false
-            }), Is.False);
-        Assert.That(GradeCommentOverlayPolicy.IsGradeCommentFactuallyAllowed(
-            collisionRoast, new ReleaseEvidence
-            {
-                hasBeat = true,
-                hasMixCollision = true
-            }), Is.True);
+        Assert.That(GradeCommentOverlayPolicy.SelectBatch(
+            entries, "C", 3, evidence, 17), Has.Count.EqualTo(2));
+        Assert.That(GradeCommentOverlayPolicy.SelectBatch(
+            entries, "D", 3, evidence, 17), Has.Count.EqualTo(3));
+        Assert.That(GradeCommentOverlayPolicy.SelectBatch(
+            entries, "B", 3, evidence, 17), Is.Empty);
     }
 
     [TestCase("A", "你早这么唱，我们现在至少还能有两个麦克风。")]

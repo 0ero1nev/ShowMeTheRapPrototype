@@ -27,4 +27,32 @@ public sealed class ExperimentalScoringPolicyTests
     {
         Assert.AreEqual(expected, ExperimentalScoringPolicy.Score(chaos));
     }
+
+    [Test]
+    public void NormalSongKeepsTheOriginalExperimentalScore()
+    {
+        Assert.AreEqual(ExperimentalScoringPolicy.Score(55.5f),
+            ExperimentalScoringPolicy.Score(55.5f, 0));
+    }
+
+    [Test]
+    public void AlteredSongExperimentalScoreRisesWithDose()
+    {
+        const float chaos = 20f;
+        var previous = ExperimentalScoringPolicy.Score(chaos, 0);
+        for (var dose = 1; dose <= 4; dose++)
+        {
+            var score = ExperimentalScoringPolicy.Score(chaos, dose);
+            Assert.AreEqual(previous +
+                ExperimentalScoringPolicy.AlteredBonusPerDose, score);
+            previous = score;
+        }
+    }
+
+    [Test]
+    public void AlteredBonusCannotPushExperimentalScorePastOneHundred()
+    {
+        Assert.AreEqual(100, ExperimentalScoringPolicy.Score(100f, 4));
+        Assert.AreEqual(100, ExperimentalScoringPolicy.Score(75f, 4));
+    }
 }

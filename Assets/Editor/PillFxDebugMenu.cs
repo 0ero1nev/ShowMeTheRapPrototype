@@ -10,13 +10,36 @@ public static class PillFxDebugMenu
         tests.ThreeLevelsGenerateDeterministicTwoToFiveEvents();
         tests.OfflineProcessorChangesCopyWithoutMutatingSource();
         tests.ActivationEndsAfterOneCompletedMixSession();
-        tests.PillSellerChargesOnceAndActivatesOneSession();
-        tests.PillSellerDoesNotCompleteWithoutFiveHundredCash();
+        tests.PillSellerUnlocksPurchaseWithoutAutoTakingPill();
+        tests.PillSellerPurchaseDoesNotCompleteWithoutFiveHundredCash();
+        tests.PillSellerConversationAndRepliesFollowEnglishUiLanguage();
+        tests.PillSellerConversationToleratesIncompleteSavedChoices();
+        tests.PillTakeButtonStaysInsidePhonePanelAndIsLocalized();
         tests.VisualPresetsEscalateAndLevelZeroHasNoWaveformDrift();
         tests.CursorSettingsScaleContinuouslyWithIntensity();
         tests.PerceptionAudioProcessesPlaybackBufferWithoutChangingClip();
         tests.PillGrabShaderExistsAndIsSupportedByCurrentRenderer();
-        Debug.Log("[PILL FX TESTS] 9/9 passed.");
+        Debug.Log("[PILL FX TESTS] 12/12 passed.");
+    }
+
+    [MenuItem("Tools/Show Me The Rap/Tests/Altered State")]
+    public static void RunAlteredStateTests()
+    {
+        var tests = new AlteredStateSystemTests();
+        tests.OneToFourPillsCreateFixedDoseLevels(1, .24f);
+        tests.OneToFourPillsCreateFixedDoseLevels(2, .50f);
+        tests.OneToFourPillsCreateFixedDoseLevels(3, .76f);
+        tests.OneToFourPillsCreateFixedDoseLevels(4, 1f);
+        tests.AlteredStateAdvancesWithGameTimeAndSurvivesJsonRoundTrip();
+        tests.CareerSaveRoundTripRestoresInventoryAndCurrentDose();
+        tests.BuyingAndTakingAreSeparateAndConsumeOnlyChosenAmount();
+        tests.FivePillsTriggerBlackoutWithoutCreatingLevelFive();
+        tests.OnlySuccessfulAlteredMixConsumesTheCurrentStateAndNotice();
+        tests.SongMetadataPermanentlyKeepsDoseAndEffectSeed();
+        tests.DrugCommentsReadSongDoseAndNormalSongIsNeverEligible();
+        tests.MissingSongMetadataDefaultsToNormalUnlessLegacyDrugMarked();
+        tests.DrugCommentCountMatchesDoseBands();
+        Debug.Log("[ALTERED STATE TESTS] 13/13 passed.");
     }
 
     // F8 is reserved by the runtime Room Placement Edit Mode. Keep the

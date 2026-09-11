@@ -11,6 +11,7 @@ public sealed partial class ShowMeTheRapDemo
     private const float RecordStoreCustomerMoveSpeed = 50f;
     private const float RecordStoreCustomerDrawHeight = 235f;
     private const float RecordStoreCustomerDrawWidth = 144f;
+    private const int RecordStoreShowcaseCustomerCapacity = 3;
 
     private enum RecordStoreCustomerState
     {
@@ -34,6 +35,8 @@ public sealed partial class ShowMeTheRapDemo
         public float stateEndsAt;
         public float animationClock;
         public float opacity = 1f;
+        public float moveSpeedScale = 1f;
+        public bool showcaseOnly;
     }
 
     private sealed class RecordStoreSalePopup
@@ -53,8 +56,11 @@ public sealed partial class ShowMeTheRapDemo
     {
         recordStoreCustomers.Clear();
         recordStoreSalePopups.Clear();
-        recordStoreNextCustomerSpawnAt = Time.unscaledTime +
-                                         UnityEngine.Random.Range(.8f, 1.8f);
+        var now = Time.unscaledTime;
+        recordStoreNextCustomerSpawnAt = now +
+            (RecordStoreVideoShowcaseMode
+                ? UnityEngine.Random.Range(.35f, .8f)
+                : UnityEngine.Random.Range(.8f, 1.8f));
     }
 
     private void ClearRecordStoreCustomers()
@@ -88,16 +94,25 @@ public sealed partial class ShowMeTheRapDemo
                 recordStoreSalePopups.RemoveAt(index);
 
         if (now < recordStoreNextCustomerSpawnAt) return;
-        if (recordStoreCustomers.Count >=
-            RecordStoreCustomerCapacityForPopularity(fans))
+        if (recordStoreCustomers.Count >= RecordStoreCustomerCapacity())
         {
             recordStoreNextCustomerSpawnAt = now + 1f;
+            return;
+        }
+        if (RecordStoreVideoShowcaseMode &&
+            RecordStoreCustomerIsEntering())
+        {
+            // Let the current arrival clear the doorway before another one
+            // enters. This keeps the capture traffic staggered and prevents
+            // several customers from tracing the same path together.
+            recordStoreNextCustomerSpawnAt = now +
+                UnityEngine.Random.Range(.45f, .9f);
             return;
         }
 
         if (TrySpawnRecordStoreCustomer(now))
             recordStoreNextCustomerSpawnAt = now +
-                RecordStoreCustomerSpawnDelayForPopularity(fans);
+                RecordStoreCustomerSpawnDelay();
         else
             recordStoreNextCustomerSpawnAt = now + 2f;
     }
@@ -178,13 +193,26 @@ public sealed partial class ShowMeTheRapDemo
         RecordStoreCustomer customer, Vector2 target, float delta)
     {
         customer.position = Vector2.MoveTowards(customer.position, target,
-            RecordStoreCustomerMoveSpeed * delta);
+            RecordStoreCustomerMoveSpeed * customer.moveSpeedScale * delta);
         return (customer.position - target).sqrMagnitude <= .01f;
+    }
+
+    private bool RecordStoreCustomerIsEntering()
+    {
+        for (var index = 0; index < recordStoreCustomers.Count; index++)
+            if (recordStoreCustomers[index].state ==
+                RecordStoreCustomerState.WalkingToShelf)
+                return true;
+        return false;
     }
 
     private bool TrySpawnRecordStoreCustomer(float now)
     {
-        var albumIndex = ChooseRecordStoreCustomerAlbum();
+        var showcaseOnly = RecordStoreVideoShowcaseMode;
+        var albumIndex = showcaseOnly
+            ? UnityEngine.Random.Range(0,
+                RecordStoreAlbumRowCount * RecordStoreAlbumSlotsPerRow)
+            : ChooseRecordStoreCustomerAlbum();
         if (albumIndex < 0) return false;
         var willBuy = true;
 
@@ -193,7 +221,7 @@ public sealed partial class ShowMeTheRapDemo
                             RecordStoreAlbumSlotsPerRow;
         var rowOffset = (albumIndex / RecordStoreAlbumSlotsPerRow % 4 - 1.5f)
                         * 5f;
-        var laneOffset = recordStoreCustomers.Count * 7f;
+        var laneOffset = UnityEngine.Random.Range(-9f, 18f);
         var shelfPoint = usesLeftShelf
             ? RecordStoreCustomerWaypoint(1)
             : RecordStoreCustomerWaypoint(2);
@@ -209,7 +237,9 @@ public sealed partial class ShowMeTheRapDemo
                        new Vector2(0f, laneOffset),
             shelfPoint = shelfPoint,
             state = RecordStoreCustomerState.WalkingToShelf,
-            stateEndsAt = now
+            stateEndsAt = now,
+            moveSpeedScale = UnityEngine.Random.Range(.86f, 1.12f),
+            showcaseOnly = showcaseOnly
         });
         return true;
     }
@@ -271,6 +301,16 @@ public sealed partial class ShowMeTheRapDemo
     private void CommitRecordStoreCustomerSale(
         RecordStoreCustomer customer, float now)
     {
+        if (customer.showcaseOnly)
+        {
+            recordStoreSalePopups.Add(new RecordStoreSalePopup
+            {
+                position = customer.position + new Vector2(10f, -132f),
+                startedAt = now
+            });
+            PlayReleaseSfx(releaseTickClip, 1.08f, .22f);
+            return;
+        }
         if (!customer.willBuy || recordStoreAlbumLedger?.albums == null ||
             customer.albumIndex < 0 ||
             customer.albumIndex >= recordStoreAlbumLedger.albums.Count)
@@ -315,6 +355,13 @@ public sealed partial class ShowMeTheRapDemo
         return 5;
     }
 
+    private int RecordStoreCustomerCapacity()
+    {
+        return RecordStoreVideoShowcaseMode
+            ? RecordStoreShowcaseCustomerCapacity
+            : RecordStoreCustomerCapacityForPopularity(fans);
+    }
+
     private static Vector2 RecordStoreCustomerSpawnRangeForPopularity(
         int popularity)
     {
@@ -330,6 +377,13 @@ public sealed partial class ShowMeTheRapDemo
     {
         var range = RecordStoreCustomerSpawnRangeForPopularity(popularity);
         return UnityEngine.Random.Range(range.x, range.y);
+    }
+
+    private float RecordStoreCustomerSpawnDelay()
+    {
+        return RecordStoreVideoShowcaseMode
+            ? UnityEngine.Random.Range(1.4f, 2.6f)
+            : RecordStoreCustomerSpawnDelayForPopularity(fans);
     }
 
     private void DrawRecordStoreCustomers()

@@ -1329,7 +1329,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int ReleaseExperimentalScore()
     {
-        return ExperimentalScoringPolicy.Score(currentReleaseMixChaos);
+        var master = SelectedReleaseMusicFile();
+        return ExperimentalScoringPolicy.Score(currentReleaseMixChaos,
+            SongAlteredStateLevel(master));
     }
 
     private bool IsProducerCollabRelease()
@@ -2045,9 +2047,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 false, SpecialEventTrace("ProducerFeat", "feat",
                     "BeginReleaseComments"));
         }
+        AddCuratedGradeComments(takeKind);
         // Authored event reactions keep the highest priority. Ordinary posts
         // are planned later from one shared discussion profile; there is no
         // longer a Beat/Vocal/Lyrics/Fan/Hater coverage pass.
+        AddDrugReleaseComments();
         AddMixCultureReleaseComments();
         AddReleaseSignatureComments(takeKind);
         AddReleaseHistoryComments(takeKind);
@@ -2703,6 +2707,69 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 aiFailed = false
             };
             AddReleaseComment(author, persona, reaction.text, true, trace);
+        }
+    }
+
+    private void AddCuratedGradeComments(VocalTakeKind takeKind)
+    {
+        var grade = ReleaseGrade();
+        if (grade != "C" && grade != "D") return;
+        var remaining = Mathf.Max(0,
+            releaseCommentTarget - liveComments.Count);
+        if (remaining == 0) return;
+
+        var seed = releaseGeneration * 397 ^ releaseCount * 131 ^
+                   briefIndex * 17 ^ StableCommentSeed(CurrentReleaseTraceId());
+        var requested = 2 + ((seed & int.MaxValue) % 2);
+        var evidence = new ReleaseEvidence
+        {
+            hasAudibleVocal = takeKind == VocalTakeKind.Performed ||
+                              takeKind == VocalTakeKind.Unscripted ||
+                              takeKind == VocalTakeKind.Fragmented,
+            hasReliableLyrics = ReleaseLyricEvidenceAvailableForComments(
+                takeKind),
+            hasBeat = ReleaseHasAudibleBeat(SelectedReleaseMusicFile()),
+            hasMixCollision = false
+        };
+        var selected = GradeCommentOverlayPolicy.SelectBatch(
+            LoadReleaseGradeCommentPool(), grade,
+            Mathf.Min(requested, remaining), evidence, seed);
+        var reserved = new HashSet<string>(liveCommentAuthors,
+            StringComparer.OrdinalIgnoreCase);
+        for (var index = 0; index < selected.Count; index++)
+        {
+            var entry = selected[index];
+            var identity = ListenerIdentityId.RandomScroller;
+            Enum.TryParse(entry.persona, true, out identity);
+            var author = PickPlannedAudienceAuthor("", reserved,
+                seed + index * 31, identity,
+                GradeOverlayReactionType(entry.reactionType,
+                    entry.sentiment));
+            reserved.Add(author);
+            if (!TryGetCommentPersona(author, out var persona))
+                persona = ListenerReactionPersona(identity);
+            var template = UsesEnglishContent() ? entry.en : entry.zh;
+            var text = (template ?? "").Replace("{player}",
+                DisplayPlayerId());
+            var trace = new ReleaseCommentTrace
+            {
+                planInstanceId = activeReleaseDiscussionPlanInstanceId,
+                sourceType = ReleaseCommentSourceType.GradeOverlay,
+                sourceMethod = "AddCuratedGradeComments",
+                chosenAccount = author,
+                identity = identity.ToString(),
+                reactionType = entry.reactionType,
+                templateId = entry.id,
+                templateSource = "Data/release_grade_comment_pool.csv",
+                gradePoolId = entry.id,
+                gradeSentiment = entry.sentiment.ToString(),
+                rawTemplate = template ?? "",
+                filledText = text,
+                gradeFactValidation = true,
+                aiUsed = false,
+                aiFailed = false
+            };
+            AddReleaseComment(author, persona, text, true, trace);
         }
     }
 
@@ -7489,6 +7556,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         rating = ReleaseChaosRatingPolicy.Apply(rating,
             currentReleaseMixChaos);
 
+        // All technical/mix scoring above uses the pre-Tape-Stop evidence.
+        // Only now may a drug-task song permanently mutate its PCM/WAV.
+        BakeDrugSongFxForRelease(alchemyMix);
+
         // A new artist starts with a small discovery floor. Existing fans
         // widen that floor over time, while a high-chaos master can still
         // produce a rare, visible breakout once there is enough audience for
@@ -7766,6 +7837,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         completedTaskGrades[briefIndex] = ReleaseGrade();
         completedTaskBossComments[briefIndex] = releaseBossReview;
         completedTaskAudienceComments[briefIndex] = "";
+        completedTaskSongTitles[briefIndex] =
+            PublishedSongDisplayTitle(SelectedReleaseMusicFile());
         completedTaskAttempts[briefIndex]++;
         StoreTaskArchiveAudio(briefIndex);
         if (briefIndex == 1 && firstCompletion)
@@ -7829,6 +7902,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         producerFeatArchiveScore = Mathf.Clamp(rating, 0, 100);
         producerFeatArchiveInternetTraffic = Mathf.Max(0, plays);
         var master = SelectedReleaseMusicFile();
+        producerFeatArchiveSongTitle = PublishedSongDisplayTitle(master);
         producerFeatArchiveVocalOffset = master?.clip != null ? 0f : vocalTimingOffset;
         var beat = master?.clip != null ? master.clip :
             beatSource != null && beatSource.clip != null

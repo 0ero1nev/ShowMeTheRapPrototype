@@ -33,14 +33,39 @@ public sealed partial class ShowMeTheRapDemo
 
     private void TryOpenOddOneApp()
     {
-        if (OddOneSeriesComplete)
-        {
-            ShowOddOneSeriesCompleteStatus();
-            return;
-        }
+        var replayingCompletedSeries = OddOneSeriesComplete;
+        if (replayingCompletedSeries)
+            ResetOddOneForReplay();
         phoneAppPage = 8;
         phoneScroll = Vector2.zero;
-        status = SettingsText("ODD ONE 已打开", "ODD ONE OPENED");
+        status = replayingCompletedSeries
+            ? SettingsText("ODD ONE 重赛已开启 · 可以重新下注",
+                "ODD ONE REPLAY OPENED · BETTING IS AVAILABLE")
+            : SettingsText("ODD ONE 已打开", "ODD ONE OPENED");
+        if (replayingCompletedSeries)
+            SaveCareerProgress();
+    }
+
+    private void ResetOddOneForReplay()
+    {
+        var replayStake = Mathf.Min(Mathf.Max(0, oddOneStake),
+            Mathf.Max(0, cash));
+        if (replayStake == 0 && cash > 0)
+            replayStake = Mathf.Min(10, cash);
+        oddOneCurrentRound = 1;
+        oddOneHighestUnlockedRound = 1;
+        oddOneStake = replayStake;
+        oddOnePick = OddOneBettingPolicy.Pick.Player;
+        oddOneBetLocked = false;
+        oddOneBattleActive = false;
+        oddOneSettlementShown = false;
+        oddOneLastBattleWon = false;
+        oddOneLastPayout = 0;
+        oddOneLastResultRound = 0;
+        oddOneOpponentProfileIndex = -1;
+        oddOneLaunchRequested = false;
+        oddOneDossierPending = false;
+        dissOpponentProfilePrepared = false;
     }
 
     private OddOneBettingPolicy.RoundConfig OddOneCurrentConfig()

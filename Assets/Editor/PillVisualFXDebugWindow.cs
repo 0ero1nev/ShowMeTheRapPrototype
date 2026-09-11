@@ -13,7 +13,6 @@ public sealed class PillVisualFXDebugWindow : EditorWindow
     private bool audioOverride;
     private bool pillAudioActive = true;
     private float audioIntensity = .75f;
-    private float playbackSpeed = .85f;
     private float pitchDrift = 30f;
     private float delayMix = .24f;
     private float vocalSpaceMix = .36f;
@@ -38,6 +37,7 @@ public sealed class PillVisualFXDebugWindow : EditorWindow
         if (GUILayout.Button("1")) Force(1);
         if (GUILayout.Button("2")) Force(2);
         if (GUILayout.Button("3")) Force(3);
+        if (GUILayout.Button("4")) Force(4);
         EditorGUILayout.EndHorizontal();
         EditorGUILayout.Space(8f);
         EditorGUILayout.LabelField("One-shot Burst", EditorStyles.boldLabel);
@@ -139,8 +139,6 @@ public sealed class PillVisualFXDebugWindow : EditorWindow
                 pillAudioActive);
             audioIntensity = EditorGUILayout.Slider("Audio Intensity",
                 audioIntensity, 0f, 1f);
-            playbackSpeed = EditorGUILayout.Slider("Playback Speed",
-                playbackSpeed, .45f, 1f);
             pitchDrift = EditorGUILayout.Slider("Pitch Drift (cents)",
                 pitchDrift, 0f, 90f);
             delayMix = EditorGUILayout.Slider("Delay Mix", delayMix, 0f, .5f);
@@ -169,8 +167,9 @@ public sealed class PillVisualFXDebugWindow : EditorWindow
         if (GUILayout.Button("Trigger Bitcrush"))
             TriggerAudio(PillAudioEvent.BitcrushBurst);
         EditorGUILayout.EndHorizontal();
-        if (GUILayout.Button("Trigger Tape Stop"))
-            TriggerAudio(PillAudioEvent.TapeStop);
+        EditorGUILayout.HelpBox(
+            "Tape Stop is now planned per Drug song and baked into PCM after release scoring; it is intentionally unavailable as a runtime AudioSource event.",
+            MessageType.Info);
         if (GUILayout.Button("Reset Audio Auto")) ResetAudioAuto();
     }
 
@@ -178,7 +177,7 @@ public sealed class PillVisualFXDebugWindow : EditorWindow
     {
         foreach (var demo in Demos())
             demo.DebugConfigurePillAudio(audioOverride, pillAudioActive,
-                audioIntensity, playbackSpeed, pitchDrift, delayMix,
+                audioIntensity, pitchDrift, delayMix,
                 vocalSpaceMix, stereoDrift, filterAmount, stutterFrequency,
                 bitcrushAmount);
         Repaint();
@@ -196,7 +195,6 @@ public sealed class PillVisualFXDebugWindow : EditorWindow
         pillAudioActive = true;
         audioIntensity = .75f;
         var defaults = PillAudioSettings.FromIntensity(1f);
-        playbackSpeed = defaults.playbackSpeed;
         pitchDrift = defaults.pitchDriftCents;
         delayMix = defaults.delayMix;
         vocalSpaceMix = defaults.vocalSpaceMix;

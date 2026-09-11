@@ -213,8 +213,11 @@ public sealed class ViralSettlementTests
         Assert.AreEqual(100f, Get<float>("viralTargetHype"));
 
         Invoke("EndViralGiftRush");
-        Assert.AreEqual(60f, Get<float>("viralHype"));
+        Assert.AreEqual(100f, Get<float>("viralHype"));
         Assert.AreEqual(60f, Get<float>("viralTargetHype"));
+        Set("viralGiftRushExitStartedAt", Time.unscaledTime - .71f);
+        Invoke("UpdateViralMomentInteraction");
+        Assert.AreEqual(60f, Get<float>("viralHype"));
         Assert.Greater(Get<int>("viralGiftRushIncome"), 0);
         Assert.Greater(Get<int>("viralGiftRushFansGain"), 0);
 

@@ -6,6 +6,7 @@ using Object = UnityEngine.Object;
 public sealed class RapArchiveTests
 {
     private const BindingFlags Private = BindingFlags.Instance |
+                                         BindingFlags.Static |
                                          BindingFlags.NonPublic;
     private GameObject host;
     private ShowMeTheRapDemo demo;
@@ -81,6 +82,41 @@ public sealed class RapArchiveTests
         Call<object>("OpenRapArchive");
         Assert.AreEqual(1, Get<int>("selectedStyleArchiveIndex"));
         Assert.IsTrue(Get<bool>("rapArchiveOpen"));
+
+        Call<object>("CloseRapArchive");
+        Assert.IsFalse(Get<bool>("phoneOpen"));
+    }
+
+    [Test]
+    public void StudioLauncherSitsDirectlyBelowTheStore()
+    {
+        var store = CallStatic<Rect>("StudioStoreLauncherRect");
+        var archive = CallStatic<Rect>("StudioRapArchiveLauncherRect");
+        Assert.AreEqual(store.x, archive.x);
+        Assert.Greater(archive.y, store.yMax);
+    }
+
+    [Test]
+    public void StudioLauncherUsesDedicatedArchiveArtwork()
+    {
+        Assert.That(Resources.Load<Texture2D>("UI/RapArchiveLauncher"),
+            Is.Not.Null);
+    }
+
+    [Test]
+    public void StudioTasksUnlockTheRequestedArchiveStyles()
+    {
+        Call<object>("UnlockStylesForStudioTask", 0);
+        CollectionAssert.AreEqual(new[] { true, true, false, false },
+            Get<bool[]>("styleArchiveUnlocked"));
+
+        Call<object>("UnlockStylesForStudioTask", 2);
+        CollectionAssert.AreEqual(new[] { true, true, true, false },
+            Get<bool[]>("styleArchiveUnlocked"));
+
+        Call<object>("UnlockStylesForStudioTask", 3);
+        CollectionAssert.AreEqual(new[] { true, true, true, true },
+            Get<bool[]>("styleArchiveUnlocked"));
     }
 
     private void Set(string field, object value) =>
@@ -95,5 +131,11 @@ public sealed class RapArchiveTests
         var result = typeof(ShowMeTheRapDemo).GetMethod(method, Private)
             .Invoke(demo, args);
         return result == null ? default : (T)result;
+    }
+
+    private static T CallStatic<T>(string method)
+    {
+        return (T)typeof(ShowMeTheRapDemo).GetMethod(method, Private)
+            .Invoke(null, null);
     }
 }

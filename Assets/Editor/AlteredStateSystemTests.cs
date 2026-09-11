@@ -1,0 +1,256 @@
+using System;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+public sealed class AlteredStateSystemTests
+{
+    private const BindingFlags Private = BindingFlags.Instance |
+                                         BindingFlags.Static |
+                                         BindingFlags.NonPublic;
+
+    [TestCase(1, .24f)]
+    [TestCase(2, .50f)]
+    [TestCase(3, .76f)]
+    [TestCase(4, 1f)]
+    public void OneToFourPillsCreateFixedDoseLevels(int dose,
+        float expectedIntensity)
+    {
+        var state = new PlayerAlteredState();
+        state.Activate(dose, 2f);
+
+        Assert.IsTrue(state.IsActive);
+        Assert.AreEqual(dose, state.CurrentLevel);
+        Assert.AreEqual(expectedIntensity, state.VisualIntensity, .0001f);
+    }
+
+    [Test]
+    public void AlteredStateAdvancesWithGameTimeAndSurvivesJsonRoundTrip()
+    {
+        var state = new PlayerAlteredState();
+        state.Activate(3, 4f, 1f);
+        Assert.IsFalse(state.Advance(4.25f));
+        var json = JsonUtility.ToJson(state.Snapshot());
+        var restoredData = JsonUtility.FromJson<AlteredStateData>(json);
+        var restored = new PlayerAlteredState();
+        restored.Restore(restoredData, 4.25f);
+
+        Assert.AreEqual(3, restored.CurrentLevel);
+        Assert.AreEqual(.75f, restored.RemainingDuration, .0001f);
+        Assert.IsTrue(restored.Advance(5f));
+        Assert.IsFalse(restored.IsActive);
+    }
+
+    [Test]
+    public void CareerSaveRoundTripRestoresInventoryAndCurrentDose()
+    {
+        var host = CreateDemo(out var demo);
+        Set(demo, "drugInventory", new DrugInventory { ownedCount = 7 });
+        CallVoid(demo, "ActivateAlteredState", 3);
+        var save = Call<object>(demo, "BuildCareerSaveData", false);
+        var restored = JsonUtility.FromJson(JsonUtility.ToJson(save),
+            save.GetType());
+
+        Set(demo, "drugInventory", new DrugInventory());
+        CallVoid(demo, "CompletePillEffectSession");
+        CallVoid(demo, "ApplyCareerSaveData", restored);
+
+        Assert.AreEqual(7, Inventory(demo).ownedCount);
+        Assert.AreEqual(3, Call<int>(demo, "CurrentPillFxLevel"));
+        Assert.IsTrue(Get<bool>(demo, "pillEffectActive"));
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void BuyingAndTakingAreSeparateAndConsumeOnlyChosenAmount()
+    {
+        var host = CreateDemo(out var demo);
+        Set(demo, "cash", 2000);
+
+        Assert.IsTrue(Call<bool>(demo, "TryPurchasePills", 3));
+        Assert.AreEqual(500, Get<int>(demo, "cash"));
+        Assert.AreEqual(3, Inventory(demo).ownedCount);
+        Assert.IsFalse(Get<bool>(demo, "pillEffectActive"));
+
+        Assert.IsTrue(Call<bool>(demo, "UsePills", 2));
+        Assert.AreEqual(1, Inventory(demo).ownedCount);
+        Assert.AreEqual(2, Call<int>(demo, "CurrentPillFxLevel"));
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void FivePillsTriggerBlackoutWithoutCreatingLevelFive()
+    {
+        var host = CreateDemo(out var demo);
+        Set(demo, "drugInventory", new DrugInventory { ownedCount = 5 });
+
+        Assert.IsTrue(Call<bool>(demo, "UsePills", 5));
+        Assert.IsTrue(Get<bool>(demo, "pillBlackoutActive"));
+        Assert.IsFalse(Get<bool>(demo, "pillEffectActive"));
+        Assert.AreEqual(0, Call<int>(demo, "CurrentPillFxLevel"));
+        Assert.AreEqual(0, Inventory(demo).ownedCount);
+        AudioListener.volume = 1f;
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void OnlySuccessfulAlteredMixConsumesTheCurrentStateAndNotice()
+    {
+        var host = CreateDemo(out var demo);
+        CallVoid(demo, "ActivateAlteredState", 2);
+
+        Assert.IsTrue(Call<bool>(demo,
+            "PillMixConsumptionNoticeVisible"));
+        CallVoid(demo, "CompletePillEffectAfterSuccessfulMix", 0);
+        Assert.AreEqual(2, Call<int>(demo, "CurrentPillFxLevel"));
+
+        CallVoid(demo, "CompletePillEffectAfterSuccessfulMix", 2);
+        Assert.AreEqual(0, Call<int>(demo, "CurrentPillFxLevel"));
+        Assert.IsFalse(Call<bool>(demo,
+            "PillMixConsumptionNoticeVisible"));
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void SongMetadataPermanentlyKeepsDoseAndEffectSeed()
+    {
+        var effect = DrugSongPostProcessor.Plan("dose-four", 30f, 4);
+        var metadata = SongAlteredStateData.Create(4, effect);
+        var restored = JsonUtility.FromJson<SongAlteredStateData>(
+            JsonUtility.ToJson(metadata));
+
+        Assert.IsTrue(restored.createdUnderInfluence);
+        Assert.AreEqual(4, restored.doseLevel);
+        Assert.AreEqual(effect.seed, restored.fxSeed);
+        Assert.AreEqual(1, restored.bakedEffects.Count);
+    }
+
+    [Test]
+    public void DrugCommentsReadSongDoseAndNormalSongIsNeverEligible()
+    {
+        var onePill = new MusicFileData
+        {
+            id = "one-pill-release",
+            alteredStateData = SongAlteredStateData.Create(1,
+                DrugSongPostProcessor.Plan("one-pill-release", 20f, 1))
+        };
+        var twoPills = new MusicFileData
+        {
+            id = "two-pill-release",
+            alteredStateData = SongAlteredStateData.Create(2,
+                DrugSongPostProcessor.Plan("two-pill-release", 20f, 2))
+        };
+        var altered = new MusicFileData
+        {
+            id = "altered-release",
+            alteredStateData = SongAlteredStateData.Create(4,
+                DrugSongPostProcessor.Plan("altered-release", 20f, 4))
+        };
+        var normal = new MusicFileData { id = "normal-release" };
+
+        Assert.IsFalse(CallStatic<bool>("ShouldAddDrugReleaseComment", onePill));
+        Assert.IsTrue(CallStatic<bool>("ShouldAddDrugReleaseComment", twoPills));
+        Assert.IsTrue(CallStatic<bool>("ShouldAddDrugReleaseComment", altered));
+        Assert.IsFalse(CallStatic<bool>("ShouldAddDrugReleaseComment", normal));
+        Assert.AreEqual(4, CallStatic<int>("SongAlteredStateLevel", altered));
+        Assert.AreEqual(0, CallStatic<int>("SongAlteredStateLevel", normal));
+    }
+
+    [Test]
+    public void MissingSongMetadataDefaultsToNormalUnlessLegacyDrugMarked()
+    {
+        var ordinaryOldSong = new MusicFileData { id = "ordinary-old-song" };
+        var alteredOldSong = new MusicFileData
+        {
+            id = "altered-old-song",
+            drugTaskSong = true,
+            psychedelicFxLevel = 3,
+            drugFx = DrugSongPostProcessor.Plan("altered-old-song", 20f, 3)
+        };
+
+        Assert.IsFalse(CallStatic<bool>("EnsureAlteredSongMetadata",
+            ordinaryOldSong));
+        Assert.AreEqual(0, CallStatic<int>("SongAlteredStateLevel",
+            ordinaryOldSong));
+        Assert.IsTrue(CallStatic<bool>("EnsureAlteredSongMetadata",
+            alteredOldSong));
+        Assert.AreEqual(3, CallStatic<int>("SongAlteredStateLevel",
+            alteredOldSong));
+    }
+
+    [Test]
+    public void DrugCommentCountMatchesDoseBands()
+    {
+        Assert.AreEqual(0, CallStatic<int>("DrugReleaseCommentCount", 0, 0));
+        Assert.AreEqual(0, CallStatic<int>("DrugReleaseCommentCount", 1, 0));
+        for (var seed = 0; seed < 100; seed++)
+        {
+            Assert.AreEqual(1,
+                CallStatic<int>("DrugReleaseCommentCount", 2, seed));
+            Assert.That(CallStatic<int>("DrugReleaseCommentCount", 3, seed),
+                Is.InRange(2, 3));
+            Assert.That(CallStatic<int>("DrugReleaseCommentCount", 4, seed),
+                Is.InRange(3, 4));
+        }
+    }
+
+    private static GameObject CreateDemo(out ShowMeTheRapDemo demo)
+    {
+        var host = new GameObject("Altered state system test");
+        host.SetActive(false);
+        demo = host.AddComponent<ShowMeTheRapDemo>();
+        Set(demo, "suppressCareerSaveForTitleReload", true);
+        return host;
+    }
+
+    private static DrugInventory Inventory(ShowMeTheRapDemo demo)
+    {
+        return (DrugInventory)Field("drugInventory").GetValue(demo);
+    }
+
+    private static void Set(ShowMeTheRapDemo demo, string name, object value)
+    {
+        Field(name).SetValue(demo, value);
+    }
+
+    private static T Get<T>(ShowMeTheRapDemo demo, string name)
+    {
+        return (T)Field(name).GetValue(demo);
+    }
+
+    private static FieldInfo Field(string name)
+    {
+        var field = typeof(ShowMeTheRapDemo).GetField(name, Private);
+        Assert.NotNull(field, name);
+        return field;
+    }
+
+    private static T Call<T>(ShowMeTheRapDemo demo, string name,
+        params object[] args)
+    {
+        return (T)Method(name, args).Invoke(demo, args);
+    }
+
+    private static void CallVoid(ShowMeTheRapDemo demo, string name,
+        params object[] args)
+    {
+        Method(name, args).Invoke(demo, args);
+    }
+
+    private static T CallStatic<T>(string name, params object[] args)
+    {
+        return (T)Method(name, args).Invoke(null, args);
+    }
+
+    private static MethodInfo Method(string name, object[] args)
+    {
+        var types = new Type[args.Length];
+        for (var index = 0; index < args.Length; index++)
+            types[index] = args[index].GetType();
+        var method = typeof(ShowMeTheRapDemo).GetMethod(name, Private,
+            null, types, null);
+        Assert.NotNull(method, name);
+        return method;
+    }
+}

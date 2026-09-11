@@ -70,6 +70,29 @@ public sealed class OddOneOpponentBindingTests
         Assert.AreEqual(0, Get<int>("heartbreakDialogueStep"));
     }
 
+    [Test]
+    public void OpeningOddOneAfterSeriesCompletionReturnsToBetting()
+    {
+        Set("oddOneCurrentRound", 3);
+        Set("oddOneHighestUnlockedRound", 3);
+        Set("oddOneStake", 100);
+        Set("oddOneSettlementShown", true);
+        Set("oddOneLastBattleWon", true);
+        Set("oddOneLastPayout", 200);
+        Set("oddOneLastResultRound", 3);
+
+        Call("TryOpenOddOneApp");
+
+        Assert.AreEqual(8, Get<int>("phoneAppPage"));
+        Assert.AreEqual(1, Get<int>("oddOneCurrentRound"));
+        Assert.AreEqual(1, Get<int>("oddOneHighestUnlockedRound"));
+        Assert.Greater(Get<int>("oddOneStake"), 0);
+        Assert.IsTrue(OddOneBettingPolicy.TryValidateStake(
+            Get<int>("cash"), Get<int>("oddOneStake"), out _));
+        Assert.IsFalse(Get<bool>("oddOneSettlementShown"));
+        Assert.IsFalse((bool)GetProperty("OddOneSeriesComplete"));
+    }
+
     private void Set(string field, object value) => typeof(ShowMeTheRapDemo)
         .GetField(field, Private).SetValue(demo, value);
 
@@ -78,4 +101,7 @@ public sealed class OddOneOpponentBindingTests
 
     private object Call(string method, params object[] args) =>
         typeof(ShowMeTheRapDemo).GetMethod(method, Private).Invoke(demo, args);
+
+    private object GetProperty(string property) => typeof(ShowMeTheRapDemo)
+        .GetProperty(property, Private).GetValue(demo);
 }

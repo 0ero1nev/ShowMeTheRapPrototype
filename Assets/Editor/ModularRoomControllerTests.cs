@@ -74,6 +74,219 @@ public sealed class ModularRoomControllerTests
     }
 
     [Test]
+    public void InternetWideRoomUsesIndependentEditableLayout()
+    {
+        Assert.NotNull(controller.StaticBackground);
+        Assert.NotNull(controller.InternetStaticBackground);
+        Assert.AreNotSame(controller.StaticBackground,
+            controller.InternetStaticBackground);
+
+        controller.UseInternetPlacementLayout = true;
+        var keys = new[]
+        {
+            ModularRoomController.InternetCouchPlacementKey,
+            ModularRoomController.InternetEquipmentRackPlacementKey,
+            ModularRoomController.InternetRugPlacementKey,
+            ModularRoomController.InternetRoadCasesPlacementKey,
+            ModularRoomController.InternetMicrophonePlacementKey,
+            ModularRoomController.InternetComputerPlacementKey,
+            ModularRoomController.InternetMidiPlacementKey,
+            ModularRoomController.InternetSpeakerLeftPlacementKey,
+            ModularRoomController.InternetSpeakerRightPlacementKey,
+            ModularRoomController.InternetChairPlacementKey,
+            ModularRoomController.InternetCatPlacementKey,
+            ModularRoomController.InternetCollectionShelfPlacementKey
+        };
+        for (var i = 0; i < keys.Length; i++)
+        {
+            RoomPlacementEditItem item;
+            Assert.IsTrue(controller.TryGetPlacementEditItem(keys[i],
+                out item), keys[i]);
+            Assert.NotNull(controller.GetDecorationTexture(keys[i]),
+                keys[i]);
+            Assert.IsFalse(controller.IsPlacementLocked(keys[i]), keys[i]);
+        }
+
+        RoomPlacementEditItem internetMicrophone;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetMicrophonePlacementKey,
+            out internetMicrophone));
+        Assert.AreEqual("mic_condenser_pro_02",
+            internetMicrophone.assetId);
+
+        RoomPlacementEditItem shelf;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetReleaseShelfPlacementKey,
+            out shelf));
+        Assert.IsTrue(shelf.supportsSizeEditing);
+        Assert.AreEqual(620f, shelf.visualRect.width, .001f);
+        Assert.AreEqual(180f, shelf.visualRect.height, .001f);
+        Assert.IsFalse(controller.IsPlacementLocked(shelf.key));
+        var resizedShelf = new Vector2(700f, 195f);
+        Assert.IsTrue(controller.ApplyPlacementEditWithSize(shelf.key,
+            shelf.position + new Vector2(20f, 10f), shelf.scale,
+            resizedShelf, shelf.sortingOrder, false));
+        RoomPlacementEditItem editedShelf;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(shelf.key,
+            out editedShelf));
+        Assert.AreEqual(resizedShelf, editedShelf.visualRect.size);
+
+        RoomPlacementEditItem sfxDisplay;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetSfxShelfDisplayPlacementKey,
+            out sfxDisplay));
+        var movedSfxDisplay = sfxDisplay.position +
+                              new Vector2(42f, 18f);
+        Assert.IsTrue(controller.ApplyPlacementEdit(sfxDisplay.key,
+            movedSfxDisplay, 1.1f, sfxDisplay.sortingOrder, false));
+        RoomPlacementEditItem editedSfxDisplay;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(sfxDisplay.key,
+            out editedSfxDisplay));
+        Assert.AreEqual(movedSfxDisplay, editedSfxDisplay.position);
+        Assert.AreEqual(1.1f, editedSfxDisplay.scale, .001f);
+
+        RoomPlacementEditItem internetSampler;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.SfxSamplerDevicePlacementKey,
+            out internetSampler));
+        var internetSamplerMoved = internetSampler.position +
+                                   new Vector2(31f, -14f);
+        Assert.IsTrue(controller.ApplyPlacementEdit(internetSampler.key,
+            internetSamplerMoved, 1.2f,
+            internetSampler.sortingOrder + 2, false));
+
+        RoomPlacementEditItem couch;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetCouchPlacementKey, out couch));
+        Assert.AreEqual("studio_couch_worn_angled_02", couch.assetId);
+        var moved = couch.position + new Vector2(24f, -11f);
+        Assert.IsTrue(controller.ApplyPlacementEdit(couch.key, moved,
+            couch.scale + .02f, couch.sortingOrder + 1, false));
+
+        controller.UseInternetPlacementLayout = false;
+        RoomPlacementEditItem absentFromHome;
+        Assert.IsFalse(controller.TryGetPlacementEditItem(couch.key,
+            out absentFromHome));
+        Assert.IsFalse(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetSfxShelfDisplayPlacementKey,
+            out absentFromHome));
+        Assert.NotNull(controller.GetDecorationTexture(
+            ModularRoomController.ChairPlacementKey));
+        RoomPlacementEditItem homeSampler;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.SfxSamplerDevicePlacementKey,
+            out homeSampler));
+        Assert.AreNotEqual(internetSamplerMoved, homeSampler.position);
+
+        controller.UseInternetPlacementLayout = true;
+        RoomPlacementEditItem edited;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(couch.key,
+            out edited));
+        Assert.AreEqual(moved, edited.position);
+        RoomPlacementEditItem editedSampler;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.SfxSamplerDevicePlacementKey,
+            out editedSampler));
+        Assert.AreEqual(internetSamplerMoved, editedSampler.position);
+        Assert.AreEqual(1.2f, editedSampler.scale, .001f);
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetSfxShelfDisplayPlacementKey,
+            out editedSfxDisplay));
+        Assert.AreEqual(movedSfxDisplay, editedSfxDisplay.position);
+
+        RoomPlacementEditItem upgradedComputer;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetComputerPlacementKey,
+            out upgradedComputer));
+        Assert.AreEqual("computer_ultrawide_pro_01",
+            upgradedComputer.assetId);
+
+        RoomPlacementEditItem screenOverlay;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetComputerScreenOverlayPlacementKey,
+            out screenOverlay));
+        Assert.AreEqual("internet_computer_screen_waveform_overlay",
+            screenOverlay.assetId);
+        Assert.IsTrue(screenOverlay.supportsSizeEditing);
+        Assert.GreaterOrEqual(screenOverlay.visualRect.xMin,
+            upgradedComputer.visualRect.xMin);
+        Assert.LessOrEqual(screenOverlay.visualRect.xMax,
+            upgradedComputer.visualRect.xMax);
+        Assert.GreaterOrEqual(screenOverlay.visualRect.yMin,
+            upgradedComputer.visualRect.yMin);
+        Assert.LessOrEqual(screenOverlay.visualRect.yMax,
+            upgradedComputer.visualRect.yMax);
+        var movedScreen = screenOverlay.position + new Vector2(12f, -7f);
+        var resizedScreen = new Vector2(210f, 86f);
+        Assert.IsTrue(controller.ApplyPlacementEditWithSize(
+            screenOverlay.key, movedScreen, 1f, resizedScreen,
+            screenOverlay.sortingOrder, false));
+        Assert.IsTrue(controller.TryGetPlacementEditItem(screenOverlay.key,
+            out screenOverlay));
+        Assert.AreEqual(movedScreen, screenOverlay.position);
+        Assert.AreEqual(resizedScreen, screenOverlay.visualRect.size);
+    }
+
+    [Test]
+    public void InternetWideRoomMigratesSavedFrontFacingCouchPlacement()
+    {
+        controller.UseInternetPlacementLayout = true;
+        var savedPosition = new Vector2(318f, 744f);
+        controller.ApplyPlacementEditState(new RoomPlacementEditState
+        {
+            items = new[]
+            {
+                new RoomPlacementEditEntry
+                {
+                    key = ModularRoomController.InternetCouchPlacementKey,
+                    assetId = "studio_couch_worn_01",
+                    position = savedPosition,
+                    scale = .27f,
+                    sortingOrder = 48
+                }
+            }
+        });
+
+        RoomPlacementEditItem couch;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetCouchPlacementKey, out couch));
+        Assert.AreEqual("studio_couch_worn_angled_02", couch.assetId);
+        Assert.AreEqual(savedPosition, couch.position);
+        Assert.AreEqual(.27f, couch.scale, .001f);
+        Assert.AreEqual(48, couch.sortingOrder);
+    }
+
+    [Test]
+    public void InternetWideRoomMigratesSavedOldMicrophonePlacement()
+    {
+        controller.UseInternetPlacementLayout = true;
+        var savedPosition = new Vector2(390f, 715f);
+        controller.ApplyPlacementEditState(new RoomPlacementEditState
+        {
+            items = new[]
+            {
+                new RoomPlacementEditEntry
+                {
+                    key = ModularRoomController.InternetMicrophonePlacementKey,
+                    assetId = "mic_condenser_01",
+                    position = savedPosition,
+                    scale = .30f,
+                    sortingOrder = 43
+                }
+            }
+        });
+
+        RoomPlacementEditItem microphone;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.InternetMicrophonePlacementKey,
+            out microphone));
+        Assert.AreEqual("mic_condenser_pro_02", microphone.assetId);
+        Assert.AreEqual(savedPosition, microphone.position);
+        Assert.AreEqual(.276f, microphone.scale, .001f);
+        Assert.AreEqual(43, microphone.sortingOrder);
+    }
+
+    [Test]
     public void EquippingKeepsSlotTransformFixed()
     {
         var slot = controller.GetSlot("MicrophoneSlot");

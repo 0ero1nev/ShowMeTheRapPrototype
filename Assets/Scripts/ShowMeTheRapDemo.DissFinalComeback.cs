@@ -207,6 +207,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             dissOpponentCrowd = 0;
             dissOpponentHitUntil = Time.unscaledTime + .9f;
+            PlayDissDamageImpact(dissLastDamage, dissLastWeakHits > 0,
+                false, true);
             dissBattleLog = SettingsText(
                 "不知道为什么，这一句被算成了决赛的最后一击。",
                 "SOMEHOW, THAT VERSE COUNTED AS THE FINAL BLOW.");
@@ -218,6 +220,7 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         dissPlayerCrowd = 0;
+        PlayDissDamageImpact(dissLastDamage, false, true, true);
         dissComebackFailedFinalVerse = true;
         ShowDissComebackGameOver();
     }

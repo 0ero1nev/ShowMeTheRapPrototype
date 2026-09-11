@@ -29,13 +29,23 @@ public static class PsychedelicFxProcessor
         var pool = Pools[level - 1];
         for (var i = 0; i < count; i++)
         {
-            var length = Mathf.Min(duration * .22f, Mathf.Lerp(.09f, .48f,
-                (float)random.NextDouble()) * (1f + level * .12f));
+            var length = Mathf.Min(duration * .28f, Mathf.Lerp(.22f, .72f,
+                (float)random.NextDouble()) * (1f + level * .14f));
+            // The old fully-random placement could leave the opening 20-30
+            // seconds completely clean. Always print the first mutation near
+            // the top so a short result preview communicates the pill effect.
+            var latestStart = Mathf.Max(.03f, duration - length);
+            var start = i == 0
+                ? Mathf.Lerp(.12f, Mathf.Min(latestStart,
+                    Mathf.Min(3.2f, duration * .08f)),
+                    (float)random.NextDouble())
+                : Mathf.Lerp(.03f, latestStart,
+                    (float)random.NextDouble());
             result.Add(new PsychedelicFxEvent {
                 effect = pool[random.Next(pool.Length)],
-                startSeconds = Mathf.Lerp(.03f, Mathf.Max(.03f, duration - length),
-                    (float)random.NextDouble()), durationSeconds = length,
-                amount = Mathf.Lerp(.22f, .42f + level * .13f, (float)random.NextDouble()) });
+                startSeconds = start, durationSeconds = length,
+                amount = Mathf.Lerp(.44f, .62f + level * .11f,
+                    (float)random.NextDouble()) });
         }
         result.Sort((a, b) => a.startSeconds.CompareTo(b.startSeconds));
         return result;
@@ -57,6 +67,80 @@ public static class PsychedelicFxProcessor
         var result = AudioClip.Create(source.name + " [PILL FX]", source.samples,
             channels, source.frequency, false);
         return result.SetData(samples, 0) ? result : source;
+    }
+
+    // Prints a continuous, role-aware psychedelic bed into the source PCM
+    // before the stems are mixed. Master events alone are too sparse to make
+    // both the vocal and beat sound treated throughout the finished song.
+    public static void ApplyStemBed(float[] samples, int channels, int rate,
+        MusicFileType type, int level, int seed)
+    {
+        if (samples == null || samples.Length == 0 || channels < 1 ||
+            rate < 1 || level < 1 || !SupportsStemBed(type)) return;
+        level = Mathf.Clamp(level, 1, 3);
+        var original = (float[])samples.Clone();
+        var frames = samples.Length / channels;
+        var vocal = type == MusicFileType.Vocal ||
+                    type == MusicFileType.Adlib;
+        var beat = type == MusicFileType.Beat ||
+                   type == MusicFileType.FullMix;
+        var random = new System.Random(seed ^ ((int)type + 1) * 48611);
+        var phase = (float)random.NextDouble() * Mathf.PI * 2f;
+        var chorusMix = vocal ? .25f + level * .055f :
+            beat ? .16f + level * .045f : .14f + level * .04f;
+        var echoMix = vocal ? .10f + level * .035f :
+            beat ? .055f + level * .025f : .06f + level * .02f;
+        var baseDelaySeconds = vocal ? .018f : beat ? .006f : .011f;
+        var delayMotionSeconds = vocal ? .010f : beat ? .0045f : .006f;
+        var echoSeconds = vocal ? .19f : beat ? .125f : .16f;
+        var lowPassState = new float[channels];
+
+        for (var frame = 0; frame < frames; frame++)
+        {
+            var time = frame / (float)rate;
+            var slowWave = Mathf.Sin(time * Mathf.PI * 2f *
+                (vocal ? .31f : .19f) + phase);
+            var delayFrames = Mathf.RoundToInt((baseDelaySeconds +
+                delayMotionSeconds * (.5f + .5f * slowWave)) * rate);
+            var warpedFrame = Mathf.Max(0, frame - delayFrames);
+            var echoFrame = frame - Mathf.RoundToInt(echoSeconds * rate);
+            var pulse = beat
+                ? 1f + Mathf.Sin(time * Mathf.PI * 2f * 1.65f + phase) *
+                    (.025f + level * .018f)
+                : 1f;
+            // A moving low-pass contribution gives drums a sustained,
+            // unmistakable filter sweep without erasing their transients.
+            var cutoff = beat
+                ? Mathf.Lerp(4200f, 14500f, .5f + .5f *
+                    Mathf.Sin(time * Mathf.PI * 2f * .115f + phase))
+                : 16000f;
+            var coefficient = 1f - Mathf.Exp(-2f * Mathf.PI * cutoff / rate);
+            var filterMix = beat ? .10f + level * .045f : .035f * level;
+
+            for (var channel = 0; channel < channels; channel++)
+            {
+                var index = frame * channels + channel;
+                var dry = original[index];
+                var warped = original[warpedFrame * channels + channel];
+                var echo = echoFrame >= 0
+                    ? original[echoFrame * channels + channel] : 0f;
+                lowPassState[channel] += (dry - lowPassState[channel]) *
+                                         coefficient;
+                var wet = Mathf.Lerp(dry, warped, chorusMix);
+                wet += echo * echoMix;
+                wet = Mathf.Lerp(wet, lowPassState[channel], filterMix);
+                samples[index] = Mathf.Clamp((float)Math.Tanh(wet * pulse),
+                    -.98f, .98f);
+            }
+        }
+    }
+
+    private static bool SupportsStemBed(MusicFileType type)
+    {
+        return type == MusicFileType.Beat || type == MusicFileType.Vocal ||
+               type == MusicFileType.Adlib || type == MusicFileType.Melody ||
+               type == MusicFileType.Instrument || type == MusicFileType.Sample ||
+               type == MusicFileType.FullMix;
     }
 
     private static void Apply(float[] output, float[] original, int channels,

@@ -114,7 +114,13 @@ public sealed partial class ShowMeTheRapDemo
             "PixelRecordingDeskRepairedV3");
         LoadTextureIfMissing(ref studioHomeRoomTexture,
             "Room/Background/room_background_layer_v2");
-        LoadTextureIfMissing(ref internetStudioTexture, "InternetStudioNear");
+        var internetWideRoom = LoadBundledTexture(
+            "Room/Background/room_background_internet_wide_v1");
+        if (internetWideRoom != null)
+            internetStudioTexture = internetWideRoom;
+        else
+            LoadTextureIfMissing(ref internetStudioTexture,
+                "InternetStudioNear");
         LoadTextureIfMissing(ref viralChallengeRoomTexture,
             "UI/ViralChallengeRoomBackgroundV1");
         LoadTextureIfMissing(ref openingComicPanels[0], "Intro/OpeningRoomPanel");

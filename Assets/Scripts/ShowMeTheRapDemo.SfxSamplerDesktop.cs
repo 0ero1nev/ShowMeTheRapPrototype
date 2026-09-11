@@ -81,8 +81,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool ShouldShowSfxSamplerDevice()
     {
-        return sfxSamplerUnlocked && stage == Stage.Brief &&
-               !showingPrologue && !internetStudioActive;
+        if (!sfxSamplerUnlocked || stage != Stage.Brief || showingPrologue)
+            return false;
+        RoomPlacementEditItem placement;
+        return modularRoomController == null ||
+               !modularRoomController.TryGetPlacementEditItem(
+                   ModularRoomController.SfxSamplerDevicePlacementKey,
+                   out placement) || !placement.hidden;
     }
 
     private void EnsureSfxSamplerDeviceTexture()
@@ -97,6 +102,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private Rect SfxSamplerStudioSourceRect()
     {
+        RoomPlacementEditItem placement;
+        if (modularRoomController != null &&
+            modularRoomController.TryGetPlacementEditItem(
+                ModularRoomController.SfxSamplerDevicePlacementKey,
+                out placement))
+            return placement.visualRect;
         return SfxSamplerDefaultStudioSourceRect;
     }
 
@@ -158,6 +169,7 @@ public sealed partial class ShowMeTheRapDemo
 
         var device = SfxSamplerStudioGuiRect();
         var hovered = !blocked && device.Contains(Event.current.mousePosition);
+        DrawSfxSamplerStudioLighting(device, blocked);
         if (hovered)
         {
             var pulse = .13f + .05f * Mathf.Sin(Time.unscaledTime * 4.2f);
@@ -166,9 +178,25 @@ public sealed partial class ShowMeTheRapDemo
                 device.width + 14f, device.height + 10f), whiteTexture);
         }
         GUI.color = blocked
-            ? new Color(.48f, .45f, .52f, .78f) : Color.white;
+            ? new Color(.68f, .61f, .76f, .88f)
+            : internetStudioActive
+                ? new Color(.88f, .82f, .96f, .98f)
+                : Color.white;
         GUI.DrawTexture(device, sfxSamplerDeviceTexture,
             ScaleMode.ScaleToFit, true);
+
+        // The screen and status light remain subtly emissive even while the
+        // room placement editor blocks interaction. This avoids the device
+        // reading as an unlit sticker pasted over the room.
+        var screen = SfxSamplerScreenGlowRect(device);
+        var screenPulse = .5f + .5f * Mathf.Sin(Time.unscaledTime * 2.15f);
+        GUI.color = new Color(1f, .12f, .72f,
+            .055f + screenPulse * .035f);
+        GUI.DrawTexture(screen, whiteTexture);
+        GUI.color = new Color(.34f, .72f, 1f,
+            .22f + screenPulse * .08f);
+        GUI.DrawTexture(new Rect(screen.x + 2f, screen.center.y,
+            Mathf.Max(2f, screen.width - 4f), 1f), whiteTexture);
         GUI.color = Color.white;
 
         if (blocked) return;
@@ -177,6 +205,58 @@ public sealed partial class ShowMeTheRapDemo
                 "点击打开音效器", "CLICK TO OPEN SFX SAMPLER")),
             GUIStyle.none);
     }
+
+    private void DrawSfxSamplerStudioLighting(Rect device, bool blocked)
+    {
+        if (modularRoomController != null &&
+            modularRoomController.ContactShadowTexture != null)
+        {
+            GUI.color = new Color(.03f, .015f, .06f,
+                blocked ? .38f : .54f);
+            GUI.DrawTexture(SfxSamplerContactShadowRect(device),
+                modularRoomController.ContactShadowTexture,
+                ScaleMode.StretchToFill, true);
+        }
+
+        if (studioLampGlowTexture != null)
+        {
+            var glow = new Rect(device.x - device.width * .14f,
+                device.y - device.height * .18f,
+                device.width * 1.28f, device.height * 1.36f);
+            GUI.color = new Color(1f, .36f, .10f,
+                internetStudioActive ? .085f : .045f);
+            GUI.DrawTexture(new Rect(glow.x - glow.width * .10f, glow.y,
+                    glow.width, glow.height), studioLampGlowTexture,
+                ScaleMode.StretchToFill, true);
+            GUI.color = new Color(.50f, .16f, 1f,
+                internetStudioActive ? .13f : .06f);
+            GUI.DrawTexture(new Rect(glow.x + glow.width * .12f,
+                    glow.y - glow.height * .06f, glow.width, glow.height),
+                studioLampGlowTexture, ScaleMode.StretchToFill, true);
+        }
+
+        // Two one-pixel silhouette passes create room-colored edge light
+        // without drawing a rectangular overlay around the transparent PNG.
+        GUI.color = new Color(1f, .34f, .10f, .34f);
+        GUI.DrawTexture(new Rect(device.x - 2f, device.y + 1f,
+                device.width, device.height), sfxSamplerDeviceTexture,
+            ScaleMode.ScaleToFit, true);
+        GUI.color = new Color(.54f, .18f, 1f, .42f);
+        GUI.DrawTexture(new Rect(device.x + 2f, device.y - 1f,
+                device.width, device.height), sfxSamplerDeviceTexture,
+            ScaleMode.ScaleToFit, true);
+        GUI.color = Color.white;
+    }
+
+    private static Rect SfxSamplerContactShadowRect(Rect device) =>
+        new Rect(device.x + device.width * .08f,
+            device.yMax - device.height * .045f,
+            device.width * .84f, Mathf.Max(5f, device.height * .16f));
+
+    private static Rect SfxSamplerScreenGlowRect(Rect device) =>
+        new Rect(device.x + device.width * .60f,
+            device.y + device.height * .245f,
+            device.width * .235f, device.height * .185f);
 
     private void OpenSfxSamplerDesktop()
     {
@@ -453,8 +533,8 @@ public sealed partial class ShowMeTheRapDemo
                 alignment = TextAnchor.MiddleCenter
             };
             ReleaseDesktopLabel(ReleaseDesktopRect(324f, 270f, 238f, 190f),
-                SettingsText("还没有音效\n请先去商店购买",
-                    "NO SFX OWNED\nBUY SOME FROM THE STORE FIRST"),
+                SettingsText("还没有音效\n可从商店购买或在创作中发现",
+                    "NO SFX OWNED\nBUY OR DISCOVER SOUNDS WHILE CREATING"),
                 empty, new Color(.62f, .53f, .69f));
         }
         else
@@ -1273,13 +1353,13 @@ public sealed partial class ShowMeTheRapDemo
         ReleaseDesktopPanel(panel, ReleaseDesktopPaper,
             new Color(.44f, .20f, .48f));
         ReleaseDesktopLabel(ReleaseDesktopRect(422f, 527f, 765f, 31f),
-            SettingsText("③ 选择已购买的音效", "③ SELECT AN OWNED SFX"),
+            SettingsText("③ 选择已有音效", "③ SELECT AN OWNED SFX"),
             releaseDesktopHeading, ReleaseDesktopBlue);
         if (effects.Count == 0)
         {
             ReleaseDesktopLabel(ReleaseDesktopRect(530f, 625f, 900f, 55f),
-                SettingsText("还没有音效 · 请先去商店购买",
-                    "NO SFX OWNED · BUY SOME FROM THE STORE FIRST"),
+                SettingsText("还没有音效 · 可从商店购买或在创作中发现",
+                    "NO SFX OWNED · BUY OR DISCOVER SOUNDS WHILE CREATING"),
                 releaseDesktopHeading, new Color(.42f, .34f, .46f));
             return;
         }

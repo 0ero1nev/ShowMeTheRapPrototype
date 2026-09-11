@@ -138,6 +138,55 @@ public sealed class StudioHomeRoomTests
     }
 
     [Test]
+    public void InternetReleaseShelfFitsFiveAlbumsInOneRow()
+    {
+        var shelf = new Rect(40f, 100f, 620f, 180f);
+        Assert.AreEqual(3,
+            Call<int>("StudioReleaseShelfMaxOffsetForSlots", 8, 5));
+        for (var slot = 0; slot < 5; slot++)
+        {
+            var card = Call<Rect>("StudioShelfCardRectForSlots", shelf,
+                slot, 5);
+            Assert.GreaterOrEqual(card.xMin, shelf.xMin);
+            Assert.LessOrEqual(card.xMax, shelf.xMax);
+            Assert.GreaterOrEqual(card.yMin, shelf.yMin);
+            Assert.LessOrEqual(card.yMax, shelf.yMax);
+        }
+    }
+
+    [Test]
+    public void InternetShelfPlacementAreaDoesNotReserveHeaderSpace()
+    {
+        var shelf = new Rect(40f, 100f, 620f, 180f);
+        var album = Call<Rect>("StudioInternetShelfCardRectForSlots",
+            shelf, 0, 5);
+        var sound = Call<Rect>("StudioInternetCompactShelfCardRect",
+            shelf, 0);
+
+        Assert.AreEqual(shelf.y + 6f, album.y, .001f);
+        Assert.AreEqual(shelf.y + 5f, sound.y, .001f);
+        Assert.Less(album.y, shelf.y + 27f);
+        Assert.Less(sound.y, shelf.y + 27f);
+        Assert.LessOrEqual(album.yMax, shelf.yMax);
+        Assert.LessOrEqual(sound.yMax, shelf.yMax);
+    }
+
+    [Test]
+    public void InternetSfxCardsUseCompactSpacing()
+    {
+        var shelf = new Rect(20f, 40f, 460f, 150f);
+        var first = Call<Rect>("StudioCompactShelfCardRect", shelf, 0);
+        var second = Call<Rect>("StudioCompactShelfCardRect", shelf, 1);
+        var legacyFirst = Call<Rect>("StudioShelfCardRect", shelf, 0);
+        var legacySecond = Call<Rect>("StudioShelfCardRect", shelf, 1);
+
+        Assert.Less(second.center.x - first.center.x,
+            legacySecond.center.x - legacyFirst.center.x);
+        Assert.AreEqual(1f, second.xMin - first.xMax, .001f);
+        Assert.LessOrEqual(second.xMax, shelf.xMax);
+    }
+
+    [Test]
     public void ShelfBaysAlignWithTheRightHandArtwork()
     {
         var releases = Call<Rect>("StudioReleaseShelfRect");
@@ -204,6 +253,24 @@ public sealed class StudioHomeRoomTests
         Assert.AreEqual(expectedY, uv.y, .0001f);
         Assert.AreEqual(1f / 3f, uv.width, .0001f);
         Assert.AreEqual(.5f, uv.height, .0001f);
+    }
+
+    [Test]
+    public void ArcadeAtlasLowerRowCompensatesItsExtraBottomPadding()
+    {
+        var source = new Rect(100f, 200f, 80f, 80f);
+        var liveArcade = Call<Rect>("StudioSfxShelfIconDrawRect",
+            source, 2, 2);
+        var policeSiren = Call<Rect>("StudioSfxShelfIconDrawRect",
+            source, 2, 3);
+        var hyperSiren = Call<Rect>("StudioSfxShelfIconDrawRect",
+            source, 2, 4);
+
+        Assert.AreEqual(source, liveArcade);
+        Assert.AreEqual(source.y + source.height * (18f / 512f),
+            policeSiren.y, .0001f);
+        Assert.AreEqual(policeSiren.y, hyperSiren.y, .0001f);
+        Assert.AreEqual(source.size, policeSiren.size);
     }
 
     [Test]

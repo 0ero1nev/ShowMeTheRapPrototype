@@ -1108,8 +1108,8 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect StudioCurrentTaskBarRect(bool expanded)
     {
         var height = expanded ? 224f : 112f;
-        var store = StudioStoreLauncherRect();
-        return new Rect(store.x, store.yMax + 14f, 178f, height);
+        var archive = StudioRapArchiveLauncherRect();
+        return new Rect(archive.x, archive.yMax + 14f, 178f, height);
     }
 
     private bool DrawProductionExitButton(Rect rect)
@@ -1220,13 +1220,16 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = Color.white;
             var usesHomeRoom = !internetStudioActive &&
                                studioHomeRoomTexture != null;
+            var usesWideInternetRoom = internetStudioActive &&
+                                       UsesWideInternetRoomBackground();
             var hubTexture = internetStudioActive && internetStudioTexture != null
                 ? InternetStudioMotionTexture()
                 : usesHomeRoom ? studioHomeRoomTexture : recordingDeskTexture;
-            var roomRect = usesHomeRoom
+            var roomRect = usesHomeRoom || usesWideInternetRoom
                 ? StudioHomeBackgroundCanvasRect()
                 : new Rect(0f, StudioBackgroundShiftY, 1180f, 760f);
-            GUI.DrawTexture(roomRect, hubTexture, usesHomeRoom
+            GUI.DrawTexture(roomRect, hubTexture,
+                usesHomeRoom || usesWideInternetRoom
                 ? StudioHomeBackgroundScaleMode
                 : ScaleMode.StretchToFill);
             GUI.color = new Color(.02f, .008f, .035f, .08f);

@@ -18,7 +18,8 @@ public sealed class ReleaseBossReviewPolicyTests
             "beat_good", "beat_bad", "lyrics_good", "lyrics_bad",
             "mix_chaos", "overall_bad", "vocal_good_beat_bad",
             "beat_good_vocal_bad", "lyrics_good_other_average",
-            "all_excellent", "odd"
+            "all_excellent", "odd", "grade_comedy_s", "grade_comedy_a",
+            "grade_comedy_b", "grade_comedy_c", "grade_comedy_d"
         };
 
         Assert.That(entries.Count, Is.GreaterThan(100));
@@ -28,6 +29,45 @@ public sealed class ReleaseBossReviewPolicyTests
         Assert.That(entries.All(entry =>
             !string.IsNullOrWhiteSpace(entry.zh) &&
             !string.IsNullOrWhiteSpace(entry.en)), Is.True);
+    }
+
+    [Test]
+    public void LegacyGradeComedyIsMigratedWithBothLanguages()
+    {
+        var migrated = ReleaseBossReviewPolicy.Entries.Where(entry =>
+            entry.id.StartsWith("legacy_grade_")).ToList();
+
+        Assert.That(migrated, Has.Count.EqualTo(9));
+        Assert.That(migrated.All(entry =>
+            !string.IsNullOrWhiteSpace(entry.zh) &&
+            !string.IsNullOrWhiteSpace(entry.en)), Is.True);
+        var microphone = migrated.Single(entry =>
+            entry.id == "legacy_grade_d_03");
+        Assert.That(microphone.zh,
+            Is.EqualTo("我应该昨天就把麦克风寄走的。"));
+        Assert.That(microphone.en,
+            Is.EqualTo("I should have shipped the microphone yesterday."));
+    }
+
+    [Test]
+    public void MigratedMicrophoneJokeCanBeSelectedForDButNotC()
+    {
+        ReleaseBossReviewEntry Pick(int score, int seed) =>
+            ReleaseBossReviewPolicy.Select(new ReleaseBossReviewInput
+            {
+                vocalScore = 60,
+                beatScore = 60,
+                lyricScore = 60,
+                lyricScoreAvailable = true,
+                overallScore = score,
+                mixChaos = 10,
+                seed = seed
+            });
+
+        Assert.That(Enumerable.Range(0, 5000).Any(seed =>
+            Pick(20, seed)?.id == "legacy_grade_d_03"), Is.True);
+        Assert.That(Enumerable.Range(0, 5000).Any(seed =>
+            Pick(40, seed)?.id == "legacy_grade_d_03"), Is.False);
     }
 
     [Test]

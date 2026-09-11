@@ -85,6 +85,42 @@ public sealed class SfxSamplerDesktopTests
     }
 
     [Test]
+    public void PlacementEditorCanMoveAndScaleSamplerDevice()
+    {
+        var controller = host.AddComponent<ModularRoomController>();
+        controller.Initialize();
+        Set("modularRoomController", controller);
+        RoomPlacementEditItem placement;
+        Assert.IsTrue(controller.TryGetPlacementEditItem(
+            ModularRoomController.SfxSamplerDevicePlacementKey,
+            out placement));
+        var moved = new Vector2(800f, 470f);
+        Assert.IsTrue(controller.ApplyPlacementEdit(placement.key, moved,
+            1.25f, placement.sortingOrder, false));
+
+        var rect = (Rect)Call("SfxSamplerStudioSourceRect");
+
+        Assert.AreEqual(moved, rect.center);
+        Assert.AreEqual(145f, rect.width, .001f);
+        Assert.AreEqual(100f, rect.height, .001f);
+    }
+
+    [Test]
+    public void SamplerLocalLightingStaysInsideAndBelowDevice()
+    {
+        var device = new Rect(100f, 200f, 116f, 80f);
+        var screen = (Rect)Call("SfxSamplerScreenGlowRect", device);
+        var shadow = (Rect)Call("SfxSamplerContactShadowRect", device);
+
+        Assert.GreaterOrEqual(screen.xMin, device.xMin);
+        Assert.LessOrEqual(screen.xMax, device.xMax);
+        Assert.GreaterOrEqual(screen.yMin, device.yMin);
+        Assert.LessOrEqual(screen.yMax, device.yMax);
+        Assert.GreaterOrEqual(shadow.yMin, device.center.y);
+        Assert.LessOrEqual(shadow.xMax, device.xMax);
+    }
+
+    [Test]
     public void StartingFeatRefreshesSamplerToLockedPosition()
     {
         Set("sfxSamplerDevicePositionCustomized", true);

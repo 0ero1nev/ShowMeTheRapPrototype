@@ -14,6 +14,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         public int startStep;
         public int pitchLane;
+        public int octaveOffset;
+        public float velocity;
         public float playbackLengthSteps;
     }
 
@@ -453,12 +455,18 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ClearPatternAndMelody()
     {
+        committedChordModeData = null;
         Array.Clear(pattern, 0, pattern.Length);
         Array.Clear(melodyPitches, 0, melodyPitches.Length);
         Array.Clear(melodyLengths, 0, melodyLengths.Length);
+        Array.Clear(melodyOctaveOffsets, 0, melodyOctaveOffsets.Length);
+        Array.Clear(melodyVelocities, 0, melodyVelocities.Length);
         Array.Clear(melodyLaneLengths, 0, melodyLaneLengths.Length);
         for (var step = 0; step < melodyPitches.Length; step++)
+        {
             melodyPitches[step] = -1;
+            melodyVelocities[step] = 1f;
+        }
     }
 
     private void SetCuratedMelodyNote(int step, int pitch, int length)
@@ -469,6 +477,8 @@ public sealed partial class ShowMeTheRapDemo
         pattern[3, step] = true;
         melodyPitches[step] = pitch;
         melodyLengths[step] = length;
+        melodyOctaveOffsets[step] = 0;
+        melodyVelocities[step] = 1f;
         melodyLaneLengths[pitch, step] = length;
     }
 
@@ -652,6 +662,8 @@ public sealed partial class ShowMeTheRapDemo
             {
                 melodyPitches[step] = -1;
                 melodyLengths[step] = 0;
+                melodyOctaveOffsets[step] = 0;
+                melodyVelocities[step] = 1f;
                 for (var pitch = 0; pitch < 5; pitch++)
                     melodyLaneLengths[pitch, step] = 0;
                 continue;
@@ -660,6 +672,8 @@ public sealed partial class ShowMeTheRapDemo
                 melodyPitches[step] = (step / 2) % safeMelodyDegrees.Length;
             if (melodyLengths[step] <= 0)
                 melodyLengths[step] = 2;
+            if (melodyVelocities[step] <= 0f)
+                melodyVelocities[step] = 1f;
             var hasLaneNote = false;
             for (var pitch = 0; pitch < 5; pitch++)
                 hasLaneNote |= melodyLaneLengths[pitch, step] > 0;
@@ -972,7 +986,8 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private float RenderPrimaryMelodySample(int style, int pitchLane,
-        float melodyAgeSteps, float melodyNoteLength, float melodyAgeSeconds)
+        float melodyAgeSteps, float melodyNoteLength, float melodyAgeSeconds,
+        int octaveOffset = 0, float velocity = 1f)
     {
         if (melodyAgeSteps >= melodyNoteLength) return 0f;
 
@@ -985,18 +1000,20 @@ public sealed partial class ShowMeTheRapDemo
         if (melodyInstrument == 4 && activeNeonLoop != null)
         {
             var sourceIndex = Mathf.Clamp(
-                Mathf.FloorToInt(melodyAgeSeconds * 44100f),
+                Mathf.FloorToInt(melodyAgeSeconds * 44100f *
+                                 Mathf.Pow(2f, octaveOffset)),
                 0, activeNeonLoop.Length - 1);
             var sliceAttack = Mathf.Clamp01(melodyAgeSteps * 9f);
             var sliceRelease = Mathf.Clamp01(
                 (melodyNoteLength - melodyAgeSteps) * 3.8f);
             return ReadSample(activeNeonLoop, sourceIndex) *
-                   sliceAttack * sliceRelease * .52f;
+                   sliceAttack * sliceRelease * .52f * velocity;
         }
         if (melodyInstrument == 4) return 0f;
 
         var semitones = safeMelodyDegrees[pitchLane];
-        var note = melodyRoots[style] * Mathf.Pow(2f, semitones / 12f);
+        var note = melodyRoots[style] * Mathf.Pow(2f,
+            semitones / 12f + octaveOffset);
         if (melodyInstrument == OiiaCatMelodyInstrument)
         {
             if (oiiaCatWave == null || oiiaCatWave.Length < 2)
@@ -1008,7 +1025,7 @@ public sealed partial class ShowMeTheRapDemo
             var envelope = Mathf.Clamp01(melodyAgeSeconds * 90f) *
                            Mathf.Clamp01(
                                (noteDuration - melodyAgeSeconds) * 18f);
-            return vocal * envelope * .34f;
+            return vocal * envelope * .34f * velocity;
         }
         var attack = Mathf.Clamp01(melodyAgeSeconds *
                                    (style == 1 || style == 5 ? 5f : 18f));
@@ -1162,7 +1179,7 @@ public sealed partial class ShowMeTheRapDemo
             voice += Mathf.Sin(2f * Mathf.PI * bassFrequency * phaseTime) *
                      melodyEnvelope * (style == 1 ? .012f : .018f);
         }
-        return voice;
+        return voice * velocity;
     }
 
     private AudioClip CreateBeat(int bpm, int style, bool[,] sequence)
@@ -1281,6 +1298,15 @@ public sealed partial class ShowMeTheRapDemo
             var activePitchLane = melodyPitches[melodyTriggerStep] >= 0
                 ? Mathf.Clamp(melodyPitches[melodyTriggerStep], 0, 4)
                 : 2;
+            var activeOctaveOffset = melodyTriggerStep >= 0 &&
+                                     melodyTriggerStep < melodyOctaveOffsets.Length
+                ? Mathf.Clamp(melodyOctaveOffsets[melodyTriggerStep], -1, 1)
+                : 0;
+            var activeVelocity = melodyTriggerStep >= 0 &&
+                                 melodyTriggerStep < melodyVelocities.Length &&
+                                 melodyVelocities[melodyTriggerStep] > 0f
+                ? Mathf.Clamp01(melodyVelocities[melodyTriggerStep])
+                : 1f;
             if (melodyInstrument >= CustomMelodyInstrumentStart)
             {
                 var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
@@ -1289,7 +1315,8 @@ public sealed partial class ShowMeTheRapDemo
                 {
                     var semitones = safeMelodyDegrees[activePitchLane];
                     var targetFrequency = melodyRoots[style] *
-                                          Mathf.Pow(2f, semitones / 12f) * 2f;
+                                          Mathf.Pow(2f, semitones / 12f +
+                                                     activeOctaveOffset) * 2f;
                     var playbackRate = targetFrequency /
                                        Mathf.Max(20f,
                                            customMelodySampleRoots[customSlot]);
@@ -1308,7 +1335,8 @@ public sealed partial class ShowMeTheRapDemo
             {
                 var semitones = safeMelodyDegrees[activePitchLane];
                 var targetFrequency = melodyRoots[style] *
-                                      Mathf.Pow(2f, semitones / 12f) * 2f;
+                                      Mathf.Pow(2f, semitones / 12f +
+                                                 activeOctaveOffset) * 2f;
                 var playbackRate = targetFrequency / OiiaCatSampleRoot;
                 var sampleSeconds = oiiaCatWave.Length /
                                     (MicrophoneSampleRate *
@@ -1326,7 +1354,8 @@ public sealed partial class ShowMeTheRapDemo
                     : electricPianoWave;
                 var semitones = safeMelodyDegrees[activePitchLane];
                 var targetFrequency = melodyRoots[style] *
-                                      Mathf.Pow(2f, semitones / 12f);
+                                      Mathf.Pow(2f, semitones / 12f +
+                                                 activeOctaveOffset);
                 if (targetFrequency < 130f) targetFrequency *= 2f;
                 var playbackRate = targetFrequency / IrisKeysSampleRoot;
                 var sampleSeconds = pianoSample.Length /
@@ -1347,7 +1376,8 @@ public sealed partial class ShowMeTheRapDemo
             else
             {
                 value += RenderPrimaryMelodySample(style, activePitchLane,
-                    melodyAgeSteps, melodyNoteLength, melodyAgeSeconds);
+                    melodyAgeSteps, melodyNoteLength, melodyAgeSeconds,
+                    activeOctaveOffset, activeVelocity);
             }
 
             // Preserve additional notes placed on the same timeline step.
@@ -1450,8 +1480,12 @@ public sealed partial class ShowMeTheRapDemo
                 {
                     startStep = start,
                     pitchLane = pitch,
+                    octaveOffset = melodyOctaveOffsets[start],
+                    velocity = melodyVelocities[start] > 0f
+                        ? melodyVelocities[start] : 1f,
                     playbackLengthSteps = CustomMelodyPlaybackLengthSteps(
-                        customSlot, style, pitch, secondsPerStep)
+                        customSlot, style, pitch, secondsPerStep,
+                        melodyOctaveOffsets[start])
                 });
             }
 
@@ -1465,19 +1499,23 @@ public sealed partial class ShowMeTheRapDemo
             {
                 startStep = start,
                 pitchLane = fallbackPitch,
+                octaveOffset = melodyOctaveOffsets[start],
+                velocity = melodyVelocities[start] > 0f
+                    ? melodyVelocities[start] : 1f,
                 playbackLengthSteps = CustomMelodyPlaybackLengthSteps(
-                    customSlot, style, fallbackPitch, secondsPerStep)
+                    customSlot, style, fallbackPitch, secondsPerStep,
+                    melodyOctaveOffsets[start])
             });
         }
         return notes;
     }
 
     private float CustomMelodyPlaybackLengthSteps(int customSlot, int style,
-        int pitchLane, float secondsPerStep)
+        int pitchLane, float secondsPerStep, int octaveOffset = 0)
     {
         var semitones = safeMelodyDegrees[Mathf.Clamp(pitchLane, 0, 4)];
         var targetFrequency = melodyRoots[style] *
-                              Mathf.Pow(2f, semitones / 12f) * 2f;
+                              Mathf.Pow(2f, semitones / 12f + octaveOffset) * 2f;
         var playbackRate = targetFrequency /
                            Mathf.Max(20f, customMelodySampleRoots[customSlot]);
         var sampleSeconds = customMelodySamples[customSlot].Length /
@@ -1503,7 +1541,7 @@ public sealed partial class ShowMeTheRapDemo
             if (ageSteps >= note.playbackLengthSteps) continue;
             mixed += RenderPrimaryMelodySample(style, note.pitchLane,
                 ageSteps, note.playbackLengthSteps,
-                ageSteps * secondsPerStep);
+                ageSteps * secondsPerStep, note.octaveOffset, note.velocity);
             activeVoices++;
         }
         active = activeVoices > 0;

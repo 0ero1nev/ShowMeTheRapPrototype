@@ -340,7 +340,6 @@ public sealed partial class ShowMeTheRapDemo
     private void AcceptEmoRapBeatTask()
     {
         if (!emoBoyRequest.Accept()) return;
-        UnlockStyle("emo_rap");
         emoBoyRequest.unread = false;
         PlayDialogueChoiceConfirm();
         status = SettingsText("已接受 EMO RAP 任务 · 点击上传文件交付",

@@ -16,6 +16,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private Texture InternetStudioMotionTexture()
     {
+        if (UsesWideInternetRoomBackground())
+            return internetStudioTexture;
         return internetStudioMotionFrameReady &&
                internetStudioMotionRenderTexture != null
             ? (Texture) internetStudioMotionRenderTexture
@@ -103,6 +105,11 @@ public sealed partial class ShowMeTheRapDemo
     private void UpdateInternetStudioMotion()
     {
         if (!internetStudioActive) return;
+        if (UsesWideInternetRoomBackground())
+        {
+            internetStudioMotionFrameReady = false;
+            return;
+        }
         EnsureInternetStudioMotionResources();
         if (internetStudioTexture == null ||
             internetStudioMotionMaterial == null ||
@@ -221,5 +228,13 @@ public sealed partial class ShowMeTheRapDemo
         if (internetStudioMotionMaterial == null) return;
         Destroy(internetStudioMotionMaterial);
         internetStudioMotionMaterial = null;
+    }
+
+    private bool UsesWideInternetRoomBackground()
+    {
+        return modularRoomController != null &&
+               modularRoomController.InternetStaticBackground != null &&
+               internetStudioTexture ==
+               modularRoomController.InternetStaticBackground;
     }
 }

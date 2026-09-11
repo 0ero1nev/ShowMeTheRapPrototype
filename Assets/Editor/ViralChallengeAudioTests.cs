@@ -268,6 +268,52 @@ public sealed class ViralChallengeAudioTests
         Assert.AreSame(lobbyClip, lobby.clip);
     }
 
+    [Test]
+    public void TimingFeedbackBuildsIndependentImpactSubAndBrightLayers()
+    {
+        Invoke("EnsureViralTimingFeedbackAudio");
+
+        Assert.IsNotNull(Get<AudioClip>("viralPerfectSfxClip"));
+        Assert.IsNotNull(Get<AudioClip>("viralGoodSfxClip"));
+        Assert.IsNotNull(Get<AudioClip>("viralBadSfxClip"));
+        Assert.IsNotNull(Get<AudioClip>("viralMissSfxClip"));
+        Assert.IsNotNull(Get<AudioClip>("viralTimingSubLayerClip"));
+        Assert.IsNotNull(Get<AudioClip>("viralTimingBrightLayerClip"));
+        Assert.IsNotNull(Get<AudioClip>("viralTimingWhooshLayerClip"));
+        Assert.AreNotSame(Get<AudioClip>("viralPerfectSfxClip"),
+            Get<AudioClip>("viralTimingSubLayerClip"));
+    }
+
+    [TestCase("Audio/Freestyle/Reactions/success_crowd_hit")]
+    [TestCase("Audio/UI/DialogueChoiceConfirm")]
+    [TestCase("Audio/Kits/SamplePi/elec_chime")]
+    [TestCase("Audio/Kits/SamplePi/bd_boom")]
+    [TestCase("Audio/StoreBeats/ArcadeSfx/FireworkRocket")]
+    [TestCase("Audio/Viral/Splice/ESM_VCSFX_FX_foley_one_shot_impact_punch_crisp_attack_strike_hard_02")]
+    [TestCase("Audio/Viral/Splice/ESM_VCSFX_FX_foley_one_shot_impact_punch_crisp_attack_strike_hard_03")]
+    [TestCase("Audio/Viral/Splice/ESM_FG2_FX_combat_one_shot_hit_whoosh_punch_02")]
+    [TestCase("Audio/Viral/Splice/FF_CRT_sfx_punch_knockout_low")]
+    [TestCase("Audio/Viral/Splice/FF_ET_impact_appearance")]
+    [TestCase("Audio/Viral/Splice/ESM_FG_FX_one_shot_user_interface_collect_item_2_click_pop_fun_cartoon")]
+    [TestCase("Audio/Viral/Splice/ESM_SPG_fx_action_transaction_cash_register_ding_coins_02")]
+    public void LayeredFeedbackAuthoredClipsAreAvailable(string resourcePath)
+    {
+        Assert.IsNotNull(Resources.Load<AudioClip>(resourcePath), resourcePath);
+    }
+
+    [TestCase("Art/Viral/Gifts/GoldMic")]
+    [TestCase("Art/Viral/Gifts/PlatinumRecord")]
+    [TestCase("Art/Viral/Gifts/IcedChain")]
+    [TestCase("Art/Viral/Gifts/Supercar")]
+    [TestCase("Art/Viral/Gifts/Rocket")]
+    [TestCase("Art/Viral/Gifts/LeanCup")]
+    public void GiftRushPixelTexturesAreAvailable(string resourcePath)
+    {
+        var texture = Resources.Load<Texture2D>(resourcePath);
+        Assert.IsNotNull(texture, resourcePath);
+        Assert.AreEqual(FilterMode.Point, texture.filterMode, resourcePath);
+    }
+
     private void AssertLobbyStopped()
     {
         Assert.AreEqual(0f, lobby.volume);

@@ -172,14 +172,16 @@ public sealed partial class ShowMeTheRapDemo
             }
 
             var remove = new Rect(row.xMax - 28f, row.y + 7f, 22f, 28f);
-            // Keep long names and descriptors inside the space between the
-            // slot number and remove button. Centered clipping makes long
-            // metadata appear to run underneath both neighbouring controls.
+            // Keep names and descriptors inside the space between the slot
+            // number and remove button. Explicit shortening is more reliable
+            // than IMGUI clipping for the pixel font used by this panel.
             var textRight = remove.x - 6f;
             var textWidth = Mathf.Max(0f, textRight - (row.x + 42f));
+            var displayName = MixDesktopShortName(file.displayName,
+                textWidth, mixAlchemySlotNameStyle);
             GUI.Label(new Rect(row.x + 42f, row.y + 2f,
                     textWidth, 19f),
-                new GUIContent(file.displayName, file.displayName),
+                new GUIContent(displayName, file.displayName),
                 mixAlchemySlotNameStyle);
             GUI.Label(new Rect(row.x + 42f, row.y + 22f,
                     textWidth, 16f),
@@ -827,6 +829,9 @@ public sealed partial class ShowMeTheRapDemo
         existing.beatPattern = sourceFile != null
             ? sourceFile.beatPattern?.Clone()
             : BuildCurrentBeatPatternData();
+        existing.chordModeData = sourceFile != null
+            ? sourceFile.chordModeData?.Clone()
+            : committedChordModeData?.Clone();
         existing.emoRapTraits = renderedEmoRapTraits.TryGetValue(existing.clip, out var renderedTraits)
             ? renderedTraits.Clone() : EmoRapBeatPolicy.ReadTraits(sourceFile ?? existing);
         existing.vocalEvidence = sourceFile != null ? EnsureMusicVocalEvidence(sourceFile).Clone()
@@ -1349,7 +1354,7 @@ public sealed partial class ShowMeTheRapDemo
             hyperVocalCrush, hyperVocalWidth,
             out catVocalizerResult, inputBpms,
             hyperVocalCorrectionMacro, hyperVocalTextureMacro,
-            hyperVocalSpaceMacro, hyperVocalVoiceMacro);
+            hyperVocalSpaceMacro, hyperVocalVoiceMacro, pillFxLevel);
         if (clip == null)
         {
             status = catVocalizerResult != null
@@ -1450,6 +1455,9 @@ public sealed partial class ShowMeTheRapDemo
             mixHistory = analysis.mixHistory.ToList(),
             psychedelicFxLevel = pillFxLevel,
             psychedelicFxEvents = pillEvents,
+            drugTaskSong = pillFxLevel > 0,
+            drugFx = DrugSongPostProcessor.Plan(id, clip.length,
+                pillFxLevel),
             parentIds = new List<string>(analysis.parentIds),
             sourceFileIds = MusicFileProvenancePolicy.CollectSources(inputs,
                 FindMusicFile),
@@ -1469,9 +1477,15 @@ public sealed partial class ShowMeTheRapDemo
             lyricTaskRelevanceScore = inheritedLyricTaskRelevanceScore,
             clip = clip
         };
+        mixAlchemyResult.alteredStateData = SongAlteredStateData.Create(
+            pillFxLevel, mixAlchemyResult.drugFx);
         if (insertEffectApplied &&
             !mixAlchemyResult.sourceFileIds.Contains(insertEffect.id))
             mixAlchemyResult.sourceFileIds.Add(insertEffect.id);
+        // Capture the dose on the finished master first, then consume the
+        // player's one-mix state. Failed renders return before reaching here.
+        TryDiscoverAlteredExclusiveSfx(mixAlchemyResult, pillFxLevel);
+        CompletePillEffectAfterSuccessfulMix(pillFxLevel);
         BeginMusicFileNaming(mixAlchemyResult, 3);
         BeginMixAlchemyResultWrite(mixAlchemyResult);
         PlayMixAlchemyProcessSfx(true);
@@ -1524,7 +1538,8 @@ public sealed partial class ShowMeTheRapDemo
         out ReplacementEffectResult catVocalizerResult,
         IReadOnlyList<float> inputBpms = null,
         float? correctionMacro = null, float? textureMacro = null,
-        float? spaceMacro = null, float? voiceMacro = null)
+        float? spaceMacro = null, float? voiceMacro = null,
+        int psychedelicFxLevel = 0)
     {
         catVocalizerResult = null;
         if (inputs == null || analysis == null) return null;
@@ -1534,7 +1549,8 @@ public sealed partial class ShowMeTheRapDemo
                 hyperEnabled, .5f, inputVolumes, hyperTune,
                 HyperVocalEffect.DefaultChild, hyperCrush, hyperWidth,
                 inputBpms, hyperPitchSemitones, hyperFormantSemitones,
-                correctionMacro, textureMacro, spaceMacro, voiceMacro);
+                correctionMacro, textureMacro, spaceMacro, voiceMacro,
+                psychedelicFxLevel);
 
         var target = inputs.FirstOrDefault(file =>
             file != null && file.type == MusicFileType.Vocal);
@@ -1750,7 +1766,8 @@ public sealed partial class ShowMeTheRapDemo
                 hyperEnabled, .5f, inputVolumes, hyperTune,
                 HyperVocalEffect.DefaultChild, hyperCrush, hyperWidth,
                 inputBpms, hyperPitchSemitones, hyperFormantSemitones,
-                correctionMacro, textureMacro, spaceMacro, voiceMacro);
+                correctionMacro, textureMacro, spaceMacro, voiceMacro,
+                psychedelicFxLevel);
         }
         finally
         {
@@ -1796,8 +1813,6 @@ public sealed partial class ShowMeTheRapDemo
             firstChapterMusicLibrary.Add(mixAlchemyResult);
         EnsureMusicFileAlbumCover(mixAlchemyResult);
         SaveFirstChapterMusicLibrary();
-        if (firstSave && mixAlchemyResult.psychedelicFxLevel > 0)
-            CompletePillEffectSession();
         status = SettingsText($"已保存到文件库 · {mixAlchemyResult.displayName}",
             $"SAVED TO LIBRARY · {mixAlchemyResult.displayName}");
         RequireMusicLibraryCapacity(MusicFileType.FullMix);
@@ -3376,6 +3391,8 @@ public sealed partial class ShowMeTheRapDemo
             // purchased store files that are missing from the live library.
             if (PurchasedStoreBeatLibraryNeedsRepair())
                 SyncPurchasedStoreBeats();
+            if (AlteredExclusiveSfxLibraryNeedsRepair())
+                SyncAlteredExclusiveSfxLibrary();
             EnsureProducerFeatTaskBeat();
             EnsureBuiltInRapVocal();
             RefreshMusicLibraryCapacityState();
@@ -3392,14 +3409,19 @@ public sealed partial class ShowMeTheRapDemo
                     .Where(MusicFileRecordIsVisible)
                     .ToList();
                 var removedCorruptFiles = validFiles.Count != data.files.Count;
+                var migratedAlteredSongMetadata = false;
                 firstChapterMusicLibrary.AddRange(validFiles);
                 foreach (var file in firstChapterMusicLibrary)
                 {
+                    if (file.alteredStateData == null &&
+                        EnsureAlteredSongMetadata(file))
+                        migratedAlteredSongMetadata = true;
                     file.RestoreReactionProfile();
                     MixGeneticsSystem.EnsureSeedGenes(file);
                     EnsureMusicFileClip(file);
                 }
-                if (removedCorruptFiles) SaveFirstChapterMusicLibrary();
+                if (removedCorruptFiles || migratedAlteredSongMetadata)
+                    SaveFirstChapterMusicLibrary();
             }
         }
         catch (Exception exception)
@@ -3407,6 +3429,7 @@ public sealed partial class ShowMeTheRapDemo
             Debug.LogWarning($"Music library load failed: {exception.Message}");
         }
         SyncPurchasedStoreBeats();
+        SyncAlteredExclusiveSfxLibrary();
         EnsureProducerFeatTaskBeat();
         EnsureBuiltInRapVocal();
         RefreshMusicLibraryCapacityState();

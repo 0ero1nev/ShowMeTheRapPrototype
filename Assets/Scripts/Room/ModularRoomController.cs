@@ -11,6 +11,8 @@ public sealed class ModularRoomController : MonoBehaviour
 {
     private const string PlacementSaveKey =
         "ShowMeTheRap.RoomPlacementEdit.v1";
+    private const string InternetPlacementSaveKey =
+        "ShowMeTheRap.RoomPlacementEdit.Internet.v1";
     public const string CatPlacementKey = "CatSlot";
     public const string MidiPlacementKey = "MidiSlot";
     public const string ChairPlacementKey = "DecorChairOffice";
@@ -22,6 +24,38 @@ public sealed class ModularRoomController : MonoBehaviour
         "SfxShelfDisplay";
     public const string VoiceChangerPlacementKey =
         "VoiceChangerDevice";
+    public const string SfxSamplerDevicePlacementKey =
+        "SfxSamplerDevice";
+    public const string InternetCouchPlacementKey =
+        "InternetDecorCouch";
+    public const string InternetEquipmentRackPlacementKey =
+        "InternetDecorEquipmentRack";
+    public const string InternetRugPlacementKey =
+        "InternetDecorRug";
+    public const string InternetRoadCasesPlacementKey =
+        "InternetDecorRoadCases";
+    public const string InternetMicrophonePlacementKey =
+        "InternetMicrophone";
+    public const string InternetComputerPlacementKey =
+        "InternetComputer";
+    public const string InternetComputerScreenOverlayPlacementKey =
+        "InternetComputerScreenWaveformOverlay";
+    public const string InternetMidiPlacementKey =
+        "InternetMidi";
+    public const string InternetSpeakerLeftPlacementKey =
+        "InternetSpeakerLeft";
+    public const string InternetSpeakerRightPlacementKey =
+        "InternetSpeakerRight";
+    public const string InternetChairPlacementKey =
+        "InternetChair";
+    public const string InternetCatPlacementKey =
+        "InternetCat";
+    public const string InternetCollectionShelfPlacementKey =
+        "InternetCollectionShelf";
+    public const string InternetSfxShelfDisplayPlacementKey =
+        "InternetSfxShelfDisplay";
+    public const string InternetReleaseShelfPlacementKey =
+        "InternetReleaseShelfDisplay";
     public const float SourceWidth = 1563f;
     public const float SourceHeight = 1006f;
     public const float DeskSurfaceLeft = 213f;
@@ -40,6 +74,9 @@ public sealed class ModularRoomController : MonoBehaviour
         new Dictionary<string, RoomEquipmentSlot>(StringComparer.Ordinal);
     private readonly Dictionary<string, RoomDecorationPlacement> decorations =
         new Dictionary<string, RoomDecorationPlacement>(StringComparer.Ordinal);
+    private readonly Dictionary<string, RoomDecorationPlacement>
+        internetDecorations = new Dictionary<string, RoomDecorationPlacement>(
+            StringComparer.Ordinal);
 
     private Transform roomRoot;
     private Transform floorSlotsRoot;
@@ -67,8 +104,34 @@ public sealed class ModularRoomController : MonoBehaviour
     private float voiceChangerRuntimeScale = 1f;
     private int voiceChangerRuntimeSortingOrder = 35;
     private bool voiceChangerEditHidden;
+    private bool hasSfxSamplerDeviceOverride;
+    private Vector2 sfxSamplerDeviceRuntimePosition;
+    private float sfxSamplerDeviceRuntimeScale = 1f;
+    private int sfxSamplerDeviceRuntimeSortingOrder = 34;
+    private bool sfxSamplerDeviceEditHidden;
+    private bool hasInternetSfxSamplerDeviceOverride;
+    private Vector2 internetSfxSamplerDeviceRuntimePosition;
+    private float internetSfxSamplerDeviceRuntimeScale = 1f;
+    private int internetSfxSamplerDeviceRuntimeSortingOrder = 34;
+    private bool internetSfxSamplerDeviceEditHidden;
+    private bool hasInternetReleaseShelfOverride;
+    private Vector2 internetReleaseShelfRuntimePosition;
+    private Vector2 internetReleaseShelfRuntimeSize;
+    private int internetReleaseShelfRuntimeSortingOrder = -10;
+    private bool internetReleaseShelfHidden;
+    private bool hasInternetSfxShelfDisplayOverride;
+    private Vector2 internetSfxShelfDisplayRuntimePosition;
+    private float internetSfxShelfDisplayRuntimeScale = 1f;
+    private int internetSfxShelfDisplayRuntimeSortingOrder = 99;
+    private bool internetSfxShelfDisplayHidden;
+    private bool hasInternetComputerScreenOverlayOverride;
+    private Vector2 internetComputerScreenOverlayRuntimePosition;
+    private Vector2 internetComputerScreenOverlayRuntimeSize;
+    private int internetComputerScreenOverlayRuntimeSortingOrder = 21;
+    private bool internetComputerScreenOverlayHidden;
 
     public Texture2D StaticBackground { get; private set; }
+    public Texture2D InternetStaticBackground { get; private set; }
     public Texture2D[] CatIdleFrames { get; private set; }
     public Texture2D CatShadowTexture { get; private set; }
     public Texture2D ContactShadowTexture => CatShadowTexture;
@@ -88,9 +151,13 @@ public sealed class ModularRoomController : MonoBehaviour
                                     definitions.Count > 0 &&
                                     slots.Count > 0 &&
                                     decorations.Count > 0 &&
-                                    StaticBackground != null;
+                                    internetDecorations.Count > 0 &&
+                                    StaticBackground != null &&
+                                    InternetStaticBackground != null;
     public bool PlacementsLocked => true;
-    public bool HasEditablePlacements => true;
+    public bool UseInternetPlacementLayout { get; set; }
+    public bool HasEditablePlacements => !UseInternetPlacementLayout ||
+                                         internetDecorations.Count > 0;
     public Rect DeskSurfaceSourcePixelRect => Rect.MinMaxRect(
         DeskSurfaceLeft, DeskSurfaceBackY, DeskSurfaceRight,
         DeskSurfaceFrontY);
@@ -142,11 +209,15 @@ public sealed class ModularRoomController : MonoBehaviour
         EnsureHierarchy();
         LoadVisualResources();
         LoadDecorations();
+        LoadInternetDecorations();
         LoadDefinitions();
         EnsureSlots();
         ApplyState(state);
         if (Application.isPlaying)
+        {
             LoadPlacementEdits();
+            LoadInternetPlacementEdits();
+        }
     }
 
     public RoomEquipmentSlot GetSlot(string slotName)
@@ -168,12 +239,28 @@ public sealed class ModularRoomController : MonoBehaviour
     public Texture2D GetDecorationTexture(string key)
     {
         RoomDecorationPlacement decoration;
-        return decorations.TryGetValue(key ?? "", out decoration)
+        var source = UseInternetPlacementLayout
+            ? internetDecorations : decorations;
+        return source.TryGetValue(key ?? "", out decoration)
             ? decoration.texture : null;
     }
 
     public RoomPlacementEditItem[] GetPlacementEditItems()
     {
+        if (UseInternetPlacementLayout)
+        {
+            var internetItems = new List<RoomPlacementEditItem>();
+            foreach (var pair in internetDecorations)
+                internetItems.Add(pair.Value.ToEditItem());
+            internetItems.Add(ResolveInternetReleaseShelfDisplay());
+            internetItems.Add(ResolveInternetSfxShelfDisplay());
+            internetItems.Add(ResolveSfxSamplerDevicePlacement(true));
+            internetItems.Add(ResolveInternetComputerScreenOverlay());
+            internetItems.Sort((left, right) =>
+                left.sortingOrder.CompareTo(right.sortingOrder));
+            return internetItems.ToArray();
+        }
+
         var result = new List<RoomPlacementEditItem>();
         foreach (var pair in slots)
         {
@@ -206,6 +293,7 @@ public sealed class ModularRoomController : MonoBehaviour
         result.Add(ResolveReleaseShelfDisplay());
         result.Add(ResolveSfxShelfDisplay());
         result.Add(ResolveVoiceChangerPlacement());
+        result.Add(ResolveSfxSamplerDevicePlacement(false));
         result.Sort((left, right) =>
             left.sortingOrder.CompareTo(right.sortingOrder));
         return result.ToArray();
@@ -228,6 +316,11 @@ public sealed class ModularRoomController : MonoBehaviour
 
     public bool IsPlacementLocked(string key)
     {
+        if (UseInternetPlacementLayout)
+        {
+            RoomPlacementEditItem internetItem;
+            return !TryGetPlacementEditItem(key, out internetItem);
+        }
         if (IsPlayerMovablePlacement(key))
             return false;
         RoomPlacementEditItem item;
@@ -247,6 +340,8 @@ public sealed class ModularRoomController : MonoBehaviour
                string.Equals(key, SfxShelfDisplayPlacementKey,
                    StringComparison.Ordinal) ||
                string.Equals(key, VoiceChangerPlacementKey,
+                   StringComparison.Ordinal) ||
+               string.Equals(key, SfxSamplerDevicePlacementKey,
                    StringComparison.Ordinal);
     }
 
@@ -258,9 +353,103 @@ public sealed class ModularRoomController : MonoBehaviour
             sortingOrder, hidden);
     }
 
+    public bool ApplyPlacementEditWithSize(string key, Vector2 position,
+        float scale, Vector2 size, int sortingOrder, bool hidden)
+    {
+        if (IsPlacementLocked(key)) return false;
+        if (!ApplyPlacementEditUnchecked(key, position, scale,
+                sortingOrder, hidden))
+            return false;
+        if (!UseInternetPlacementLayout)
+            return true;
+        if (string.Equals(key, InternetReleaseShelfPlacementKey,
+                StringComparison.Ordinal))
+        {
+            hasInternetReleaseShelfOverride = true;
+            internetReleaseShelfRuntimeSize = new Vector2(
+                Mathf.Max(300f, size.x), Mathf.Max(110f, size.y));
+        }
+        else if (string.Equals(key,
+                     InternetComputerScreenOverlayPlacementKey,
+                     StringComparison.Ordinal))
+        {
+            hasInternetComputerScreenOverlayOverride = true;
+            internetComputerScreenOverlayRuntimeSize = new Vector2(
+                Mathf.Max(80f, size.x), Mathf.Max(30f, size.y));
+        }
+        return true;
+    }
+
     private bool ApplyPlacementEditUnchecked(string key, Vector2 position,
         float scale, int sortingOrder, bool hidden)
     {
+        if (UseInternetPlacementLayout)
+        {
+            if (string.Equals(key,
+                    InternetComputerScreenOverlayPlacementKey,
+                    StringComparison.Ordinal))
+            {
+                var current = ResolveInternetComputerScreenOverlay();
+                hasInternetComputerScreenOverlayOverride = true;
+                internetComputerScreenOverlayRuntimePosition = position;
+                internetComputerScreenOverlayRuntimeSize =
+                    current.visualRect.size;
+                internetComputerScreenOverlayRuntimeSortingOrder =
+                    sortingOrder;
+                internetComputerScreenOverlayHidden = hidden;
+                return true;
+            }
+            if (string.Equals(key,
+                    InternetSfxShelfDisplayPlacementKey,
+                    StringComparison.Ordinal))
+            {
+                hasInternetSfxShelfDisplayOverride = true;
+                internetSfxShelfDisplayRuntimePosition = position;
+                internetSfxShelfDisplayRuntimeScale = Mathf.Max(.05f,
+                    scale);
+                internetSfxShelfDisplayRuntimeSortingOrder = sortingOrder;
+                internetSfxShelfDisplayHidden = hidden;
+                return true;
+            }
+            if (string.Equals(key, SfxSamplerDevicePlacementKey,
+                    StringComparison.Ordinal))
+            {
+                hasInternetSfxSamplerDeviceOverride = true;
+                internetSfxSamplerDeviceRuntimePosition = position;
+                internetSfxSamplerDeviceRuntimeScale = Mathf.Max(.05f,
+                    scale);
+                internetSfxSamplerDeviceRuntimeSortingOrder = sortingOrder;
+                internetSfxSamplerDeviceEditHidden = hidden;
+                return true;
+            }
+            if (string.Equals(key, InternetReleaseShelfPlacementKey,
+                    StringComparison.Ordinal))
+            {
+                var current = ResolveInternetReleaseShelfDisplay();
+                hasInternetReleaseShelfOverride = true;
+                internetReleaseShelfRuntimePosition = position;
+                internetReleaseShelfRuntimeSize = current.visualRect.size;
+                internetReleaseShelfRuntimeSortingOrder = sortingOrder;
+                internetReleaseShelfHidden = hidden;
+                return true;
+            }
+            RoomDecorationPlacement internetDecoration;
+            if (!internetDecorations.TryGetValue(key ?? "",
+                    out internetDecoration))
+                return false;
+            internetDecoration.Apply(position, scale, sortingOrder, hidden);
+            return true;
+        }
+        if (string.Equals(key, SfxSamplerDevicePlacementKey,
+                StringComparison.Ordinal))
+        {
+            hasSfxSamplerDeviceOverride = true;
+            sfxSamplerDeviceRuntimePosition = position;
+            sfxSamplerDeviceRuntimeScale = Mathf.Max(.05f, scale);
+            sfxSamplerDeviceRuntimeSortingOrder = sortingOrder;
+            sfxSamplerDeviceEditHidden = hidden;
+            return true;
+        }
         if (string.Equals(key, VoiceChangerPlacementKey,
                 StringComparison.Ordinal))
         {
@@ -322,6 +511,67 @@ public sealed class ModularRoomController : MonoBehaviour
 
     private bool ResetPlacementEditUnchecked(string key)
     {
+        if (UseInternetPlacementLayout)
+        {
+            if (string.Equals(key,
+                    InternetComputerScreenOverlayPlacementKey,
+                    StringComparison.Ordinal))
+            {
+                hasInternetComputerScreenOverlayOverride = false;
+                internetComputerScreenOverlayRuntimePosition = Vector2.zero;
+                internetComputerScreenOverlayRuntimeSize = Vector2.zero;
+                internetComputerScreenOverlayRuntimeSortingOrder = 21;
+                internetComputerScreenOverlayHidden = false;
+                return true;
+            }
+            if (string.Equals(key,
+                    InternetSfxShelfDisplayPlacementKey,
+                    StringComparison.Ordinal))
+            {
+                hasInternetSfxShelfDisplayOverride = false;
+                internetSfxShelfDisplayRuntimePosition = Vector2.zero;
+                internetSfxShelfDisplayRuntimeScale = 1f;
+                internetSfxShelfDisplayRuntimeSortingOrder = 99;
+                internetSfxShelfDisplayHidden = false;
+                return true;
+            }
+            if (string.Equals(key, SfxSamplerDevicePlacementKey,
+                    StringComparison.Ordinal))
+            {
+                hasInternetSfxSamplerDeviceOverride = false;
+                internetSfxSamplerDeviceRuntimePosition = Vector2.zero;
+                internetSfxSamplerDeviceRuntimeScale = 1f;
+                internetSfxSamplerDeviceRuntimeSortingOrder = 34;
+                internetSfxSamplerDeviceEditHidden = false;
+                return true;
+            }
+            if (string.Equals(key, InternetReleaseShelfPlacementKey,
+                    StringComparison.Ordinal))
+            {
+                hasInternetReleaseShelfOverride = false;
+                internetReleaseShelfRuntimePosition = Vector2.zero;
+                internetReleaseShelfRuntimeSize = Vector2.zero;
+                internetReleaseShelfRuntimeSortingOrder = -10;
+                internetReleaseShelfHidden = false;
+                return true;
+            }
+            RoomDecorationPlacement internetDecoration;
+            if (!internetDecorations.TryGetValue(key ?? "",
+                    out internetDecoration))
+                return false;
+            internetDecoration.Reset();
+            return true;
+        }
+        if (string.Equals(key, SfxSamplerDevicePlacementKey,
+                StringComparison.Ordinal))
+        {
+            hasSfxSamplerDeviceOverride = false;
+            sfxSamplerDeviceRuntimePosition = Vector2.zero;
+            sfxSamplerDeviceRuntimeScale = 1f;
+            sfxSamplerDeviceRuntimeSortingOrder = 34;
+            sfxSamplerDeviceEditHidden = false;
+            return true;
+        }
         if (string.Equals(key, VoiceChangerPlacementKey,
                 StringComparison.Ordinal))
         {
@@ -375,6 +625,16 @@ public sealed class ModularRoomController : MonoBehaviour
 
     public void SetAllPlacementEditItemsVisible()
     {
+        if (UseInternetPlacementLayout)
+        {
+            foreach (var pair in internetDecorations)
+                pair.Value.SetVisible();
+            internetReleaseShelfHidden = false;
+            internetSfxShelfDisplayHidden = false;
+            internetSfxSamplerDeviceEditHidden = false;
+            internetComputerScreenOverlayHidden = false;
+            return;
+        }
         foreach (var pair in slots)
             pair.Value.SetEditHidden(false);
         foreach (var pair in decorations)
@@ -383,6 +643,7 @@ public sealed class ModularRoomController : MonoBehaviour
         releaseShelfDisplayHidden = false;
         sfxShelfDisplayHidden = false;
         voiceChangerEditHidden = false;
+        sfxSamplerDeviceEditHidden = false;
     }
 
     public RoomPlacementEditState CapturePlacementEditState(
@@ -397,6 +658,8 @@ public sealed class ModularRoomController : MonoBehaviour
                 assetId = items[i].assetId,
                 position = items[i].position,
                 scale = items[i].scale,
+                size = items[i].supportsSizeEditing
+                    ? items[i].visualRect.size : Vector2.zero,
                 sortingOrder = items[i].sortingOrder,
                 hidden = includeTemporaryHidden && items[i].hidden
             };
@@ -418,25 +681,67 @@ public sealed class ModularRoomController : MonoBehaviour
             RoomPlacementEditItem current;
             if (entry == null ||
                 !TryGetPlacementEditItem(entry.key, out current) ||
-                IsPlacementLocked(entry.key) ||
-                !string.Equals(entry.assetId, current.assetId,
-                    StringComparison.Ordinal))
+                IsPlacementLocked(entry.key))
                 continue;
-            ApplyPlacementEditUnchecked(entry.key, entry.position,
-                entry.scale, entry.sortingOrder, entry.hidden);
+            var assetMatches = string.Equals(entry.assetId,
+                current.assetId, StringComparison.Ordinal);
+            var upgradesOldInternetComputer =
+                UseInternetPlacementLayout &&
+                string.Equals(entry.key, InternetComputerPlacementKey,
+                    StringComparison.Ordinal) &&
+                string.Equals(entry.assetId, "computer_old_body_01",
+                    StringComparison.Ordinal) &&
+                string.Equals(current.assetId,
+                    "computer_ultrawide_pro_01",
+                    StringComparison.Ordinal);
+            var upgradesFrontFacingInternetCouch =
+                UseInternetPlacementLayout &&
+                string.Equals(entry.key, InternetCouchPlacementKey,
+                    StringComparison.Ordinal) &&
+                string.Equals(entry.assetId, "studio_couch_worn_01",
+                    StringComparison.Ordinal) &&
+                string.Equals(current.assetId,
+                    "studio_couch_worn_angled_02",
+                    StringComparison.Ordinal);
+            var upgradesOldInternetMicrophone =
+                UseInternetPlacementLayout &&
+                string.Equals(entry.key, InternetMicrophonePlacementKey,
+                    StringComparison.Ordinal) &&
+                string.Equals(entry.assetId, "mic_condenser_01",
+                    StringComparison.Ordinal) &&
+                string.Equals(current.assetId,
+                    "mic_condenser_pro_02",
+                    StringComparison.Ordinal);
+            if (!assetMatches && !upgradesOldInternetComputer &&
+                !upgradesFrontFacingInternetCouch &&
+                !upgradesOldInternetMicrophone)
+                continue;
+            var migratedScale = upgradesOldInternetMicrophone
+                ? entry.scale * (901f / 980f)
+                : entry.scale;
+            if (current.supportsSizeEditing && entry.size.x > 0f &&
+                entry.size.y > 0f)
+                ApplyPlacementEditWithSize(entry.key, entry.position,
+                    migratedScale, entry.size, entry.sortingOrder,
+                    entry.hidden);
+            else
+                ApplyPlacementEditUnchecked(entry.key, entry.position,
+                    migratedScale, entry.sortingOrder, entry.hidden);
         }
     }
 
     public void SavePlacementEdits()
     {
         var json = JsonUtility.ToJson(CapturePlacementEditState(false));
-        PlayerPrefs.SetString(PlacementSaveKey, json);
+        PlayerPrefs.SetString(UseInternetPlacementLayout
+            ? InternetPlacementSaveKey : PlacementSaveKey, json);
         PlayerPrefs.Save();
     }
 
     private void LoadPlacementEdits()
     {
-        var json = PlayerPrefs.GetString(PlacementSaveKey, "");
+        var json = PlayerPrefs.GetString(UseInternetPlacementLayout
+            ? InternetPlacementSaveKey : PlacementSaveKey, "");
         if (string.IsNullOrEmpty(json)) return;
         try
         {
@@ -448,6 +753,14 @@ public sealed class ModularRoomController : MonoBehaviour
             Debug.LogWarning("Room placement save ignored: " +
                              exception.Message);
         }
+    }
+
+    private void LoadInternetPlacementEdits()
+    {
+        var previousLayout = UseInternetPlacementLayout;
+        UseInternetPlacementLayout = true;
+        LoadPlacementEdits();
+        UseInternetPlacementLayout = previousLayout;
     }
 
     public bool EquipToSlot(RoomEquipmentSlotType slotType,
@@ -572,6 +885,8 @@ public sealed class ModularRoomController : MonoBehaviour
     {
         StaticBackground = Resources.Load<Texture2D>(
             "Room/Background/room_background_layer_v2");
+        InternetStaticBackground = Resources.Load<Texture2D>(
+            "Room/Background/room_background_internet_wide_v1");
         CatIdleFrames = new[]
         {
             Resources.Load<Texture2D>("Room/Animated/cat_idle_01"),
@@ -614,6 +929,68 @@ public sealed class ModularRoomController : MonoBehaviour
 
         AddDecoration(ChairPlacementKey, "chair-office-draped",
             new Vector2(792f, 778f), .66f, 60);
+    }
+
+    private void LoadInternetDecorations()
+    {
+        internetDecorations.Clear();
+
+        // Chapter two is a separate, camera-pulled-back composition. Every
+        // foreground object is intentionally independent from the chapter-one
+        // placement save so the first room remains exactly as authored.
+        AddInternetDecoration(InternetRugPlacementKey,
+            "studio_rug_persian_01",
+            "Room/Furniture/Chapter2/studio_rug_persian_01",
+            new Vector2(790f, 835f), .47f, -20);
+        AddInternetDecoration(InternetEquipmentRackPlacementKey,
+            "studio_equipment_rack_tall_01",
+            "Room/Furniture/Chapter2/studio_equipment_rack_tall_01",
+            new Vector2(1325f, 620f), .28f, 5);
+        AddInternetDecoration(InternetCollectionShelfPlacementKey,
+            "studio_collection_shelf_01",
+            "Room/Furniture/studio_collection_shelf_01",
+            new Vector2(330f, 515f), .62f, 6);
+
+        AddInternetDecoration(InternetComputerPlacementKey,
+            "computer_ultrawide_pro_01",
+            "Room/Equipment/computer_ultrawide_pro_01",
+            new Vector2(735f, 500f), .16f, 20);
+        AddInternetDecoration(InternetSpeakerLeftPlacementKey,
+            "speaker_monitor_01", "Room/Equipment/speaker_monitor_01",
+            new Vector2(590f, 520f), .128f, 18);
+        AddInternetDecoration(InternetSpeakerRightPlacementKey,
+            "speaker_monitor_01", "Room/Equipment/speaker_monitor_01",
+            new Vector2(875f, 520f), .128f, 18);
+        AddInternetDecoration(InternetMidiPlacementKey,
+            "midi_small_01", "Room/Equipment/midi_small_01",
+            new Vector2(925f, 575f), .12f, 30);
+        AddInternetDecoration(InternetMicrophonePlacementKey,
+            "mic_condenser_pro_02", "Room/Equipment/mic_condenser_pro_02",
+            new Vector2(425f, 690f), .276f, 40);
+
+        AddInternetDecoration(InternetCouchPlacementKey,
+            "studio_couch_worn_angled_02",
+            "Room/Furniture/Chapter2/studio_couch_worn_angled_02",
+            new Vector2(230f, 760f), .22f, 45);
+        AddInternetDecoration(InternetRoadCasesPlacementKey,
+            "studio_road_cases_cluster_01",
+            "Room/Furniture/Chapter2/studio_road_cases_cluster_01",
+            new Vector2(1420f, 860f), .17f, 50);
+        AddInternetDecoration(InternetChairPlacementKey,
+            "chair-office-draped", "Room/Decoration/UserDecor/chair-office-draped",
+            new Vector2(790f, 760f), .25f, 60);
+        AddInternetDecoration(InternetCatPlacementKey,
+            "cat_sleep", "Room/Animated/cat_idle_01",
+            new Vector2(1090f, 845f), .55f, 70);
+    }
+
+    private void AddInternetDecoration(string key, string assetId,
+        string resourcePath, Vector2 position, float scale, int sortingOrder)
+    {
+        var texture = Resources.Load<Texture2D>(resourcePath);
+        if (texture == null) return;
+        internetDecorations[key] = new RoomDecorationPlacement(key, assetId,
+            texture, position, scale, sortingOrder);
     }
 
     private void AddDecoration(string key, string assetId,
@@ -762,12 +1139,11 @@ public sealed class ModularRoomController : MonoBehaviour
 
     private RoomPlacementEditItem ResolveReleaseShelfDisplay()
     {
-        // Source-pixel coordinates match the room artwork. The default puts
-        // the cases low in the first rack bay, with their labels just above
-        // the first wooden shelf. It remains freely adjustable in F8 mode.
+        // Match the final F8-authored placement so a fresh install uses the
+        // same shelf layout as the development machine.
         var position = hasReleaseShelfDisplayOverride
             ? releaseShelfDisplayRuntimePosition
-            : new Vector2(1309f, 300f);
+            : new Vector2(1693f, 401f);
         var scale = hasReleaseShelfDisplayOverride
             ? releaseShelfDisplayRuntimeScale : 1f;
         var sortingOrder = hasReleaseShelfDisplayOverride
@@ -782,6 +1158,72 @@ public sealed class ModularRoomController : MonoBehaviour
             scale = scale,
             sortingOrder = sortingOrder,
             hidden = releaseShelfDisplayHidden
+        };
+    }
+
+    private RoomPlacementEditItem ResolveInternetReleaseShelfDisplay()
+    {
+        var position = hasInternetReleaseShelfOverride
+            ? internetReleaseShelfRuntimePosition
+            : new Vector2(930f, 250f);
+        var size = hasInternetReleaseShelfOverride &&
+                   internetReleaseShelfRuntimeSize.x > 0f &&
+                   internetReleaseShelfRuntimeSize.y > 0f
+            ? internetReleaseShelfRuntimeSize
+            : new Vector2(620f, 180f);
+        return new RoomPlacementEditItem
+        {
+            key = InternetReleaseShelfPlacementKey,
+            // This id intentionally differs from the accidentally merged
+            // full-height shelf version. Old distorted saves are ignored and
+            // migrate back to the correct shallow five-record display.
+            assetId = "internet_release_shelf_5_row",
+            visualRect = new Rect(position - size * .5f, size),
+            position = position,
+            scale = 1f,
+            size = size,
+            supportsSizeEditing = true,
+            sortingOrder = hasInternetReleaseShelfOverride
+                ? internetReleaseShelfRuntimeSortingOrder : -10,
+            hidden = internetReleaseShelfHidden
+        };
+    }
+
+    private RoomPlacementEditItem ResolveInternetComputerScreenOverlay()
+    {
+        RoomDecorationPlacement computerPlacement;
+        var computer = internetDecorations.TryGetValue(
+            InternetComputerPlacementKey, out computerPlacement)
+            ? computerPlacement.ToEditItem().visualRect
+            : new Rect(612.12f, 418.08f, 245.76f, 163.84f);
+        // Inner LCD bounds authored from computer_ultrawide_pro_01.png
+        // (1536 x 1024). Before the player edits it, the overlay follows the
+        // computer's current position and scale automatically.
+        var defaultRect = new Rect(
+            computer.x + computer.width * (86f / 1536f),
+            computer.y + computer.height * (150f / 1024f),
+            computer.width * (1176f / 1536f),
+            computer.height * (484f / 1024f));
+        var size = hasInternetComputerScreenOverlayOverride &&
+                   internetComputerScreenOverlayRuntimeSize.x > 0f &&
+                   internetComputerScreenOverlayRuntimeSize.y > 0f
+            ? internetComputerScreenOverlayRuntimeSize
+            : defaultRect.size;
+        var position = hasInternetComputerScreenOverlayOverride
+            ? internetComputerScreenOverlayRuntimePosition
+            : defaultRect.center;
+        return new RoomPlacementEditItem
+        {
+            key = InternetComputerScreenOverlayPlacementKey,
+            assetId = "internet_computer_screen_waveform_overlay",
+            visualRect = new Rect(position - size * .5f, size),
+            position = position,
+            scale = 1f,
+            size = size,
+            supportsSizeEditing = true,
+            sortingOrder = hasInternetComputerScreenOverlayOverride
+                ? internetComputerScreenOverlayRuntimeSortingOrder : 21,
+            hidden = internetComputerScreenOverlayHidden
         };
     }
 
@@ -832,6 +1274,72 @@ public sealed class ModularRoomController : MonoBehaviour
             scale = scale,
             sortingOrder = sortingOrder,
             hidden = voiceChangerEditHidden
+        };
+    }
+
+    private RoomPlacementEditItem ResolveSfxSamplerDevicePlacement(
+        bool internet)
+    {
+        var hasOverride = internet ? hasInternetSfxSamplerDeviceOverride :
+            hasSfxSamplerDeviceOverride;
+        var defaultPosition = internet
+            ? new Vector2(1080f, 610f)
+            : new Vector2(1068f, 561f);
+        var position = hasOverride
+            ? internet
+                ? internetSfxSamplerDeviceRuntimePosition
+                : sfxSamplerDeviceRuntimePosition
+            : defaultPosition;
+        var scale = hasOverride
+            ? internet
+                ? internetSfxSamplerDeviceRuntimeScale
+                : sfxSamplerDeviceRuntimeScale
+            : 1f;
+        var sortingOrder = hasOverride
+            ? internet
+                ? internetSfxSamplerDeviceRuntimeSortingOrder
+                : sfxSamplerDeviceRuntimeSortingOrder
+            : 34;
+        var size = new Vector2(116f, 80f) * scale;
+        return new RoomPlacementEditItem
+        {
+            key = SfxSamplerDevicePlacementKey,
+            assetId = "sfx_sampler_device",
+            visualRect = new Rect(position - size * .5f, size),
+            position = position,
+            scale = scale,
+            sortingOrder = sortingOrder,
+            hidden = internet
+                ? internetSfxSamplerDeviceEditHidden
+                : sfxSamplerDeviceEditHidden
+        };
+    }
+
+    private RoomPlacementEditItem ResolveInternetSfxShelfDisplay()
+    {
+        RoomDecorationPlacement shelfPlacement;
+        var shelf = internetDecorations.TryGetValue(
+            InternetCollectionShelfPlacementKey, out shelfPlacement)
+            ? shelfPlacement.ToEditItem().visualRect
+            : new Rect(32f, 190f, 596f, 650f);
+        var baseRect = new Rect(shelf.x + shelf.width * .062f,
+            shelf.y + shelf.height * .095f, shelf.width * .876f,
+            shelf.height * .265f);
+        var scale = hasInternetSfxShelfDisplayOverride
+            ? internetSfxShelfDisplayRuntimeScale : 1f;
+        var size = baseRect.size * scale;
+        var position = hasInternetSfxShelfDisplayOverride
+            ? internetSfxShelfDisplayRuntimePosition : baseRect.center;
+        return new RoomPlacementEditItem
+        {
+            key = InternetSfxShelfDisplayPlacementKey,
+            assetId = "internet_sfx_collection_display",
+            visualRect = new Rect(position - size * .5f, size),
+            position = position,
+            scale = scale,
+            sortingOrder = hasInternetSfxShelfDisplayOverride
+                ? internetSfxShelfDisplayRuntimeSortingOrder : 99,
+            hidden = internetSfxShelfDisplayHidden
         };
     }
 

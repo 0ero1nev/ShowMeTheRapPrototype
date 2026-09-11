@@ -102,12 +102,18 @@ public static class ReleaseBossReviewPolicy
     {
         if (input == null) return null;
         var category = CategoryFor(input);
-        var selected = PickWeighted(Entries, category, input.seed,
+        var categories = new[]
+        {
+            category,
+            GradeComedyCategoryFor(input.overallScore)
+        };
+        var selected = PickWeighted(Entries, categories, input.seed,
             excludedIds);
         if (selected == null && excludedIds != null)
-            selected = PickWeighted(Entries, category, input.seed, null);
+            selected = PickWeighted(Entries, categories, input.seed, null);
         if (selected != null) return selected;
-        return PickWeighted(Entries, OverallAverage, input.seed, null);
+        return PickWeighted(Entries, new[] { OverallAverage }, input.seed,
+            null);
     }
 
     public static ReleaseBossReviewEntry Find(string id)
@@ -197,17 +203,30 @@ public static class ReleaseBossReviewPolicy
         category = candidate;
     }
 
+    private static string GradeComedyCategoryFor(int overallScore)
+    {
+        if (overallScore >= 88) return "grade_comedy_s";
+        if (overallScore >= 75) return "grade_comedy_a";
+        if (overallScore >= 58) return "grade_comedy_b";
+        if (overallScore >= 35) return "grade_comedy_c";
+        return "grade_comedy_d";
+    }
+
     private static ReleaseBossReviewEntry PickWeighted(
-        IEnumerable<ReleaseBossReviewEntry> entries, string category,
+        IEnumerable<ReleaseBossReviewEntry> entries,
+        IEnumerable<string> categories,
         int seed, ISet<string> excludedIds)
     {
+        var categorySet = new HashSet<string>(categories ??
+            Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         var candidates = entries.Where(entry => entry != null &&
-            string.Equals(entry.category, category,
-                StringComparison.OrdinalIgnoreCase) &&
+            categorySet.Contains(entry.category) &&
             (excludedIds == null || !excludedIds.Contains(entry.id))).ToList();
         var total = candidates.Sum(entry => Math.Max(1, entry.weight));
         if (total <= 0) return null;
-        var roll = PositiveMod(StableHash(category, seed), total);
+        var categoryKey = string.Join("|", categorySet.OrderBy(item => item,
+            StringComparer.Ordinal));
+        var roll = PositiveMod(StableHash(categoryKey, seed), total);
         foreach (var entry in candidates)
         {
             roll -= Math.Max(1, entry.weight);

@@ -12,14 +12,12 @@ public enum PillAudioEvent
     DelayBurst,
     StereoSplit,
     FilterSweep,
-    BitcrushBurst,
-    TapeStop
+    BitcrushBurst
 }
 
 [Serializable]
 public struct PillAudioSettings
 {
-    public float playbackSpeed;
     public float pitchDriftCents;
     public float delayMix;
     public float vocalSpaceMix;
@@ -32,7 +30,6 @@ public struct PillAudioSettings
     {
         intensity = Mathf.Clamp01(intensity);
         return new PillAudioSettings {
-            playbackSpeed = Mathf.Lerp(1f, .85f, intensity),
             pitchDriftCents = Mathf.Lerp(0f, 30f, intensity),
             delayMix = Mathf.Lerp(0f, .24f, intensity),
             vocalSpaceMix = Mathf.Lerp(0f, .36f, intensity),
@@ -362,8 +359,6 @@ public sealed class PillAudioFXController
         public AudioSource source;
         public PillPerceptionAudioFilter filter;
         public bool wasPlaying;
-        public float cleanPitch;
-        public float lastAppliedPitch;
     }
 
     private readonly List<Binding> bindings = new List<Binding>();
@@ -379,9 +374,6 @@ public sealed class PillAudioFXController
     private float debugIntensity = .75f;
     private PillAudioSettings debugSettings = PillAudioSettings.FromIntensity(.75f);
     private int eventSerial;
-    private float tapeStopStartedAt = -1f;
-    private float tapeStopEndsAt = -1f;
-    private float tapeStopStrength;
     private bool cleanStateApplied = true;
 
     public float Intensity => intensity;
@@ -397,12 +389,7 @@ public sealed class PillAudioFXController
         filter.Initialize(role);
         bindings.Add(new Binding {
             source = source,
-            filter = filter,
-            // Every Pill music source is created at Unity's normal 1.0 pitch.
-            // Keeping that canonical value prevents an editor/domain reload
-            // during the effect from adopting 0.85 as the new "clean" pitch.
-            cleanPitch = 1f,
-            lastAppliedPitch = source.pitch
+            filter = filter
         });
         cleanStateApplied = false;
     }
@@ -421,7 +408,6 @@ public sealed class PillAudioFXController
         sessionActive = false;
         releaseEndsAt = Time.unscaledTime + Mathf.Clamp(seconds, .5f, 1.5f);
         eventBusyUntil = releaseEndsAt;
-        tapeStopEndsAt = -1f;
         cleanStateApplied = false;
     }
 
@@ -520,15 +506,11 @@ public sealed class PillAudioFXController
 
     public void Trigger(PillAudioEvent audioEvent)
     {
+        // Tape Stop belongs to DrugSongPostProcessor. Never create it by
+        // changing AudioSource.pitch during a playback session.
         if (audioEvent == PillAudioEvent.None) return;
         var strength = Mathf.Lerp(.42f, .82f, Mathf.Clamp01(intensity));
         var duration = EventDuration(audioEvent);
-        if (audioEvent == PillAudioEvent.TapeStop)
-        {
-            tapeStopStartedAt = Time.unscaledTime;
-            tapeStopEndsAt = tapeStopStartedAt + duration;
-            tapeStopStrength = strength;
-        }
         eventSerial++;
         for (var i = bindings.Count - 1; i >= 0; i--)
         {
@@ -546,17 +528,6 @@ public sealed class PillAudioFXController
     private void ApplyParameters(PillAudioSettings settings, float pitch,
         float pan, float now)
     {
-        var audibleBlend = Mathf.Clamp01(intensity * 2f);
-        var playbackSpeed = Mathf.Lerp(1f, settings.playbackSpeed, audibleBlend);
-        // All sources share this slow wobble, keeping beat and vocal locked.
-        playbackSpeed += Mathf.Sin(now * .24f) * .025f * audibleBlend;
-        if (tapeStopEndsAt > now && tapeStopStartedAt >= 0f)
-        {
-            var progress = Mathf.InverseLerp(tapeStopStartedAt,
-                tapeStopEndsAt, now);
-            var dip = Mathf.Sin(progress * Mathf.PI) * tapeStopStrength;
-            playbackSpeed *= Mathf.Lerp(1f, .52f, dip);
-        }
         for (var i = bindings.Count - 1; i >= 0; i--)
         {
             var binding = bindings[i];
@@ -565,21 +536,12 @@ public sealed class PillAudioFXController
                 bindings.RemoveAt(i);
                 continue;
             }
-            // If normal gameplay deliberately changed pitch since the previous
-            // frame, adopt it as the clean baseline instead of fighting it.
-            if (Mathf.Abs(binding.source.pitch - binding.lastAppliedPitch) > .012f)
-                binding.cleanPitch = binding.source.pitch;
-            var appliedPitch = binding.cleanPitch * Mathf.Clamp(
-                playbackSpeed, .35f, 1.2f);
-            binding.source.pitch = appliedPitch;
-            binding.lastAppliedPitch = appliedPitch;
             binding.filter.SetParameters(intensity, settings, pitch, pan);
         }
     }
 
     private void ForceCleanPlayback()
     {
-        tapeStopStartedAt = tapeStopEndsAt = -1f;
         for (var i = bindings.Count - 1; i >= 0; i--)
         {
             var binding = bindings[i];
@@ -588,8 +550,6 @@ public sealed class PillAudioFXController
                 bindings.RemoveAt(i);
                 continue;
             }
-            binding.source.pitch = binding.cleanPitch;
-            binding.lastAppliedPitch = binding.cleanPitch;
             binding.wasPlaying = binding.source.isPlaying;
             binding.filter.ResetPerceptionState();
         }
@@ -623,10 +583,9 @@ public sealed class PillAudioFXController
     private PillAudioEvent RollAmbientEvent()
     {
         var roll = random.NextDouble();
-        if (roll < .10) return PillAudioEvent.TapeStop;
-        if (roll < .22) return PillAudioEvent.Stutter;
-        if (roll < .50) return PillAudioEvent.PitchDip;
-        if (roll < .72) return PillAudioEvent.DelayBurst;
+        if (roll < .14) return PillAudioEvent.Stutter;
+        if (roll < .44) return PillAudioEvent.PitchDip;
+        if (roll < .69) return PillAudioEvent.DelayBurst;
         if (roll < .90) return PillAudioEvent.FilterSweep;
         return PillAudioEvent.StereoSplit;
     }
@@ -641,7 +600,6 @@ public sealed class PillAudioFXController
             case PillAudioEvent.StereoSplit: return .56f;
             case PillAudioEvent.FilterSweep: return .78f;
             case PillAudioEvent.BitcrushBurst: return .16f;
-            case PillAudioEvent.TapeStop: return 1.05f;
             default: return .25f;
         }
     }
