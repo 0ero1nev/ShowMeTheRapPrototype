@@ -206,7 +206,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private readonly string[] briefs =
     {
         "制作一首能够代表地下厂牌精神的老派嘻哈作品。",
-        "记录地下室曾经存在过的故事。必须录制自己的声音，并把它作为采样实际用于 Beat。",
+        "制作一首关于地下室过去与现在的歌。必须录制自己的声音并用于 Beat。",
         "现在什么都没有。那就写写以后想拥有什么。",
         "做一首失恋的歌，而且人声不能太干净。要有一种“声音已经坏掉了”的感觉。",
         "购买一个 808 音效，完成一首歌的混音，把 808 放到合适的位置后发布任务曲。",
@@ -650,6 +650,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string dissWeaknessFeedbackStatus = "";
     private int dissSemanticAnalysisGeneration;
     private bool dissSemanticAnalysisPending;
+    private bool dissSemanticDraftAnalysisPending;
     private float dissSemanticJudgementStartedAt = -10f;
     private float dissInvalidSubmitPopupStartedAt = -10f;
     private float dissInvalidSubmitPopupUntil;
@@ -734,11 +735,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     // and the trimmed OIIA vocal sample. Hulusi and Neon Dust remain optional
     // instruments discovered through the shop.
     private readonly bool[] melodyInstrumentUnlocked =
-        { true, true, false, true, false, true, false };
+        { true, true, false, true, false, true, false, true, true, false, false };
     private readonly string[] melodyInstrumentNames =
     {
         "爵士钢琴", "电钢琴", "葫芦丝", "短拨电吉他", "NEON DUST SAMPLE",
-        "OIIA CAT", "MY SAMPLE"
+        "OIIA CAT", "MY SAMPLE", "微光铃", "可爱拨弦铃", "1995 开机铃",
+        "fah"
     };
     // Every selectable timbre owns explicit 0-100 musical attributes. The
     // custom slot is analyzed at recording/load time and kept separately.
@@ -749,12 +751,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         new SoundTimbreAttributes(42, 90, 68, 8),   // hulusi
         new SoundTimbreAttributes(68, 64, 58, 0),   // electric guitar
         new SoundTimbreAttributes(48, 80, 68, 15),  // Neon Dust
-        new SoundTimbreAttributes(38, 48, 92, 100)  // OIIA meme sample
+        new SoundTimbreAttributes(38, 48, 92, 100), // OIIA meme sample
+        new SoundTimbreAttributes(50, 50, 50, 0),   // custom slot placeholder
+        new SoundTimbreAttributes(58, 86, 80, 0),   // tiny bell sample
+        new SoundTimbreAttributes(72, 84, 88, 0),   // Astra cutest bell preset
+        new SoundTimbreAttributes(66, 76, 92, 0),   // Astra 1995 startup bell
+        new SoundTimbreAttributes(44, 70, 90, 100)  // fah vocal sample
     };
     private const int OiiaCatMelodyInstrument = 5;
     private const float OiiaCatSampleRoot = 220f;
     private const int CustomMelodyInstrumentStart = 6;
     private const int CustomMelodySlotCount = 1;
+    private const int TinyBellMelodyInstrument = 7;
+    private const float TinyBellSampleRoot = 1046.50f; // analyzed C6
+    private const int CutestBellMelodyInstrument = 8;
+    private const int Startup1995BellMelodyInstrument = 9;
+    private const int FahMelodyInstrument = 10;
+    private const float FahSampleRoot = 432.44f; // analyzed median near A4
     private const float CustomMelodySampleMaxSeconds = 3f;
     private readonly float[][] customMelodySamples =
         new float[CustomMelodySlotCount][];
@@ -826,6 +839,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     // arrays keep every previously shipped product at the same index.
     private const int ImportedAudioStoreStartIndex = StoreVoiceChangerIndex + 1;
     private const int ImportedAudioStoreCount = 4;
+    private const int StoreStartup1995BellIndex =
+        ImportedAudioStoreStartIndex + ImportedAudioStoreCount;
+    private const int StoreFahMelodyIndex = StoreStartup1995BellIndex + 1;
+    private const int StoreThudSfxIndex = StoreFahMelodyIndex + 1;
     // TRACK 05 teaches the standalone timeline-SFX workflow with the imported
     // Rare 808 one-shot. Keeping this tied to the catalog constant preserves
     // store/save indices when more products are appended later.
@@ -847,10 +864,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private const int StoreMixerBeatCountBeforeImportedAudio =
         StoreMixerBeatCountBeforeArcadeSfx + ArcadeSfxStoreCount;
     private const int StoreMixerBeatCount =
-        StoreMixerBeatCountBeforeImportedAudio + ImportedAudioStoreCount;
+        StoreMixerBeatCountBeforeImportedAudio + ImportedAudioStoreCount + 1;
     private const float MinimumStoreMixerBeatCatalogSeconds = .9f;
     private readonly bool[] storePurchased =
-        new bool[ImportedAudioStoreStartIndex + ImportedAudioStoreCount];
+        new bool[StoreThudSfxIndex + 1];
     private readonly string[] storeMixerBeatResources =
     {
         "Audio/StoreBeats/CrateBeat01", "Audio/StoreBeats/CrateBeat02",
@@ -903,7 +920,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Audio/StoreBeats/UserImports/RARE_2S_NHW_RP_808_F_1",
         "Audio/StoreBeats/UserImports/BOS_TLC_125_Kit_Vocal_Loop_Freestyle_Verse_Six_Full_Hang_Dry_DSharp",
         "Audio/StoreBeats/UserImports/MO_WC_vocal_adlib_damn",
-        "Audio/StoreBeats/UserImports/MO_WC_vocal_adlib_what_the_fuck"
+        "Audio/StoreBeats/UserImports/MO_WC_vocal_adlib_what_the_fuck",
+        "Audio/StoreBeats/UserImports/ThudSoundEffect"
     };
     private readonly string[] storeMixerBeatFileNames =
     {
@@ -950,7 +968,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Rare 808 One-shot (F).wav",
         "Freestyle Verse Six Vocal Loop (125 BPM, D#).wav",
         "Damn Vocal Ad-lib.wav",
-        "What the Fuck Vocal Ad-lib.wav"
+        "What the Fuck Vocal Ad-lib.wav",
+        "Thud Sound Effect.mp3"
     };
     private readonly int[] storeMixerBeatBpms =
         { 160, 120, 158, 133, 185, 152, 152, 144, 136,
@@ -958,7 +977,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
           78, 86, 86, 80, 0, 0, 0, 95, 165, 140, 0, 125, 125, 0, 0, 0, 0,
           80, 80, 140, 110, 113,
           0, 0, 0, 130, 0, 88, 0, 0, 0, 0,
-          0, 125, 0, 0 };
+          0, 125, 0, 0, 0 };
     private readonly bool[] gearEquipped = new bool[3];
     private readonly string[] storeNames =
     {
@@ -1034,7 +1053,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "RARE 808 // F 单发",
         "FREESTYLE VERSE SIX // 125 BPM 人声循环",
         "DAMN // 人声单发",
-        "WHAT THE FUCK // 人声单发"
+        "WHAT THE FUCK // 人声单发",
+        "1995 开机铃 // 复古数码音色",
+        "fah // 人声音色",
+        "THUD // 重击音效"
     };
     private readonly string[] storeDescriptions =
     {
@@ -1110,7 +1132,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "时长：1.71 秒　｜　F 调 808 单发，适合重拍、Drop 和低频点缀。",
         "125 BPM · D♯　｜　23.04 秒 Freestyle 干声 Vocal Loop，完整长句适合切片、叠唱或重混。",
         "时长：0.83 秒　｜　DAMN 干声 Vocal Ad-lib，可作为单发音效插入 Punchline。",
-        "时长：1.67 秒　｜　WHAT THE FUCK 干声 Vocal Ad-lib，可作为反应音效或转场强调。"
+        "时长：1.67 秒　｜　WHAT THE FUCK 干声 Vocal Ad-lib，可作为反应音效或转场强调。",
+        "复古电脑开机质感的 FM 铃声，带双声道延迟与明亮高八度泛音。购买后加入 Melody 音色。",
+        "1.75 秒原声 fah 人声采样，可随 Melody 键盘变调演奏。第一章与第二章商店均有出售。",
+        "时长：3.11 秒　｜　低沉重击单发音效，可放入音效器时间线。第一章与第二章商店均有出售。"
     };
     private readonly string[] storeNamesEnglish =
     {
@@ -1174,7 +1199,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "RARE 808 // F ONE-SHOT",
         "FREESTYLE VERSE SIX // 125 BPM VOCAL LOOP",
         "DAMN // VOCAL ONE-SHOT",
-        "WHAT THE FUCK // VOCAL ONE-SHOT"
+        "WHAT THE FUCK // VOCAL ONE-SHOT",
+        "1995 STARTUP BELL // RETRO DIGITAL TIMBRE",
+        "fah // VOCAL TIMBRE",
+        "THUD // IMPACT SFX"
     };
     private readonly string[] storeDescriptionsEnglish =
     {
@@ -1250,7 +1278,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "Length: 1.71 sec  |  F-key 808 one-shot for downbeats, drops, and low-end accents.",
         "125 BPM · D#  |  23.04-sec dry Freestyle vocal loop with a complete phrase for chopping, layering, or remixing.",
         "Length: 0.83 sec  |  Dry DAMN vocal ad-lib for punchline one-shots.",
-        "Length: 1.67 sec  |  Dry WHAT THE FUCK vocal ad-lib for reactions and transition accents."
+        "Length: 1.67 sec  |  Dry WHAT THE FUCK vocal ad-lib for reactions and transition accents.",
+        "An FM bell with retro computer-startup character, stereo delay, and bright octave harmonics. Adds a Melody timbre.",
+        "A 1.75-second original fah vocal sample, pitchable across the Melody keyboard. Sold in both chapter stores.",
+        "Length: 3.11 sec  |  A low, heavy impact one-shot for the SFX timeline. Sold in both chapter stores."
     };
     private readonly int[] storePrices =
         { 0, 0, 0, 0, 0, 0, 0, 0, 0, 150, 100, 0, 100,
@@ -1261,7 +1292,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
           150, 150, 110, 90, 60,
           50, 70, 50, 100, 100, 90, 50, 70, 90, 80,
           300,
-          60, 140, 50, 60 };
+          60, 140, 50, 60, 180, 120, 80 };
     private int briefIndex;
     private int beatIndex;
     private int uiLanguageIndex = -1;
@@ -1393,6 +1424,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private AudioSource melodyPadSource;
     private AudioSource lobbyBgmSource;
     private AudioSource storeBeatPreviewSource;
+    private AudioClip startup1995BellStorePreviewClip;
+    private AudioClip fahStorePreviewClip;
     private AudioSource dialogueSource;
     private AudioSource phoneNotificationSource;
     private AudioSource releaseSfxSource;
@@ -1447,6 +1480,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private float[][] styleBassSamples;
     private float[] jazzPianoWave;
     private float[] electricPianoWave;
+    private float[] tinyBellWave;
+    private float[] fahWave;
     private const float IrisKeysSampleRoot = 155.56f; // Eb3
     private float[] hulusiWave;
     private float[] acousticGuitarWave;
@@ -1752,6 +1787,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D contactAvatars;
     private Texture2D feyaAvatarTexture;
     private Texture2D feyaHalfBodyTexture;
+    private Texture2D feyaSmokingIdleFramesTexture;
     private Texture2D contactsAppIcon;
     private Texture2D beatHardwarePlateTexture;
     private Texture2D beatTrackIconsTexture;
@@ -2006,8 +2042,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnDestroy()
     {
+        DisposeRecordStoreHallucinationResources();
         StopLivehousePerformance();
         StopSfxSamplerPreview();
+        StopStitchPreview();
+        ReleaseChordModePadPreviewClip();
         ReleaseChordModePreviewClip();
         if (!suppressCareerSaveForTitleReload &&
             !CareerSaveSuppressedForHotReload())
@@ -2086,6 +2125,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void Update()
     {
         UpdatePillAudioFxLifecycle();
+        UpdateRecordStoreHallucinationLifecycle();
+        UpdateFeyaStudioVisitEntryBoundary();
         if (roomAnimationController != null)
         {
             // Both studio hubs share the cat's four-frame idle clock. The
@@ -2599,21 +2640,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var studioHub = !showingPrologue && stage == Stage.Brief &&
                         !livehouseActive && !recordStoreOpen;
         if (studioHub && recordStoreOwnerEventPending && !phoneOpen &&
-            !recordStoreOwnerEventActive)
+            !recordStoreOwnerEventActive && !feyaStudioVisitDialogueActive)
             TryBeginRecordStoreOwnerIntroduction();
         if (studioHub && track05InvitePending && !phoneOpen &&
-            !recordStoreOwnerEventActive)
+            !recordStoreOwnerEventActive && !feyaStudioVisitDialogueActive)
             ActivateTrack05Invite();
         if (studioHub && feyaArrivalPending && !phoneOpen &&
-            !feyaArrivalActive && !recordStoreOwnerEventActive)
+            !feyaArrivalActive && !recordStoreOwnerEventActive &&
+            !feyaStudioVisitDialogueActive)
             BeginFeyaArrival();
         if (studioHub && internetEpiloguePending && !phoneOpen &&
             !feyaArrivalActive && !internetEpilogueActive &&
-            !recordStoreOwnerEventActive)
+            !recordStoreOwnerEventActive && !feyaStudioVisitDialogueActive)
             BeginInternetEpilogue();
         if (studioHub && internetStudioActive && !internetStudioIntroSeen &&
             !internetStudioIntroActive && !internetEpilogueActive &&
-            !feyaArrivalActive && !recordStoreOwnerEventActive)
+            !feyaArrivalActive && !recordStoreOwnerEventActive &&
+            !feyaStudioVisitDialogueActive)
             BeginInternetStudioIntro();
         var freestylePage = !showingPrologue && stage == Stage.Freestyle;
         var productionFlowPage = !showingPrologue &&
@@ -2778,6 +2821,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     DrawInternetEpilogueEvent();
                 else if (feyaArrivalActive)
                     DrawFeyaArrivalEvent();
+                else if (feyaStudioVisitDialogueActive)
+                {
+                    // IMGUI furniture only exists for the frame in which its
+                    // draw path runs. Keep the chapter-two room visible under
+                    // Feya's modal while the hub method's blocked state
+                    // disables every room interaction.
+                    if (internetStudioActive)
+                        DrawInternetStudioHubInteractables();
+                    DrawFeyaStudioVisitEvent();
+                }
                 else if (internetStudioIntroActive)
                     DrawInternetStudioIntro();
                 else if (internetStudioActive)
@@ -2787,7 +2840,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 if (!firstStudioBossGreetingActive &&
                     !recordStoreOwnerEventActive &&
                     !feyaArrivalActive && !internetEpilogueActive &&
-                    !internetStudioIntroActive)
+                    !internetStudioIntroActive &&
+                    !feyaStudioVisitDialogueActive)
                 {
                     DrawStudioCareerHud();
                     DrawStudioCareerTime();
@@ -2844,7 +2898,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             !phoneOpen && !storeOpen && !notebookOpen &&
             !microphoneInspectOpen && !cityMapOpen && !dissBattleOpen &&
             !feyaArrivalActive && !internetEpilogueActive &&
-            !internetStudioIntroActive && !settingsOpen)
+            !internetStudioIntroActive && !feyaStudioVisitDialogueActive &&
+            !settingsOpen)
             DrawStudioProductionFlow();
 
         if (!showingPrologue && stage == Stage.Beat)
@@ -2862,7 +2917,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             !firstStudioBossGreetingActive && !recordStoreOwnerEventActive &&
             !dissBattleOpen &&
             !cityMapOpen && !feyaArrivalActive && !internetEpilogueActive &&
-            !internetStudioIntroActive)
+            !internetStudioIntroActive && !feyaStudioVisitDialogueActive)
             DrawPhone();
         if (!showingPrologue && !dissBattleOpen &&
             !cityMapOpen &&
@@ -2874,7 +2929,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (!firstStudioBossGreetingActive &&
                 !recordStoreOwnerEventActive &&
                 !feyaArrivalActive && !internetEpilogueActive &&
-                !internetStudioIntroActive)
+                !internetStudioIntroActive &&
+                !feyaStudioVisitDialogueActive)
             {
                 DrawStore();
                 DrawRapArchiveLauncher();

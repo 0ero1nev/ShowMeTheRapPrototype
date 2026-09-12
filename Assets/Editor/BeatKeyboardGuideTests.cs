@@ -168,7 +168,71 @@ public sealed class BeatKeyboardGuideTests
         Assert.AreEqual(6, Get<int>("melodyInstrument"));
 
         Call("CycleMelodyInstrument");
+        Assert.AreEqual(7, Get<int>("melodyInstrument"));
+
+        Call("CycleMelodyInstrument");
+        Assert.AreEqual(8, Get<int>("melodyInstrument"));
+
+        Call("CycleMelodyInstrument");
         Assert.AreEqual(0, Get<int>("melodyInstrument"));
+    }
+
+    [Test]
+    public void TinyBellShipsAsAnUnlockedIndependentMelodyTimbre()
+    {
+        var clip = Resources.Load<AudioClip>(
+            "Audio/Instruments/MOTinyBellC");
+
+        Assert.NotNull(clip);
+        Assert.AreEqual(44100, clip.frequency);
+        Assert.Greater(clip.length, 3f);
+        Assert.IsTrue(Get<bool[]>("melodyInstrumentUnlocked")[7]);
+        Assert.AreEqual("微光铃", Get<string[]>("melodyInstrumentNames")[7]);
+        Set("melodyInstrument", 7);
+        Assert.AreEqual("TINY BELL", Call("MelodyInstrumentPanelName"));
+
+        var isCustom = typeof(ShowMeTheRapDemo)
+            .GetMethod("IsCustomMelodyInstrument",
+                BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(isCustom);
+        Assert.IsTrue((bool)isCustom.Invoke(null, new object[] { 6 }));
+        Assert.IsFalse((bool)isCustom.Invoke(null, new object[] { 7 }));
+    }
+
+    [Test]
+    public void CutestBellPresetIsUnlockedAndRendersAudibleAudio()
+    {
+        Assert.IsTrue(Get<bool[]>("melodyInstrumentUnlocked")[8]);
+        Assert.AreEqual("可爱拨弦铃", Get<string[]>("melodyInstrumentNames")[8]);
+        Set("melodyInstrument", 8);
+        Assert.AreEqual("CUTEST BELL", Call("MelodyInstrumentPanelName"));
+        Assert.AreEqual(4, Call("RecordedMelodyLengthSteps"));
+
+        var render = typeof(ShowMeTheRapDemo).GetMethod(
+            "RenderPrimaryMelodySample", Private, null,
+            new[]
+            {
+                typeof(int), typeof(int), typeof(float), typeof(float),
+                typeof(float), typeof(int), typeof(float)
+            }, null);
+        Assert.NotNull(render);
+        var peak = 0f;
+        for (var sample = 1; sample <= 256; sample++)
+        {
+            var seconds = sample / 44100f;
+            var value = (float)render.Invoke(demo, new object[]
+            {
+                0, 2, seconds / .13f, 4f, seconds, 0, 1f
+            });
+            Assert.IsFalse(float.IsNaN(value));
+            peak = Mathf.Max(peak, Mathf.Abs(value));
+        }
+        Assert.Greater(peak, .001f);
+
+        var isCustom = typeof(ShowMeTheRapDemo).GetMethod(
+            "IsCustomMelodyInstrument",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.IsFalse((bool)isCustom.Invoke(null, new object[] { 8 }));
     }
 
     [Test]
@@ -616,17 +680,17 @@ public sealed class BeatKeyboardGuideTests
     [TestCase(1920f, 1080f)]
     [TestCase(800f, 600f)]
     [TestCase(2560f, 1080f)]
-    public void SampleCardStaysOnCanvasAndAboveActualButton(float width, float height)
+    public void SampleCardStaysOnCanvasAndBelowTopRailButton(float width, float height)
     {
         var flags = BindingFlags.Static | BindingFlags.NonPublic;
         var card = (Rect)typeof(ShowMeTheRapDemo).GetMethod("BeatSampleGuideCardRect", flags)
             .Invoke(null, null);
         var target = (Rect)typeof(ShowMeTheRapDemo).GetMethod("BeatSampleSoundButtonRect", flags)
             .Invoke(null, null);
-        Assert.That(target.center.x, Is.EqualTo(1530f / 1672f * 1180f).Within(.001f));
-        Assert.That(target.y, Is.EqualTo(300f / 941f * 708f).Within(.001f));
+        Assert.That(target.center.x, Is.EqualTo(1237f / 1672f * 1180f).Within(.001f));
+        Assert.That(target.y, Is.EqualTo(42f / 941f * 708f).Within(.001f));
         Assert.IsFalse(card.Overlaps(target));
-        Assert.Less(card.yMax, target.y - 20f);
+        Assert.Greater(card.y, target.yMax + 20f);
         Assert.That(target.center.x, Is.InRange(card.x, card.xMax));
         var scale = Mathf.Min(width / 1180f, height / 708f);
         var offset = new Vector2((width - 1180f * scale) * .5f, (height - 708f * scale) * .5f);
@@ -635,6 +699,21 @@ public sealed class BeatKeyboardGuideTests
         Assert.GreaterOrEqual(screenCard.y, 0f);
         Assert.LessOrEqual(screenCard.xMax, width);
         Assert.LessOrEqual(screenCard.yMax, height);
+    }
+
+    [Test]
+    public void SamplerLauncherNeverOverlapsTheMelodyOrChordModePanel()
+    {
+        var flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var target = (Rect)typeof(ShowMeTheRapDemo)
+            .GetMethod("BeatSampleSoundButtonRect", flags)
+            .Invoke(null, null);
+        var melodyPanel = (Rect)typeof(ShowMeTheRapDemo)
+            .GetMethod("BeatPlateRect", flags)
+            .Invoke(null, new object[] { 1026f, 294f, 632f, 456f });
+
+        Assert.IsFalse(target.Overlaps(melodyPanel));
+        Assert.Less(target.yMax, melodyPanel.y);
     }
 
     [TestCase(false)]

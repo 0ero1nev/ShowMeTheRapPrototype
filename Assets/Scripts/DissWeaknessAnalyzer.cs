@@ -10,6 +10,15 @@ public enum WeaknessMigrationLevel
     FullSemantic
 }
 
+public sealed class DissImplicitTargetPattern
+{
+    public string id;
+    public string[][] requiredConceptGroups = Array.Empty<string[]>();
+    public string[][] optionalConceptGroups = Array.Empty<string[]>();
+    public float targetScore;
+    public bool canCreateStrongEvidence;
+}
+
 [Serializable]
 public sealed class DissWeakness
 {
@@ -44,6 +53,10 @@ public sealed class DissWeakness
     public string[] weaknessConceptIds = Array.Empty<string>();
     public string[] relatedConceptIds = Array.Empty<string>();
     public string[] contradictionConceptIds = Array.Empty<string>();
+    public string[] explicitTargets = Array.Empty<string>();
+    [NonSerialized] public DissImplicitTargetPattern[] implicitTargetPatterns =
+        Array.Empty<DissImplicitTargetPattern>();
+    public string[] competingTargets = Array.Empty<string>();
     public WeaknessMigrationLevel migrationLevel =
         WeaknessMigrationLevel.LegacyOnly;
     public float hitThreshold = .68f;
@@ -542,9 +555,9 @@ public static class DissWeaknessAnalyzer
             var previousWeaknessId = line.matchedWeaknessId;
             var previousMatch = FindWeaknessMatch(analysis,
                 previousWeaknessId);
-            // A model miss is evidence, not a veto. Explicit deterministic
-            // target + weakness evidence remains a hit.
-            if (previousMatch != null && previousMatch.strongDirectMatch)
+            // A model miss is evidence, not a veto. Strong deterministic or
+            // compositional semantic evidence remains a hit.
+            if (previousMatch != null && previousMatch.StrongEvidence)
                 return;
             line.matchedWeaknessId = string.Empty;
             line.semanticScore = judgedScore;

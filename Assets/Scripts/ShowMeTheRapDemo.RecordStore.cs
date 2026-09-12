@@ -64,8 +64,12 @@ public sealed partial class ShowMeTheRapDemo
     private const int RecordStorePageSales = 5;
     private const int RecordStorePageMarketing = 6;
     private const int RecordStorePageAlteredDialogue = 7;
+    private const int RecordStorePageSignatureCreate = 8;
+    private const int RecordStorePageSigningEvent = 9;
+    private const int RecordStorePageSigningResult = 10;
     private const int RecordStoreAlbumTrackCount = 3;
     private const int RecordStoreAlbumPressingCount = 20;
+    private const int RecordStoreAlbumMaxStock = 40;
     private const int RecordStoreAlbumPressingCost = 300;
     private const int RecordStoreAlbumSalePrice = 40;
     private const float RecordStoreWeekLengthDays = 7f;
@@ -164,6 +168,16 @@ public sealed partial class ShowMeTheRapDemo
             new List<RecordStoreAlbumData>();
         public List<RecordStoreMarketingCampaignData> marketingCampaigns =
             new List<RecordStoreMarketingCampaignData>();
+        public bool featuredShelfPurchased;
+        public List<string> featuredAlbumIds = new List<string>();
+        public bool signingEventUnlocked;
+        public bool signingEventUnlockNoticePending;
+        public PlayerSignatureTemplate playerSignatureTemplate;
+        public int signingEventCount;
+        public int lastSigningAverageScore;
+        public int totalSigningEventRecordsSold;
+        public float nextSigningEventGameDay;
+        public string lastSigningAlbumId = "";
         public float lastSettlementGameDay;
         public bool statementUnread;
         public int unvisitedSettlementWeeks;
@@ -174,6 +188,20 @@ public sealed partial class ShowMeTheRapDemo
             copy.lastSettlementGameDay = lastSettlementGameDay;
             copy.statementUnread = statementUnread;
             copy.unvisitedSettlementWeeks = unvisitedSettlementWeeks;
+            copy.featuredShelfPurchased = featuredShelfPurchased;
+            if (featuredAlbumIds != null)
+                copy.featuredAlbumIds.AddRange(featuredAlbumIds);
+            copy.signingEventUnlocked = signingEventUnlocked;
+            copy.signingEventUnlockNoticePending =
+                signingEventUnlockNoticePending;
+            copy.playerSignatureTemplate = playerSignatureTemplate == null
+                ? null : playerSignatureTemplate.Clone();
+            copy.signingEventCount = signingEventCount;
+            copy.lastSigningAverageScore = lastSigningAverageScore;
+            copy.totalSigningEventRecordsSold =
+                totalSigningEventRecordsSold;
+            copy.nextSigningEventGameDay = nextSigningEventGameDay;
+            copy.lastSigningAlbumId = lastSigningAlbumId ?? "";
             if (marketingCampaigns != null)
                 for (var index = 0; index < marketingCampaigns.Count; index++)
                     if (marketingCampaigns[index] != null)
@@ -292,6 +320,8 @@ public sealed partial class ShowMeTheRapDemo
     private int recordStoreSalesTab;
     private int recordStoreSalesSortMode;
     private Vector2 recordStoreSalesScroll;
+    private int recordStoreMarketingTab;
+    private Vector2 recordStoreFeaturedShelfScroll;
     private string recordStoreAlbumTitle = "";
     private string recordStoreOwnerNotice = "";
     private RecordStorePlacementSaveData recordStorePlacement;
@@ -622,10 +652,12 @@ public sealed partial class ShowMeTheRapDemo
         StopLobbyBgm();
         PlayRecordStoreBgm();
         status = Loc("record_store.status.entered");
+        TryBeginRecordStoreHallucinationOnEntry();
     }
 
     private void CloseRecordStore()
     {
+        CleanupHallucination();
         recordStoreOpen = false;
         CancelRecordStoreAlteredDialogue();
         ClearRecordStoreCustomers();
@@ -679,6 +711,11 @@ public sealed partial class ShowMeTheRapDemo
             }
         }
 
+        var unshakenMatrix = GUI.matrix;
+        var shake = RecordStoreHallucinationShakeOffset();
+        if (shake.sqrMagnitude > .001f)
+            GUI.matrix = GUI.matrix * Matrix4x4.Translate(
+                new Vector3(shake.x, shake.y, 0f));
         var screen = new Rect(0f, 0f, 1180f, 760f);
         GUI.color = Color.white;
         if (recordStoreBackgroundTexture != null)
@@ -692,11 +729,21 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
 
         EnsureRecordStorePlacementLoaded();
+        DrawRecordStoreHallucinationBackdrop();
         DrawRecordStoreMarketingPoster();
         DrawRecordStoreFixtures();
         DrawRecordStoreShelfAlbums();
         DrawRecordStoreCustomers();
+        DrawRecordStoreFeaturedShelf();
         DrawRecordStoreCounterForeground();
+        GUI.matrix = unshakenMatrix;
+
+        if (RecordStoreHallucinationActive())
+        {
+            DrawRecordStoreHallucination();
+            DrawRecordStoreHallucinationTransitionFlash();
+            return;
+        }
 
         GUI.color = new Color(.004f, .003f, .012f, .88f);
         GUI.DrawTexture(new Rect(0f, 0f, 1180f, 60f), whiteTexture);
@@ -722,7 +769,9 @@ public sealed partial class ShowMeTheRapDemo
             padding = new RectOffset(8, 8, 6, 6),
             clipping = TextClipping.Clip
         };
-        if (UiButton(close, recordStorePage == RecordStorePageFloor
+        if (!RecordStoreSigningEventIsModalPage() &&
+            !recordStoreSigningConfirmationOpen &&
+            UiButton(close, recordStorePage == RecordStorePageFloor
                 ? Loc("record_store.back")
                 : SettingsText("返回", "BACK"), backStyle))
         {
@@ -733,7 +782,12 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         if (recordStorePage == RecordStorePageFloor)
-            DrawRecordStoreOwnerHotspot();
+        {
+            if (RecordStoreSigningUnlockNoticePending())
+                DrawRecordStoreSigningUnlockNotice();
+            else
+                DrawRecordStoreOwnerHotspot();
+        }
         else if (recordStorePage == RecordStorePageOwner)
             DrawRecordStoreOwnerMenu();
         else if (recordStorePage == RecordStorePageSongPicker)
@@ -748,11 +802,21 @@ public sealed partial class ShowMeTheRapDemo
             DrawRecordStoreMarketingPanel();
         else if (recordStorePage == RecordStorePageAlteredDialogue)
             DrawRecordStoreAlteredDialogue();
+        else if (recordStorePage == RecordStorePageSignatureCreate)
+            DrawRecordStoreSignatureCreation();
+        else if (recordStorePage == RecordStorePageSigningEvent)
+            DrawRecordStoreSigningEvent();
+        else if (recordStorePage == RecordStorePageSigningResult)
+            DrawRecordStoreSigningResult();
 
+        if (recordStorePage == RecordStorePageFloor)
+            DrawRecordStoreHallucinationDebugPanel();
+        DrawRecordStoreHallucinationTransitionFlash();
     }
 
     private void BackFromRecordStorePage()
     {
+        if (RecordStoreSigningEventIsModalPage()) return;
         if (recordStorePage == RecordStorePageAlbumPressing)
             recordStorePage = RecordStorePageCoverEditor;
         else if (recordStorePage == RecordStorePageCoverEditor)
@@ -841,9 +905,15 @@ public sealed partial class ShowMeTheRapDemo
         {
             alignment = TextAnchor.UpperLeft,
             fontSize = 16,
-            fontStyle = FontStyle.Bold,
+            // The pixel font has no real bold CJK face. Unity's synthetic
+            // bold pass overlaps adjacent strokes and makes Chinese dialogue
+            // look horizontally compressed in this compact bubble.
+            fontStyle = FontStyle.Normal,
             wordWrap = true,
-            clipping = TextClipping.Clip
+            clipping = TextClipping.Clip,
+            // bodyStyle reserves 8 px on every side. Two dialogue lines only
+            // have 53 px here, so inheriting that padding clips the glyphs.
+            padding = new RectOffset(0, 0, 0, 0)
         };
         dialogue.normal.textColor = Color.white;
         GUI.Label(new Rect(bubble.x + 16f, bubble.y + 29f,
@@ -852,12 +922,17 @@ public sealed partial class ShowMeTheRapDemo
         var prompt = new GUIStyle(smallStyle)
         {
             alignment = TextAnchor.MiddleRight,
-            fontSize = 10,
-            fontStyle = FontStyle.Bold
+            fontSize = 11,
+            // Faux bold makes the Chinese pixel glyphs overlap and look
+            // clipped inside this narrow footer prompt.
+            fontStyle = FontStyle.Normal,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
         };
         prompt.normal.textColor = beatIce;
-        GUI.Label(new Rect(bubble.x + 16f, bubble.yMax - 25f,
-                bubble.width - 32f, 18f),
+        GUI.Label(new Rect(bubble.x + 16f, bubble.yMax - 31f,
+                bubble.width - 32f, 22f),
             SettingsText("点击老板开始对话  ▶",
                 "CLICK THE OWNER TO TALK  ▶"), prompt);
         GUI.color = Color.white;
@@ -941,6 +1016,7 @@ public sealed partial class ShowMeTheRapDemo
                 buttonStyle))
         {
             recordStoreOwnerNotice = "";
+            recordStoreMarketingTab = 0;
             recordStorePage = RecordStorePageMarketing;
         }
         if (!alteredDialogueAvailable) return;
@@ -961,7 +1037,7 @@ public sealed partial class ShowMeTheRapDemo
         if (latest == null)
             return SettingsText("架子还空着。\n你要真有东西，就拿来。",
                 "THE SHELVES ARE STILL EMPTY.\nBRING ME SOMETHING REAL.");
-        var remaining = Mathf.Max(0, latest.pressed - latest.sold);
+        var remaining = RecordStoreAlbumStock(latest);
         if (remaining == 0)
             return SettingsText("先说好。\n下次多印点。",
                 "ONE THING.\nPRESS MORE COPIES NEXT TIME.");
@@ -984,7 +1060,7 @@ public sealed partial class ShowMeTheRapDemo
         if (latest == null)
             return SettingsText("你还一张都没放这儿。\n我拿什么给你看？",
                 "YOU HAVEN'T PUT A SINGLE RECORD HERE.\nWHAT AM I SUPPOSED TO SHOW YOU?");
-        var stock = Mathf.Max(0, latest.pressed - latest.sold);
+        var stock = RecordStoreAlbumStock(latest);
         return SettingsText(
             $"《{latest.title}》\n已售 {latest.sold} / {latest.pressed} · 库存 {stock}",
             $"{latest.title}\nSOLD {latest.sold} / {latest.pressed} · STOCK {stock}");
@@ -1026,8 +1102,8 @@ public sealed partial class ShowMeTheRapDemo
             var quality = RecordStoreAlbumAverageScore(album.songIds);
             var daily = Mathf.Clamp(Mathf.RoundToInt(1f + quality / 32f +
                 album.cohesion * 2f + fans / 700f), 1, 8);
-            album.salesRemainder += RecordStoreSalesForPeriod(
-                daily, salesStart, settlementEnd);
+            album.salesRemainder += RecordStoreAlbumSalesForPeriod(
+                album, daily, salesStart, settlementEnd);
             var availableSales = Mathf.FloorToInt(
                 album.salesRemainder + .0001f);
             if (availableSales <= 0)
@@ -1070,6 +1146,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void UpdateRecordStoreWeeklySettlement()
     {
+        UpdateRecordStoreSigningEventUnlock();
         UpdateRecordStoreSales();
     }
 
@@ -1158,7 +1235,27 @@ public sealed partial class ShowMeTheRapDemo
 
     private static int RecordStoreAlbumStock(RecordStoreAlbumData album)
     {
-        return album == null ? 0 : Mathf.Max(0, album.pressed - album.sold);
+        if (album == null) return 0;
+        // Older saves could contain unlimited restocks. Collapse any excess
+        // into the new per-album shelf capacity the first time it is read.
+        album.pressed = Mathf.Clamp(album.pressed, album.sold,
+            album.sold + RecordStoreAlbumMaxStock);
+        return Mathf.Max(0, album.pressed - album.sold);
+    }
+
+    private static int RecordStoreAlbumRestockCount(RecordStoreAlbumData album)
+    {
+        return Mathf.Min(RecordStoreAlbumPressingCount,
+            Mathf.Max(0, RecordStoreAlbumMaxStock -
+                         RecordStoreAlbumStock(album)));
+    }
+
+    private static int RecordStoreAlbumRestockCost(RecordStoreAlbumData album)
+    {
+        var copies = RecordStoreAlbumRestockCount(album);
+        return copies <= 0 ? 0 : Mathf.CeilToInt(
+            RecordStoreAlbumPressingCost *
+            (copies / (float)RecordStoreAlbumPressingCount));
     }
 
     private int RecordStoreAlbumUnitPrice(RecordStoreAlbumData album)
@@ -1466,11 +1563,12 @@ public sealed partial class ShowMeTheRapDemo
             rect.width - 22f, 8f);
         GUI.color = new Color(.15f, .10f, .19f);
         GUI.DrawTexture(track, whiteTexture);
-        if (album.pressed > 0 && stock > 0)
+        if (stock > 0)
         {
             GUI.color = beatRose;
             GUI.DrawTexture(new Rect(track.x, track.y,
-                track.width * Mathf.Clamp01(stock / (float)album.pressed),
+                track.width * Mathf.Clamp01(
+                    stock / (float)RecordStoreAlbumMaxStock),
                 track.height), whiteTexture);
         }
         GUI.color = Color.white;
@@ -1502,9 +1600,13 @@ public sealed partial class ShowMeTheRapDemo
 
         var restock = new Rect(rect.x + 11f, rect.y + 288f,
             rect.width - 22f, 34f);
-        var restockLabel = SettingsText(
-            $"补货 {RecordStoreAlbumPressingCount} 张 · ¥{RecordStoreAlbumPressingCost}",
-            $"RESTOCK {RecordStoreAlbumPressingCount} · ¥{RecordStoreAlbumPressingCost}");
+        var restockCount = RecordStoreAlbumRestockCount(album);
+        var restockCost = RecordStoreAlbumRestockCost(album);
+        var restockLabel = restockCount <= 0
+            ? SettingsText("库存已满 · 40 / 40", "STOCK FULL · 40 / 40")
+            : SettingsText(
+                $"补货 {restockCount} 张 · ¥{restockCost}",
+                $"RESTOCK {restockCount} · ¥{restockCost}");
         var restockLabelStyle = new GUIStyle(phoneNavStyle)
         {
             fontSize = 16,
@@ -1517,7 +1619,7 @@ public sealed partial class ShowMeTheRapDemo
         };
         restockLabelStyle.normal.textColor = Color.white;
         var enabled = GUI.enabled;
-        GUI.enabled = enabled && cash >= RecordStoreAlbumPressingCost;
+        GUI.enabled = enabled && restockCount > 0 && cash >= restockCost;
         // Draw the button surface and its label separately. The shared button
         // skin reserves 24 pixels of vertical padding, which compresses this
         // compact 34-pixel control and makes CJK glyphs overlap.
@@ -1563,16 +1665,19 @@ public sealed partial class ShowMeTheRapDemo
 
     private void RestockRecordStoreAlbum(RecordStoreAlbumData album)
     {
-        if (album == null || cash < RecordStoreAlbumPressingCost) return;
-        cash -= RecordStoreAlbumPressingCost;
-        album.pressed += RecordStoreAlbumPressingCount;
+        if (album == null) return;
+        var count = RecordStoreAlbumRestockCount(album);
+        var cost = RecordStoreAlbumRestockCost(album);
+        if (count <= 0 || cash < cost) return;
+        cash -= cost;
+        album.pressed += count;
         album.salesRemainder = 0f;
         // Sold-out albums cannot host customers. Do not replay their old,
         // unshown sales after the player presses a new batch.
         album.customerSalesVisualized = Mathf.Max(
             album.customerSalesVisualized, album.sold);
-        status = SettingsText($"《{album.title}》已补货 {RecordStoreAlbumPressingCount} 张",
-            $"{album.title} RESTOCKED: {RecordStoreAlbumPressingCount} COPIES");
+        status = SettingsText($"《{album.title}》已补货 {count} 张 · 库存上限 40",
+            $"{album.title} RESTOCKED: {count} · MAX STOCK 40");
         PlayReleaseSfx(releaseTickClip, .94f, .34f);
         SaveCareerProgress();
     }
@@ -2550,8 +2655,14 @@ public sealed partial class ShowMeTheRapDemo
             uv = new Rect(frame * cellWidth + .025f, .18f,
                 .20f, .65f);
         }
+        DrawRecordStoreHallucinationOwnerEchoes(texture, uv, drawRect);
+        if (!DrawRecordStoreHallucinationOwnerOverride(drawRect))
+        {
+            GUI.color = Color.white;
+            GUI.DrawTextureWithTexCoords(drawRect, texture, uv, true);
+        }
+        DrawRecordStoreHallucinationOwnerAccessories(drawRect);
         GUI.color = Color.white;
-        GUI.DrawTextureWithTexCoords(drawRect, texture, uv, true);
     }
 
     private static Texture2D BuildRecordStoreFixtureCutout(Texture2D source)

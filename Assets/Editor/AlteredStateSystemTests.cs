@@ -195,6 +195,23 @@ public sealed class AlteredStateSystemTests
         }
     }
 
+    [Test]
+    public void DrugCommentPoolsIncludeWhatWasAddedInBothLanguages()
+    {
+        var chinese = (string[][])Field("DrugReleaseCommentsChinese")
+            .GetValue(null);
+        var english = (string[][])Field("DrugReleaseCommentsEnglish")
+            .GetValue(null);
+
+        for (var dose = 2; dose <= 4; dose++)
+        {
+            CollectionAssert.Contains(chinese[dose],
+                "你到底在这首歌里加了什么东西");
+            CollectionAssert.Contains(english[dose],
+                "what did you put in this song");
+        }
+    }
+
     private static GameObject CreateDemo(out ShowMeTheRapDemo demo)
     {
         var host = new GameObject("Altered state system test");

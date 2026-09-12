@@ -15,20 +15,23 @@ public sealed partial class ShowMeTheRapDemo
         {
             "这首怎么感觉一直在飘",
             "为什么每隔一会儿声音就开始融化",
-            "这个混音状态有点奇怪"
+            "这个混音状态有点奇怪",
+            "你到底在这首歌里加了什么东西"
         },
         new[]
         {
             "哥们录这首的时候真的还好吗",
             "这首听起来像 DAW 自己开始做梦了",
-            "到底什么创作状态能做出这个"
+            "到底什么创作状态能做出这个",
+            "你到底在这首歌里加了什么东西"
         },
         new[]
         {
             "这到底磕了多少写出来的",
             "制作人还活着吗",
             "这不是 off beat，这是 off reality",
-            "我不知道他吃了什么，但显然不是吃少了"
+            "我不知道他吃了什么，但显然不是吃少了",
+            "你到底在这首歌里加了什么东西"
         }
     };
 
@@ -45,20 +48,23 @@ public sealed partial class ShowMeTheRapDemo
         {
             "why does the whole track feel like it's floating",
             "the sound keeps melting every few bars",
-            "something is seriously odd about this mix"
+            "something is seriously odd about this mix",
+            "what did you put in this song"
         },
         new[]
         {
             "was bro actually okay when he recorded this",
             "this sounds like the DAW started dreaming",
-            "what state do you have to be in to make this"
+            "what state do you have to be in to make this",
+            "what did you put in this song"
         },
         new[]
         {
             "how much did he take before making this",
             "is the producer still alive",
             "this isn't off beat, it's off reality",
-            "I don't know what he took but it wasn't a small amount"
+            "I don't know what he took but it wasn't a small amount",
+            "what did you put in this song"
         }
     };
 

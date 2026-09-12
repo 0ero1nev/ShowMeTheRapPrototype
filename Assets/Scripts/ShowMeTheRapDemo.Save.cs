@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 42;
+    private const int CareerSaveVersion = 47;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
@@ -223,6 +223,11 @@ public sealed partial class ShowMeTheRapDemo
         public bool feyaArrivalPending;
         public bool feyaArrivalWasActive;
         public int feyaArrivalChoice = -1;
+        public bool feyaStudioFirstVisitComplete;
+        public int feyaStudioVisitPreviousDefinitionIndex = -1;
+        public bool feyaStudioVisitPositionCustomized;
+        public float feyaStudioVisitPositionX;
+        public float feyaStudioVisitPositionY;
         public bool dissContactNew;
         public bool listenerContactNew;
         public bool dissRewardClaimed;
@@ -906,6 +911,13 @@ public sealed partial class ShowMeTheRapDemo
             feyaArrivalPending = feyaArrivalPending,
             feyaArrivalWasActive = feyaArrivalActive,
             feyaArrivalChoice = feyaArrivalChoice,
+            feyaStudioFirstVisitComplete = feyaStudioFirstVisitComplete,
+            feyaStudioVisitPreviousDefinitionIndex =
+                feyaStudioVisitPreviousDefinitionIndex,
+            feyaStudioVisitPositionCustomized =
+                feyaStudioVisitPositionCustomized,
+            feyaStudioVisitPositionX = feyaStudioVisitPosition.x,
+            feyaStudioVisitPositionY = feyaStudioVisitPosition.y,
             dissContactNew = dissContactNew,
             listenerContactNew = listenerContactNew,
             dissRewardClaimed = dissRewardClaimed,
@@ -1416,20 +1428,42 @@ public sealed partial class ShowMeTheRapDemo
             internetStudioActive = false;
         ending.reunion = Mathf.Max(0, data.endingReunion);
         ending.future = Mathf.Max(0, data.endingFuture);
-        djMikeDialogueStep = Mathf.Max(0, data.djMikeDialogueStep);
+        // Street Story was shortened from three reply rounds to two in v45.
+        var legacyDjMikeDialogue = data.version < 45;
+        var savedDjMikeDialogueStep = Mathf.Max(0,
+            data.djMikeDialogueStep);
+        djMikeDialogueStep = legacyDjMikeDialogue &&
+                              savedDjMikeDialogueStep == 2
+            ? 1
+            : Mathf.Clamp(savedDjMikeDialogueStep, 0, 2);
         CopySaveArray(data.djMikeDialogueChoices, djMikeDialogueChoices);
-        if (data.version < 2 && completedTasks[0] &&
-            djMikeDialogueStep >= 3)
+        if (legacyDjMikeDialogue && savedDjMikeDialogueStep >= 3)
         {
-            // v1 did not persist reveal progress. A step-3 snapshot means all
-            // replies were already chosen, even if its legacy choice array was
-            // captured as -1. Normalize it and finish the final reveal so the
-            // restored Street Story assignment remains available.
-            for (var index = 0; index < djMikeDialogueChoices.Length; index++)
+            // A finished three-round intro stays finished after migration.
+            for (var index = 0; index < 2; index++)
                 if (djMikeDialogueChoices[index] < 0)
                     djMikeDialogueChoices[index] = 0;
-            djMikeResponseRevealCount = DjMikeResponseLines(2,
-                djMikeDialogueChoices[2]).Count;
+            djMikeResponseRevealCount = DjMikeResponseLines(1,
+                djMikeDialogueChoices[1]).Count;
+        }
+        else if (legacyDjMikeDialogue && savedDjMikeDialogueStep == 2)
+        {
+            // The old second round had finished but the removed third choice
+            // was still pending. Return to the new second choice cleanly.
+            if (djMikeDialogueChoices[0] < 0)
+                djMikeDialogueChoices[0] = 0;
+            djMikeResponseRevealCount = DjMikeResponseLines(0,
+                djMikeDialogueChoices[0]).Count;
+        }
+        else if (djMikeDialogueStep > 0)
+        {
+            var activeChoiceIndex = djMikeDialogueStep - 1;
+            if (djMikeDialogueChoices[activeChoiceIndex] < 0)
+                djMikeDialogueChoices[activeChoiceIndex] = 0;
+            djMikeResponseRevealCount = Mathf.Clamp(
+                djMikeResponseRevealCount, 0,
+                DjMikeResponseLines(activeChoiceIndex,
+                    djMikeDialogueChoices[activeChoiceIndex]).Count);
         }
         dreamDialogueStep = Mathf.Max(0, data.dreamDialogueStep);
         CopySaveArray(data.dreamDialogueChoices, dreamDialogueChoices);
@@ -1570,6 +1604,22 @@ public sealed partial class ShowMeTheRapDemo
                               data.feyaArrivalWasActive);
         feyaArrivalChoice = storyFlags.producerArrivalComplete
             ? data.feyaArrivalChoice : -1;
+        feyaStudioFirstVisitComplete = data.feyaStudioFirstVisitComplete;
+        feyaStudioVisitPreviousDefinitionIndex = Mathf.Clamp(
+            data.feyaStudioVisitPreviousDefinitionIndex, -1,
+            FeyaStudioVisitDialogue.All.Length - 1);
+        feyaStudioVisitPositionCustomized =
+            data.feyaStudioVisitPositionCustomized;
+        feyaStudioVisitPosition = feyaStudioVisitPositionCustomized
+            ? ClampFeyaStudioVisitPosition(new Vector2(
+                data.feyaStudioVisitPositionX,
+                data.feyaStudioVisitPositionY))
+            : FeyaStudioDefaultPosition;
+        feyaStudioVisitPresent = false;
+        feyaStudioVisitDialogueActive = false;
+        feyaStudioVisitConversationComplete = false;
+        feyaStudioVisitDefinitionIndex = -1;
+        feyaStudioVisitWasInChapterTwoStudio = false;
         dissStoryComplete = data.dissStoryComplete;
         dissRewardClaimed = data.dissRewardClaimed && dissStoryComplete;
         dissContactNew = data.dissContactNew ||

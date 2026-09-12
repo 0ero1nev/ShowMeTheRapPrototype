@@ -11,13 +11,17 @@ public static class DissWeaknessSemanticCatalog
         public string[] contradictions;
         public string[] positives;
         public string[] negatives;
+        public string[] explicitTargets;
+        public DissImplicitTargetPattern[] implicitTargetPatterns;
+        public string[] competingTargets;
     }
 
     private static readonly Migration[] Migrations =
     {
         M("rusty_fake_chain",
             A("JEWELRY_CHAIN"),
-            A("FAKE_OR_COUNTERFEIT", "CHEAP_OR_LOW_VALUE", "PLASTIC_OR_TOY"),
+            A("FAKE_OR_COUNTERFEIT", "CHEAP_OR_LOW_VALUE", "PLASTIC_OR_TOY",
+                "MATERIAL_FAILURE"),
             A("JEWELRY_CHAIN"), A("AUTHENTICITY_CLAIM"),
             A(
                 "Chain 挂满胸口，可惜没一条是真货",
@@ -35,7 +39,31 @@ public static class DissWeaknessSemanticCatalog
             A(
                 "你的链子挺帅", "你那条链子是真的", "这条金链看起来很贵",
                 "我也想买你这种项链", "你这个首饰搭配不错", "你的钻确实是真货",
-                "Your chain is real", "I like your jewelry")),
+                "Your chain is real", "I like your jewelry"),
+            explicitTargets: A(
+                "链", "链子", "项链", "金链", "钻石", "钻", "首饰", "珠宝",
+                "chain", "chains", "necklace", "jewelry", "diamond", "diamonds", "ice",
+                "bling"),
+            implicitTargetPatterns: new[]
+            {
+                IP("wear_material_failure", .90f, true,
+                    G(A("WEAR_CONTEXT"), A("MATERIAL_FAILURE"))),
+                IP("wear_counterfeit", .90f, true,
+                    G(A("WEAR_CONTEXT"), A("FAKE_OR_COUNTERFEIT"))),
+                IP("wear_appearance_material_failure", .95f, true,
+                    G(A("WEAR_CONTEXT"), A("JEWELRY_APPEARANCE"),
+                        A("MATERIAL_FAILURE"))),
+                IP("appearance_cheap_value", .82f, true,
+                    G(A("JEWELRY_APPEARANCE"), A("CHEAP_OR_LOW_VALUE"))),
+                IP("wear_cheap_value", .82f, true,
+                    G(A("WEAR_CONTEXT"), A("CHEAP_OR_LOW_VALUE"))),
+                IP("jewelry_slang_material_failure", .88f, true,
+                    G(A("JEWELRY_CHAIN"), A("MATERIAL_FAILURE")))
+            },
+            competingTargets: A(
+                "衣服", "鞋", "头发", "车", "灯", "手机", "屏幕", "墙", "家具",
+                "shirt", "clothes", "shoe", "shoes", "hair", "car", "light",
+                "phone", "screen", "wall", "furniture")),
 
         M("rusty_fake_street",
             A("STREET_IDENTITY"),
@@ -244,6 +272,13 @@ public static class DissWeaknessSemanticCatalog
                 weakness.contradictionConceptIds = migration.contradictions;
                 weakness.positiveExamples = migration.positives;
                 weakness.negativeExamples = migration.negatives;
+                weakness.explicitTargets = migration.explicitTargets ??
+                    Array.Empty<string>();
+                weakness.implicitTargetPatterns =
+                    migration.implicitTargetPatterns ??
+                    Array.Empty<DissImplicitTargetPattern>();
+                weakness.competingTargets = migration.competingTargets ??
+                    Array.Empty<string>();
                 weakness.migrationLevel = WeaknessMigrationLevel.FullSemantic;
             }
     }
@@ -259,7 +294,10 @@ public static class DissWeaknessSemanticCatalog
 
     private static Migration M(string id, string[] targets,
         string[] weaknesses, string[] related, string[] contradictions,
-        string[] positives, string[] negatives)
+        string[] positives, string[] negatives,
+        string[] explicitTargets = null,
+        DissImplicitTargetPattern[] implicitTargetPatterns = null,
+        string[] competingTargets = null)
     {
         return new Migration
         {
@@ -269,9 +307,29 @@ public static class DissWeaknessSemanticCatalog
             related = related,
             contradictions = contradictions,
             positives = positives,
-            negatives = negatives
+            negatives = negatives,
+            explicitTargets = explicitTargets,
+            implicitTargetPatterns = implicitTargetPatterns,
+            competingTargets = competingTargets
         };
     }
+
+    private static DissImplicitTargetPattern IP(string id, float targetScore,
+        bool canCreateStrongEvidence, string[][] requiredConceptGroups,
+        string[][] optionalConceptGroups = null)
+    {
+        return new DissImplicitTargetPattern
+        {
+            id = id,
+            requiredConceptGroups = requiredConceptGroups,
+            optionalConceptGroups = optionalConceptGroups ??
+                Array.Empty<string[]>(),
+            targetScore = targetScore,
+            canCreateStrongEvidence = canCreateStrongEvidence
+        };
+    }
+
+    private static string[][] G(params string[][] groups) => groups;
 
     private static string[] A(params string[] values) => values;
 }

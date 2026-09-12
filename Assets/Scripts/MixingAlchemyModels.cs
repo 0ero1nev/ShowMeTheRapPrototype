@@ -159,6 +159,11 @@ public sealed class MusicFileData
     // its PNG lives under the same local music-library directory.
     public AlbumCoverData albumCover;
 
+    // Optional source board for a Beat rendered by STITCH MODE. Normal mixing
+    // still sees only this file's final Beat AudioClip; the compact recipe is
+    // retained solely for save migration and recovery of a missing WAV cache.
+    public StitchProjectData stitchProject;
+
     // Generated once at the publication boundary. Store the recursive comment
     // tree as JSON so Unity's native MonoBehaviour serializer does not expand
     // CommentEntry.replies to its depth limit during domain reload.

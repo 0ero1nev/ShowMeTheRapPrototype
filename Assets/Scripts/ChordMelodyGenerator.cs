@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 
-public enum ChordId { Am, F, C, G, Dm, Em }
-public enum MelodyStyleId { Sad, Dark, Dreamy, Hype }
-public enum MelodyEndingType { Descending, LowRoot, HighSuspended, RisingClimax }
+// New chord values are appended so existing serialized songs keep their IDs.
+public enum ChordId
+{
+    Am, F, C, G, Dm, Em,
+    E, D, Cmaj7, Am7, Fmaj7, Em7, B7
+}
+public enum MelodyStyleId { Sad, Happy, Dreamy, Hype }
+public enum MelodyEndingType { Descending, BrightResolve, HighSuspended, RisingClimax }
 
 [Serializable]
 public struct MelodyNoteEvent
@@ -149,16 +154,16 @@ public sealed class ChordMelodyGenerator
         new MelodyPattern("Sad_08", MelodyStyleId.Sad, "cadence", N(0, 2, 2), N(2, 0, 2))
     };
 
-    private static readonly MelodyPattern[] darkPatterns =
+    private static readonly MelodyPattern[] happyPatterns =
     {
-        new MelodyPattern("Dark_01", MelodyStyleId.Dark, "pulse", N(0, 0), N(2, 0)),
-        new MelodyPattern("Dark_02", MelodyStyleId.Dark, "pulse", N(0, 2), N(1, 2), N(3, 0)),
-        new MelodyPattern("Dark_03", MelodyStyleId.Dark, "stutter", N(0, 0), N(1, 0), N(3, 2)),
-        new MelodyPattern("Dark_04", MelodyStyleId.Dark, "stutter", N(0, 2), N(2, 2)),
-        new MelodyPattern("Dark_05", MelodyStyleId.Dark, "pressure", N(0, 0, 2), N(2, 0), N(3, 2)),
-        new MelodyPattern("Dark_06", MelodyStyleId.Dark, "pressure", N(0, 2), N(1, 0), N(3, 0)),
-        new MelodyPattern("Dark_07", MelodyStyleId.Dark, "pulse", N(1, 0), N(2, 0)),
-        new MelodyPattern("Dark_08", MelodyStyleId.Dark, "cadence", N(0, 0), N(2, 2), N(3, 0))
+        new MelodyPattern("Happy_01", MelodyStyleId.Happy, "bounce", N(0, 0), N(2, 1, 2)),
+        new MelodyPattern("Happy_02", MelodyStyleId.Happy, "bounce", N(0, 1), N(1, 2), N(3, 3)),
+        new MelodyPattern("Happy_03", MelodyStyleId.Happy, "skip", N(0, 0), N(2, 2)),
+        new MelodyPattern("Happy_04", MelodyStyleId.Happy, "skip", N(0, 1, 2), N(3, 2)),
+        new MelodyPattern("Happy_05", MelodyStyleId.Happy, "sunny", N(0, 0), N(1, 1), N(3, 2)),
+        new MelodyPattern("Happy_06", MelodyStyleId.Happy, "sunny", N(0, 2), N(2, 1, 2)),
+        new MelodyPattern("Happy_07", MelodyStyleId.Happy, "bounce", N(0, 1), N(2, 2), N(3, 3)),
+        new MelodyPattern("Happy_08", MelodyStyleId.Happy, "resolve", N(0, 2), N(2, 1), N(3, 3, 1, 1))
     };
 
     private static readonly MelodyPattern[] dreamyPatterns =
@@ -191,9 +196,9 @@ public sealed class ChordMelodyGenerator
         Profile(MelodyStyleId.Sad, 5, 8, 0, 0, .15f, .10f, .10f,
             .20f, .70f, .70f, 1f, .9f, .45f, .1f, .45f, .70f,
             MelodyEndingType.Descending, sadPatterns),
-        Profile(MelodyStyleId.Dark, 7, 10, -1, 0, .65f, .05f, .35f,
-            .15f, .35f, .20f, 1f, .65f, .9f, .1f, .55f, .80f,
-            MelodyEndingType.LowRoot, darkPatterns),
+        Profile(MelodyStyleId.Happy, 8, 11, 0, 1, .20f, .20f, .30f,
+            .55f, .15f, .20f, 1f, 1f, .85f, .65f, .60f, .85f,
+            MelodyEndingType.BrightResolve, happyPatterns),
         Profile(MelodyStyleId.Dreamy, 8, 12, 0, 1, .10f, .55f, .65f,
             .45f, .30f, .45f, .2f, 1f, 1f, .9f, .35f, .65f,
             MelodyEndingType.HighSuspended, dreamyPatterns),
@@ -207,7 +212,11 @@ public sealed class ChordMelodyGenerator
     {
         new[] { 4, 0, 1, 4, 0 }, new[] { 2, 4, 0, 2, 4 },
         new[] { 0, 1, 3, 0, 1 }, new[] { 3, 4, 1, 3, 4 },
-        new[] { 1, 2, 4, 1, 2 }, new[] { 1, 3, 4, 1, 3 }
+        new[] { 1, 2, 4, 1, 2 }, new[] { 1, 3, 4, 1, 3 },
+        new[] { 1, 3, 0, 1, 3 }, new[] { 1, 3, 4, 1, 3 },
+        new[] { 0, 1, 3, 4, 0 }, new[] { 4, 0, 1, 3, 4 },
+        new[] { 2, 4, 0, 1, 2 }, new[] { 1, 3, 4, 0, 1 },
+        new[] { 4, 1, 3, 0, 4 }
     };
 
     public static IReadOnlyList<MelodyPattern> Patterns => patterns;
@@ -245,6 +254,8 @@ public sealed class ChordMelodyGenerator
                 bar, random);
         }
         ApplyRequiredEnding(result.events, progression[3], profile, random);
+        if (style == MelodyStyleId.Dreamy)
+            EnforceDreamyLeaps(result.events);
         if (style == MelodyStyleId.Hype) ThinFirstHalfForHype(result.events);
         EnforceProfileNoteCount(result.events, profile);
         return result;
@@ -282,8 +293,7 @@ public sealed class ChordMelodyGenerator
         {
             if (source.localStep < 0 || source.localStep > 3) continue;
             var octave = source.octaveOffset;
-            if (profile.id == MelodyStyleId.Dark) octave = -1;
-            else if (profile.id == MelodyStyleId.Dreamy && octave == 0 &&
+            if (profile.id == MelodyStyleId.Dreamy && octave == 0 &&
                      random.NextDouble() < profile.leapChance) octave = 1;
             else if (profile.id == MelodyStyleId.Hype && bar >= 2 &&
                      source.chordToneIndex >= 2) octave = 1;
@@ -293,7 +303,7 @@ public sealed class ChordMelodyGenerator
             var duration = source.duration;
             if (profile.id == MelodyStyleId.Sad && duration < 2 &&
                 random.NextDouble() < profile.longNoteChance) duration = 2;
-            if (profile.id == MelodyStyleId.Dark) duration = Math.Min(2, duration);
+            if (profile.id == MelodyStyleId.Happy) duration = Math.Min(2, duration);
             if (profile.id == MelodyStyleId.Hype) duration = 1;
             duration = Math.Max(1, Math.Min(duration, 4 - source.localStep));
             var velocity = Lerp(profile.minVelocity, profile.maxVelocity,
@@ -318,12 +328,12 @@ public sealed class ChordMelodyGenerator
             notes.Add(Event(12, high, 3, 0, profile, random));
             notes.Add(Event(15, low, 1, 0, profile, random));
         }
-        else if (profile.endingType == MelodyEndingType.LowRoot)
+        else if (profile.endingType == MelodyEndingType.BrightResolve)
         {
             var root = ResolveChordTone(chord, 0);
-            notes.Add(Event(12, root, 1, -1, profile, random));
-            notes.Add(Event(13, root, 1, -1, profile, random));
-            notes.Add(Event(15, root, 1, -1, profile, random));
+            notes.Add(Event(12, middle, 1, 0, profile, random));
+            notes.Add(Event(14, high, 1, 0, profile, random));
+            notes.Add(Event(15, root, 1, 1, profile, random));
         }
         else if (profile.endingType == MelodyEndingType.HighSuspended)
         {
@@ -356,6 +366,25 @@ public sealed class ChordMelodyGenerator
         }
     }
 
+    private static void EnforceDreamyLeaps(List<MelodyNoteEvent> notes)
+    {
+        // Guarantee two audible register jumps instead of trusting a random
+        // octave roll that can accidentally make Dreamy sound stepwise.
+        if (notes.Count < 4) return;
+        var first = notes[0];
+        first.octaveOffset = 0;
+        notes[0] = first;
+        var second = notes[1];
+        second.octaveOffset = 1;
+        notes[1] = second;
+        var third = notes[2];
+        third.octaveOffset = 0;
+        notes[2] = third;
+        var fourth = notes[3];
+        fourth.octaveOffset = 1;
+        notes[3] = fourth;
+    }
+
     private static void EnforceProfileNoteCount(List<MelodyNoteEvent> notes,
         MelodyStyleProfile profile)
     {
@@ -375,7 +404,7 @@ public sealed class ChordMelodyGenerator
 
     private static int[] StructureFor(MelodyStyleId style)
     {
-        if (style == MelodyStyleId.Dark) return new[] { 0, 0, 1, 7 };
+        if (style == MelodyStyleId.Happy) return new[] { 0, 2, 1, 7 };
         if (style == MelodyStyleId.Dreamy) return new[] { 0, 2, 1, 7 };
         return new[] { 0, 1, 3, 7 };
     }
@@ -454,7 +483,7 @@ public sealed class ChordMelodyGenerator
     {
         var combined = new MelodyPattern[32];
         Array.Copy(sadPatterns, 0, combined, 0, 8);
-        Array.Copy(darkPatterns, 0, combined, 8, 8);
+        Array.Copy(happyPatterns, 0, combined, 8, 8);
         Array.Copy(dreamyPatterns, 0, combined, 16, 8);
         Array.Copy(hypePatterns, 0, combined, 24, 8);
         return combined;

@@ -17,7 +17,10 @@ public sealed partial class ShowMeTheRapDemo
         => BeatPlateRect(1173f, 766f, 195f, 145f);
 
     private static Rect BeatSampleSoundButtonRect()
-        => BeatPlateRect(1433f, 300f, 194f, 38f);
+        // The top hardware rail is intentionally empty here. Keeping the
+        // sampler launcher outside the Melody module prevents it from covering
+        // the Melody / Chord Mode tabs at every aspect ratio.
+        => BeatPlateRect(1140f, 42f, 194f, 38f);
 
     private bool CanUseSampleSoundMachine()
     {
@@ -56,9 +59,9 @@ public sealed partial class ShowMeTheRapDemo
         GUI.enabled = controlsWereEnabled;
         if (!arrangementLocked)
         {
-            // The V4 layout removed the old top-row sampler button while the
-            // recorder itself remained intact. Keep its launcher on the
-            // Melody module so recording a personal sound stays discoverable.
+            // The V4 layout removed the old sampler button while the recorder
+            // itself remained intact. Keep its launcher on the top hardware
+            // rail so recording stays discoverable without covering mode tabs.
             var sampleButton = BeatSampleSoundButtonRect();
             var samplerAvailable = CanUseSampleSoundMachine();
             var samplerWasEnabled = GUI.enabled;
@@ -1531,8 +1534,19 @@ public sealed partial class ShowMeTheRapDemo
             case OiiaCatMelodyInstrument: return "OIIA CAT";
             case CustomMelodyInstrumentStart:
                 return melodyInstrumentNames[CustomMelodyInstrumentStart];
+            case TinyBellMelodyInstrument: return "TINY BELL";
+            case CutestBellMelodyInstrument: return "CUTEST BELL";
+            case Startup1995BellMelodyInstrument: return "1995 STARTUP";
+            case FahMelodyInstrument: return "fah";
             default: return "JAZZ PIANO";
         }
+    }
+
+    private static bool IsCustomMelodyInstrument(int instrument)
+    {
+        return instrument >= CustomMelodyInstrumentStart &&
+               instrument < CustomMelodyInstrumentStart +
+               CustomMelodySlotCount;
     }
 
     private static Rect BeatPlateLocalRect()
@@ -3263,6 +3277,34 @@ public sealed partial class ShowMeTheRapDemo
                                  Mathf.Max(.08f, playbackRate));
             noteLengthSteps = Mathf.Max(noteLengthSteps,
                 Mathf.CeilToInt(sampleSeconds / Mathf.Max(.01f, secondsPerStep)));
+        }
+        else if (melodyInstrument == TinyBellMelodyInstrument &&
+                 tinyBellWave != null && tinyBellWave.Length > 1)
+        {
+            var semitones = safeMelodyDegrees[pitchLane];
+            var targetFrequency = melodyRoots[style] *
+                                  Mathf.Pow(2f, semitones / 12f) * 8f;
+            var playbackRate = targetFrequency / TinyBellSampleRoot;
+            var sampleSeconds = tinyBellWave.Length /
+                                (MicrophoneSampleRate *
+                                 Mathf.Max(.08f, playbackRate));
+            noteLengthSteps = Mathf.Max(noteLengthSteps,
+                Mathf.CeilToInt(sampleSeconds /
+                                Mathf.Max(.01f, secondsPerStep)));
+        }
+        else if (melodyInstrument == FahMelodyInstrument &&
+                 fahWave != null && fahWave.Length > 1)
+        {
+            var semitones = safeMelodyDegrees[pitchLane];
+            var targetFrequency = melodyRoots[style] *
+                                  Mathf.Pow(2f, semitones / 12f) * 2f;
+            var playbackRate = targetFrequency / FahSampleRoot;
+            var sampleSeconds = fahWave.Length /
+                                (MicrophoneSampleRate *
+                                 Mathf.Max(.08f, playbackRate));
+            noteLengthSteps = Mathf.Max(noteLengthSteps,
+                Mathf.CeilToInt(sampleSeconds /
+                                Mathf.Max(.01f, secondsPerStep)));
         }
         else if (melodyInstrument == 0 || melodyInstrument == 1)
         {

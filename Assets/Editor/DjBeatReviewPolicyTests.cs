@@ -66,11 +66,10 @@ public sealed class DjBeatReviewPolicyTests
         try
         {
             Set(demo, "suppressCareerSaveForTitleReload", true);
-            Set(demo, "djMikeDialogueStep", 3);
+            Set(demo, "djMikeDialogueStep", 2);
             var choices = (int[])Get(demo, "djMikeDialogueChoices");
             choices[0] = 0;
             choices[1] = 0;
-            choices[2] = 0;
             Set(demo, "djMikeResponseRevealCount", int.MaxValue);
 
             var intro = (IList)Call(demo, "BuildDjMikeConversation");
@@ -152,8 +151,8 @@ public sealed class DjBeatReviewPolicyTests
     [TestCase(true, true, "B", 400)]
     [TestCase(true, true, "C", 200)]
     [TestCase(true, true, "D", 200)]
-    [TestCase(true, false, "A", 200)]
-    public void CompletedReviewRewardUsesPersonalSampleResult(
+    [TestCase(true, false, "A", 400)]
+    public void CompletedReviewRewardUsesPersonalSampleAndGrade(
         bool usedPersonalSample, bool strongPersonalSample, string grade,
         int expected)
     {
@@ -187,7 +186,7 @@ public sealed class DjBeatReviewPolicyTests
     }
 
     [Test]
-    public void StrongSampleOnlyReceivesDifferenceFromOldTwoHundredReward()
+    public void ExcellentGradeOnlyReceivesDifferenceFromOldTwoHundredReward()
     {
         var host = new GameObject("DJ Mike reward migration test");
         host.SetActive(false);

@@ -50,9 +50,10 @@ public sealed class StoreDesktopTests
         CollectionAssert.AreEqual(new[]
         {
             32, 34, 9, 10, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-            36, 37, 38, 46, 53, 54, 55, 56, 57,
+            24, 36, 37, 38, 39, 40, 41, 45, 46, 49,
+            53, 54, 55, 56, 57,
             58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
-            69, 70, 71, 72
+            69, 70, 71, 72, 74, 75
         }, Call<List<int>>("BuildStoreCatalogItems"));
     }
 
@@ -63,8 +64,114 @@ public sealed class StoreDesktopTests
 
         CollectionAssert.AreEqual(new[]
             { 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-              39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 50, 51, 52 },
+              39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 50, 51, 52,
+              57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
+              69, 71, 72, 73, 74, 75 },
             Call<List<int>>("BuildStoreCatalogItems"));
+    }
+
+    [Test]
+    public void EverySfxProductIsSharedByBothChapterStores()
+    {
+        Set("internetStudioActive", false);
+        var chapterOne = Call<List<int>>("BuildStoreCatalogItems");
+        Set("internetStudioActive", true);
+        var chapterTwo = Call<List<int>>("BuildStoreCatalogItems");
+
+        for (var index = 0; index < Get<string[]>("storeNames").Length;
+             index++)
+        {
+            if (!Call<bool>("IsStoreOneShotSfxIndex", index)) continue;
+            Assert.Contains(index, chapterOne,
+                $"SFX {index} is missing from chapter one.");
+            Assert.Contains(index, chapterTwo,
+                $"SFX {index} is missing from chapter two.");
+        }
+    }
+
+    [Test]
+    public void FahTimbreIsSoldInBothChaptersAndUnlocksTheRealSample()
+    {
+        const int storeIndex = 74;
+        const int instrumentIndex = 10;
+        Set("internetStudioActive", false);
+        Assert.Contains(storeIndex,
+            Call<List<int>>("BuildStoreCatalogItems"));
+        Set("internetStudioActive", true);
+        Assert.Contains(storeIndex,
+            Call<List<int>>("BuildStoreCatalogItems"));
+        Assert.AreEqual("fah", Get<string[]>("melodyInstrumentNames")
+            [instrumentIndex]);
+        Assert.IsFalse(Get<bool[]>("melodyInstrumentUnlocked")
+            [instrumentIndex]);
+        Assert.IsNotNull(Resources.Load<AudioClip>(
+            "Audio/Instruments/Fah"));
+
+        Set("cash", 120);
+        Call("BuyStoreItem", storeIndex);
+        Assert.IsTrue(Get<bool[]>("storePurchased")[storeIndex]);
+        Assert.IsTrue(Get<bool[]>("melodyInstrumentUnlocked")
+            [instrumentIndex]);
+        Assert.AreEqual(instrumentIndex, Get<int>("melodyInstrument"));
+    }
+
+    [Test]
+    public void ThudIsAnAudibleSharedStoreSfx()
+    {
+        const int storeIndex = 75;
+        Set("internetStudioActive", false);
+        Assert.Contains(storeIndex,
+            Call<List<int>>("BuildStoreCatalogItems"));
+        Set("internetStudioActive", true);
+        Assert.Contains(storeIndex,
+            Call<List<int>>("BuildStoreCatalogItems"));
+        Assert.IsTrue(Call<bool>("IsStoreOneShotSfxIndex", storeIndex));
+        Assert.AreEqual(MusicFileType.SFX,
+            Call<MusicFileType>("StoreMixerMusicFileType", storeIndex));
+        Assert.AreEqual(55, Call<int>("StoreMixerBeatSlot", storeIndex));
+        var clip = Call<AudioClip>("LoadStoreDesktopPreviewClip", storeIndex);
+        Assert.IsNotNull(clip);
+        Assert.That(clip.length, Is.EqualTo(3.108f).Within(.02f));
+        Assert.AreEqual(80, Get<int[]>("storePrices")[storeIndex]);
+    }
+
+    [Test]
+    public void Startup1995BellAppearsOnlyInChapterTwoAndUnlocksOnPurchase()
+    {
+        const int storeIndex = 73;
+        const int instrumentIndex = 9;
+        Set("internetStudioActive", false);
+        Assert.IsFalse(Call<List<int>>("BuildStoreCatalogItems")
+            .Contains(storeIndex));
+
+        Set("internetStudioActive", true);
+        Assert.Contains(storeIndex,
+            Call<List<int>>("BuildStoreCatalogItems"));
+        Assert.AreEqual(180, Get<int[]>("storePrices")[storeIndex]);
+        Assert.IsFalse(Get<bool[]>("melodyInstrumentUnlocked")
+            [instrumentIndex]);
+        Assert.IsTrue(Call<bool>("StoreDesktopCanPreview", storeIndex));
+
+        Set("melodyInstrument", 8);
+        var preview = Call<AudioClip>("LoadStoreDesktopPreviewClip",
+            storeIndex);
+        Assert.IsNotNull(preview);
+        Assert.AreEqual(8, Get<int>("melodyInstrument"),
+            "Store preview must preserve the selected timbre.");
+        var samples = new float[preview.samples];
+        Assert.IsTrue(preview.GetData(samples, 0));
+        var peak = 0f;
+        foreach (var sample in samples)
+            peak = Mathf.Max(peak, Mathf.Abs(sample));
+        Assert.Greater(peak, .001f);
+
+        Set("cash", 180);
+        Call("BuyStoreItem", storeIndex);
+        Assert.AreEqual(0, Get<int>("cash"));
+        Assert.IsTrue(Get<bool[]>("storePurchased")[storeIndex]);
+        Assert.IsTrue(Get<bool[]>("melodyInstrumentUnlocked")
+            [instrumentIndex]);
+        Assert.AreEqual(instrumentIndex, Get<int>("melodyInstrument"));
     }
 
     [Test]
@@ -133,7 +240,7 @@ public sealed class StoreDesktopTests
         }
         Assert.That(Call<AudioClip>("LoadStoreDesktopPreviewClip",
             grumpyCatVocalizer).length, Is.GreaterThan(2f));
-        Assert.AreEqual(73, Get<bool[]>("storePurchased").Length);
+        Assert.AreEqual(76, Get<bool[]>("storePurchased").Length);
         Assert.AreEqual(120, Get<int[]>("storePrices")[catVocalizer]);
         Assert.AreEqual(140, Get<int[]>("storePrices")[grumpyCatVocalizer]);
     }

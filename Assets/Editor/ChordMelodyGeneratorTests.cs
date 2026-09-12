@@ -111,18 +111,18 @@ public sealed class ChordMelodyGeneratorTests
         var generator = new ChordMelodyGenerator();
         var sad = generator.Generate(DefaultProgression,
             MelodyStyleId.Sad, seed);
-        var dark = generator.Generate(DefaultProgression,
-            MelodyStyleId.Dark, seed);
+        var happy = generator.Generate(DefaultProgression,
+            MelodyStyleId.Happy, seed);
         var dreamy = generator.Generate(DefaultProgression,
             MelodyStyleId.Dreamy, seed);
         var hype = generator.Generate(DefaultProgression,
             MelodyStyleId.Hype, seed);
 
         Assert.Less(AveragePitch(sad), AveragePitch(dreamy));
-        Assert.Greater(RepeatRatio(dark), RepeatRatio(dreamy));
+        Assert.Greater(OnBeatRatio(happy), OnBeatRatio(dreamy));
         Assert.Greater(hype.events.Count, sad.events.Count);
         Assert.Greater(AverageDuration(sad), AverageDuration(hype));
-        Assert.Greater(AverageLeap(dreamy), AverageLeap(dark));
+        Assert.Greater(AverageLeap(dreamy), AverageLeap(happy));
         Assert.Greater(FinalBarAscendingScore(hype), 0);
     }
 
@@ -161,6 +161,10 @@ public sealed class ChordMelodyGeneratorTests
         return repeats / (float)(melody.events.Count - 1);
     }
 
+    private static float OnBeatRatio(GeneratedMelody melody) =>
+        melody.events.Count(note => note.step % 4 == 0) /
+        (float)melody.events.Count;
+
     private static float AverageLeap(GeneratedMelody melody)
     {
         if (melody.events.Count < 2) return 0f;
@@ -190,7 +194,7 @@ public sealed class ChordMelodyGeneratorTests
 public sealed class ChordModeIntegrationTests
 {
     private const BindingFlags Private =
-        BindingFlags.Instance | BindingFlags.NonPublic;
+        BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic;
     private GameObject host;
     private ShowMeTheRapDemo demo;
 
@@ -278,20 +282,108 @@ public sealed class ChordModeIntegrationTests
     }
 
     [Test]
-    public void SadAndHypeLoadClearlyDifferentRecommendedChords()
+    public void EveryStyleLoadsAClearlyDifferentRecommendedProgression()
     {
-        Call("SelectChordModeStyle", (int)MelodyStyleId.Sad);
-        var sad = (ChordId[])Get<ChordId[]>("chordModeProgression").Clone();
+        var expected = new[]
+        {
+            new[] { ChordId.Am, ChordId.Dm, ChordId.F, ChordId.E },
+            new[] { ChordId.C, ChordId.F, ChordId.G, ChordId.C },
+            new[] { ChordId.Cmaj7, ChordId.Am7, ChordId.Fmaj7, ChordId.Em7 },
+            new[] { ChordId.Em, ChordId.D, ChordId.C, ChordId.B7 }
+        };
+        var actual = new ChordId[4][];
+        for (var style = 0; style < 4; style++)
+        {
+            Call("SelectChordModeStyle", style);
+            actual[style] = (ChordId[])
+                Get<ChordId[]>("chordModeProgression").Clone();
+            CollectionAssert.AreEqual(expected[style], actual[style]);
+        }
 
-        Call("SelectChordModeStyle", (int)MelodyStyleId.Hype);
-        var hype = Get<ChordId[]>("chordModeProgression");
+        for (var left = 0; left < actual.Length; left++)
+        for (var right = left + 1; right < actual.Length; right++)
+            Assert.GreaterOrEqual(actual[left].Zip(actual[right],
+                    (a, b) => a != b).Count(different => different), 3,
+                $"Styles {left} and {right} need clearly different chords.");
+    }
+
+    [Test]
+    public void SelectingAMoodUpdatesTheDraftWithoutStartingPlayback()
+    {
+        Set("melodyInstrument", 7);
+        Call("SelectChordModeStyle", (int)MelodyStyleId.Dreamy);
+
+        Assert.NotNull(Get<GeneratedMelody>("chordModeGeneratedMelody"));
+        Assert.IsNull(Get<AudioClip>("chordModePreviewClip"));
+        Assert.IsNull(Get<AudioClip>("chordModePadPreviewClip"));
+        Assert.AreEqual(7, Get<int>("melodyInstrument"),
+            "Changing the chord mood must preserve the player's timbre.");
+    }
+
+    [Test]
+    public void ChoosingAVariationImmediatelyStartsItsPreview()
+    {
+        var audioHost = new GameObject("Chord variation preview audio");
+        var source = audioHost.AddComponent<AudioSource>();
+        Set("beatSource", source);
+        Call("GenerateChordModeMelody");
+        var previousSeed = Get<int>("chordModeVariationSeed");
+
+        try
+        {
+            Call("PreviewNextChordModeVariation");
+
+            Assert.AreEqual(previousSeed + 1,
+                Get<int>("chordModeVariationSeed"));
+            var preview = Get<AudioClip>("chordModePreviewClip");
+            Assert.NotNull(preview);
+            Assert.AreSame(preview, source.clip);
+            Assert.IsTrue(source.isPlaying,
+                "Choosing another variation should start playback immediately.");
+        }
+        finally
+        {
+            source.Stop();
+            source.clip = null;
+            var preview = Get<AudioClip>("chordModePreviewClip");
+            if (preview != null) Object.DestroyImmediate(preview);
+            Set("chordModePreviewClip", null);
+            Object.DestroyImmediate(audioHost);
+        }
+    }
+
+    [Test]
+    public void ExtendedChordPadsUseTheExpectedSeventhChordQualities()
+    {
+        CollectionAssert.AreEqual(new[] { 0, 4, 7, 11 },
+            (int[])Call("ChordModePadIntervals", ChordId.Cmaj7));
+        CollectionAssert.AreEqual(new[] { 0, 3, 7, 10 },
+            (int[])Call("ChordModePadIntervals", ChordId.Am7));
+        CollectionAssert.AreEqual(new[] { 0, 4, 7, 10 },
+            (int[])Call("ChordModePadIntervals", ChordId.B7));
+    }
+
+    [Test]
+    public void OldSavedProgressionMigratesToTheStylesFixedChords()
+    {
+        var oldSave = new ChordModeData
+        {
+            usedChordMode = true,
+            style = MelodyStyleId.Hype,
+            progression = new[]
+                { ChordId.G, ChordId.Em, ChordId.C, ChordId.G },
+            patternId = "Hype_01",
+            variationSeed = 8
+        };
+
+        Call("RestoreChordModeSessionData", oldSave, true, true);
 
         CollectionAssert.AreEqual(
-            new[] { ChordId.Am, ChordId.F, ChordId.C, ChordId.G }, sad);
+            new[] { ChordId.Em, ChordId.D, ChordId.C, ChordId.B7 },
+            Get<ChordId[]>("chordModeProgression"));
         CollectionAssert.AreEqual(
-            new[] { ChordId.C, ChordId.G, ChordId.F, ChordId.G }, hype);
-        Assert.AreEqual(3, sad.Zip(hype, (left, right) => left != right)
-            .Count(different => different));
+            new[] { ChordId.Em, ChordId.D, ChordId.C, ChordId.B7 },
+            Get<ChordModeData>("committedChordModeData").progression);
     }
 
     private void Set(string name, object value) => typeof(ShowMeTheRapDemo)

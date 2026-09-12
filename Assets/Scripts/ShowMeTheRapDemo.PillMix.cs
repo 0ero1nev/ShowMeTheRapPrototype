@@ -410,6 +410,7 @@ public sealed partial class ShowMeTheRapDemo
     private void CompletePillEffectSession()
     {
         if (!pillEffectActive && !playerAlteredState.IsActive) return;
+        CleanupHallucination();
         playerAlteredState.Clear(economyGameClock.CurrentGameDay);
         pillEffectActive = false;
         pillMixesRemaining = 0;
@@ -444,6 +445,7 @@ public sealed partial class ShowMeTheRapDemo
         pillEffectActive = true;
         if (!playerAlteredState.Advance(economyGameClock.CurrentGameDay)) return;
         pillEffectActive = false;
+        CleanupHallucination();
         CancelRecordStoreAlteredDialogue();
         pillVisualFX.BeginRecovery(.8f);
         pillAudioFX.BeginRecovery(.8f);
@@ -452,6 +454,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void BeginPillBlackout()
     {
+        CleanupHallucination();
         playerAlteredState.Clear(economyGameClock.CurrentGameDay);
         pillEffectActive = false;
         CancelRecordStoreAlteredDialogue();

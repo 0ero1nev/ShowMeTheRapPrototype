@@ -7508,7 +7508,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (briefIndex == 1)
             {
                 var usedPersonalSample =
-                    melodyInstrument >= CustomMelodyInstrumentStart &&
+                    IsCustomMelodyInstrument(melodyInstrument) &&
                     HasActiveMelodyStep();
                 alchemyMix.musicDNA.Set("personal_sample",
                     usedPersonalSample ? 100f : 0f);

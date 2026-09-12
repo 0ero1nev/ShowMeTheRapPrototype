@@ -73,7 +73,8 @@ public sealed partial class ShowMeTheRapDemo
     private void UpdateRecordStoreCustomers()
     {
         if (!recordStoreOpen || settingsOpen ||
-            recordStorePlacementEditMode) return;
+            recordStorePlacementEditMode ||
+            RecordStoreSigningEventIsModalPage()) return;
 
         var now = Time.unscaledTime;
         var delta = Mathf.Min(.1f, Mathf.Max(0f, Time.unscaledDeltaTime));
@@ -529,11 +530,14 @@ public sealed partial class ShowMeTheRapDemo
                 return 11;
             case RecordStoreCustomerState.WalkingToExit:
                 return customer.willBuy
-                    ? 8
+                    // Use the two-hand carry pose. Frame 8 leaves the
+                    // woman's free hand hanging behind her after mirroring,
+                    // which reads as an uncropped extra hand.
+                    ? 10
                     : Mathf.FloorToInt(customer.animationClock * 4f) % 4;
             case RecordStoreCustomerState.Leaving:
                 return customer.willBuy
-                    ? 8
+                    ? 10
                     : Mathf.FloorToInt(customer.animationClock * 4f) % 4;
             default:
                 return 0;

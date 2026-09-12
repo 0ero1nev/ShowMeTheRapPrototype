@@ -2167,7 +2167,8 @@ public sealed partial class ShowMeTheRapDemo
         if (showingPrologue || stage != Stage.Brief || tutorialRunActive ||
             phoneOpen || storeOpen || notebookOpen || microphoneInspectOpen ||
             cityMapOpen || settingsOpen || dissBattleOpen ||
-            feyaArrivalActive || internetEpilogueActive ||
+            feyaArrivalActive || feyaStudioVisitDialogueActive ||
+            internetEpilogueActive ||
             internetStudioIntroActive)
             return;
         var steps = StudioProductionFlowSteps();
@@ -2336,7 +2337,9 @@ public sealed partial class ShowMeTheRapDemo
                           !tutorialRunActive && !phoneOpen && !storeOpen &&
                           !notebookOpen && !microphoneInspectOpen &&
                           !cityMapOpen && !settingsOpen && !dissBattleOpen &&
-                          !feyaArrivalActive && !internetEpilogueActive &&
+                          !feyaArrivalActive &&
+                          !feyaStudioVisitDialogueActive &&
+                          !internetEpilogueActive &&
                           !internetStudioIntroActive;
         if (!canInteract)
         {
@@ -3336,6 +3339,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawTooltip()
     {
+        // The DISS arena is a full-screen overlay, but the studio UI is still
+        // drawn underneath it in the same IMGUI pass. Suppress tooltips here so
+        // a hovered control from that hidden page cannot cover the fighter
+        // names and health bars at the top of the arena.
+        if (dissBattleOpen) return;
+
         // Standalone IMGUI can retain GUI.tooltip after the pointer leaves its
         // source control (the Editor Game view clears it for us). OnGUI seeds
         // the pass with a reset marker; a genuinely hovered control must replace

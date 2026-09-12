@@ -15,12 +15,22 @@ public sealed partial class ShowMeTheRapDemo
     private const int StoreDesktopCategoryOwned = 7;
     private const int StoreDesktopWaveformBars = 42;
     private const int StoreDesktopWaveformSampleCount = 1024;
+    private static readonly string[] StoreDesktopCoverTemplateResources =
+    {
+        "UI/StoreCoverTemplates/NetworkNight",
+        "UI/StoreCoverTemplates/SubwayCrown",
+        "UI/StoreCoverTemplates/VocalShards",
+        "UI/StoreCoverTemplates/VinylNoir",
+        "UI/StoreCoverTemplates/ChromeHeart",
+        "UI/StoreCoverTemplates/CloudSignal"
+    };
     private readonly float[] storeDesktopWaveformSamples =
         new float[StoreDesktopWaveformSampleCount];
     private readonly float[] storeDesktopWaveformDisplay =
         new float[StoreDesktopWaveformBars];
     private readonly float[] storeDesktopWaveformTargets =
         new float[StoreDesktopWaveformBars];
+    [NonSerialized] private Texture2D[] storeDesktopCoverTemplates;
 
     private static Rect StoreDesktopCategoryPanelRect()
     {
@@ -509,6 +519,105 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStoreDesktopCover(Rect rect, int storeIndex, bool large)
     {
+        var coverTexture = StoreDesktopCoverTemplate(storeIndex);
+        if (coverTexture != null)
+        {
+            GUI.DrawTexture(rect, coverTexture, ScaleMode.ScaleAndCrop, false);
+            // The generated templates already reserve this area. A restrained
+            // overlay keeps every runtime title readable after wide card crops.
+            ReleaseDesktopFill(new Rect(rect.x, rect.y, rect.width * .48f,
+                    rect.height), new Color(0f, 0f, 0f, .15f));
+        }
+        else
+        {
+            DrawStoreDesktopFallbackCover(rect, storeIndex, large);
+        }
+
+        DrawStoreDesktopCoverTitle(rect, storeIndex, large);
+    }
+
+    private Texture2D StoreDesktopCoverTemplate(int storeIndex)
+    {
+        if (storeDesktopCoverTemplates == null ||
+            storeDesktopCoverTemplates.Length !=
+            StoreDesktopCoverTemplateResources.Length)
+        {
+            storeDesktopCoverTemplates =
+                new Texture2D[StoreDesktopCoverTemplateResources.Length];
+            for (var i = 0; i < StoreDesktopCoverTemplateResources.Length; i++)
+                storeDesktopCoverTemplates[i] = Resources.Load<Texture2D>(
+                    StoreDesktopCoverTemplateResources[i]);
+        }
+
+        var templateIndex = StoreDesktopCoverTemplateIndex(storeIndex);
+        return templateIndex >= 0 &&
+               templateIndex < storeDesktopCoverTemplates.Length
+            ? storeDesktopCoverTemplates[templateIndex]
+            : null;
+    }
+
+    private static int StoreDesktopCoverTemplateIndex(int storeIndex)
+    {
+        var stableIndex = Mathf.Abs(storeIndex);
+        switch (StoreDesktopItemCategory(storeIndex))
+        {
+            case StoreDesktopCategoryVocals:
+                return stableIndex % 2 == 0 ? 2 : 4;
+            case StoreDesktopCategorySfx:
+                return stableIndex % 2 == 0 ? 0 : 2;
+            case StoreDesktopCategorySounds:
+                return stableIndex % 2 == 0 ? 3 : 4;
+            case StoreDesktopCategoryEffects:
+            case StoreDesktopCategoryGear:
+                return stableIndex % 2 == 0 ? 0 : 1;
+            default:
+                return stableIndex % StoreDesktopCoverTemplateResources.Length;
+        }
+    }
+
+    private string StoreDesktopCoverTitle(int storeIndex)
+    {
+        if (storeIndex < 0 || storeIndex >= storeNamesEnglish.Length)
+            return "UNTITLED";
+        var title = storeNamesEnglish[storeIndex] ?? "UNTITLED";
+        var separator = title.IndexOf(" //", StringComparison.Ordinal);
+        return separator > 0 ? title.Substring(0, separator) : title;
+    }
+
+    private void DrawStoreDesktopCoverTitle(Rect rect, int storeIndex,
+        bool large)
+    {
+        var titleRect = new Rect(rect.x + rect.width * .055f,
+            rect.y + rect.height * .12f, rect.width * .42f,
+            rect.height * .70f);
+        var title = StoreDesktopCoverTitle(storeIndex);
+        var titleStyle = new GUIStyle(releaseDesktopHeading)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            clipping = TextClipping.Clip,
+            fontStyle = FontStyle.Bold,
+            fontSize = large ? 28 : 16,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var minimumSize = large ? 15 : 9;
+        while (titleStyle.fontSize > minimumSize &&
+               titleStyle.CalcHeight(new GUIContent(title), titleRect.width) >
+               titleRect.height)
+            titleStyle.fontSize--;
+
+        var shadowRect = new Rect(titleRect.x + (large ? 2f : 1f),
+            titleRect.y + (large ? 2f : 1f), titleRect.width,
+            titleRect.height);
+        ReleaseDesktopLabel(shadowRect, title, titleStyle,
+            new Color(0f, 0f, 0f, .88f));
+        ReleaseDesktopLabel(titleRect, title, titleStyle,
+            new Color(.96f, .95f, .90f));
+    }
+
+    private void DrawStoreDesktopFallbackCover(Rect rect, int storeIndex,
+        bool large)
+    {
         var palette = new[]
         {
             new Color(.14f, .055f, .36f), new Color(.10f, .30f, .42f),
@@ -650,7 +759,8 @@ public sealed partial class ShowMeTheRapDemo
                 !IsArcadeSfxStoreIndex(index) &&
                 !IsImportedAudioStoreIndex(index) &&
                 index != StoreVoiceChangerIndex;
-            if (belongsToSecondChapter != internetStudioActive) continue;
+            if (!StoreItemSharedBetweenChapters(index) &&
+                belongsToSecondChapter != internetStudioActive) continue;
             items.Add(index);
         }
         if (!internetStudioActive)
@@ -668,6 +778,12 @@ public sealed partial class ShowMeTheRapDemo
                 return leftOrganic ? -1 : 1;
             });
         return items;
+    }
+
+    private static bool StoreItemSharedBetweenChapters(int storeIndex)
+    {
+        return IsStoreOneShotSfxIndex(storeIndex) ||
+               storeIndex == StoreFahMelodyIndex;
     }
 
     private bool HeartbreakVoiceFxStoreAvailable()
@@ -1183,6 +1299,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         return IsStoreMixerBeatIndex(storeIndex) ||
                storeIndex == StoreBackboardBeatIndex ||
+               storeIndex == StoreStartup1995BellIndex ||
+               storeIndex == StoreFahMelodyIndex ||
                storeIndex == StoreCatVocalizerIndex ||
                storeIndex == StoreGrumpyCatVocalizerIndex ||
                storeIndex == StoreOiiaVocalizerIndex ||
@@ -1195,12 +1313,58 @@ public sealed partial class ShowMeTheRapDemo
             return LoadStoreMixerBeatClip(storeIndex);
         if (storeIndex == StoreBackboardBeatIndex)
             return LoadBeatClip(BackboardBeatIndex, false);
+        if (storeIndex == StoreStartup1995BellIndex)
+            return LoadStore1995StartupBellPreviewClip();
+        if (storeIndex == StoreFahMelodyIndex)
+            return LoadStoreFahPreviewClip();
         if (storeIndex == StoreCatVocalizerIndex ||
             storeIndex == StoreGrumpyCatVocalizerIndex ||
             storeIndex == StoreOiiaVocalizerIndex ||
             storeIndex == StoreDogVocalizerIndex)
             return LoadStoreReplacementVocalizerClip(storeIndex);
         return null;
+    }
+
+    private AudioClip LoadStore1995StartupBellPreviewClip()
+    {
+        if (startup1995BellStorePreviewClip != null)
+            return startup1995BellStorePreviewClip;
+
+        var previousInstrument = melodyInstrument;
+        try
+        {
+            melodyInstrument = Startup1995BellMelodyInstrument;
+            startup1995BellStorePreviewClip = CreateInstrumentPreviewClip(2);
+            if (startup1995BellStorePreviewClip != null)
+                startup1995BellStorePreviewClip.name = "1995 Startup Bell Preview";
+        }
+        finally
+        {
+            // Store auditioning must never replace the player's chosen timbre.
+            melodyInstrument = previousInstrument;
+        }
+        return startup1995BellStorePreviewClip;
+    }
+
+    private AudioClip LoadStoreFahPreviewClip()
+    {
+        if (fahStorePreviewClip != null) return fahStorePreviewClip;
+        if (fahWave == null || fahWave.Length < 2)
+            fahWave = LoadMonoSample("Audio/Instruments/Fah");
+
+        var previousInstrument = melodyInstrument;
+        try
+        {
+            melodyInstrument = FahMelodyInstrument;
+            fahStorePreviewClip = CreateInstrumentPreviewClip(2);
+            if (fahStorePreviewClip != null)
+                fahStorePreviewClip.name = "fah Store Preview";
+        }
+        finally
+        {
+            melodyInstrument = previousInstrument;
+        }
+        return fahStorePreviewClip;
     }
 
     private static AudioClip LoadStoreCatVocalizerClip()
@@ -1287,7 +1451,7 @@ public sealed partial class ShowMeTheRapDemo
         if (IsStoreMixerBeatIndex(storeIndex)) return false;
         return storeIndex == 0 || storeIndex == 1 || storeIndex == 3 ||
                storeIndex == 4 || storeIndex == StoreBackboardBeatIndex ||
-               storeIndex == StoreHulusiIndex || storeIndex == StoreNeonDustIndex ||
+               IsStoreMelodyInstrument(storeIndex) ||
                storeIndex == StoreAutoToneIndex ||
                storeIndex >= StoreGearStartIndex && storeIndex <= StoreGearEndIndex;
     }
@@ -1313,7 +1477,7 @@ public sealed partial class ShowMeTheRapDemo
         }
         if (storeIndex == StoreAutoToneIndex)
             ToggleAutoTone();
-        else if (storeIndex == StoreHulusiIndex || storeIndex == StoreNeonDustIndex)
+        else if (IsStoreMelodyInstrument(storeIndex))
             SelectMelodyInstrument(StoreMelodyInstrumentIndex(storeIndex));
         else if (storeIndex >= StoreGearStartIndex && storeIndex <= StoreGearEndIndex)
             ToggleGear(storeIndex - StoreGearStartIndex);

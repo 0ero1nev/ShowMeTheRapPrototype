@@ -75,6 +75,33 @@ public sealed class RecordStoreSalesTests
     }
 
     [Test]
+    public void RestockNeverRaisesCurrentStockAboveForty()
+    {
+        var album = Album(50, 20, 0, 0, 0);
+        Set("cash", 500);
+
+        Call("RestockRecordStoreAlbum", album);
+
+        Assert.AreEqual(60, Field(album, "pressed").GetValue(album));
+        Assert.AreEqual(40, Call<int>("RecordStoreAlbumStock", album));
+        Assert.AreEqual(350, Get<int>("cash"));
+
+        Call("RestockRecordStoreAlbum", album);
+
+        Assert.AreEqual(60, Field(album, "pressed").GetValue(album));
+        Assert.AreEqual(350, Get<int>("cash"));
+    }
+
+    [Test]
+    public void LegacyOverstockIsClampedToFortyCopies()
+    {
+        var album = Album(120, 20, 0, 0, 0);
+
+        Assert.AreEqual(40, Call<int>("RecordStoreAlbumStock", album));
+        Assert.AreEqual(60, Field(album, "pressed").GetValue(album));
+    }
+
+    [Test]
     public void SalesSettlementRunsAtWeekBoundaryAndKeepsFractionalProgress()
     {
         var album = Album(20, 0, 0, 0, 0);
@@ -275,6 +302,318 @@ public sealed class RecordStoreSalesTests
         CollectionAssert.Contains(new[] { "poster-a", "poster-b" },
             Field(campaign, "albumId").GetValue(campaign));
         Assert.AreEqual(0, Get<int>("cash"));
+    }
+
+    [Test]
+    public void FeaturedShelfCostsOneThousandAndCanOnlyBePurchasedOnce()
+    {
+        SetLedger();
+        Set("cash", 1500);
+
+        Call("PurchaseRecordStoreFeaturedShelf");
+        Call("PurchaseRecordStoreFeaturedShelf");
+
+        Assert.AreEqual(500, Get<int>("cash"));
+        Assert.IsTrue((bool)LedgerField("featuredShelfPurchased").GetValue(
+            Get<object>("recordStoreAlbumLedger")));
+    }
+
+    [Test]
+    public void FeaturedShelfHoldsFiveAlbumsAndAllowsThemToBeRemoved()
+    {
+        var albums = new object[6];
+        for (var index = 0; index < albums.Length; index++)
+        {
+            albums[index] = Album(20, 0, 0, 0, 0);
+            Field(albums[index], "id").SetValue(albums[index],
+                "featured-" + index);
+        }
+        SetLedger(albums);
+        Set("cash", 1000);
+        Call("PurchaseRecordStoreFeaturedShelf");
+
+        for (var index = 0; index < albums.Length; index++)
+            Call("ToggleRecordStoreFeaturedAlbum", albums[index]);
+
+        Assert.AreEqual(5, Call<int>("RecordStoreFeaturedAlbumCount"));
+        Assert.IsFalse(Call<bool>("RecordStoreAlbumIsFeatured", albums[5]));
+
+        Call("ToggleRecordStoreFeaturedAlbum", albums[1]);
+
+        Assert.AreEqual(4, Call<int>("RecordStoreFeaturedAlbumCount"));
+        Assert.IsFalse(Call<bool>("RecordStoreAlbumIsFeatured", albums[1]));
+    }
+
+    [Test]
+    public void FeaturedShelfMultipliesOnlySelectedAlbumSalesByOnePointEight()
+    {
+        var featured = Album(20, 0, 0, 0, 0);
+        Field(featured, "id").SetValue(featured, "featured");
+        var regular = Album(20, 0, 0, 0, 0);
+        Field(regular, "id").SetValue(regular, "regular");
+        SetLedger(featured, regular);
+        Set("cash", 1000);
+        Call("PurchaseRecordStoreFeaturedShelf");
+        Call("ToggleRecordStoreFeaturedAlbum", featured);
+
+        Assert.AreEqual(25.2f, Call<float>(
+            "RecordStoreAlbumSalesForPeriod", featured, 2f, 0f, 7f),
+            .0001f);
+        Assert.AreEqual(14f, Call<float>(
+            "RecordStoreAlbumSalesForPeriod", regular, 2f, 0f, 7f),
+            .0001f);
+    }
+
+    [Test]
+    public void FeaturedShelfSoldOutMarkerClearsImmediatelyAfterRestock()
+    {
+        var album = Album(20, 20, 0, 0, 0);
+        Set("cash", 500);
+
+        Assert.IsTrue(Call<bool>(
+            "RecordStoreFeaturedAlbumIsSoldOut", album));
+
+        Call("RestockRecordStoreAlbum", album);
+
+        Assert.IsFalse(Call<bool>(
+            "RecordStoreFeaturedAlbumIsSoldOut", album));
+    }
+
+    [Test]
+    public void SigningEventUnlocksOnceAtEightHundredFans()
+    {
+        SetLedger();
+        Set("fans", 799);
+
+        Call("UpdateRecordStoreSigningEventUnlock");
+        Assert.IsFalse((bool)LedgerField("signingEventUnlocked").GetValue(
+            Get<object>("recordStoreAlbumLedger")));
+
+        Set("fans", 800);
+        Call("UpdateRecordStoreSigningEventUnlock");
+
+        var ledger = Get<object>("recordStoreAlbumLedger");
+        Assert.IsTrue((bool)LedgerField("signingEventUnlocked").GetValue(
+            ledger));
+        Assert.IsTrue((bool)LedgerField(
+            "signingEventUnlockNoticePending").GetValue(ledger));
+
+        LedgerField("signingEventUnlockNoticePending").SetValue(
+            ledger, false);
+        Call("UpdateRecordStoreSigningEventUnlock");
+        Assert.IsFalse((bool)LedgerField(
+            "signingEventUnlockNoticePending").GetValue(ledger));
+    }
+
+    [Test]
+    public void SigningEventPlaytestAccessDoesNotPersistAnEarlyUnlock()
+    {
+        SetLedger(Album(20, 0, 0, 0, 0));
+        Set("fans", 799);
+
+        Assert.IsTrue(Call<bool>("RecordStoreSigningEventUnlocked"));
+        Assert.IsFalse((bool)LedgerField("signingEventUnlocked").GetValue(
+            Get<object>("recordStoreAlbumLedger")));
+    }
+
+    [Test]
+    public void FirstSigningEventStartsWithTheNormalRequest()
+    {
+        SetLedger(Album(20, 0, 0, 0, 0));
+
+        Call("GenerateRecordStoreSigningEvent");
+
+        var rounds = Get<Array>("recordStoreSigningRounds");
+        Assert.AreEqual("Normal", SigningRoundRequest(rounds.GetValue(0)));
+    }
+
+    [Test]
+    public void SigningCooldownEndsAfterAWeekOrWhenANewAlbumArrives()
+    {
+        var first = Album(20, 0, 0, 0, 0);
+        Field(first, "id").SetValue(first, "album-a");
+        SetLedger(first);
+        var ledger = Get<object>("recordStoreAlbumLedger");
+        LedgerField("nextSigningEventGameDay").SetValue(ledger, 17f);
+        LedgerField("lastSigningAlbumId").SetValue(ledger, "album-a");
+        var clock = Get<EconomyGameClock>("economyGameClock");
+
+        clock.Restore(10f);
+        Assert.IsFalse(Call<bool>("RecordStoreSigningCooldownReady"));
+        Assert.AreEqual(7,
+            Call<int>("RecordStoreSigningCooldownDaysRemaining"));
+
+        clock.Restore(17f);
+        Assert.IsTrue(Call<bool>("RecordStoreSigningCooldownReady"));
+
+        clock.Restore(10f);
+        var second = Album(20, 0, 0, 0, 0);
+        Field(second, "id").SetValue(second, "album-b");
+        ((IList)LedgerField("albums").GetValue(ledger)).Add(second);
+        Assert.IsTrue(Call<bool>("RecordStoreSigningCooldownReady"));
+    }
+
+    [Test]
+    public void StartingASigningPersistsTheNextEligibleDayAndAlbum()
+    {
+        var album = Album(20, 0, 0, 0, 0);
+        Field(album, "id").SetValue(album, "album-a");
+        SetLedger(album);
+        Set("cash", 1500);
+        Get<EconomyGameClock>("economyGameClock").Restore(12.5f);
+
+        Call("BeginRecordStoreSigningEvent");
+
+        var ledger = Get<object>("recordStoreAlbumLedger");
+        Assert.AreEqual(19.5f,
+            LedgerField("nextSigningEventGameDay").GetValue(ledger));
+        Assert.AreEqual("album-a",
+            LedgerField("lastSigningAlbumId").GetValue(ledger));
+    }
+
+    [Test]
+    public void SigningRoundGeneratorKeepsDifficultyAndCrowdBands()
+    {
+        SetLedger(Album(20, 0, 0, 0, 0));
+        LedgerField("signingEventCount").SetValue(
+            Get<object>("recordStoreAlbumLedger"), 1);
+        var easy = new[] { "Normal", "Big", "Small" };
+        var medium = new[]
+        {
+            "Big", "Small", "BottomRight", "TopLeft", "RotateLeft",
+            "RotateRight", "Vertical"
+        };
+        var hard = new[]
+        {
+            "AvoidFace", "OneStroke", "MemorySign", "UpsideDown",
+            "RotateLeft", "RotateRight", "Vertical"
+        };
+
+        for (var iteration = 0; iteration < 32; iteration++)
+        {
+            Call("GenerateRecordStoreSigningEvent");
+            var rounds = Get<Array>("recordStoreSigningRounds");
+            var first = rounds.GetValue(0);
+            var second = rounds.GetValue(1);
+            var third = rounds.GetValue(2);
+
+            CollectionAssert.Contains(easy, SigningRoundRequest(first));
+            CollectionAssert.Contains(medium, SigningRoundRequest(second));
+            CollectionAssert.Contains(hard, SigningRoundRequest(third));
+            Assert.AreNotEqual(SigningRoundRequest(second),
+                SigningRoundRequest(third));
+            Assert.That(SigningRoundCrowdCount(first), Is.InRange(0, 1));
+            Assert.That(SigningRoundCrowdCount(second), Is.InRange(1, 3));
+            Assert.That(SigningRoundCrowdCount(third), Is.InRange(3, 6));
+            Assert.That(SigningRoundDisruptions(first).Count, Is.EqualTo(0));
+            Assert.That(SigningRoundDisruptions(second).Count,
+                Is.InRange(0, 1));
+            Assert.That(SigningRoundDisruptions(third).Count,
+                Is.InRange(1, 2));
+        }
+    }
+
+    [Test]
+    public void SignaturePointsRoundTripInMovingAlbumLocalSpace()
+    {
+        var album = new Rect(427f, 231f, 520f, 520f);
+        var pointer = new Vector2(638f, 512f);
+
+        var normalized = Call<Vector2>(
+            "RecordStoreSignatureNormalizedPoint", album, pointer);
+        var restored = Call<Vector2>("RecordStoreSignatureAreaPoint",
+            album, normalized);
+
+        Assert.AreEqual(pointer.x, restored.x, .0001f);
+        Assert.AreEqual(pointer.y, restored.y, .0001f);
+
+        var movedAlbum = new Rect(album.x + 55f, album.y - 14f,
+            album.width, album.height);
+        var moved = Call<Vector2>("RecordStoreSignatureAreaPoint",
+            movedAlbum, normalized);
+        Assert.AreEqual(restored.x + 55f, moved.x, .0001f);
+        Assert.AreEqual(restored.y - 14f, moved.y, .0001f);
+    }
+
+    [Test]
+    public void SigningEventDoesNotChargeWithoutStockOrEnoughCash()
+    {
+        var soldOut = Album(20, 20, 0, 0, 0);
+        SetLedger(soldOut);
+        LedgerField("signingEventUnlocked").SetValue(
+            Get<object>("recordStoreAlbumLedger"), true);
+        Set("cash", 1500);
+
+        Call("BeginRecordStoreSigningEvent");
+        Assert.AreEqual(1500, Get<int>("cash"));
+
+        Field(soldOut, "pressed").SetValue(soldOut, 40);
+        Set("cash", 999);
+        Call("BeginRecordStoreSigningEvent");
+        Assert.AreEqual(999, Get<int>("cash"));
+    }
+
+    [Test]
+    public void SigningEventChargesOneThousandBeforeStarting()
+    {
+        var album = Album(20, 0, 0, 0, 0);
+        SetLedger(album);
+        LedgerField("signingEventUnlocked").SetValue(
+            Get<object>("recordStoreAlbumLedger"), true);
+        Set("cash", 1500);
+
+        Call("BeginRecordStoreSigningEvent");
+
+        Assert.AreEqual(500, Get<int>("cash"));
+        Assert.AreEqual(CampaignType("RecordStorePageSignatureCreate"),
+            Get<int>("recordStorePage"));
+        Call("BeginRecordStoreSigningEvent");
+        Assert.AreEqual(500, Get<int>("cash"));
+    }
+
+    [Test]
+    public void SigningEventSellsEveryCopyAndPaysRevenueImmediately()
+    {
+        var first = Album(20, 13, 2, 80, 240);
+        var second = Album(30, 17, 0, 0, 120);
+        SetLedger(first, second);
+        var ledger = Get<object>("recordStoreAlbumLedger");
+        LedgerField("signingEventUnlocked").SetValue(ledger, true);
+        Set("cash", 2500);
+        Set("fans", 800);
+
+        Call("BeginRecordStoreSigningEvent");
+        var scores = Get<int[]>("recordStoreSigningRoundScores");
+        scores[0] = 80;
+        scores[1] = 80;
+        scores[2] = 80;
+        Call("CompleteRecordStoreSigningEvent");
+
+        Assert.AreEqual(20, Field(first, "sold").GetValue(first));
+        Assert.AreEqual(30, Field(second, "sold").GetValue(second));
+        Assert.AreEqual(2300, Get<int>("cash"));
+        Assert.AreEqual(830, Get<int>("fans"));
+        Assert.AreEqual(0, Call<int>("RecordStoreSigningEventInventory"));
+        Assert.AreEqual(20,
+            LedgerField("totalSigningEventRecordsSold").GetValue(ledger));
+        Assert.AreEqual(80,
+            LedgerField("lastSigningAverageScore").GetValue(ledger));
+        Assert.AreEqual(2, Field(first, "weeklySold").GetValue(first));
+        Assert.AreEqual(80, Field(first, "weeklyIncome").GetValue(first));
+    }
+
+    [TestCase(0, 10)]
+    [TestCase(49, 10)]
+    [TestCase(50, 20)]
+    [TestCase(70, 30)]
+    [TestCase(85, 40)]
+    [TestCase(95, 50)]
+    [TestCase(100, 50)]
+    public void SigningEventFanBonusFollowsScoreBands(int score,
+        int expected)
+    {
+        Assert.AreEqual(expected,
+            Call<int>("RecordStoreSigningFanBonus", score));
     }
 
     [Test]
@@ -491,7 +830,7 @@ public sealed class RecordStoreSalesTests
         Field(customer, "state").SetValue(customer,
             Enum.Parse(stateType, "WalkingToExit"));
 
-        Assert.AreEqual(8,
+        Assert.AreEqual(10,
             Call<int>("RecordStoreCustomerFrame", customer));
         Assert.IsTrue(
             Call<bool>("RecordStoreCustomerFacesLeft", customer));
@@ -651,6 +990,15 @@ public sealed class RecordStoreSalesTests
     private FieldInfo LedgerField(string name) =>
         Get<object>("recordStoreAlbumLedger").GetType().GetField(name,
             BindingFlags.Instance | BindingFlags.Public);
+
+    private static string SigningRoundRequest(object round) =>
+        Field(round, "request").GetValue(round).ToString();
+
+    private static int SigningRoundCrowdCount(object round) =>
+        (int)Field(round, "crowdTextCount").GetValue(round);
+
+    private static IList SigningRoundDisruptions(object round) =>
+        (IList)Field(round, "disruptions").GetValue(round);
 
     private void Set(string name, object value) =>
         typeof(ShowMeTheRapDemo).GetField(name, Private)

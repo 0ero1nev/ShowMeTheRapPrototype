@@ -42,7 +42,7 @@ public sealed class StoreImportedAudioTests
     [Test]
     public void NewAudioKeepsLegacyIndicesAndUsesRequestedCategories()
     {
-        Assert.AreEqual(73, Get<bool[]>("storePurchased").Length);
+        Assert.AreEqual(76, Get<bool[]>("storePurchased").Length);
         var catalog = Call<List<int>>("BuildStoreCatalogItems");
 
         foreach (var storeIndex in new[] { 69, 70, 71, 72 })

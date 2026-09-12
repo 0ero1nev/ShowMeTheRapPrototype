@@ -33,7 +33,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int internetStudioReleaseShelfOffset;
     private int studioSfxShelfPage;
     private readonly Texture2D[] studioSfxShelfIconAtlases =
-        new Texture2D[4];
+        new Texture2D[5];
     // Released records use the top bay. Purchased one-shot sounds appear as
     // collectible sample cartridges in the bay immediately below it.
     private static readonly bool StudioAdditionalCollectionShelvesEnabled =
@@ -71,6 +71,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             ArcadeSfxStoreStartIndex + 8,
             ArcadeSfxStoreStartIndex + 9,
             ImportedAudioStoreStartIndex
+        },
+        new[]
+        {
+            StoreThudSfxIndex
         }
     };
     private AudioClip studioCatMeowClip;
@@ -295,7 +299,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             modularRoomController.UseInternetPlacementLayout = false;
         DrawRoomPlacementEditLauncher();
         var blocked = phoneOpen || storeOpen || notebookOpen ||
-                      microphoneInspectOpen || cityMapOpen || settingsOpen;
+                      microphoneInspectOpen || cityMapOpen || settingsOpen ||
+                      feyaStudioVisitDialogueActive;
         HandleRoomPlacementEditInput();
         var interactionBlocked = blocked || roomPlacementEditMode;
         // Normal clicks open the sampler. F8 placement mode blocks that
@@ -2216,12 +2221,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (modularRoomController != null)
             modularRoomController.UseInternetPlacementLayout = true;
-        var blocked = phoneOpen || storeOpen || cityMapOpen || settingsOpen;
+        var blocked = phoneOpen || storeOpen || cityMapOpen || settingsOpen ||
+                      feyaStudioVisitDialogueActive;
         HandleRoomPlacementEditInput();
         var interactionBlocked = blocked || roomPlacementEditMode;
         HandleSfxSamplerStudioDeviceInput(interactionBlocked, false);
         DrawInternetReleaseCollectionShelf(interactionBlocked);
         DrawStudioHomeEquipmentVisuals();
+        DrawFeyaStudioVisitCharacter(interactionBlocked);
         DrawInternetSfxCollectionShelf(interactionBlocked);
         DrawSfxSamplerStudioDevice(interactionBlocked);
         var keybed = InternetStudioSourceToGuiRect(new Rect(650f, 570f,
@@ -7014,7 +7021,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var optionsVisible = beatReview
             ? false
             : continuationReply ||
-              djMikeDialogueStep < 3 && !DjMikeResponsePending();
+              djMikeDialogueStep < 2 && !DjMikeResponsePending();
         // Keep both states inside the same phone content bounds. The longer
         // completed transcript scrolls instead of pushing the mission card
         // underneath the bottom navigation.
@@ -7190,8 +7197,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = beatIce;
         GUI.Label(new Rect(card.x + 16f, card.y + 8f,
                 card.width - 32f, 22f),
-            SettingsText($"任务完成 // {DjMikeBeatReviewEvaluation()}",
-                $"JOB COMPLETE // {DjMikeBeatReviewEvaluation()}"),
+            DjMikeBeatReviewEvaluation(),
             titleStyle);
         GUI.color = acid;
         GUI.Label(new Rect(card.x + 16f, card.y + 36f,
@@ -7256,12 +7262,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             djMikeDialogueStep == 2
                 ? djMikeResponseRevealCount
                 : secondResponse.Count);
-
-        if (djMikeDialogueStep <= 2) return result;
-        AddDjMikeChoice(result, 2);
-        AddRevealedDjMikeLines(result,
-            DjMikeResponseLines(2, djMikeDialogueChoices[2]),
-            djMikeResponseRevealCount);
         return result;
     }
 
@@ -7280,161 +7280,62 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (choice == 0)
             {
                 AddDjMikeLine(lines, false,
-                    "以前在那儿混过。\n你不用认识我，我认识那个地下室就行。",
-                    "I USED TO HANG AROUND THERE.\nYOU DON'T NEED TO KNOW ME. I KNOW THAT BASEMENT.");
-                AddDjMikeLine(lines, true,
-                    "听起来更可疑了。", "THAT SOUNDS EVEN MORE SUSPICIOUS.");
-                AddDjMikeLine(lines, false,
-                    "那地方以前办过不少地下演出。\n现在应该没几个人记得了。",
-                    "THAT PLACE USED TO HOST A LOT OF UNDERGROUND SHOWS.\nPROBABLY NOT MANY PEOPLE REMEMBER IT NOW.");
+                    "以前在那儿办过地下演出。\n你不用认识我，认识那个地下室就行。",
+                    "I USED TO RUN UNDERGROUND SHOWS THERE.\nYOU DON'T NEED TO KNOW ME. JUST KNOW THE BASEMENT.");
             }
             else if (choice == 1)
             {
                 AddDjMikeLine(lines, false,
-                    "看来还是老样子。", "SOUNDS LIKE NOTHING'S CHANGED.");
-                AddDjMikeLine(lines, true,
-                    "你认识它？", "YOU KNOW IT?");
-                AddDjMikeLine(lines, false,
-                    "比认识你早。\n以前那儿办过不少地下演出。",
-                    "LONGER THAN I'VE KNOWN YOU.\nTHERE USED TO BE A LOT OF UNDERGROUND SHOWS THERE.");
-                AddDjMikeLine(lines, true,
-                    "那它人脉比我好。", "SO IT HAS BETTER CONNECTIONS THAN I DO.");
-                AddDjMikeLine(lines, false,
-                    "可惜现在应该没几个人记得了。",
-                    "TOO BAD PROBABLY NOBODY REMEMBERS IT NOW.");
+                    "看来还是老样子。\n以前我们也天天这么说。",
+                    "SOUNDS LIKE NOTHING'S CHANGED.\nWE USED TO SAY THAT EVERY DAY TOO.");
             }
             else
             {
                 AddDjMikeLine(lines, false,
-                    "地下圈子没你想的那么大。",
-                    "THE UNDERGROUND ISN'T AS BIG AS YOU THINK.");
-                AddDjMikeLine(lines, true,
-                    "这句话没有让我更放心。", "THAT DID NOT MAKE ME FEEL SAFER.");
-                AddDjMikeLine(lines, false,
-                    "放心，我只是以前在那个地下室办过活动。",
-                    "RELAX. I JUST USED TO RUN EVENTS IN THAT BASEMENT.");
-                AddDjMikeLine(lines, false,
-                    "那地方以前挺热闹的。\n现在应该没几个人记得了。",
-                    "THAT PLACE USED TO BE BUSY.\nPROBABLY NOT MANY PEOPLE REMEMBER IT NOW.");
-            }
-            return lines;
-        }
-
-        if (step == 1)
-        {
-            if (choice == 0)
-            {
-                AddDjMikeLine(lines, false,
-                    "直接，我喜欢。\n我想找个人给那个地方做首歌。",
-                    "DIRECT. I LIKE THAT.\nI WANT SOMEONE TO MAKE A TRACK ABOUT THAT PLACE.");
-                AddDjMikeLine(lines, true, "为什么是我？", "WHY ME?");
-                AddDjMikeLine(lines, false,
-                    "因为你现在就蹲在里面。", "BECAUSE YOU'RE SITTING IN IT RIGHT NOW.");
-                AddDjMikeLine(lines, true,
-                    "选角挺严谨。", "SOLID CASTING PROCESS.");
-            }
-            else if (choice == 1)
-            {
-                AddDjMikeLine(lines, false,
-                    "至少我已经搬出地下室了。", "AT LEAST I MOVED OUT OF THE BASEMENT.");
-                AddDjMikeLine(lines, true, "操。", "DAMN.");
-                AddDjMikeLine(lines, false,
-                    "所以我打算给还没搬出去的人一个机会。",
-                    "SO I'M GIVING SOMEONE WHO HASN'T MOVED OUT YET A CHANCE.");
-                AddDjMikeLine(lines, true,
-                    "现在听起来像扶贫。", "NOW IT SOUNDS LIKE CHARITY.");
-                AddDjMikeLine(lines, false,
-                    "随你怎么理解。\n给那个地方做首歌。",
-                    "CALL IT WHATEVER YOU WANT.\nMAKE A TRACK ABOUT THAT PLACE.");
-            }
-            else
-            {
-                AddDjMikeLine(lines, false,
-                    "墙角右边？", "THE RIGHT-HAND CORNER?");
-                AddDjMikeLine(lines, true,
-                    "……你真来过？", "...YOU'VE ACTUALLY BEEN HERE?");
-                AddDjMikeLine(lines, false,
-                    "我还知道下雨的时候左边会滴水。",
-                    "I ALSO KNOW THE LEFT SIDE DRIPS WHEN IT RAINS.");
-                AddDjMikeLine(lines, true,
-                    "那不是漏水。", "THAT'S NOT A LEAK.");
-                AddDjMikeLine(lines, false,
-                    "那是什么？", "THEN WHAT IS IT?");
-                AddDjMikeLine(lines, true,
-                    "天然混响。", "NATURAL REVERB.");
-                AddDjMikeLine(lines, false,
-                    "行。给这个“天然混响”写首歌。",
-                    "FINE. WRITE A TRACK FOR THIS 'NATURAL REVERB'.");
+                    "地下圈子没你想的那么大。\n我以前就在那个地下室办活动。",
+                    "THE UNDERGROUND ISN'T AS BIG AS YOU THINK.\nI USED TO RUN EVENTS IN THAT BASEMENT.");
             }
             AddDjMikeLine(lines, false,
-                "主题很简单。\n写写这个地方以前发生过什么，再写写它现在是什么样。",
-                "THE THEME IS SIMPLE.\nWRITE WHAT USED TO HAPPEN HERE, THEN WRITE WHAT IT'S LIKE NOW.");
+                "那地方以前挺热闹。\n现在应该没几个人记得了。",
+                "THAT PLACE USED TO BE BUSY.\nPROBABLY NOT MANY PEOPLE REMEMBER IT NOW.");
             return lines;
         }
 
         if (choice == 0)
         {
-            AddDjMikeLine(lines, false, "不多。", "NOT MUCH.");
-            AddDjMikeLine(lines, true,
-                "这两个字我已经听腻了。", "I'M TIRED OF THOSE TWO WORDS.");
+            AddDjMikeLine(lines, false,
+                "给它做首歌。\n以前发生过什么，现在又变成什么样。",
+                "MAKE A TRACK FOR IT.\nWHAT USED TO HAPPEN THERE, AND WHAT IT HAS BECOME NOW.");
         }
         else if (choice == 1)
         {
-            AddDjMikeLine(lines, false, "它还没死。", "IT'S NOT DEAD YET.");
-            AddDjMikeLine(lines, true,
-                "那叫病危通知书。", "THEN CALL IT A CRITICAL CONDITION NOTICE.");
+            AddDjMikeLine(lines, false,
+                "它还没死。\n至少你还蹲在里面。",
+                "IT'S NOT DEAD.\nAT LEAST YOU'RE STILL SITTING IN IT.");
         }
         else
         {
-            AddDjMikeLine(lines, false, "差不多。", "PRETTY MUCH.");
+            AddDjMikeLine(lines, false, "墙角右边？", "THE RIGHT-HAND CORNER?");
+            AddDjMikeLine(lines, true, "……你真来过？", "...YOU'VE ACTUALLY BEEN HERE?");
+            AddDjMikeLine(lines, false,
+                "下雨左边还会滴水。", "THE LEFT SIDE STILL DRIPS WHEN IT RAINS.");
             AddDjMikeLine(lines, true,
-                "怀旧还开始外包了。", "EVEN NOSTALGIA GETS OUTSOURCED NOW.");
+                "那叫天然混响。", "THAT'S NATURAL REVERB.");
         }
-        AddDjMikeLine(lines, false, "做不做？", "YOU IN OR NOT?");
-        AddDjMikeLine(lines, true, "发要求。", "SEND THE BRIEF.");
-        AddDjMikeLine(lines, false, "这次别找现成的东西。",
-            "DON'T REACH FOR SOMETHING READY-MADE THIS TIME.");
-        AddDjMikeLine(lines, true, "什么意思？", "WHAT DO YOU MEAN?");
-        AddDjMikeLine(lines, false, "我想听点属于这里的声音。",
-            "I WANT TO HEAR SOMETHING THAT BELONGS TO THIS PLACE.");
-        AddDjMikeLine(lines, true, "这里？", "HERE?");
-        AddDjMikeLine(lines, false, "对。", "YEAH.");
-        AddDjMikeLine(lines, false, "你现在就在那个地下室。",
-            "YOU'RE IN THAT BASEMENT RIGHT NOW.");
-        AddDjMikeLine(lines, false, "墙壁、桌子、灯、脚步声。",
-            "THE WALLS. THE TABLE. THE LIGHTS. FOOTSTEPS.");
-        AddDjMikeLine(lines, false, "这些东西以前也在那里。",
-            "ALL OF IT WAS THERE BACK THEN, TOO.");
-        AddDjMikeLine(lines, true, "你想让我录墙？",
-            "YOU WANT ME TO RECORD A WALL?");
-        AddDjMikeLine(lines, false, "哈。", "HA.");
-        AddDjMikeLine(lines, false, "我想让你用自己的声音做点东西。",
-            "I WANT YOU TO MAKE SOMETHING WITH YOUR OWN SOUND.");
-        AddDjMikeLine(lines, true, "人声？", "VOCALS?");
-        AddDjMikeLine(lines, false, "不只是人声。", "NOT JUST VOCALS.");
-        AddDjMikeLine(lines, false, "一个声音被切开以后。",
-            "ONCE YOU CUT A SOUND APART,");
-        AddDjMikeLine(lines, false, "它可以变成鼓。", "IT CAN BECOME DRUMS.");
-        AddDjMikeLine(lines, false, "可以变成旋律。", "IT CAN BECOME A MELODY.");
-        AddDjMikeLine(lines, false, "可以变成别人从没听过的采样。",
-            "IT CAN BECOME A SAMPLE NOBODY'S HEARD BEFORE.");
+        AddDjMikeLine(lines, false, "还有一个要求。\n这次别用现成采样。",
+            "ONE MORE RULE.\nDON'T USE A READY-MADE SAMPLE THIS TIME.");
+        AddDjMikeLine(lines, true, "那用什么？", "WHAT DO I USE THEN?");
+        AddDjMikeLine(lines, false,
+            "你自己的声音。\n说话、敲桌子、踩地板，随便录点什么，把它切成鼓或者旋律。",
+            "YOUR OWN SOUND.\nTALK, KNOCK ON THE TABLE, STOMP THE FLOOR—RECORD WHATEVER. CUT IT INTO DRUMS OR A MELODY.");
         AddDjMikeSystemLine(lines,
-            "新功能解锁：\nVOICE SAMPLING\n录制自己的声音，并将它制作成 Beat 元素",
-            "NEW FEATURE UNLOCKED:\nVOICE SAMPLING\nRECORD YOUR OWN SOUND AND TURN IT INTO A BEAT ELEMENT");
-        AddDjMikeLine(lines, true, "那我要做什么样的歌?",
-            "WHAT KIND OF TRACK AM I MAKING?");
-        AddDjMikeLine(lines, false, "讲故事。", "TELL A STORY.");
-        AddDjMikeLine(lines, false, "讲那个地下室以前发生过什么。",
-            "TELL WHAT USED TO HAPPEN IN THAT BASEMENT.");
-        AddDjMikeLine(lines, false, "也讲现在的它。", "AND WHAT IT IS NOW.");
-        AddDjMikeLine(lines, true, "一个破地下室有什么好讲的？",
-            "WHAT'S THERE TO SAY ABOUT A BROKEN-DOWN BASEMENT?");
-        AddDjMikeLine(lines, false, "你觉得是破墙。",
-            "YOU SEE BROKEN WALLS.");
-        AddDjMikeLine(lines, false, "以前在那里的人觉得那是舞台。",
-            "THE PEOPLE WHO WERE THERE SAW A STAGE.");
-        AddDjMikeLine(lines, false, "你要让新人听见这一点。",
-            "MAKE THE NEW KIDS HEAR THAT.");
+            "新功能解锁：VOICE SAMPLING\n录制声音 → 切成采样 → 用于 Beat",
+            "NEW FEATURE UNLOCKED: VOICE SAMPLING\nRECORD SOUND → CHOP INTO A SAMPLE → USE IN THE BEAT");
+        AddDjMikeLine(lines, true, "然后拿它写地下室？",
+            "THEN I USE IT TO WRITE ABOUT THE BASEMENT?");
+        AddDjMikeLine(lines, false,
+            "对。\n你觉得这是破墙，以前的人觉得这是舞台。\n让新人听见这一点。",
+            "YEAH.\nYOU SEE BROKEN WALLS. THE PEOPLE BACK THEN SAW A STAGE.\nMAKE THE NEW KIDS HEAR THAT.");
         return lines;
     }
 
@@ -7489,23 +7390,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 DjMikeReply(ProtagonistReplyTone.Deadpan,
                     "所以你找我干嘛？", "SO WHAT DO YOU WANT FROM ME?"),
                 DjMikeReply(ProtagonistReplyTone.Savage,
-                    "听起来你也没混得多好。",
-                    "SOUNDS LIKE YOU DIDN'T DO THAT WELL EITHER."),
+                    "听着像给地下室写悼词。",
+                    "SOUNDS LIKE I'M WRITING THE BASEMENT'S EULOGY."),
                 DjMikeReply(ProtagonistReplyTone.Weird,
                     "人忘了，霉菌还记得。",
                     "PEOPLE FORGOT. THE MOLD REMEMBERS.")
             };
-        return new[]
-        {
-            DjMikeReply(ProtagonistReplyTone.Deadpan,
-                "多少钱？", "HOW MUCH?"),
-            DjMikeReply(ProtagonistReplyTone.Savage,
-                "听着像给地下室写悼词。",
-                "SOUNDS LIKE I'M WRITING THE BASEMENT'S EULOGY."),
-            DjMikeReply(ProtagonistReplyTone.Weird,
-                "所以你花钱让我怀旧？",
-                "SO YOU'RE PAYING ME TO FEEL NOSTALGIC?")
-        };
+        return new DjMikeReplyOption[0];
     }
 
     private DjMikeReplyOption DjMikeReply(ProtagonistReplyTone tone,
@@ -7520,7 +7411,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void SelectDjMikeReply(int option, ProtagonistReplyTone tone)
     {
-        if (djMikeDialogueStep < 0 || djMikeDialogueStep >= 3) return;
+        if (djMikeDialogueStep < 0 || djMikeDialogueStep >= 2) return;
         PlayDialogueChoiceConfirm();
         djMikeDialogueChoices[djMikeDialogueStep] = option;
         if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
@@ -7552,7 +7443,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         phoneScroll = new Vector2(0f, 99999f);
         status = DjMikeResponsePending()
             ? SettingsText("DJ 老麦正在输入……", "DJ MIKE IS TYPING...")
-            : djMikeDialogueStep >= 3
+            : djMikeDialogueStep >= 2
                 ? SettingsText("新任务已送达：Street Story",
                     "NEW JOB RECEIVED: STREET STORY")
                 : SettingsText("DJ 老麦等你回答。", "DJ MIKE IS WAITING.");
@@ -7574,7 +7465,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         if (DjMikeResponsePending()) return;
-        status = djMikeDialogueStep >= 3
+        status = djMikeDialogueStep >= 2
             ? SettingsText("新任务已送达：Street Story",
                 "NEW JOB RECEIVED: STREET STORY")
             : SettingsText("DJ 老麦等你回答。", "DJ MIKE IS WAITING.");
@@ -7582,7 +7473,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool DjMikeIntroComplete()
     {
-        return djMikeDialogueStep >= 3 && !DjMikeResponsePending();
+        return djMikeDialogueStep >= 2 && !DjMikeResponsePending();
     }
 
     private bool DjMikeResponsePending()
@@ -9798,6 +9689,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewAnalysis = null;
         dissSemanticAnalysisGeneration++;
         dissSemanticAnalysisPending = false;
+        dissSemanticDraftAnalysisPending = false;
         dissSemanticJudgementStartedAt = -10f;
         dissInvalidSubmitPopupUntil = 0f;
         dissTranscriptReady = false;
@@ -9823,6 +9715,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissBattleGeneration++;
         dissSemanticAnalysisGeneration++;
         dissSemanticAnalysisPending = false;
+        dissSemanticDraftAnalysisPending = false;
         dissSemanticJudgementStartedAt = -10f;
         dissInvalidSubmitPopupUntil = 0f;
         dissScoreBreakdownActive = false;
@@ -12357,6 +12250,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewAnalysis = null;
         dissSemanticAnalysisGeneration++;
         dissSemanticAnalysisPending = false;
+        dissSemanticDraftAnalysisPending = false;
         dissSemanticJudgementStartedAt = -10f;
         dissInvalidSubmitPopupUntil = 0f;
         if (string.IsNullOrWhiteSpace(dissBattleBars))
@@ -12392,6 +12286,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissPreviewAnalysis = null;
         dissSemanticAnalysisGeneration++;
         dissSemanticAnalysisPending = false;
+        dissSemanticDraftAnalysisPending = false;
         dissSemanticJudgementStartedAt = -10f;
         dissTranscriptScroll = Vector2.zero;
         transcribedLyrics = "";
@@ -12482,7 +12377,67 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             localAiState == LocalAiState.Online)
             StartCoroutine(RefineDissSemanticAnalysisRoutine(
                 semanticGeneration, dissPreviewAnalysis));
+        else if (localAiEnabled && localAiState == LocalAiState.Online &&
+                 DissAnalysisNeedsAi(dissPreviewAnalysis))
+            StartCoroutine(RefineDissDraftAfterPauseRoutine(
+                semanticGeneration, dissPreviewAnalysis));
         dissTranscriptReady = true;
+    }
+
+    private static bool DissAnalysisNeedsAi(DissVerseAnalysis analysis)
+    {
+        if (analysis == null) return false;
+        for (var index = 0; index < analysis.weaknessMatches.Count; index++)
+        {
+            var match = analysis.weaknessMatches[index];
+            if (match != null && match.ShouldRunAi && !match.aiAvailable)
+                return true;
+        }
+        return false;
+    }
+
+    private IEnumerator RefineDissDraftAfterPauseRoutine(int generation,
+        DissVerseAnalysis analysis)
+    {
+        var config = DissWeaknessScoringConfig.Default;
+        yield return new WaitForSecondsRealtime(config.aiDraftDebounceSeconds);
+
+        if (!dissBattleOpen || dissBattlePhase != 0 ||
+            generation != dissSemanticAnalysisGeneration ||
+            !ReferenceEquals(analysis, dissPreviewAnalysis) ||
+            !DissAnalysisNeedsAi(analysis))
+            yield break;
+
+        dissSemanticDraftAnalysisPending = true;
+
+        for (var attempt = 0;
+             attempt < config.aiDraftMaximumAttempts; attempt++)
+        {
+            if (!dissBattleOpen || dissBattlePhase != 0 ||
+                generation != dissSemanticAnalysisGeneration ||
+                !ReferenceEquals(analysis, dissPreviewAnalysis) ||
+                !DissAnalysisNeedsAi(analysis))
+                yield break;
+
+            yield return StartCoroutine(RefineDissSemanticAnalysisRoutine(
+                generation, analysis));
+            if (generation != dissSemanticAnalysisGeneration ||
+                !ReferenceEquals(analysis, dissPreviewAnalysis))
+                yield break;
+            if (!DissAnalysisNeedsAi(analysis)) break;
+
+            // If the player submitted during this request, hand control back
+            // immediately so submission can perform its one foreground retry.
+            if (dissSemanticAnalysisPending) break;
+
+            // A cold model may spend the first budget loading. One quiet retry
+            // lets the now-warm model finish while the draft is unchanged.
+            yield return new WaitForSecondsRealtime(
+                config.aiDraftDebounceSeconds);
+        }
+        if (generation == dissSemanticAnalysisGeneration &&
+            ReferenceEquals(analysis, dissPreviewAnalysis))
+            dissSemanticDraftAnalysisPending = false;
     }
 
     private bool IsRepeatedDissVerse(string bars)
@@ -12578,23 +12533,56 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // scorer prepares the visible category breakdown.
         PlayDissSettlementSfx(dissDamageCalculateClip, .82f, .72f);
 
-        // Text entry should not require literal weakness keywords. Run the
-        // semantic judge once, at submit time, so metaphors and paraphrases can
-        // hit by meaning without firing an AI request on every keystroke.
+        // Drafts are judged after a typing pause. Only block submission when
+        // the current draft still has an unjudged semantic candidate.
         if (localAiEnabled && localAiState == LocalAiState.Online &&
             dissPreviewAnalysis != null &&
-            dissPreviewAnalysis.lines.Count > 0)
+            dissPreviewAnalysis.lines.Count > 0 &&
+            DissAnalysisNeedsAi(dissPreviewAnalysis))
         {
             dissSemanticAnalysisPending = true;
             dissSemanticJudgementStartedAt = Time.unscaledTime;
             dissTranscriptReady = false;
             dissBattleLog = Loc("diss.text.semantic_judging");
-            var generation = ++dissSemanticAnalysisGeneration;
-            StartCoroutine(ResolvePlayerDissAfterSemanticAnalysisRoutine(
-                generation, dissPreviewAnalysis));
+            if (dissSemanticDraftAnalysisPending)
+                StartCoroutine(ResolvePlayerDissAfterDraftAnalysisRoutine(
+                    dissSemanticAnalysisGeneration, dissPreviewAnalysis));
+            else
+            {
+                var generation = ++dissSemanticAnalysisGeneration;
+                StartCoroutine(ResolvePlayerDissAfterSemanticAnalysisRoutine(
+                    generation, dissPreviewAnalysis));
+            }
             return;
         }
 
+        CompletePlayerDissResolution();
+    }
+
+    private IEnumerator ResolvePlayerDissAfterDraftAnalysisRoutine(
+        int generation, DissVerseAnalysis analysis)
+    {
+        while (dissSemanticDraftAnalysisPending &&
+               generation == dissSemanticAnalysisGeneration &&
+               ReferenceEquals(analysis, dissPreviewAnalysis))
+            yield return null;
+
+        if (!dissBattleOpen || dissBattlePhase != 0 ||
+            generation != dissSemanticAnalysisGeneration ||
+            !ReferenceEquals(analysis, dissPreviewAnalysis))
+            yield break;
+
+        if (DissAnalysisNeedsAi(analysis))
+        {
+            yield return StartCoroutine(
+                ResolvePlayerDissAfterSemanticAnalysisRoutine(
+                    generation, analysis));
+            yield break;
+        }
+
+        dissSemanticAnalysisPending = false;
+        dissSemanticJudgementStartedAt = -10f;
+        dissTranscriptReady = true;
         CompletePlayerDissResolution();
     }
 
@@ -12716,11 +12704,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                       $"\nConceptScore: {match.conceptScore:0.00}" +
                       $"\nExampleScore: {match.exampleScore:0.00}" +
                       $"\nAI: available={match.aiAvailable.ToString().ToLowerInvariant()} score={match.aiScore:0.00}" +
+                      $"\nExplicitTarget: {match.explicitTargetScore:0.00}" +
+                      $"\nImplicitTarget: {match.implicitTargetScore:0.00}" +
                       $"\nTargetScore: {match.targetScore:0.00}" +
+                      $"\nWeaknessMeaning: {match.weaknessMeaningScore:0.00}" +
                       $"\nWeaknessScore: {match.weaknessScore:0.00}" +
                       $"\nOpponentDirected: {match.opponentDirectedScore:0.00}" +
                       $"\nNegativeIntent: {match.negativeIntentScore:0.00}" +
                       $"\nContradiction: {match.contradictionPenalty:0.00}" +
+                      $"\nImplicitPattern: {match.matchedImplicitTargetPatternId}" +
+                      $"\nStrongSemanticPattern: {match.strongSemanticPatternEvidence.ToString().ToUpperInvariant()}" +
                       $"\nConcepts: {string.Join(", ", match.matchedConcepts.ToArray())}" +
                       $"\nTerms: {string.Join(", ", match.matchedTerms.ToArray())}" +
                       $"\nAI Reason: {match.aiReason}" +
@@ -12759,14 +12752,28 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             {
                 prompt = BuildDissSemanticAnalysisPrompt(weakness, match),
                 options = new OllamaOptions
-                    { temperature = .10f, num_predict = 180 }
+                    { temperature = .10f, num_predict = 96 }
             };
-            using (var request = CreateOllamaRequest(requestData, 1))
+            using (var request = CreateOllamaRequest(requestData,
+                       Mathf.CeilToInt(
+                           DissWeaknessScoringConfig.Default
+                               .aiTimeBudgetSeconds)))
             {
                 var operation = request.SendWebRequest();
                 while (!operation.isDone &&
                        Time.realtimeSinceStartup < aiDeadline)
+                {
+                    // Typing another character invalidates this draft. Abort
+                    // immediately instead of letting stale requests pile up.
+                    if (generation != dissSemanticAnalysisGeneration ||
+                        !dissBattleOpen || dissBattlePhase != 0 ||
+                        !ReferenceEquals(analysis, dissPreviewAnalysis))
+                    {
+                        request.Abort();
+                        yield break;
+                    }
                     yield return null;
+                }
                 if (generation != dissSemanticAnalysisGeneration ||
                     !dissBattleOpen || dissBattlePhase != 0 ||
                     !ReferenceEquals(analysis, dissPreviewAnalysis))
@@ -12776,7 +12783,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     request.Abort();
                     Debug.Log($"[DISS ANALYSIS]\nSource: Ollama fallback" +
                               $"\nWeakness: {match.weaknessId}" +
-                              "\nReason: 800ms submission budget exceeded");
+                              $"\nReason: {DissWeaknessScoringConfig.Default.aiTimeBudgetSeconds:0.0}s semantic budget exceeded");
                     break;
                 }
                 if (request.result != UnityWebRequest.Result.Success)
@@ -13030,6 +13037,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         dissBattleBars = "";
+        dissSemanticAnalysisGeneration++;
+        dissSemanticAnalysisPending = false;
+        dissSemanticDraftAnalysisPending = false;
+        dissSemanticJudgementStartedAt = -10f;
         dissTranscriptReady = false;
         dissPreviewDamage = 0;
         dissPreviewWeakHits = 0;
@@ -15852,7 +15863,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 !IsFirstChapterVocalStoreIndex(index) &&
                 index != FirstChapterWoohSfxStoreIndex &&
                 !IsImportedAudioStoreIndex(index);
-            if (belongsToSecondChapter != internetStudioActive) continue;
+            if (!StoreItemSharedBetweenChapters(index) &&
+                belongsToSecondChapter != internetStudioActive) continue;
             visibleStoreItems.Add(index);
         }
         if (!internetStudioActive)
@@ -15897,7 +15909,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             var canAfford = cash >= storePrices[i];
             var isSoundPack = i == 0 || i == 1 || i == 3 || i == 4 ||
                               i == StoreBackboardBeatIndex;
-            var isMelodyInstrument = i == StoreHulusiIndex || i == StoreNeonDustIndex;
+            var isMelodyInstrument = IsStoreMelodyInstrument(i);
             var isVocalEffect = i == StoreAutoToneIndex;
             var isGear = i >= StoreGearStartIndex && i <= StoreGearEndIndex;
             var isMixerBeat = IsStoreMixerBeatIndex(i);
@@ -15994,7 +16006,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     : IsStoreVocalHookIndex(index)
                         ? SettingsText("试听人声", "PREVIEW VOCAL")
                         : SettingsText("试听 Beat", "PREVIEW BEAT");
-        if (index == StoreHulusiIndex || index == StoreNeonDustIndex)
+        if (IsStoreMelodyInstrument(index))
             return SettingsText("切换旋律", "SELECT MELODY");
         if (index == StoreAutoToneIndex)
             return autoToneEnabled
@@ -16184,11 +16196,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"{StoreDisplayName(index)} UNLOCKED · ADDED TO MIXER EFFECTS");
             return;
         }
-        if (index == StoreHulusiIndex || index == StoreNeonDustIndex)
+        if (IsStoreMelodyInstrument(index))
         {
             var instrumentIndex = StoreMelodyInstrumentIndex(index);
             melodyInstrumentUnlocked[instrumentIndex] = true;
             SelectMelodyInstrument(instrumentIndex);
+            SaveCareerProgress();
             return;
         }
         if (index == 5)
@@ -16217,7 +16230,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private static int StoreMelodyInstrumentIndex(int storeIndex)
     {
+        if (storeIndex == StoreStartup1995BellIndex)
+            return Startup1995BellMelodyInstrument;
+        if (storeIndex == StoreFahMelodyIndex)
+            return FahMelodyInstrument;
         return storeIndex == StoreNeonDustIndex ? 4 : 2;
+    }
+
+    private static bool IsStoreMelodyInstrument(int storeIndex)
+    {
+        return storeIndex == StoreHulusiIndex ||
+               storeIndex == StoreNeonDustIndex ||
+               storeIndex == StoreStartup1995BellIndex ||
+               storeIndex == StoreFahMelodyIndex;
     }
 
     private void ToggleGear(int gearIndex)

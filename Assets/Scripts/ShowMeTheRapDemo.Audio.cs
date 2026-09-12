@@ -135,6 +135,8 @@ public sealed partial class ShowMeTheRapDemo
             "Audio/Instruments/IrisKeys/JazzPianoEbmaj");
         electricPianoWave = LoadMonoSample(
             "Audio/Instruments/IrisKeys/ElectricPianoEbmaj");
+        tinyBellWave = LoadMonoSample("Audio/Instruments/MOTinyBellC");
+        fahWave = LoadMonoSample("Audio/Instruments/Fah");
         acousticGuitarWave = LoadMonoSample("Audio/Kits/SamplePi/Instruments/aguitar");
         uprightPianoSamples = LoadSampleBank("Audio/Instruments/VCSLKnightPiano",
             new[] { "Cs3", "Ds3", "F3", "G3", "A3" });
@@ -1129,7 +1131,49 @@ public sealed partial class ShowMeTheRapDemo
                 melodyEnvelope = guitarAttack * guitarDecay;
             }
         }
-        else if (melodyInstrument >= CustomMelodyInstrumentStart)
+        else if (melodyInstrument == TinyBellMelodyInstrument)
+        {
+            lead = ReadPitchedCustomMelodySample(tinyBellWave,
+                TinyBellSampleRoot, note * 8f, melodyAgeSeconds);
+            var noteDuration = melodyNoteLength *
+                               (60f / beatBpms[style] / 4f);
+            melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 110f) *
+                             Mathf.Clamp01(
+                                 (noteDuration - melodyAgeSeconds) * 8f);
+        }
+        else if (melodyInstrument == FahMelodyInstrument)
+        {
+            lead = ReadPitchedCustomMelodySample(fahWave,
+                FahSampleRoot, note * 2f, melodyAgeSeconds);
+            var noteDuration = melodyNoteLength *
+                               (60f / beatBpms[style] / 4f);
+            melodyEnvelope = Mathf.Clamp01(melodyAgeSeconds * 100f) *
+                             Mathf.Clamp01(
+                                 (noteDuration - melodyAgeSeconds) * 10f);
+        }
+        else if (melodyInstrument == CutestBellMelodyInstrument)
+        {
+            // Native rendering of MO_SS_Pluck_Cutest_Bell_by_Petal.xml.
+            // The source is an Astra synth preset, not an audio sample, so its
+            // FM oscillators and 1.5ms / 147ms / 587ms pluck envelope are
+            // reproduced here without requiring the Astra plug-in at runtime.
+            lead = RenderCutestBellPreset(note * 2f, melodyAgeSeconds);
+            var presetAttack = Mathf.Clamp01(melodyAgeSeconds / .0015f);
+            var presetStrike = Mathf.Exp(-melodyAgeSeconds / .14739935f);
+            var presetTail = Mathf.Exp(-melodyAgeSeconds / .58732724f);
+            melodyEnvelope = presetAttack *
+                             (presetStrike * .76f + presetTail * .24f);
+        }
+        else if (melodyInstrument == Startup1995BellMelodyInstrument)
+        {
+            // Native rendering of MO_SS_Bells_1995_Startup_by_daywaiter.xml.
+            // The preset combines exponential FM, an octave oscillator and
+            // asymmetric 100ms / 254ms delay into a nostalgic startup chime.
+            lead = Render1995StartupBellPreset(note * 2f,
+                melodyAgeSeconds);
+            melodyEnvelope = 1f;
+        }
+        else if (IsCustomMelodyInstrument(melodyInstrument))
         {
             var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
             if (customSlot >= 0 && customSlot < CustomMelodySlotCount)
@@ -1162,24 +1206,102 @@ public sealed partial class ShowMeTheRapDemo
         var instrumentGain = melodyInstrument == 0 ? 1.42f :
             melodyInstrument == 1 ? 1.38f :
             melodyInstrument == 3 ? 1.46f :
-            melodyInstrument >= CustomMelodyInstrumentStart ? 1.28f : 1f;
+            melodyInstrument == TinyBellMelodyInstrument ? 1.12f :
+            melodyInstrument == CutestBellMelodyInstrument ? 1.22f :
+            melodyInstrument == Startup1995BellMelodyInstrument ? 1.18f :
+            melodyInstrument == FahMelodyInstrument ? 1.34f :
+            IsCustomMelodyInstrument(melodyInstrument) ? 1.28f : 1f;
         var sharedLayerGain = melodyInstrument == 0 ? .08f :
             melodyInstrument == 1 ? .08f :
             melodyInstrument == 3 ? .12f :
-            melodyInstrument >= CustomMelodyInstrumentStart ? .08f : .34f;
+            melodyInstrument == TinyBellMelodyInstrument ? .04f :
+            melodyInstrument == CutestBellMelodyInstrument ? .03f :
+            melodyInstrument == Startup1995BellMelodyInstrument ? .025f :
+            melodyInstrument == FahMelodyInstrument ? .035f :
+            IsCustomMelodyInstrument(melodyInstrument) ? .08f : .34f;
         var voice = (lead * instrumentGain +
                      (chord + echo) * sharedLayerGain) *
                     melodyEnvelope * melodyGain;
 
         if (melodyInstrument != 0 && melodyInstrument != 1 &&
             melodyInstrument != 3 &&
-            melodyInstrument < CustomMelodyInstrumentStart)
+            !IsCustomMelodyInstrument(melodyInstrument) &&
+            melodyInstrument != TinyBellMelodyInstrument &&
+            melodyInstrument != CutestBellMelodyInstrument &&
+            melodyInstrument != Startup1995BellMelodyInstrument &&
+            melodyInstrument != FahMelodyInstrument)
         {
             var bassFrequency = note / (style == 4 ? 2f : 4f);
             voice += Mathf.Sin(2f * Mathf.PI * bassFrequency * phaseTime) *
                      melodyEnvelope * (style == 1 ? .012f : .018f);
         }
-        return voice * velocity;
+        return ApplyChordModeStyleTimbre(voice * velocity, note,
+            phaseTime, melodyAgeSteps);
+    }
+
+    private static float RenderCutestBellPreset(float note, float ageSeconds)
+    {
+        var phase = 2f * Mathf.PI * note * ageSeconds;
+        var fmDecay = Mathf.Exp(-ageSeconds * 7f);
+
+        // Astra oscillator 1: FM amount .5, 2:1 operator relationship.
+        var osc1Mod = Mathf.Sin(phase * 2f) * .5f * fmDecay;
+        var osc1 = Mathf.Sin(phase + osc1Mod);
+
+        // Astra oscillator 2: very high, slightly inharmonic partial. This is
+        // what gives the preset its small glass-bell sparkle.
+        const float brightRatio = 10.4092469f;
+        var osc2Mod = Mathf.Sin(phase * 2f) * .0545706f;
+        var osc2 = Mathf.Sin(phase * brightRatio + osc2Mod) *
+                   Mathf.Exp(-ageSeconds * 9f);
+
+        // The preset also enables a -12 semitone sub oscillator and chorus.
+        var sub = Mathf.Sin(phase * .5f);
+        var chorus = Mathf.Sin(phase * .997f) +
+                     Mathf.Sin(phase * 1.003f);
+        var pick = Mathf.Sin(phase * 4.01f) *
+                   Mathf.Exp(-ageSeconds * 28f);
+
+        return osc1 * .43f + osc2 * .17f + sub * .18f +
+               chorus * .08f + pick * .22f;
+    }
+
+    private static float Render1995StartupBellPreset(float note,
+        float ageSeconds)
+    {
+        var dry = Render1995StartupBellVoice(note, ageSeconds);
+        var delayLeft = ageSeconds > .1f
+            ? Render1995StartupBellVoice(note, ageSeconds - .1f) * .20f
+            : 0f;
+        var delayRight = ageSeconds > .2544878f
+            ? Render1995StartupBellVoice(note,
+                ageSeconds - .2544878f) * .14f
+            : 0f;
+        return dry + delayLeft + delayRight;
+    }
+
+    private static float Render1995StartupBellVoice(float note,
+        float voiceAge)
+    {
+        var attack = Mathf.Clamp01(voiceAge / .00177525f);
+        var envelope = attack *
+                       (.1963906f + .8036094f * Mathf.Exp(-voiceAge));
+        var fineTune = Mathf.Pow(2f, -.1911563f / 12f);
+        var phase = 2f * Mathf.PI * note * fineTune * voiceAge;
+
+        // Oscillator 1 follows the preset's exponential 3.5-ratio FM.
+        var fm = Mathf.Sin(phase * 3.5f) * .3967969f *
+                 Mathf.Exp(-voiceAge * 2.8f);
+        var body = Mathf.Sin(phase + fm * (1f + Mathf.Abs(fm) * 1.7f));
+
+        // Oscillator 2 is one octave above with a short, glassy FM strike.
+        var upperPhase = phase * 2f;
+        var upperFm = Mathf.Sin(upperPhase * 2f) * .5f *
+                      Mathf.Exp(-voiceAge * 5.5f);
+        var upper = Mathf.Sin(upperPhase + upperFm) * .2571875f;
+        var glass = Mathf.Sin(phase * 6.02f) *
+                    Mathf.Exp(-voiceAge * 8f) * .13f;
+        return (body * .72f + upper + glass) * envelope;
     }
 
     private AudioClip CreateBeat(int bpm, int style, bool[,] sequence)
@@ -1307,7 +1429,7 @@ public sealed partial class ShowMeTheRapDemo
                                  melodyVelocities[melodyTriggerStep] > 0f
                 ? Mathf.Clamp01(melodyVelocities[melodyTriggerStep])
                 : 1f;
-            if (melodyInstrument >= CustomMelodyInstrumentStart)
+            if (IsCustomMelodyInstrument(melodyInstrument))
             {
                 var customSlot = melodyInstrument - CustomMelodyInstrumentStart;
                 if (customSlot >= 0 && customSlot < CustomMelodySlotCount &&
@@ -1329,6 +1451,36 @@ public sealed partial class ShowMeTheRapDemo
                     // silently crop a longer recording after a single step.
                     melodyNoteLength = Mathf.Max(melodyNoteLength, sampleSteps);
                 }
+            }
+            else if (melodyInstrument == TinyBellMelodyInstrument &&
+                     tinyBellWave != null && tinyBellWave.Length > 1)
+            {
+                var semitones = safeMelodyDegrees[activePitchLane];
+                var targetFrequency = melodyRoots[style] *
+                                      Mathf.Pow(2f, semitones / 12f +
+                                                 activeOctaveOffset) * 8f;
+                var playbackRate = targetFrequency / TinyBellSampleRoot;
+                var sampleSeconds = tinyBellWave.Length /
+                                    (MicrophoneSampleRate *
+                                     Mathf.Max(.08f, playbackRate));
+                var sampleSteps = Mathf.CeilToInt(sampleSeconds /
+                    Mathf.Max(.01f, secondsPerBeat / 4f));
+                melodyNoteLength = Mathf.Max(melodyNoteLength, sampleSteps);
+            }
+            else if (melodyInstrument == FahMelodyInstrument &&
+                     fahWave != null && fahWave.Length > 1)
+            {
+                var semitones = safeMelodyDegrees[activePitchLane];
+                var targetFrequency = melodyRoots[style] *
+                                      Mathf.Pow(2f, semitones / 12f +
+                                                 activeOctaveOffset) * 2f;
+                var playbackRate = targetFrequency / FahSampleRoot;
+                var sampleSeconds = fahWave.Length /
+                                    (MicrophoneSampleRate *
+                                     Mathf.Max(.08f, playbackRate));
+                var sampleSteps = Mathf.CeilToInt(sampleSeconds /
+                    Mathf.Max(.01f, secondsPerBeat / 4f));
+                melodyNoteLength = Mathf.Max(melodyNoteLength, sampleSteps);
             }
             else if (melodyInstrument == OiiaCatMelodyInstrument &&
                      oiiaCatWave != null && oiiaCatWave.Length > 1)

@@ -531,6 +531,11 @@ public sealed partial class ShowMeTheRapDemo
             return;
         var file = FindMusicFile(fileId);
         if (file == null) return;
+        if (StitchModeActive)
+        {
+            DropProjectFileIntoStitchBoard(file);
+            return;
+        }
         if (TryDropMixDesktopFileInTrash(fileId)) return;
         if (mixAlchemyInsertEffectDropScreenRect.Contains(
                 mixAlchemyDragPointerScreen))
@@ -2095,7 +2100,8 @@ public sealed partial class ShowMeTheRapDemo
                IsFirstChapterVocalStoreIndex(storeIndex) ||
                storeIndex == FirstChapterWoohSfxStoreIndex ||
                IsArcadeSfxStoreIndex(storeIndex) ||
-               IsImportedAudioStoreIndex(storeIndex);
+               IsImportedAudioStoreIndex(storeIndex) ||
+               storeIndex == StoreThudSfxIndex;
     }
 
     private static bool IsArcadeSfxStoreIndex(int storeIndex)
@@ -2140,6 +2146,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private static int StoreMixerBeatSlot(int storeIndex)
     {
+        if (storeIndex == StoreThudSfxIndex)
+            return StoreMixerBeatCount - 1;
         if (IsImportedAudioStoreIndex(storeIndex))
             return StoreMixerBeatCountBeforeImportedAudio + storeIndex -
                    ImportedAudioStoreStartIndex;
@@ -2169,6 +2177,8 @@ public sealed partial class ShowMeTheRapDemo
 
     private static int StoreMixerBeatStoreIndex(int slot)
     {
+        if (slot == StoreMixerBeatCount - 1)
+            return StoreThudSfxIndex;
         if (slot >= StoreMixerBeatCountBeforeImportedAudio)
             return ImportedAudioStoreStartIndex + slot -
                    StoreMixerBeatCountBeforeImportedAudio;
@@ -2601,7 +2611,7 @@ public sealed partial class ShowMeTheRapDemo
               74f, 72f, 74f, 62f, 86f, 68f, 62f, 58f, 62f, 76f, 72f,
               68f,
               72f, 74f, 58f, 82f, 84f, 90f, 48f, 76f, 96f, 88f,
-              88f, 72f, 66f, 76f }[slot];
+              88f, 72f, 66f, 76f, 82f }[slot];
         file.chaos = new[]
             { 22f, 15f, 30f, 18f, 28f, 20f, 22f, 18f, 16f,
               26f, 16f, 10f, 18f, 22f, 12f, 20f, 24f, 20f, 14f,
@@ -2609,7 +2619,7 @@ public sealed partial class ShowMeTheRapDemo
               14f, 20f, 24f, 14f, 26f, 18f, 12f, 9f, 10f, 16f, 20f,
               22f,
               62f, 38f, 32f, 54f, 70f, 74f, 18f, 58f, 86f, 78f,
-              18f, 24f, 12f, 26f }[slot];
+              18f, 24f, 12f, 26f, 18f }[slot];
         file.darkness = new[]
             { 68f, 38f, 54f, 72f, 58f, 48f, 52f, 62f, 66f,
               54f, 66f, 48f, 58f, 62f, 72f, 46f, 50f, 68f, 64f,
@@ -2617,7 +2627,7 @@ public sealed partial class ShowMeTheRapDemo
               30f, 32f, 38f, 30f, 58f, 72f, 68f, 30f, 34f, 54f, 46f,
               34f,
               46f, 22f, 62f, 56f, 72f, 76f, 28f, 68f, 70f, 42f,
-              54f, 42f, 34f, 58f }[slot];
+              54f, 42f, 34f, 58f, 64f }[slot];
         file.aggression = new[]
             { 76f, 52f, 84f, 62f, 82f, 72f, 74f, 68f, 64f,
               80f, 64f, 52f, 66f, 70f, 58f, 78f, 88f, 74f, 60f,
@@ -2625,13 +2635,14 @@ public sealed partial class ShowMeTheRapDemo
               46f, 40f, 46f, 42f, 82f, 56f, 42f, 28f, 32f, 68f, 64f,
               40f,
               38f, 20f, 30f, 62f, 72f, 82f, 12f, 76f, 98f, 86f,
-              82f, 58f, 44f, 62f }[slot];
+              82f, 58f, 44f, 62f, 88f }[slot];
         file.tags = desiredType == MusicFileType.SFX
             ? storeIndex == FirstChapterWoohSfxStoreIndex
                 ? new List<string>
                     { "sfx", "one-shot", "vocal-shot", "wooh", "store" }
                 : IsArcadeSfxStoreIndex(storeIndex) ||
-                  IsImportedAudioStoreSfxIndex(storeIndex)
+                  IsImportedAudioStoreSfxIndex(storeIndex) ||
+                  storeIndex == StoreThudSfxIndex
                     ? new List<string>
                         { "sfx", "one-shot", "store", "sound-effect" }
                     : new List<string> { "sfx", "one-shot", "internet" }
@@ -2721,7 +2732,8 @@ public sealed partial class ShowMeTheRapDemo
                             InternetStoreSfxExpansionCount ||
                storeIndex == FirstChapterWoohSfxStoreIndex ||
                IsImportedAudioStoreSfxIndex(storeIndex) ||
-               IsArcadeSfxStoreIndex(storeIndex);
+               IsArcadeSfxStoreIndex(storeIndex) ||
+               storeIndex == StoreThudSfxIndex;
     }
 
     private static bool IsStoreVocalHookIndex(int storeIndex)
@@ -3282,6 +3294,15 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (file == null || IsProtectedStoreMixerFile(file)) return;
         StopAlchemySourcePreview();
+        if (StitchModeActive)
+        {
+            StopStitchPreview();
+            for (var index = stitchMode.Project.clips.Count - 1;
+                 index >= 0; index--)
+                if (stitchMode.Project.clips[index]?.sourceFileId == file.id)
+                    stitchMode.RemoveAt(index);
+            stitchSelectedClipIndex = -1;
+        }
         // Result playback has no source-preview ID, so stop and detach it too.
         if (vocalSource != null && file.clip != null && vocalSource.clip == file.clip)
         {
@@ -3419,6 +3440,19 @@ public sealed partial class ShowMeTheRapDemo
                     file.RestoreReactionProfile();
                     MixGeneticsSystem.EnsureSeedGenes(file);
                     EnsureMusicFileClip(file);
+                }
+                // A rendered stitch normally loads its cached WAV like any
+                // other Beat. If missing, rebuild after source files load.
+                for (var pass = 0; pass < firstChapterMusicLibrary.Count; pass++)
+                {
+                    var rebuiltAny = false;
+                    foreach (var file in firstChapterMusicLibrary)
+                    {
+                        if (file?.stitchProject == null || file.clip != null)
+                            continue;
+                        if (TryRebuildStitchClip(file)) rebuiltAny = true;
+                    }
+                    if (!rebuiltAny) break;
                 }
                 if (removedCorruptFiles || migratedAlteredSongMetadata)
                     SaveFirstChapterMusicLibrary();

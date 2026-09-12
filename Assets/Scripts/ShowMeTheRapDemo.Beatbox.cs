@@ -569,7 +569,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // instruments need one extra cell to preserve their slower release.
         return melodyInstrument == 2 || melodyInstrument == 4 ||
                melodyInstrument == OiiaCatMelodyInstrument ||
-               melodyInstrument >= CustomMelodyInstrumentStart
+               melodyInstrument == TinyBellMelodyInstrument ||
+               melodyInstrument == CutestBellMelodyInstrument ||
+               melodyInstrument == Startup1995BellMelodyInstrument ||
+               melodyInstrument == FahMelodyInstrument ||
+               IsCustomMelodyInstrument(melodyInstrument)
             ? 4
             : 3;
     }

@@ -23,7 +23,14 @@ public sealed class DissWeaknessScoringConfig
     public float strongRuleThreshold = .85f;
     public float strongConceptThreshold = .92f;
     public float aiGateThreshold = .18f;
-    public float aiTimeBudgetSeconds = .80f;
+    // A local model needs time to process the full weakness prompt and finish
+    // the non-streamed JSON response. The previous 800 ms budget routinely
+    // aborted healthy Ollama requests before their first complete response.
+    public float aiTimeBudgetSeconds = 4f;
+    // Draft checks start only after the player pauses, so normal typing does
+    // not create one inference request per keystroke.
+    public float aiDraftDebounceSeconds = .90f;
+    public int aiDraftMaximumAttempts = 2;
 
     public static readonly DissWeaknessScoringConfig Default =
         new DissWeaknessScoringConfig();
@@ -46,12 +53,17 @@ public sealed class DissConceptMatchResult
 {
     public float score;
     public float targetScore;
+    public float explicitTargetScore;
+    public float implicitTargetScore;
     public float weaknessScore;
+    public float weaknessMeaningScore;
     public float relationScore;
     public float opponentDirectedScore;
     public float negativeIntentScore;
     public float contradictionPenalty;
     public bool impliedTarget;
+    public bool strongSemanticPatternEvidence;
+    public string matchedImplicitTargetPatternId;
     public List<string> matchedConcepts = new List<string>();
     public List<string> matchedTerms = new List<string>();
 }
@@ -89,12 +101,17 @@ public sealed class WeaknessMatchResult
     public float exampleScore;
     public float aiScore;
     public float targetScore;
+    public float explicitTargetScore;
+    public float implicitTargetScore;
     public float weaknessScore;
+    public float weaknessMeaningScore;
     public float opponentDirectedScore;
     public float negativeIntentScore;
     public float contradictionPenalty;
     public bool aiAvailable;
     public bool strongDirectMatch;
+    public bool strongSemanticPatternEvidence;
+    public string matchedImplicitTargetPatternId;
     public bool creativeBonus;
     public string bestWindow;
     public int bestWindowStartLine;
@@ -109,12 +126,15 @@ public sealed class WeaknessMatchResult
                          opponentDirectedScore >= .60f &&
                          contradictionPenalty < .30f;
 
+    public bool StrongEvidence => strongDirectMatch ||
+                                  strongSemanticPatternEvidence;
+
     public bool ShouldRunAi
     {
         get
         {
             var config = DissWeaknessScoringConfig.Default;
-            return !strongDirectMatch &&
+            return !StrongEvidence &&
                    contradictionPenalty < .70f &&
                    preAiScore >= config.aiGateThreshold;
         }
@@ -439,7 +459,16 @@ public static class DissConceptMatcher
             result.matchedTerms);
         if (weakness.migrationLevel == WeaknessMigrationLevel.FullSemantic)
         {
-            result.targetScore = Score(evidence, weakness.targetConceptIds);
+            result.explicitTargetScore = EvaluateExplicitTarget(text,
+                evidence, weakness);
+            var implicitTarget = EvaluateImplicitTarget(text, evidence,
+                weakness);
+            result.implicitTargetScore = implicitTarget.score;
+            result.matchedImplicitTargetPatternId = implicitTarget.patternId;
+            result.strongSemanticPatternEvidence =
+                implicitTarget.canCreateStrongEvidence;
+            result.targetScore = Mathf.Max(result.explicitTargetScore,
+                result.implicitTargetScore);
             result.weaknessScore = Score(evidence,
                 weakness.weaknessConceptIds);
             if (result.targetScore <= 0f &&
@@ -466,6 +495,7 @@ public static class DissConceptMatcher
             var relatedConcepts = ProfileConcepts(relatedTerms);
             result.targetScore = MatchesAny(text, targetTerms) ? 1f :
                 Intersects(textConcepts, targetConcepts) ? .88f : 0f;
+            result.explicitTargetScore = result.targetScore;
             result.weaknessScore = MatchesAny(text, weaknessTerms) ? 1f :
                 Intersects(textConcepts, weaknessConcepts) ? .92f : 0f;
             result.relationScore = MatchesAny(text, relatedTerms) ? 1f :
@@ -473,6 +503,7 @@ public static class DissConceptMatcher
             AddRelevantConcepts(result.matchedConcepts, evidence,
                 targetConcepts, weaknessConcepts, relatedConcepts);
         }
+        result.weaknessMeaningScore = result.weaknessScore;
         result.opponentDirectedScore = DissConceptNormalizer.OpponentDirection(text);
         result.negativeIntentScore = result.weaknessScore > 0f ? 1f :
             Regex.IsMatch(DissTextNormalizer.Normalize(text),
@@ -487,6 +518,84 @@ public static class DissConceptMatcher
             result.negativeIntentScore * .15f -
             result.contradictionPenalty * .70f);
         return result;
+    }
+
+    private sealed class ImplicitTargetMatch
+    {
+        public float score;
+        public string patternId;
+        public bool canCreateStrongEvidence;
+    }
+
+    private static float EvaluateExplicitTarget(string text,
+        Dictionary<string, float> evidence, DissWeakness weakness)
+    {
+        if (weakness.explicitTargets == null ||
+            weakness.explicitTargets.Length == 0)
+            return Score(evidence, weakness.targetConceptIds);
+        return MatchesAny(text, weakness.explicitTargets) ? 1f : 0f;
+    }
+
+    private static ImplicitTargetMatch EvaluateImplicitTarget(string text,
+        Dictionary<string, float> evidence, DissWeakness weakness)
+    {
+        var best = new ImplicitTargetMatch();
+        var patterns = weakness.implicitTargetPatterns;
+        if (patterns == null || patterns.Length == 0) return best;
+
+        for (var patternIndex = 0; patternIndex < patterns.Length;
+             patternIndex++)
+        {
+            var pattern = patterns[patternIndex];
+            if (pattern == null || !AllGroupsMatch(evidence,
+                    pattern.requiredConceptGroups))
+                continue;
+            var score = Mathf.Clamp01(pattern.targetScore);
+            var optional = pattern.optionalConceptGroups;
+            if (optional != null && optional.Length > 0)
+            {
+                var matchedOptional = CountMatchingGroups(evidence, optional);
+                var optionalRatio = matchedOptional / (float)optional.Length;
+                score += (1f - score) * optionalRatio * .5f;
+            }
+            if (score <= best.score) continue;
+            best.score = score;
+            best.patternId = pattern.id;
+            best.canCreateStrongEvidence = pattern.canCreateStrongEvidence;
+        }
+
+        if (best.score > 0f && MatchesAny(text, weakness.competingTargets))
+        {
+            best.score = Mathf.Min(best.score, .20f);
+            best.canCreateStrongEvidence = false;
+        }
+        return best;
+    }
+
+    private static bool AllGroupsMatch(Dictionary<string, float> evidence,
+        string[][] groups)
+    {
+        if (groups == null || groups.Length == 0) return false;
+        return CountMatchingGroups(evidence, groups) == groups.Length;
+    }
+
+    private static int CountMatchingGroups(Dictionary<string, float> evidence,
+        string[][] groups)
+    {
+        var matched = 0;
+        for (var groupIndex = 0; groupIndex < groups.Length; groupIndex++)
+        {
+            var group = groups[groupIndex];
+            if (group == null) continue;
+            for (var conceptIndex = 0; conceptIndex < group.Length;
+                 conceptIndex++)
+                if (evidence.ContainsKey(group[conceptIndex]))
+                {
+                    matched++;
+                    break;
+                }
+        }
+        return matched;
     }
 
     private static float Score(Dictionary<string, float> evidence,
@@ -747,7 +856,7 @@ public static class DissWeaknessEvidenceFusion
         }
         result.finalScore = weight > 0f ? weighted / weight : 0f;
 
-        if (result.strongDirectMatch)
+        if (result.StrongEvidence)
             result.finalScore = Mathf.Max(result.finalScore, .78f);
         if (ai != null && ai.targetMatched && ai.weaknessMatched &&
             ai.opponentDirected && !ai.contradiction)
@@ -760,7 +869,7 @@ public static class DissWeaknessEvidenceFusion
                 ai.confidence >= .85f ? .70f : .58f);
         }
         if (result.contradictionPenalty >= .70f ||
-            !result.strongDirectMatch && ai != null && ai.contradiction)
+            !result.StrongEvidence && ai != null && ai.contradiction)
             result.finalScore = Mathf.Min(result.finalScore, .22f);
         if (result.opponentDirectedScore < .25f)
             result.finalScore = Mathf.Min(result.finalScore, .35f);
@@ -807,6 +916,7 @@ public static class DissWeaknessEvidenceAnalyzer
             // requiring the target noun to be repeated literally.
             concept.targetScore = Mathf.Max(concept.targetScore, .72f);
             concept.weaknessScore = Mathf.Max(concept.weaknessScore, .80f);
+            concept.weaknessMeaningScore = concept.weaknessScore;
             concept.negativeIntentScore = Mathf.Max(
                 concept.negativeIntentScore, .80f);
             concept.score = Mathf.Clamp01(
@@ -825,7 +935,10 @@ public static class DissWeaknessEvidenceAnalyzer
             conceptScore = concept.score,
             exampleScore = example.score,
             targetScore = concept.targetScore,
+            explicitTargetScore = concept.explicitTargetScore,
+            implicitTargetScore = concept.implicitTargetScore,
             weaknessScore = concept.weaknessScore,
+            weaknessMeaningScore = concept.weaknessMeaningScore,
             opponentDirectedScore = concept.opponentDirectedScore,
             negativeIntentScore = concept.negativeIntentScore,
             contradictionPenalty = Mathf.Max(concept.contradictionPenalty,
@@ -849,6 +962,14 @@ public static class DissWeaknessEvidenceAnalyzer
              concept.targetScore >= .85f &&
              concept.weaknessScore >= .85f &&
              concept.negativeIntentScore >= .65f);
+        result.strongSemanticPatternEvidence =
+            concept.strongSemanticPatternEvidence &&
+            result.weaknessMeaningScore >= .75f &&
+            result.opponentDirectedScore >= .60f &&
+            result.negativeIntentScore >= .60f &&
+            result.contradictionPenalty < .30f;
+        result.matchedImplicitTargetPatternId =
+            concept.matchedImplicitTargetPatternId;
         DissWeaknessEvidenceFusion.Fuse(result);
         result.creativeBonus = result.IsHit && !rule.targetFound &&
                                (rule.positiveExampleFound ||

@@ -323,10 +323,10 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect BeatSampleGuideCardRect()
     {
         var target = BeatSampleSoundButtonRect();
-        // The sampler sits near the right edge. Keep the whole card on canvas
-        // and above the live button, leaving its click target unobstructed.
+        // The sampler now lives on the top rail, so place its explanation
+        // below the button and leave the actual click target unobstructed.
         return new Rect(Mathf.Clamp(target.center.x - 210f, 24f, 736f),
-            target.y - 144f, 420f, 108f);
+            target.yMax + 22f, 420f, 108f);
     }
 
     private void DrawBeatRecordButtonGuide(Rect target, Rect card,
@@ -364,12 +364,25 @@ public sealed partial class ShowMeTheRapDemo
         DrawOutline(new Rect(target.x - 4f, target.y - 4f,
             target.width + 8f, target.height + 8f), 2f);
         var arrowX = Mathf.Round(target.center.x);
-        var tipY = Mathf.Round(target.y - 8f);
-        GUI.DrawTexture(new Rect(arrowX - 3f, card.yMax + 6f, 6f,
-            tipY - 10f - (card.yMax + 6f)), whiteTexture);
-        for (var row = 0; row < 6; row++)
-            GUI.DrawTexture(new Rect(arrowX - 12f + row * 2f,
-                tipY - 12f + row * 2f, 24f - row * 4f, 2f), whiteTexture);
+        if (card.center.y < target.center.y)
+        {
+            var tipY = Mathf.Round(target.y - 8f);
+            GUI.DrawTexture(new Rect(arrowX - 3f, card.yMax + 6f, 6f,
+                Mathf.Max(0f, tipY - 10f - (card.yMax + 6f))), whiteTexture);
+            for (var row = 0; row < 6; row++)
+                GUI.DrawTexture(new Rect(arrowX - 12f + row * 2f,
+                    tipY - 12f + row * 2f, 24f - row * 4f, 2f), whiteTexture);
+        }
+        else
+        {
+            var tipY = Mathf.Round(target.yMax + 8f);
+            for (var row = 0; row < 6; row++)
+                GUI.DrawTexture(new Rect(arrowX - 2f - row * 2f,
+                    tipY + row * 2f, 4f + row * 4f, 2f), whiteTexture);
+            var lineY = tipY + 12f;
+            GUI.DrawTexture(new Rect(arrowX - 3f, lineY, 6f,
+                Mathf.Max(0f, card.y - 6f - lineY)), whiteTexture);
+        }
         GUI.color = oldColor;
     }
 

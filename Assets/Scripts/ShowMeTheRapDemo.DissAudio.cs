@@ -58,20 +58,39 @@ public sealed partial class ShowMeTheRapDemo
             dissPlayerDamageImpactSource = CreateDissDamageImpactSource(
                 "SFX · Diss Damage · Player", true);
 
-        dissCrispPunchClip = dissCrispPunchClip ?? LoadBundledAudioClip(
-            DissImpactResourceRoot +
-            "ESM_VCSFX_FX_foley_one_shot_impact_punch_crisp_attack_strike_hard_02");
-        dissSubImpactClip = dissSubImpactClip ?? LoadBundledAudioClip(
-            DissImpactResourceRoot + "FXT_fx_sub_impact_dry");
-        dissHeavyCrackClip = dissHeavyCrackClip ?? LoadBundledAudioClip(
-            DissImpactResourceRoot + "BRS_Punch_Face_Low_Crack_Big");
-        dissWeaknessCrackClip = dissWeaknessCrackClip ?? LoadBundledAudioClip(
-            DissImpactResourceRoot + "FF_IE_fx_short_cracked");
-        dissWeaknessGlitchClip = dissWeaknessGlitchClip ?? LoadBundledAudioClip(
-            DissImpactResourceRoot +
-            "ESM_One_Shot_FX_Notification_UI_Arcade_Glitch_05_Random_Short_Menu_HUD_Casino_Bass_Clean_Cm");
-        dissKnockoutClip = dissKnockoutClip ?? LoadBundledAudioClip(
-            DissImpactResourceRoot + "FF_CRT_sfx_punch_knockout_low");
+        // UnityEngine.Object implements a special destroyed-object null state.
+        // Do not use ?? here: after a play-mode/domain reload its managed
+        // wrapper can be non-null to C# while Unity correctly reports clip ==
+        // null. In that state ?? keeps the dead wrapper and PlayOneShot receives
+        // a null AudioClip even though the authored asset exists.
+        if (dissCrispPunchClip == null)
+            dissCrispPunchClip = LoadBundledAudioClip(
+                DissImpactResourceRoot +
+                "ESM_VCSFX_FX_foley_one_shot_impact_punch_crisp_attack_strike_hard_02");
+        if (dissSubImpactClip == null)
+            dissSubImpactClip = LoadBundledAudioClip(
+                DissImpactResourceRoot + "FXT_fx_sub_impact_dry");
+        if (dissHeavyCrackClip == null)
+            dissHeavyCrackClip = LoadBundledAudioClip(
+                DissImpactResourceRoot + "BRS_Punch_Face_Low_Crack_Big");
+        if (dissWeaknessCrackClip == null)
+            dissWeaknessCrackClip = LoadBundledAudioClip(
+                DissImpactResourceRoot + "FF_IE_fx_short_cracked");
+        if (dissWeaknessGlitchClip == null)
+            dissWeaknessGlitchClip = LoadBundledAudioClip(
+                DissImpactResourceRoot +
+                "ESM_One_Shot_FX_Notification_UI_Arcade_Glitch_05_Random_Short_Menu_HUD_Casino_Bass_Clean_Cm");
+        if (dissKnockoutClip == null)
+            dissKnockoutClip = LoadBundledAudioClip(
+                DissImpactResourceRoot + "FF_CRT_sfx_punch_knockout_low");
+
+        // These synthesized clips normally come from Awake. Rebuild them on
+        // demand as a last-resort impact rather than ever calling PlayOneShot
+        // with a destroyed/null clip after hot reload.
+        if (dissArrowImpactClip == null)
+            dissArrowImpactClip = BuildDissArrowSfxClip(1);
+        if (dissArrowFinalImpactClip == null)
+            dissArrowFinalImpactClip = BuildDissArrowSfxClip(2);
 
         PreloadDissImpactClip(dissCrispPunchClip);
         PreloadDissImpactClip(dissSubImpactClip);
@@ -130,15 +149,17 @@ public sealed partial class ShowMeTheRapDemo
         // sound instead of hearing a louder version of the regular hit stack.
         if (knockout)
         {
-            source.PlayOneShot(dissKnockoutClip ?? dissHeavyCrackClip ??
-                dissArrowFinalImpactClip, .92f * incomingGain);
+            PlayDissImpactClip(source, FirstLiveDissClip(dissKnockoutClip,
+                dissHeavyCrackClip, dissArrowFinalImpactClip),
+                .92f * incomingGain);
             return;
         }
 
         if (weaknessHit)
         {
-            source.PlayOneShot(dissWeaknessCrackClip ?? dissHeavyCrackClip ??
-                dissCrispPunchClip ?? dissArrowImpactClip,
+            PlayDissImpactClip(source, FirstLiveDissClip(
+                    dissWeaknessCrackClip, dissHeavyCrackClip,
+                    dissCrispPunchClip, dissArrowImpactClip),
                 .86f * incomingGain);
             PlayDissSubImpact(source, .14f * incomingGain);
             StartCoroutine(PlayDissWeaknessGlitchLayerRoutine(source,
@@ -148,16 +169,32 @@ public sealed partial class ShowMeTheRapDemo
 
         if (damage >= 31)
         {
-            source.PlayOneShot(dissHeavyCrackClip ?? dissCrispPunchClip ??
-                dissArrowImpactClip, .72f * incomingGain);
+            PlayDissImpactClip(source, FirstLiveDissClip(dissHeavyCrackClip,
+                dissCrispPunchClip, dissArrowImpactClip),
+                .72f * incomingGain);
             PlayDissSubImpact(source, .17f * incomingGain);
             return;
         }
 
-        source.PlayOneShot(dissCrispPunchClip ?? dissArrowImpactClip,
-            .78f * incomingGain);
+        PlayDissImpactClip(source, FirstLiveDissClip(dissCrispPunchClip,
+            dissArrowImpactClip), .78f * incomingGain);
         if (damage >= 16)
             PlayDissSubImpact(source, .14f * incomingGain);
+    }
+
+    private static AudioClip FirstLiveDissClip(params AudioClip[] clips)
+    {
+        for (var index = 0; index < clips.Length; index++)
+            if (clips[index] != null)
+                return clips[index];
+        return null;
+    }
+
+    private static void PlayDissImpactClip(AudioSource source, AudioClip clip,
+        float volume)
+    {
+        if (source != null && clip != null)
+            source.PlayOneShot(clip, volume);
     }
 
     private void PlayDissSubImpact(AudioSource source, float volume)

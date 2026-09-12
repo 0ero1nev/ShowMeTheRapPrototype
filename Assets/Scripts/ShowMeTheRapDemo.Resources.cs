@@ -140,6 +140,10 @@ public sealed partial class ShowMeTheRapDemo
             "UI/UnknownContactHalfBody-v3");
         if (transparentFeyaHalfBody != null)
             feyaHalfBodyTexture = transparentFeyaHalfBody;
+        var feyaSmokingIdleFrames = LoadBundledTexture(
+            "UI/FeyaSmokingIdleSheet-v1");
+        if (feyaSmokingIdleFrames != null)
+            feyaSmokingIdleFramesTexture = feyaSmokingIdleFrames;
         LoadTextureIfMissing(ref contactsAppIcon, "UI/ContactsAppIcon");
         // Always replace the captioned plate after a hot reload; the old
         // non-null V4 reference can otherwise survive in the running scene.
@@ -317,6 +321,7 @@ public sealed partial class ShowMeTheRapDemo
                 viralPlayerActionFramesTextures[action]);
         ConfigureBundledTexture(feyaAvatarTexture);
         ConfigureBundledTexture(feyaHalfBodyTexture);
+        ConfigureBundledTexture(feyaSmokingIdleFramesTexture);
         ConfigureBundledTexture(oldSchoolKitRevealFramesTexture);
         ConfigureBundledTexture(careerCityMapTexture);
         ConfigureBundledTexture(careerMapLauncherIconTexture);
@@ -532,6 +537,7 @@ public sealed partial class ShowMeTheRapDemo
                viralActionIconsTexture != null &&
                feyaAvatarTexture != null &&
                feyaHalfBodyTexture != null &&
+               feyaSmokingIdleFramesTexture != null &&
                settingsButtonIconTexture != null && studioCareerHudPlateTexture != null &&
                dissBattleRuntimePlateTexture != null &&
                dissBattleStagePlateTexture != null && dissBattleDefeatPlateTexture != null &&

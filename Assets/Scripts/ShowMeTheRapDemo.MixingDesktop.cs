@@ -205,11 +205,13 @@ public sealed partial class ShowMeTheRapDemo
             mixAlchemyInsertEffectId = "";
             UpdateMixAlchemyRenderProcess();
             var canInteract = !settingsOpen && !phoneOpen && !storeOpen &&
-                              !MixDesktopDeleteConfirmationOpen();
+                              !MixDesktopDeleteConfirmationOpen() &&
+                              !StitchConfirmationOpen;
             // Refresh all five screen-space targets BEFORE source MouseUp,
             // including after a window resize or the first frame on this page.
             for (var i = 0; i < 5; i++)
                 mixAlchemySlotDropScreenRects[i] = GuiRectToScreenRect(MixDesktopSlotRect(i));
+            if (StitchModeActive) UpdateStitchGridDropTargets();
             mixAlchemyInsertEffectDropScreenRect =
                 new Rect(-10000f, -10000f, 1f, 1f);
             mixDesktopTrashDropScreenRect = GuiRectToScreenRect(MixDesktopTrashRect());
@@ -218,11 +220,22 @@ public sealed partial class ShowMeTheRapDemo
             var canEdit = canInteract && !mixAlchemyRendering;
             DrawMixDesktopFolders(canEdit);
             DrawMixDesktopFiles(canEdit);
-            DrawMixDesktopSlots(canEdit);
-            DrawMixDesktopControl(canEdit);
-            DrawMixDesktopPreview(canInteract);
+            if (StitchModeActive)
+            {
+                DrawStitchBoard(canEdit);
+                DrawStitchModeHelp();
+                DrawStitchPreviewPanel(canEdit);
+            }
+            else
+            {
+                DrawMixDesktopSlots(canEdit);
+                DrawMixDesktopControl(canEdit);
+                DrawMixDesktopPreview(canInteract);
+            }
             DrawMixDesktopDragGhost();
             DrawMixDesktopDeleteConfirmation();
+            DrawStitchToast();
+            DrawStitchConfirmation();
         }
         finally
         {
@@ -296,7 +309,8 @@ public sealed partial class ShowMeTheRapDemo
             new Color(.95f, .9f, 1f));
         MixDesktopFill(MixDesktopRect(220, 83, 1340, 40), MixDesktopEdge);
         MixDesktopLabel(MixDesktopRect(234, 84, 730, 35),
-            "MIXING ALCHEMY.EXE", mixDesktopWhiteStyle);
+            StitchModeActive ? "MIXING ALCHEMY.EXE // STITCH MODE" :
+                "MIXING ALCHEMY.EXE", mixDesktopWhiteStyle);
         MixDesktopPanel(MixDesktopFilesPanelRect(), MixDesktopPaper,
             MixDesktopEdge);
         MixDesktopPanel(MixDesktopSlotsPanelRect(),
@@ -318,16 +332,23 @@ public sealed partial class ShowMeTheRapDemo
         MixDesktopLabel(MixDesktopRect(237, 132, 1010, 26),
             "C:\\RAPORDIE\\PROJECTS\\" + category + "\\", mixDesktopSmallStyle);
         var close = MixDesktopButton(MixDesktopRect(1475, 88, 74, 29),
-            SettingsText("退出 ×", "EXIT ×"), canInteract, MixDesktopSilver);
+            StitchModeActive ? SettingsText("返回 ×", "BACK ×") :
+                SettingsText("退出 ×", "EXIT ×"), canInteract, MixDesktopSilver);
         if (MixDesktopButton(MixDesktopRect(13, 851, 130, 40),
                 SettingsText("全部文件", "ALL FILES"), canInteract && !mixAlchemyRendering,
                 MixDesktopSilver)) SetMixDesktopFilter(-1);
         MixDesktopLabel(MixDesktopRect(160, 853, 600, 37),
-            "[ MIXING ALCHEMY ]", mixDesktopWhiteStyle);
+            StitchModeActive ? "[ STITCH MODE ]" : "[ MIXING ALCHEMY ]",
+            mixDesktopWhiteStyle);
         MixDesktopLabel(MixDesktopRect(1322, 853, 260, 37),
             "VOL  NET  " + DateTime.Now.ToString("HH:mm"), mixDesktopWhiteStyle);
         if (!close) return false;
         PlayAlchemyClick(.78f);
+        if (StitchModeActive)
+        {
+            RequestLeaveStitchMode();
+            return false;
+        }
         CancelMixDesktopDrag();
         ReturnDirectProductionFlowToStudio();
         return true;
@@ -346,6 +367,7 @@ public sealed partial class ShowMeTheRapDemo
         if (!string.IsNullOrEmpty(mixAlchemyDragFileId)) GUIUtility.hotControl = 0;
         mixAlchemyDragging = false;
         mixAlchemyDragFileId = "";
+        stitchDraggingClipIndex = -1;
     }
 
     private void DrawMixDesktopFolders(bool canEdit)
@@ -483,12 +505,24 @@ public sealed partial class ShowMeTheRapDemo
         for (var i = firstChapterMusicLibrary.Count - 1; i >= 0; i--)
         {
             var file = firstChapterMusicLibrary[i];
-            if (file != null && file.type == MusicFileType.SFX &&
+            if (!StitchModeActive && file != null &&
+                file.type == MusicFileType.SFX &&
                 !IsReplacementVocalizerFile(file))
                 continue;
             var category = MixDesktopFileCategoryForFile(file);
-            if (MusicFileRecordIsVisible(file) && category >= 0 &&
-                (mixDesktopFilter < 0 || category == mixDesktopFilter))
+            var stitchCategory = file == null ? -1 :
+                file.type == MusicFileType.Beat ? 0 :
+                file.type == MusicFileType.Vocal ||
+                file.type == MusicFileType.Adlib ? 1 :
+                file.type == MusicFileType.FullMix ? 2 :
+                file.type == MusicFileType.SFX ||
+                file.type == MusicFileType.FX ||
+                file.type == MusicFileType.Sample ||
+                file.type == MusicFileType.Instrument ||
+                file.type == MusicFileType.Melody ? 4 : category;
+            var visibleCategory = StitchModeActive ? stitchCategory : category;
+            if (MusicFileRecordIsVisible(file) && visibleCategory >= 0 &&
+                (mixDesktopFilter < 0 || visibleCategory == mixDesktopFilter))
                 mixDesktopFiles.Add(file);
         }
         mixDesktopPage = Mathf.Clamp(mixDesktopPage, 0,
@@ -500,16 +534,30 @@ public sealed partial class ShowMeTheRapDemo
         CollectMixDesktopFiles();
         MixDesktopLabel(MixDesktopRect(253, 180, 510, 30),
             SettingsText("作品文件", "PROJECT FILES"), mixDesktopTextStyle);
-        MixDesktopLabel(MixDesktopRect(780, 181, 200, 28),
+        MixDesktopLabel(MixDesktopRect(616, 181, 150, 28),
             SettingsText($"{mixDesktopFiles.Count} 个文件", $"{mixDesktopFiles.Count} FILES"),
             mixDesktopSmallStyle);
+        if (MixDesktopButton(
+                MixDesktopRect(774, 176, 163, 35),
+                StitchModeActive ? SettingsText("返回混音", "BACK TO MIX") :
+                    SettingsText("+ 拼接 Beat", "+ STITCH BEAT"), canEdit,
+                new Color(.91f, .77f, .91f),
+                StitchModeActive ? SettingsText("返回普通混音模式",
+                    "RETURN TO NORMAL MIXING") :
+                    SettingsText("进入拼接模式", "ENTER STITCH MODE")))
+        {
+            if (StitchModeActive) RequestLeaveStitchMode();
+            else EnterStitchMode();
+        }
         var first = mixDesktopPage * MixDesktopPageSize;
         for (var i = 0; i < MixDesktopPageSize && first + i < mixDesktopFiles.Count; i++)
         {
             var file = mixDesktopFiles[first + i];
             var rect = MixDesktopFileRect(i);
-            var selected = mixAlchemySlotIds.Contains(file.id) ||
-                           mixAlchemyInsertEffectId == file.id;
+            var selected = StitchModeActive
+                ? stitchMode.ContainsSource(file.id)
+                : mixAlchemySlotIds.Contains(file.id) ||
+                  mixAlchemyInsertEffectId == file.id;
             var playing = MixDesktopFilePlaying(file);
             if (selected || playing)
                 MixDesktopPanel(rect, new Color(.80f, .76f, .87f), MusicFileAccent(file.type));
@@ -543,8 +591,12 @@ public sealed partial class ShowMeTheRapDemo
             PlayAlchemyClick(.94f);
         }
         MixDesktopLabel(MixDesktopRect(392, 516, 430, 32),
-            SettingsText($"{mixDesktopPage + 1}/{pages} 页 · 拖入槽位混音 / 垃圾桶删除",
-                $"{mixDesktopPage + 1}/{pages} · DRAG TO MIX / TRASH TO DELETE"), mixDesktopSmallStyle);
+            StitchModeActive
+                ? SettingsText($"{mixDesktopPage + 1}/{pages} 页 · 拖到右侧格子",
+                    $"{mixDesktopPage + 1}/{pages} · DRAG TO THE GRID")
+                : SettingsText($"{mixDesktopPage + 1}/{pages} 页 · 拖入槽位混音 / 垃圾桶删除",
+                    $"{mixDesktopPage + 1}/{pages} · DRAG TO MIX / TRASH TO DELETE"),
+            mixDesktopSmallStyle);
         if (MixDesktopButton(MixDesktopRect(821, 515, 116, 35),
                 SettingsText("下一页 ›", "NEXT ›"), canEdit && mixDesktopPage + 1 < pages, MixDesktopSilver))
         {
@@ -1128,7 +1180,11 @@ public sealed partial class ShowMeTheRapDemo
         MixDesktopLabel(label, MixDesktopShortName(file.displayName, label.width,
             mixDesktopSmallStyle), mixDesktopSmallStyle);
         MixDesktopLabel(new Rect(label.x, rect.y + 24, 145, 19),
-            mixDesktopTrashDropScreenRect.Contains(mixAlchemyDragPointerScreen)
+            StitchModeActive
+                ? stitchDraggingClipIndex >= 0
+                    ? SettingsText("吸附到格子 / 拖出删除", "SNAP / DRAG OUT TO REMOVE")
+                    : SettingsText("拖到右侧格子", "DROP ON THE GRID")
+                : mixDesktopTrashDropScreenRect.Contains(mixAlchemyDragPointerScreen)
                 ? IsProtectedStoreMixerFile(file) ? SettingsText("受保护，不能删除", "PROTECTED FILE") :
                     SettingsText("松开后确认删除", "DROP TO CONFIRM DELETE")
                 : SettingsText("拖入槽位 / 垃圾桶", "DROP INTO SLOT / TRASH"), mixDesktopSmallStyle);

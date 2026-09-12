@@ -21,7 +21,7 @@ public sealed partial class ShowMeTheRapDemo
     private void PrepareDjMikeBeatReview(MusicFileData master)
     {
         djMikeUsedPersonalSample =
-            melodyInstrument >= CustomMelodyInstrumentStart &&
+            IsCustomMelodyInstrument(melodyInstrument) &&
             HasActiveMelodyStep();
         djMikePersonalSampleStrong = djMikeUsedPersonalSample &&
             (melodyGrooveScore + melodyEmotionScore + melodyCatchyScore) / 3 >= 72;
@@ -61,24 +61,22 @@ public sealed partial class ShowMeTheRapDemo
         if (!djMikeUsedPersonalSample)
             return new[]
             {
-                new DjBeatReviewDialogueLine(false, "歌不错。", "The track is good."),
-                new DjBeatReviewDialogueLine(false, "但是我想听的是你的声音。", "But I wanted to hear your sound."),
-                new DjBeatReviewDialogueLine(false, "不是别人的回忆。", "Not somebody else's memory.")
+                new DjBeatReviewDialogueLine(false,
+                    "歌没问题。\n但我想听的是你的声音，不是别人的采样。",
+                    "THE TRACK'S FINE.\nBUT I WANTED TO HEAR YOUR SOUND, NOT SOMEBODY ELSE'S SAMPLE.")
             };
-        if (djMikePersonalSampleStrong)
+        if (DjMikeBeatReviewHasExcellentGrade())
             return new[]
             {
-                new DjBeatReviewDialogueLine(false, "你知道最有意思的是什么吗？", "You know what's most interesting?"),
-                new DjBeatReviewDialogueLine(false, "这个地下室以前留下很多声音。", "This basement left a lot of sounds behind."),
-                new DjBeatReviewDialogueLine(false, "现在你又留下了一个。", "Now you've left one more.")
+                new DjBeatReviewDialogueLine(false,
+                    "这个地下室以前留下过很多声音。\n现在又多了一个。",
+                    "THIS BASEMENT HAS HELD A LOT OF SOUNDS.\nNOW IT HAS ONE MORE.")
             };
         return new[]
         {
-            new DjBeatReviewDialogueLine(false, "对。", "Yeah."),
-            new DjBeatReviewDialogueLine(false, "就是这个。", "That's it."),
-            new DjBeatReviewDialogueLine(false, "以前地下音乐就是这样来的。", "This is how underground music used to get made."),
-            new DjBeatReviewDialogueLine(false, "没有完美设备。", "No perfect equipment."),
-            new DjBeatReviewDialogueLine(false, "只有手边能找到的东西。", "Just whatever you could find around you.")
+            new DjBeatReviewDialogueLine(false,
+                "对，就是这个。\n以前地下音乐也是这样——有什么，就拿什么做。",
+                "YEAH, THAT'S IT.\nTHAT'S HOW UNDERGROUND MUSIC USED TO GET MADE—USE WHATEVER YOU HAVE.")
         };
     }
 
@@ -134,8 +132,7 @@ public sealed partial class ShowMeTheRapDemo
     private int DjMikeBeatReviewReward()
     {
         if (!djMikeUsedPersonalSample) return 0;
-        return djMikePersonalSampleStrong &&
-               DjMikeBeatReviewHasExcellentGrade() ? 400 : 200;
+        return DjMikeBeatReviewHasExcellentGrade() ? 400 : 200;
     }
 
     private bool DjMikeBeatReviewHasExcellentGrade()
@@ -149,10 +146,10 @@ public sealed partial class ShowMeTheRapDemo
     private string DjMikeBeatReviewEvaluation()
     {
         if (!djMikeUsedPersonalSample)
-            return SettingsText("要求未完成", "REQUIREMENT MISSED");
+            return SettingsText("任务失败", "JOB FAILED");
         return DjMikeBeatReviewReward() == 400
-            ? SettingsText("优秀", "EXCELLENT")
-            : SettingsText("完成", "COMPLETE");
+            ? SettingsText("优秀完成", "EXCELLENT")
+            : SettingsText("任务完成", "JOB COMPLETE");
     }
 
     private void CompleteDjMikeBeatReviewReward()

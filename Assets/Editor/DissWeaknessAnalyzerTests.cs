@@ -100,12 +100,89 @@ public sealed class DissWeaknessAnalyzerTests
     [TestCase("All that ice and none of it genuine")]
     [TestCase("哇，好贵的链子，塑料都能反光了")]
     [TestCase("九块九的 chain 也敢出来 flex")]
+    [TestCase("That chain on your neck ain't ice, it's cosplay, you flex like a king with a crown off eBay")]
     public void FakeChainSemanticVariantsHitWithoutAi(string line)
     {
         var profile = DissWeaknessCatalog.GetProfile(0);
         var analysis = DissWeaknessAnalyzer.AnalyzeLine(line, profile);
         Assert.IsTrue(analysis.hit, line);
         Assert.AreEqual("rusty_fake_chain", analysis.matchedWeaknessId, line);
+    }
+
+    [Test]
+    public void DissAiBudgetAllowsDebouncedLocalInference()
+    {
+        var config = DissWeaknessScoringConfig.Default;
+        Assert.GreaterOrEqual(config.aiTimeBudgetSeconds, 3f);
+        Assert.Greater(config.aiDraftDebounceSeconds, .5f);
+        Assert.Less(config.aiDraftDebounceSeconds, 2f);
+        Assert.GreaterOrEqual(config.aiDraftMaximumAttempts, 2);
+    }
+
+    [Test]
+    public void FakeChainImplicitWearAndMaterialFailureHitsWithoutKeywordsOrAi()
+    {
+        const string line = "脖子挂得挺闪，仔细一看掉色比你掉粉还快";
+        var analysis = DissWeaknessAnalyzer.Analyze(line, 0);
+        var match = FindMatch(analysis, "rusty_fake_chain");
+
+        Assert.IsTrue(analysis.WeaknessHit("rusty_fake_chain"));
+        Assert.AreEqual(0f, match.explicitTargetScore,
+            "The regression sentence must not pass through explicit targets.");
+        Assert.GreaterOrEqual(match.implicitTargetScore, .90f);
+        Assert.GreaterOrEqual(match.weaknessMeaningScore, .75f);
+        Assert.IsTrue(match.strongSemanticPatternEvidence);
+        Assert.AreEqual("wear_appearance_material_failure",
+            match.matchedImplicitTargetPatternId);
+        Assert.GreaterOrEqual(match.finalScore, .78f);
+    }
+
+    [Test]
+    public void AiMissCannotOverrideStrongFakeChainImplicitPattern()
+    {
+        const string line = "脖子挂得挺闪，仔细一看掉色比你掉粉还快";
+        var analysis = DissWeaknessAnalyzer.Analyze(line, 0);
+        var match = FindMatch(analysis, "rusty_fake_chain");
+
+        Assert.IsTrue(match.strongSemanticPatternEvidence);
+        DissWeaknessAnalyzer.ApplyAiJudgement(analysis,
+            "rusty_fake_chain", new AiWeaknessJudgement
+            {
+                targetMatched = false,
+                weaknessMatched = false,
+                opponentDirected = false,
+                contradiction = true,
+                confidence = .99f,
+                reason = "incorrect model miss"
+            });
+
+        Assert.IsTrue(analysis.WeaknessHit("rusty_fake_chain"));
+        Assert.GreaterOrEqual(match.finalScore, .78f);
+    }
+
+    [TestCase("你脖子很长")]
+    [TestCase("你今天穿得很闪")]
+    [TestCase("你掉粉掉得真快")]
+    public void FakeChainSingleImplicitCueDoesNotCreateTarget(string line)
+    {
+        var analysis = DissWeaknessAnalyzer.Analyze(line, 0);
+        var match = FindMatch(analysis, "rusty_fake_chain");
+
+        Assert.IsFalse(analysis.WeaknessHit("rusty_fake_chain"), line);
+        Assert.Less(match.implicitTargetScore, .65f, line);
+        Assert.IsFalse(match.strongSemanticPatternEvidence, line);
+    }
+
+    [TestCase("你的衣服掉色比你掉粉还快")]
+    [TestCase("你脖子旁边的衣服闪得很亮，结果马上掉色")]
+    public void FakeChainCompetingObjectSuppressesImplicitTarget(string line)
+    {
+        var analysis = DissWeaknessAnalyzer.Analyze(line, 0);
+        var match = FindMatch(analysis, "rusty_fake_chain");
+
+        Assert.IsFalse(analysis.WeaknessHit("rusty_fake_chain"), line);
+        Assert.LessOrEqual(match.implicitTargetScore, .20f, line);
+        Assert.IsFalse(match.strongSemanticPatternEvidence, line);
     }
 
     [TestCase("你的链子挺帅")]

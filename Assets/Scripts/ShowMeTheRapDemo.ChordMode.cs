@@ -4,22 +4,24 @@ using UnityEngine;
 public sealed partial class ShowMeTheRapDemo
 {
     private static readonly ChordId[] DefaultChordModeProgression =
-        { ChordId.Am, ChordId.F, ChordId.C, ChordId.G };
+        { ChordId.Am, ChordId.Dm, ChordId.F, ChordId.E };
 
     private static readonly ChordId[][] ChordModeStyleProgressions =
     {
-        new[] { ChordId.Am, ChordId.F, ChordId.C, ChordId.G },
-        new[] { ChordId.Am, ChordId.Dm, ChordId.Am, ChordId.Em },
-        new[] { ChordId.C, ChordId.G, ChordId.Am, ChordId.F },
-        new[] { ChordId.C, ChordId.G, ChordId.F, ChordId.G }
+        new[] { ChordId.Am, ChordId.Dm, ChordId.F, ChordId.E },
+        new[] { ChordId.C, ChordId.F, ChordId.G, ChordId.C },
+        new[] { ChordId.Cmaj7, ChordId.Am7, ChordId.Fmaj7, ChordId.Em7 },
+        new[] { ChordId.Em, ChordId.D, ChordId.C, ChordId.B7 }
     };
 
     private static readonly string[] ChordModePresetNames =
-        { "SAD", "DARK", "DREAMY", "HYPE" };
+        { "SAD", "HAPPY", "DREAMY", "HYPE" };
     private static readonly string[] ChordModePresetNamesChinese =
-        { "悲伤", "阴暗", "梦幻", "热血" };
+        { "悲伤", "快乐", "梦幻", "热血" };
     private static readonly string[] ChordModeStyleTraits =
-        { "SLOW / FALLING", "LOW / TENSE", "HIGH / FLOATING", "FAST / RISING" };
+        { "SLOW / FALLING", "BRIGHT / BOUNCY", "HIGH / FLOATING", "FAST / RISING" };
+    private static readonly string[] ChordModeStyleTraitsChinese =
+        { "舒缓 / 下行", "明亮 / 跳跃", "高音 / 漂浮", "快速 / 上行" };
 
     private readonly ChordMelodyGenerator chordMelodyGenerator =
         new ChordMelodyGenerator();
@@ -28,6 +30,8 @@ public sealed partial class ShowMeTheRapDemo
     private GeneratedMelody chordModeGeneratedMelody;
     private ChordModeData committedChordModeData;
     private AudioClip chordModePreviewClip;
+    private AudioClip chordModePadPreviewClip;
+    private bool chordModeStyleRenderActive;
     private bool chordModeBeatNeedsRestore;
     private bool chordModeOpen;
     private bool chordModeUnlocked;
@@ -58,8 +62,12 @@ public sealed partial class ShowMeTheRapDemo
         committedChordModeData = data?.Clone();
         if (data == null || data.progression == null ||
             data.progression.Length != 4) return;
-        chordModeProgression = (ChordId[])data.progression.Clone();
-        chordModeStyle = data.style;
+        chordModeStyle = (MelodyStyleId)Mathf.Clamp((int)data.style, 0,
+            ChordModeStyleProgressions.Length - 1);
+        ApplyFixedChordModeProgression();
+        committedChordModeData.style = chordModeStyle;
+        committedChordModeData.progression =
+            (ChordId[])chordModeProgression.Clone();
         chordModeVariationSeed = data.variationSeed;
         var stylePatterns = ChordMelodyGenerator.GetPatterns(chordModeStyle);
         for (var index = 0; index < stylePatterns.Count; index++)
@@ -120,13 +128,15 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (!IsChordModeUnlocked()) return;
         chordModeOpen = true;
+        ApplyFixedChordModeProgression();
+        chordModeGeneratedMelody = null;
         EnsureChordModeMelody();
         if (beatSource != null) beatSource.Stop();
         if (!chordModeTutorialSeen)
             chordModeTutorialStep = 0;
         status = SettingsText(
-            "和弦模式 · 选好预设与和弦后，点击试听。",
-            "CHORD MODE · CHOOSE A PRESET AND CHORDS, THEN PRESS PREVIEW.");
+            "和弦模式 · 选择情绪，可点 Pad 单独试听，或播放整段。",
+            "CHORD MODE · PICK A MOOD, AUDITION PADS, OR PLAY THE FULL PREVIEW.");
     }
 
     private void CloseChordMode()
@@ -135,6 +145,7 @@ public sealed partial class ShowMeTheRapDemo
         chordModeOpen = false;
         chordModeReplaceConfirmationOpen = false;
         chordModeTutorialStep = -1;
+        ReleaseChordModePadPreviewClip();
         RestoreCommittedBeatAfterChordPreview(false);
     }
 
@@ -172,10 +183,19 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = beatIce;
         GUI.Label(new Rect(content.x + 8f, content.y + 94f,
             content.width - 16f, 14f), SettingsText(
-                "2. 和弦进行（4 小节）",
-                "2. CHORD PROGRESSION (4 BARS)"), sectionStyle);
+                "2. 和弦 PAD（点击单独试听）",
+                "2. CHORD PADS (CLICK TO AUDITION)"), sectionStyle);
         GUI.color = Color.white;
         DrawChordModeProgressionRow(content, content.y + 113f);
+
+        GUI.color = new Color(beatLavender.r, beatLavender.g,
+            beatLavender.b, .82f);
+        GUI.Label(new Rect(content.x + 8f, content.y + 172f,
+                content.width - 16f, 14f), SettingsText(
+                $"3. 音色：{melodyInstrumentNames[melodyInstrument]} · 用下方 MELODY 旋钮切换",
+                $"3. TIMBRE: {MelodyInstrumentPanelName()} · USE THE MELODY KNOB BELOW"),
+            sectionStyle);
+        GUI.color = Color.white;
 
         var actionsY = content.y + 190f;
         var actionWidth = (content.width - 22f) * .5f;
@@ -186,11 +206,7 @@ public sealed partial class ShowMeTheRapDemo
         if (DrawChordModeButton(new Rect(content.x + 14f + actionWidth,
                 actionsY, actionWidth, 37f),
                 SettingsText("换一种", "VARIATION"), false, beatLavender))
-        {
-            chordModeVariationSeed++;
-            AdvanceChordModePattern();
-            RegenerateChordModeWithoutPreview();
-        }
+            PreviewNextChordModeVariation();
 
         var useRect = new Rect(content.x + 8f,
             content.yMax - 49f, content.width - 16f, 40f);
@@ -211,7 +227,7 @@ public sealed partial class ShowMeTheRapDemo
             var rect = new Rect(content.x + 8f + index * (width + gap), y,
                 width, 52f);
             var label = SettingsText(
-                $"{ChordModePresetNamesChinese[index]}\n{ChordModeStyleTraits[index]}",
+                $"{ChordModePresetNamesChinese[index]}\n{ChordModeStyleTraitsChinese[index]}",
                 $"{ChordModePresetNames[index]}\n{ChordModeStyleTraits[index]}");
             if (!DrawChordModeButton(rect, label,
                     chordModeStyle == (MelodyStyleId)index,
@@ -224,8 +240,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         index = Mathf.Clamp(index, 0, ChordModeStyleProgressions.Length - 1);
         chordModeStyle = (MelodyStyleId)index;
-        chordModeProgression = (ChordId[])
-            ChordModeStyleProgressions[index].Clone();
+        ApplyFixedChordModeProgression();
         chordModePatternIndex = PositiveChordModeModulo(
             chordModeVariationSeed,
             ChordMelodyGenerator.GetPatterns(chordModeStyle).Count);
@@ -241,13 +256,9 @@ public sealed partial class ShowMeTheRapDemo
             var rect = new Rect(content.x + 8f + bar * (width + gap), y,
                 width, 40f);
             if (DrawChordModeButton(rect,
-                    $"{chordModeProgression[bar]}  >", false, beatIce))
-            {
-                chordModeProgression[bar] = (ChordId)(
-                    ((int)chordModeProgression[bar] + 1) %
-                    Enum.GetValues(typeof(ChordId)).Length);
-                RegenerateChordModeWithoutPreview();
-            }
+                    ChordModePadLabel(chordModeProgression[bar]), false,
+                    beatIce))
+                PreviewChordModePad(bar);
 
             var barStyle = new GUIStyle(beatHardwareSmallLabelStyle)
             {
@@ -264,6 +275,156 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
+    private void ApplyFixedChordModeProgression()
+    {
+        var index = Mathf.Clamp((int)chordModeStyle, 0,
+            ChordModeStyleProgressions.Length - 1);
+        chordModeProgression = (ChordId[])
+            ChordModeStyleProgressions[index].Clone();
+    }
+
+    private string ChordModePadLabel(ChordId chord)
+    {
+        var chinese = chord == ChordId.Am ? "A 小调" :
+            chord == ChordId.Dm ? "D 小调" :
+            chord == ChordId.Em ? "E 小调" :
+            chord == ChordId.Cmaj7 ? "C 大七" :
+            chord == ChordId.Fmaj7 ? "F 大七" :
+            chord == ChordId.Am7 ? "A 小七" :
+            chord == ChordId.Em7 ? "E 小七" :
+            chord == ChordId.B7 ? "B 属七" :
+            $"{chord} 大调";
+        return SettingsText($"{chord}\n{chinese}", chord.ToString());
+    }
+
+    private void PreviewChordModePad(int bar)
+    {
+        if (bar < 0 || bar >= chordModeProgression.Length ||
+            padSource == null) return;
+        if (beatSource != null) beatSource.Stop();
+        ReleaseChordModePadPreviewClip();
+        chordModePadPreviewClip = CreateChordModePadPreviewClip(
+            chordModeProgression[bar], chordModeStyle);
+        if (chordModePadPreviewClip == null) return;
+        padSource.Stop();
+        padSource.PlayOneShot(chordModePadPreviewClip, .92f);
+        status = SettingsText(
+            $"正在试听第 {bar + 1} 小节 · {chordModeProgression[bar]}",
+            $"AUDITIONING BAR {bar + 1} · {chordModeProgression[bar]}");
+    }
+
+    private AudioClip CreateChordModePadPreviewClip(ChordId chord,
+        MelodyStyleId styleId)
+    {
+        const int rate = 44100;
+        var duration = styleId == MelodyStyleId.Sad ? 1.45f :
+            styleId == MelodyStyleId.Happy ? .72f :
+            styleId == MelodyStyleId.Dreamy ? 1.85f : .58f;
+        var length = Mathf.CeilToInt(duration * rate);
+        var data = new float[length];
+        var intervals = ChordModePadIntervals(chord);
+        var rootMidi = ChordModePadRootMidi(chord);
+        for (var sample = 0; sample < length; sample++)
+        {
+            var time = sample / (float)rate;
+            var normalized = time / duration;
+            var envelope = ChordModePadEnvelope(styleId, time, normalized);
+            var mixed = 0f;
+            var voices = styleId == MelodyStyleId.Dreamy
+                ? Mathf.Min(4, intervals.Length)
+                : Mathf.Min(3, intervals.Length);
+            for (var voice = 0; voice < voices; voice++)
+            {
+                var semitones = intervals[voice] +
+                    ChordModePadVoicingOffset(styleId, voice);
+                var frequency = 440f * Mathf.Pow(2f,
+                    (rootMidi + semitones - 69f) / 12f);
+                mixed += ChordModePadOscillator(styleId, frequency, time,
+                    voice);
+            }
+            mixed /= Mathf.Sqrt(Mathf.Max(1, voices));
+            var gain = styleId == MelodyStyleId.Sad ? .40f :
+                styleId == MelodyStyleId.Happy ? .46f :
+                styleId == MelodyStyleId.Dreamy ? .34f : .58f;
+            data[sample] = (float)Math.Tanh(mixed * envelope * gain);
+        }
+        var clip = AudioClip.Create($"{styleId} Chord Pad {chord}",
+            length, 1, rate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
+    private static int[] ChordModePadIntervals(ChordId chord)
+    {
+        if (chord == ChordId.Cmaj7 || chord == ChordId.Fmaj7)
+            return new[] { 0, 4, 7, 11 };
+        if (chord == ChordId.Am7 || chord == ChordId.Em7)
+            return new[] { 0, 3, 7, 10 };
+        if (chord == ChordId.B7)
+            return new[] { 0, 4, 7, 10 };
+        if (chord == ChordId.Am || chord == ChordId.Dm ||
+            chord == ChordId.Em)
+            return new[] { 0, 3, 7 };
+        return new[] { 0, 4, 7 };
+    }
+
+    private static int ChordModePadRootMidi(ChordId chord)
+    {
+        if (chord == ChordId.C || chord == ChordId.Cmaj7) return 60;
+        if (chord == ChordId.D || chord == ChordId.Dm) return 62;
+        if (chord == ChordId.E || chord == ChordId.Em ||
+            chord == ChordId.Em7) return 64;
+        if (chord == ChordId.F || chord == ChordId.Fmaj7) return 65;
+        if (chord == ChordId.G) return 67;
+        if (chord == ChordId.B7) return 59;
+        return 57; // A / Am / Am7
+    }
+
+    private static int ChordModePadVoicingOffset(MelodyStyleId styleId,
+        int voice)
+    {
+        if (styleId == MelodyStyleId.Sad) return voice == 0 ? -12 : 0;
+        if (styleId == MelodyStyleId.Happy) return voice == 2 ? 12 : 0;
+        if (styleId == MelodyStyleId.Dreamy) return voice == 0 ? -12 : 12;
+        return voice == 0 ? -12 : voice == 2 ? 12 : 0;
+    }
+
+    private static float ChordModePadEnvelope(MelodyStyleId styleId,
+        float time, float normalized)
+    {
+        var release = Mathf.SmoothStep(1f, 0f,
+            Mathf.InverseLerp(.68f, 1f, normalized));
+        if (styleId == MelodyStyleId.Sad)
+            return Mathf.Clamp01(time * 13f) * Mathf.Exp(-time * .62f) * release;
+        if (styleId == MelodyStyleId.Happy)
+            return Mathf.Clamp01(time * 90f) * Mathf.Exp(-time * 3.8f) * release;
+        if (styleId == MelodyStyleId.Dreamy)
+            return Mathf.Clamp01(time * 22f) * Mathf.Exp(-time * .42f) * release;
+        return Mathf.Clamp01(time * 150f) * Mathf.Exp(-time * 5.5f) * release;
+    }
+
+    private static float ChordModePadOscillator(MelodyStyleId styleId,
+        float frequency, float time, int voice)
+    {
+        var phase = 2f * Mathf.PI * frequency * time;
+        if (styleId == MelodyStyleId.Sad)
+            return Mathf.Sin(phase) * .82f +
+                   Mathf.Sin(phase * .5f) * .18f;
+        if (styleId == MelodyStyleId.Happy)
+            return Mathf.Sin(phase) * .62f +
+                   Mathf.Sin(phase * 2.01f) * .27f +
+                   Mathf.Sin(phase * 3.99f) * .11f;
+        if (styleId == MelodyStyleId.Dreamy)
+            return Mathf.Sin(phase) * .48f +
+                   Mathf.Sin(phase * 2.003f) * .31f +
+                   Mathf.Sin(phase * 3.997f) * .15f +
+                   Mathf.Sin(phase * .501f + voice) * .10f;
+        var aggressive = Mathf.Sin(phase) +
+                         Mathf.Sin(phase * 2f) * .48f +
+                         Mathf.Sin(phase * 3f) * .22f;
+        return (float)Math.Tanh(aggressive * 2.4f);
+    }
+
     private void DrawChordModeTutorial(Rect content)
     {
         var card = new Rect(content.x + 28f, content.y + 48f,
@@ -276,16 +437,16 @@ public sealed partial class ShowMeTheRapDemo
         var heading = chordModeTutorialStep == 0
             ? SettingsText("1  选择风格", "1  PICK A STYLE")
             : chordModeTutorialStep == 1
-                ? SettingsText("2  选择和弦", "2  PICK YOUR CHORDS")
-                : SettingsText("3  生成旋律", "3  GENERATE");
+                ? SettingsText("2  试听和弦", "2  AUDITION THE CHORDS")
+                : SettingsText("3  选择音色", "3  PICK A TIMBRE");
         var body = chordModeTutorialStep == 0
             ? SettingsText("风格决定旋律如何运动，选好后点击试听。",
                 "Style controls how the melody moves. Then press PREVIEW.")
             : chordModeTutorialStep == 1
-                ? SettingsText("不懂乐理也没关系，选听起来顺耳的就好。",
-                    "No music theory needed. Choose what sounds good.")
-                : SettingsText("试听不同变化，满意后把它用作 Melody。",
-                    "Preview variations, then use one as your melody.");
+                ? SettingsText("点击四个和弦 Pad，逐个听它们的声音。",
+                    "Click each chord pad to hear it on its own.")
+                : SettingsText("用下方 Melody 旋钮换音色，再试听整段旋律。",
+                    "Use the Melody knob below, then preview the full phrase.");
         var headingStyle = new GUIStyle(beatButtonLabelStyle)
         {
             alignment = TextAnchor.MiddleCenter,
@@ -443,11 +604,20 @@ public sealed partial class ShowMeTheRapDemo
             "MELODY DRAFT UPDATED · PRESS PREVIEW TO LISTEN");
     }
 
+    private void PreviewNextChordModeVariation()
+    {
+        chordModeVariationSeed++;
+        AdvanceChordModePattern();
+        RegenerateChordModeWithoutPreview();
+        PreviewChordModeMelody();
+    }
+
     private void StopChordModePlaybackForSelection(bool beatNeedsRebuild)
     {
         if (beatSource != null) beatSource.Stop();
         if (chordModePreviewClip != null || beatNeedsRebuild)
             chordModeBeatNeedsRestore = true;
+        ReleaseChordModePadPreviewClip();
         ReleaseChordModePreviewClip();
     }
 
@@ -470,8 +640,18 @@ public sealed partial class ShowMeTheRapDemo
                 lanes[pitch, step] = melodyLaneLengths[pitch, step];
         }
 
+        ReleaseChordModePadPreviewClip();
         ApplyGeneratedChordMelodyToGrid();
-        var preview = LoadBeatClip(beatIndex, true);
+        AudioClip preview;
+        chordModeStyleRenderActive = true;
+        try
+        {
+            preview = LoadBeatClip(beatIndex, true);
+        }
+        finally
+        {
+            chordModeStyleRenderActive = false;
+        }
 
         for (var step = 0; step < 16; step++)
         {
@@ -511,6 +691,7 @@ public sealed partial class ShowMeTheRapDemo
     private void CommitChordModeMelody()
     {
         EnsureChordModeMelody();
+        ReleaseChordModePadPreviewClip();
         ReleaseChordModePreviewClip();
         ApplyGeneratedChordMelodyToGrid();
         committedChordModeData = new ChordModeData
@@ -584,6 +765,54 @@ public sealed partial class ShowMeTheRapDemo
         }
         Destroy(chordModePreviewClip);
         chordModePreviewClip = null;
+    }
+
+    private void ReleaseChordModePadPreviewClip()
+    {
+        if (chordModePadPreviewClip == null) return;
+        if (padSource != null) padSource.Stop();
+        Destroy(chordModePadPreviewClip);
+        chordModePadPreviewClip = null;
+    }
+
+    private float ApplyChordModeStyleTimbre(float sample, float note,
+        float noteTime, float ageSteps)
+    {
+        MelodyStyleId renderStyle;
+        if (chordModeStyleRenderActive)
+            renderStyle = chordModeStyle;
+        else if (committedChordModeData != null &&
+                 committedChordModeData.usedChordMode)
+            renderStyle = committedChordModeData.style;
+        else
+            return sample;
+
+        var phase = 2f * Mathf.PI * note * noteTime;
+        float shaped;
+        if (renderStyle == MelodyStyleId.Sad)
+        {
+            var softSub = Mathf.Sin(phase * .5f) *
+                          Mathf.Exp(-ageSteps * .13f) * .006f;
+            shaped = sample * .78f + softSub;
+        }
+        else if (renderStyle == MelodyStyleId.Happy)
+        {
+            var brightPick = Mathf.Sin(phase * 2.01f) *
+                             Mathf.Exp(-ageSteps * 1.45f) * .018f;
+            shaped = sample * .92f + brightPick;
+        }
+        else if (renderStyle == MelodyStyleId.Dreamy)
+        {
+            var shimmer = (Mathf.Sin(phase * 2.003f) +
+                           Mathf.Sin(phase * .501f + .8f)) *
+                          Mathf.Exp(-ageSteps * .10f) * .009f;
+            shaped = sample * .70f + shimmer;
+        }
+        else
+        {
+            shaped = (float)Math.Tanh(sample * 8.2f) * .18f;
+        }
+        return Mathf.Clamp(shaped, -.96f, .96f);
     }
 
     private static int PositiveChordModeModulo(int value, int length)
