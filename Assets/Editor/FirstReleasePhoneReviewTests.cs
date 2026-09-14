@@ -117,6 +117,54 @@ public sealed class FirstReleasePhoneReviewTests
     }
 
     [Test]
+    public void DirectionMissChecklistExplainsTheFailedGateAndTargetStyle()
+    {
+        Set("uiLanguageIndex", 0);
+        Set("firstReleaseVerdictTier",
+            ChapterOnePresentationPolicy.FirstReleaseDirectionMissed);
+        Set("firstReleaseDirectionScore", 47);
+        Set("firstReleaseSubmittedBpm", 92f);
+        Set("firstReleaseJazzStyleScore", 90f);
+        Set("firstReleaseBoomBapStyleScore", 78f);
+        Set("firstReleaseOldSchoolStyleScore", 77f);
+
+        var lines = (string[])Call("FirstReleasePhoneRequirementLines");
+
+        Assert.AreEqual(5, lines.Length);
+        StringAssert.StartsWith("✓", lines[0]);
+        StringAssert.StartsWith("×", lines[1]);
+        StringAssert.Contains("47/100", lines[1]);
+        StringAssert.Contains("通过需 60", lines[1]);
+        StringAssert.Contains("最终综合得分", lines[1]);
+        StringAssert.StartsWith("✓", lines[2]);
+        StringAssert.Contains("JAZZ PIANO", lines[2]);
+        StringAssert.StartsWith("✓", lines[3]);
+        StringAssert.Contains("BOOM BAP", lines[3]);
+        StringAssert.StartsWith("✓", lines[4]);
+        StringAssert.Contains("92 BPM", lines[4]);
+    }
+
+    [Test]
+    public void CompletedDirectionChecklistMarksTheGateAsPassed()
+    {
+        Set("uiLanguageIndex", 1);
+        Set("firstReleaseDirectionScore", 72);
+        Set("firstReleaseSubmittedBpm", 104f);
+        Set("firstReleaseJazzStyleScore", 35f);
+        Set("firstReleaseBoomBapStyleScore", 72f);
+        Set("firstReleaseOldSchoolStyleScore", 74f);
+
+        var lines = (string[])Call("FirstReleasePhoneRequirementLines");
+
+        StringAssert.StartsWith("✓", lines[1]);
+        StringAssert.Contains("72/100", lines[1]);
+        StringAssert.StartsWith("×", lines[2]);
+        StringAssert.StartsWith("✓", lines[3]);
+        StringAssert.StartsWith("×", lines[4]);
+        StringAssert.Contains("NEED 85–100", lines[4]);
+    }
+
+    [Test]
     public void ReviewResponseDoesNotRepeatRewardOrMachineInstructions()
     {
         Set("firstReleasePhoneReviewChoice", 0);

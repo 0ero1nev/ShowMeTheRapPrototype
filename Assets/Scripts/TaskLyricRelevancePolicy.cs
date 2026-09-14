@@ -7,6 +7,8 @@ using System;
 /// </summary>
 public static class TaskLyricRelevancePolicy
 {
+    public const int CurrentCompletedDraftScoreVersion = 2;
+
     // A task theme is a collection of ideas, not a password. The first group
     // carries the central proposition while CueGroups describe the images,
     // actions and conflicts that develop it across the complete lyric.
@@ -83,7 +85,7 @@ public static class TaskLyricRelevancePolicy
             new[] { "照片", "picture", "photo" },
             new[] { "门边", "房间", "door", "room" },
             new[] { "回来", "再遇见", "再见到", "return", "come back",
-                "run into you", "see you again", "meet again" },
+                "coming back", "run into you", "see you again", "meet again" },
             new[] { "尘埃", "dust" }
         },
         new[]
@@ -163,21 +165,6 @@ public static class TaskLyricRelevancePolicy
         "show how the twenty-yuan budget becomes a flex"
     };
 
-    // Heartbreak's guided writer supplies strongly themed sentence starters.
-    // Verify that the player's own endings/full line also add heartbreak
-    // evidence instead of lending the starter's score to unrelated filler.
-    private static readonly string[] HeartbreakPlayerSignals =
-    {
-        "失恋", "分手", "爱情", "爱过", "想你", "想念", "难过", "伤心",
-        "心碎", "眼泪", "哭", "孤独", "寂寞", "沉默", "删掉", "删除",
-        "消息", "号码", "床", "杯子", "卫衣", "椅子", "走散", "不再联系",
-        "忘记", "忘不掉", "等你", "等不到", "不等", "放开", "倒带",
-        "街角", "breakup", "broke up", "love", "loved", "miss you",
-        "missing you", "heartbreak", "heartbroken", "hurt", "tears", "cry",
-        "lonely", "silence", "message", "number", "bed", "mug", "hoodie",
-        "chair", "forgot", "forget", "waiting", "move on"
-    };
-
     public static int Score(int taskIndex, string performedLyrics)
     {
         if (taskIndex < 0 || taskIndex >= CoreThemePhrases.Length ||
@@ -221,24 +208,24 @@ public static class TaskLyricRelevancePolicy
         var relevance = Score(taskIndex, completedLyrics);
         var attemptedInputs = CountAttemptedInputs(playerInputs);
         return attemptedInputs > 0
-            ? ApplyPlayerInputPenalty(taskIndex, relevance, playerInputs,
-                attemptedInputs)
+            ? ApplyPlayerInputPenalty(relevance, playerInputs, attemptedInputs)
             : ApplyDraftInputPenalty(relevance, completedLyrics);
     }
 
-    public static bool IsOnThemePlayerInput(int taskIndex, string value)
+    /// <summary>
+    /// Version 1 applied an extra per-blank topic gate only to HEARTBREAK.
+    /// Re-score those legacy cached drafts once with the same completed-draft
+    /// policy used by every other task.
+    /// </summary>
+    public static int ReconcileSavedCompletedDraftScore(int taskIndex,
+        string completedLyrics, int savedScore, int savedVersion)
     {
-        if (taskIndex < 0 || taskIndex >= CoreThemePhrases.Length ||
-            string.IsNullOrWhiteSpace(value))
-            return false;
-
-        var normalized = Normalize(value);
-        if (MatchesAny(normalized, CoreThemePhrases[taskIndex])) return true;
-        var groups = CueGroups[taskIndex];
-        for (var index = 0; index < groups.Length; index++)
-            if (MatchesAny(normalized, groups[index])) return true;
-        return taskIndex == 3 && MatchesAny(normalized,
-            HeartbreakPlayerSignals);
+        if (taskIndex != 3 || savedScore < 0 ||
+            savedVersion >= CurrentCompletedDraftScoreVersion ||
+            !TaskReleaseReadinessPolicy.HasCompleteLyricDraft(completedLyrics))
+            return savedScore;
+        var rescored = ScoreCompletedDraft(taskIndex, completedLyrics);
+        return rescored >= 0 ? rescored : savedScore;
     }
 
     public static bool IsLowEffortPlayerInput(string value)
@@ -422,29 +409,18 @@ public static class TaskLyricRelevancePolicy
         return count;
     }
 
-    private static int ApplyPlayerInputPenalty(int taskIndex, int relevance,
+    private static int ApplyPlayerInputPenalty(int relevance,
         string[] playerInputs, int attemptedInputs)
     {
         var invalidInputs = 0;
-        var relevantInputs = 0;
         for (var index = 0; index < playerInputs.Length; index++)
         {
             if (string.IsNullOrWhiteSpace(playerInputs[index])) continue;
             if (IsLowEffortPlayerInput(playerInputs[index]))
                 invalidInputs++;
-            else if (IsOnThemePlayerInput(taskIndex, playerInputs[index]))
-                relevantInputs++;
         }
-        var adjusted = ApplyLowEffortCap(relevance, invalidInputs,
+        return ApplyLowEffortCap(relevance, invalidInputs,
             attemptedInputs);
-        if (taskIndex != 3) return adjusted;
-
-        var readableInputs = attemptedInputs - invalidInputs;
-        if (readableInputs <= 0) return adjusted;
-        if (relevantInputs <= 0) return Math.Min(adjusted, 39);
-        if (readableInputs >= 3 && relevantInputs == 1)
-            return Math.Min(adjusted, 57);
-        return adjusted;
     }
 
     private static int ApplyDraftInputPenalty(int relevance, string lyrics)

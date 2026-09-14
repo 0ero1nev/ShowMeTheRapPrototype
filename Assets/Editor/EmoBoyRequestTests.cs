@@ -287,6 +287,48 @@ public sealed class EmoBoyRequestTests
     }
 
     [Test]
+    public void AcceptedUndeliveredTaskPinsReturningClientAtTopOfContacts()
+    {
+        var state = Ready();
+        Assert.IsTrue(state.Accept());
+        state.unread = false;
+        Set("emoBoyRequest", state);
+        var contacts = new List<int> { 10, 12, 9, 0, 1, 4, 8, 6, 5 };
+
+        Call("PrioritizeActivePhoneTaskContact", contacts);
+
+        Assert.AreEqual(4, contacts[0]);
+        CollectionAssert.AreEquivalent(
+            new[] { 10, 12, 9, 0, 1, 4, 8, 6, 5 }, contacts);
+        Assert.IsTrue(state.accepted);
+        Assert.IsFalse(state.beatCompleted);
+        Assert.IsTrue(string.IsNullOrEmpty(state.beatFileId));
+    }
+
+    [Test]
+    public void UnlockedReturningClientBypassesOpeningContractContactGate()
+    {
+        Set("emoBoyRequest", new EmoBoyRequestState { unlocked = true });
+        Get<bool[]>("completedTasks")[0] = false;
+
+        Assert.IsTrue((bool)Call("IsPhoneContactUnlocked", 4));
+    }
+
+    [Test]
+    public void DeliveredTaskDoesNotPinReturningClientAboveUnreadContacts()
+    {
+        var state = Ready();
+        Assert.IsTrue(state.Accept());
+        Assert.IsTrue(state.CompleteBeat("submitted_emo_beat"));
+        Set("emoBoyRequest", state);
+        var contacts = new List<int> { 10, 12, 4, 0 };
+
+        Call("PrioritizeActivePhoneTaskContact", contacts);
+
+        CollectionAssert.AreEqual(new[] { 10, 12, 4, 0 }, contacts);
+    }
+
+    [Test]
     public void ChapterTwoMapDebugOpensAFreshReturningClientConversation()
     {
         var previous = Ready();
@@ -585,10 +627,8 @@ public sealed class EmoBoyRequestTests
             Assert.AreEqual("test_file.wav", state.submittedFileName);
             Assert.AreEqual(4, Call("PendingPhoneMessageContact"));
             var nova = Get<NovaRadioStoryState>("novaRadioStory");
-            Assert.IsTrue(nova.unlocked && nova.unread,
-                "Accepted chapter-two delivery should queue NOVA after the client reply");
-            state.unread = false;
-            Assert.AreEqual(9, Call("PendingPhoneMessageContact"));
+            Assert.IsFalse(nova.unlocked || nova.unread,
+                "Accepted chapter-two delivery must end in the returning-client thread");
             AddUploadFile("second", MusicFileType.Beat);
             Assert.IsFalse((bool)Call("SubmitEmoRapFile", "second"));
             Assert.AreEqual("test_file", state.beatFileId);
@@ -627,6 +667,57 @@ public sealed class EmoBoyRequestTests
             Assert.IsTrue(state.unread);
             Assert.IsFalse(Get<bool>("emoRapUploadOpen"));
         }
+    }
+
+    [TestCase("808", true)]
+    [TestCase("sound-effect", false)]
+    public void UploadRehydrates808EvidenceFromPreviouslyRenderedSfxFiles(
+        string effectTag, bool accepted)
+    {
+        var state = Ready();
+        state.Accept();
+        Set("emoBoyRequest", state);
+        var song = AddUploadFile("old_sfx_render", MusicFileType.FullMix);
+        song.emoRapTraits = new EmoRapBeatTraits
+            { guitar = 80f, emotion = 80f };
+        song.sfxPlacements.Add(new SfxPlacementData
+            { sfxFileId = "placed_effect", timeNormalized = .5f, gain = .72f });
+        Get<List<MusicFileData>>("firstChapterMusicLibrary").Add(
+            new MusicFileData
+            {
+                id = "placed_effect",
+                type = MusicFileType.SFX,
+                tags = new List<string> { effectTag }
+            });
+
+        Assert.IsTrue((bool)Call("SubmitEmoRapFile", song.id));
+        Assert.AreEqual(accepted, state.beatCompleted);
+        Assert.AreEqual(accepted, EmoRapBeatPolicy.Evaluate(song).bass);
+    }
+
+    [Test]
+    public void UploadRecognizesLegacyRare808StoreIdWithoutNewTag()
+    {
+        var state = Ready();
+        state.Accept();
+        Set("emoBoyRequest", state);
+        var song = AddUploadFile("legacy_808_render", MusicFileType.FullMix);
+        song.emoRapTraits = new EmoRapBeatTraits
+            { guitar = 80f, emotion = 80f };
+        const string legacyRare808Id = "store_mixer_beat_52";
+        song.sfxPlacements.Add(new SfxPlacementData
+            { sfxFileId = legacyRare808Id, timeNormalized = .5f, gain = .72f });
+        Get<List<MusicFileData>>("firstChapterMusicLibrary").Add(
+            new MusicFileData
+            {
+                id = legacyRare808Id,
+                type = MusicFileType.SFX,
+                tags = new List<string> { "sfx", "one-shot", "sound-effect" }
+            });
+
+        Assert.IsTrue((bool)Call("SubmitEmoRapFile", song.id));
+        Assert.IsTrue(state.beatCompleted);
+        Assert.IsTrue(EmoRapBeatPolicy.Evaluate(song).bass);
     }
 
     [Test]

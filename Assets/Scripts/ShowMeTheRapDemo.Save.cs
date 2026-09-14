@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 47;
+    private const int CareerSaveVersion = 53;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
@@ -51,6 +51,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool internetStudioIntroSeen;
         public bool internetChallengeContactUnlocked;
         public bool internetChallengeContactUnread;
+        public bool viralLiveGuideSeen;
         public bool recordStoreUnlocked;
         public bool recordStoreOwnerIntroduced;
         public bool recordStoreOwnerEventPending;
@@ -149,6 +150,11 @@ public sealed partial class ShowMeTheRapDemo
         public bool firstReleaseKitEventPending;
         public int firstReleaseVerdictTier = -1;
         public int firstReleaseTaskReward = -1;
+        public int firstReleaseDirectionScore = -1;
+        public float firstReleaseSubmittedBpm = -1f;
+        public float firstReleaseJazzStyleScore = -1f;
+        public float firstReleaseBoomBapStyleScore = -1f;
+        public float firstReleaseOldSchoolStyleScore = -1f;
         public bool firstReleasePhoneReviewAvailable;
         public bool firstReleasePhoneReviewUnread;
         public int firstReleasePhoneReviewChoice = -1;
@@ -158,6 +164,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool dreamReviewAvailable;
         public bool dreamReviewUnread;
         public bool dreamTrapRequirementMet;
+        public float dreamTrapStyleScore = -1f;
         public int dreamReviewRevealCount;
         public bool dreamRewardClaimed;
         public int dreamRewardPaid;
@@ -197,6 +204,16 @@ public sealed partial class ShowMeTheRapDemo
         public int heartbreakReviewResponseRevealCount;
         public bool heartbreakReviewRewardClaimed;
         public int heartbreakReviewRewardPaid;
+        public int heartbreakSubmittedScore = -1;
+        public float heartbreakSubmittedRelevance = -1f;
+        public float heartbreakSubmittedDarkness = -1f;
+        public float heartbreakSubmittedEnergy = -1f;
+        public float heartbreakSubmittedChaos = -1f;
+        public float heartbreakSubmittedWeirdness = -1f;
+        public bool heartbreakSubmittedHasMoodEvidence;
+        public bool heartbreakSubmittedVoiceFxApplied;
+        public float heartbreakSubmittedVoiceTexture = -1f;
+        public float heartbreakSubmittedVoiceClarity = -1f;
 
         public bool anonymousContactUnlocked;
         public bool anonymousContactUnread;
@@ -726,6 +743,7 @@ public sealed partial class ShowMeTheRapDemo
             internetStudioIntroSeen = internetStudioIntroSeen,
             internetChallengeContactUnlocked = internetChallengeContactUnlocked,
             internetChallengeContactUnread = internetChallengeContactUnread,
+            viralLiveGuideSeen = viralLiveGuideSeen,
             recordStoreUnlocked = recordStoreUnlocked,
             recordStoreOwnerIntroduced = recordStoreOwnerIntroduced,
             recordStoreOwnerEventPending = recordStoreOwnerEventPending ||
@@ -830,6 +848,11 @@ public sealed partial class ShowMeTheRapDemo
             firstReleaseKitEventPending = firstReleaseKitEventActive,
             firstReleaseVerdictTier = firstReleaseVerdictTier,
             firstReleaseTaskReward = firstReleaseTaskReward,
+            firstReleaseDirectionScore = firstReleaseDirectionScore,
+            firstReleaseSubmittedBpm = firstReleaseSubmittedBpm,
+            firstReleaseJazzStyleScore = firstReleaseJazzStyleScore,
+            firstReleaseBoomBapStyleScore = firstReleaseBoomBapStyleScore,
+            firstReleaseOldSchoolStyleScore = firstReleaseOldSchoolStyleScore,
             firstReleasePhoneReviewAvailable =
                 firstReleasePhoneReviewAvailable,
             firstReleasePhoneReviewUnread = firstReleasePhoneReviewUnread,
@@ -842,6 +865,7 @@ public sealed partial class ShowMeTheRapDemo
             dreamReviewAvailable = dreamReviewAvailable,
             dreamReviewUnread = dreamReviewUnread,
             dreamTrapRequirementMet = dreamTrapRequirementMet,
+            dreamTrapStyleScore = dreamTrapStyleScore,
             dreamReviewRevealCount = dreamReviewRevealCount,
             dreamRewardClaimed = dreamRewardClaimed,
             dreamRewardPaid = dreamRewardPaid,
@@ -885,6 +909,20 @@ public sealed partial class ShowMeTheRapDemo
             heartbreakReviewRewardClaimed =
                 heartbreakReviewRewardClaimed,
             heartbreakReviewRewardPaid = heartbreakReviewRewardPaid,
+            heartbreakSubmittedScore = heartbreakSubmittedScore,
+            heartbreakSubmittedRelevance = heartbreakSubmittedRelevance,
+            heartbreakSubmittedDarkness = heartbreakSubmittedDarkness,
+            heartbreakSubmittedEnergy = heartbreakSubmittedEnergy,
+            heartbreakSubmittedChaos = heartbreakSubmittedChaos,
+            heartbreakSubmittedWeirdness = heartbreakSubmittedWeirdness,
+            heartbreakSubmittedHasMoodEvidence =
+                heartbreakSubmittedHasMoodEvidence,
+            heartbreakSubmittedVoiceFxApplied =
+                heartbreakSubmittedVoiceFxApplied,
+            heartbreakSubmittedVoiceTexture =
+                heartbreakSubmittedVoiceTexture,
+            heartbreakSubmittedVoiceClarity =
+                heartbreakSubmittedVoiceClarity,
             anonymousContactUnlocked = anonymousContactUnlocked,
             anonymousContactUnread = anonymousContactUnread,
             anonymousDialogueStep = anonymousDialogueStep,
@@ -1042,14 +1080,19 @@ public sealed partial class ShowMeTheRapDemo
         internetDistrictStoryUnlocked = data.internetDistrictStoryUnlocked;
         internetStudioIntroSeen = data.internetStudioIntroSeen;
         internetStudioIntroActive = false;
+        var savedViralChallengeCompleted =
+            data.viralChallengeRecord != null &&
+            !string.IsNullOrEmpty(data.viralChallengeRecord.challengeType);
         internetChallengeContactUnlocked =
             data.internetChallengeContactUnlocked ||
-            internetDistrictStoryUnlocked || data.viralChallengeRecord != null &&
-            !string.IsNullOrEmpty(data.viralChallengeRecord.challengeType);
+            internetDistrictStoryUnlocked || savedViralChallengeCompleted;
         internetChallengeContactUnread =
-            data.internetChallengeContactUnread ||
-            internetDistrictStoryUnlocked &&
-            !data.internetChallengeContactUnlocked;
+            !savedViralChallengeCompleted &&
+            (data.internetChallengeContactUnread ||
+             internetDistrictStoryUnlocked &&
+             !data.internetChallengeContactUnlocked);
+        viralLiveGuideSeen = data.viralLiveGuideSeen ||
+                             savedViralChallengeCompleted;
         if (ChapterOneStoryPolicy.FirstDemoEndsAfterChapterOne)
         {
             // First-demo saves stop at FEYA.  Sanitize chapter-two navigation
@@ -1288,8 +1331,14 @@ public sealed partial class ShowMeTheRapDemo
         hyperVocalWidth = voiceFx.width;
         CopySaveArray(data.melodyInstrumentUnlocked,
             melodyInstrumentUnlocked, true);
+        // These timbres belong to the upgraded chapter-two studio. Repair old
+        // chapter-one saves that inherited the former unlocked-by-default
+        // values, and grant them to chapter-two saves made before this gate.
+        SetChapterTwoStudioMelodyInstrumentsUnlocked(
+            internetDistrictStoryUnlocked);
         CopySaveArray(data.soundUnlocked, soundUnlocked, true);
         CopySaveArray(data.storePurchased, storePurchased);
+        RepairVoiceChangerOwnershipFromDurableEvidence();
         EnsureStyleArchiveStateSize();
         CopySaveArray(data.styleArchiveUnlocked, styleArchiveUnlocked);
         // Careers created before the archive already encountered some styles.
@@ -1330,6 +1379,16 @@ public sealed partial class ShowMeTheRapDemo
             : firstReleaseVerdictTier >= 0
                 ? ChapterOnePresentationPolicy.FirstReleaseReward(
                     firstReleaseVerdictTier) : -1;
+        firstReleaseDirectionScore = data.version >= 49
+            ? Mathf.Clamp(data.firstReleaseDirectionScore, -1, 100) : -1;
+        firstReleaseSubmittedBpm = data.version >= 49
+            ? Mathf.Max(-1f, data.firstReleaseSubmittedBpm) : -1f;
+        firstReleaseJazzStyleScore = data.version >= 50
+            ? Mathf.Clamp(data.firstReleaseJazzStyleScore, -1f, 100f) : -1f;
+        firstReleaseBoomBapStyleScore = data.version >= 50
+            ? Mathf.Clamp(data.firstReleaseBoomBapStyleScore, -1f, 100f) : -1f;
+        firstReleaseOldSchoolStyleScore = data.version >= 50
+            ? Mathf.Clamp(data.firstReleaseOldSchoolStyleScore, -1f, 100f) : -1f;
         firstReleasePhoneReviewAvailable = data.version >= 23
             ? data.firstReleasePhoneReviewAvailable
             : migrateLegacyFirstReleaseEvent;
@@ -1369,6 +1428,8 @@ public sealed partial class ShowMeTheRapDemo
         dreamReviewAvailable = data.dreamReviewAvailable;
         dreamReviewUnread = data.dreamReviewUnread;
         dreamTrapRequirementMet = data.dreamTrapRequirementMet;
+        dreamTrapStyleScore = data.version >= 51
+            ? Mathf.Clamp(data.dreamTrapStyleScore, -1f, 100f) : -1f;
         dreamReviewRevealCount = dreamReviewAvailable
             ? Mathf.Clamp(data.dreamReviewRevealCount, 0,
                 DreamReviewLines().Count)
@@ -1428,32 +1489,40 @@ public sealed partial class ShowMeTheRapDemo
             internetStudioActive = false;
         ending.reunion = Mathf.Max(0, data.endingReunion);
         ending.future = Mathf.Max(0, data.endingFuture);
-        // Street Story was shortened from three reply rounds to two in v45.
-        var legacyDjMikeDialogue = data.version < 45;
         var savedDjMikeDialogueStep = Mathf.Max(0,
             data.djMikeDialogueStep);
-        djMikeDialogueStep = legacyDjMikeDialogue &&
-                              savedDjMikeDialogueStep == 2
-            ? 1
-            : Mathf.Clamp(savedDjMikeDialogueStep, 0, 2);
+        djMikeDialogueStep = Mathf.Clamp(savedDjMikeDialogueStep, 0, 3);
         CopySaveArray(data.djMikeDialogueChoices, djMikeDialogueChoices);
-        if (legacyDjMikeDialogue && savedDjMikeDialogueStep >= 3)
+        var completedDuringShortDjMikeDialogue =
+            data.version >= 45 && data.version < 52 &&
+            savedDjMikeDialogueStep >= 2 &&
+            (completedTasks.Length > 1 && completedTasks[1] ||
+             djMikeBeatReviewTier >= 0);
+        if (completedDuringShortDjMikeDialogue)
         {
-            // A finished three-round intro stays finished after migration.
-            for (var index = 0; index < 2; index++)
+            // v45-v51 only had two choices. If Street Story was already
+            // completed, preserve a complete contact history by supplying the
+            // restored final choice instead of leaving it permanently hidden
+            // behind the review conversation.
+            djMikeDialogueStep = 3;
+            for (var index = 0; index < djMikeDialogueChoices.Length; index++)
                 if (djMikeDialogueChoices[index] < 0)
                     djMikeDialogueChoices[index] = 0;
-            djMikeResponseRevealCount = DjMikeResponseLines(1,
-                djMikeDialogueChoices[1]).Count;
+            djMikeResponseRevealCount = DjMikeResponseLines(2,
+                djMikeDialogueChoices[2]).Count;
         }
-        else if (legacyDjMikeDialogue && savedDjMikeDialogueStep == 2)
+        else if (data.version < 2 && completedTasks[0] &&
+            djMikeDialogueStep >= 3)
         {
-            // The old second round had finished but the removed third choice
-            // was still pending. Return to the new second choice cleanly.
-            if (djMikeDialogueChoices[0] < 0)
-                djMikeDialogueChoices[0] = 0;
-            djMikeResponseRevealCount = DjMikeResponseLines(0,
-                djMikeDialogueChoices[0]).Count;
+            // v1 did not persist reveal progress. A step-3 snapshot means all
+            // replies were already chosen, even if its legacy choice array was
+            // captured as -1. Normalize it and finish the final reveal so the
+            // restored Street Story assignment remains available.
+            for (var index = 0; index < djMikeDialogueChoices.Length; index++)
+                if (djMikeDialogueChoices[index] < 0)
+                    djMikeDialogueChoices[index] = 0;
+            djMikeResponseRevealCount = DjMikeResponseLines(2,
+                djMikeDialogueChoices[2]).Count;
         }
         else if (djMikeDialogueStep > 0)
         {
@@ -1492,6 +1561,7 @@ public sealed partial class ShowMeTheRapDemo
             heartbreakDialogueRevealCount =
                 HeartbreakResponseLines(3, 0).Count;
         }
+        RepairAcceptedHeartbreakDialogueCheckpoint();
         heartbreakReviewTier = data.version < 18
             ? -1 : Mathf.Clamp(data.heartbreakReviewTier, -1, 3);
         heartbreakReviewChoice = heartbreakReviewTier < 0
@@ -1530,6 +1600,26 @@ public sealed partial class ShowMeTheRapDemo
         heartbreakReviewRewardPaid = data.version >= 31
             ? Mathf.Clamp(data.heartbreakReviewRewardPaid, 0, 400)
             : 0;
+        heartbreakSubmittedScore = data.version >= 51
+            ? Mathf.Clamp(data.heartbreakSubmittedScore, -1, 100) : -1;
+        heartbreakSubmittedRelevance = data.version >= 51
+            ? Mathf.Clamp(data.heartbreakSubmittedRelevance, -1f, 100f) : -1f;
+        heartbreakSubmittedDarkness = data.version >= 51
+            ? Mathf.Clamp(data.heartbreakSubmittedDarkness, -1f, 100f) : -1f;
+        heartbreakSubmittedEnergy = data.version >= 51
+            ? Mathf.Clamp(data.heartbreakSubmittedEnergy, -1f, 100f) : -1f;
+        heartbreakSubmittedChaos = data.version >= 51
+            ? Mathf.Clamp(data.heartbreakSubmittedChaos, -1f, 100f) : -1f;
+        heartbreakSubmittedWeirdness = data.version >= 51
+            ? Mathf.Clamp(data.heartbreakSubmittedWeirdness, -1f, 100f) : -1f;
+        heartbreakSubmittedHasMoodEvidence = data.version >= 51 &&
+                                                data.heartbreakSubmittedHasMoodEvidence;
+        heartbreakSubmittedVoiceFxApplied = data.version >= 51 &&
+                                               data.heartbreakSubmittedVoiceFxApplied;
+        heartbreakSubmittedVoiceTexture = data.version >= 51
+            ? Mathf.Clamp(data.heartbreakSubmittedVoiceTexture, -1f, 100f) : -1f;
+        heartbreakSubmittedVoiceClarity = data.version >= 51
+            ? Mathf.Clamp(data.heartbreakSubmittedVoiceClarity, -1f, 1f) : -1f;
         heartbreakReviewNextRevealAt = Time.unscaledTime + .34f;
 
         anonymousContactUnlocked = data.anonymousContactUnlocked;
@@ -1608,13 +1698,11 @@ public sealed partial class ShowMeTheRapDemo
         feyaStudioVisitPreviousDefinitionIndex = Mathf.Clamp(
             data.feyaStudioVisitPreviousDefinitionIndex, -1,
             FeyaStudioVisitDialogue.All.Length - 1);
-        feyaStudioVisitPositionCustomized =
-            data.feyaStudioVisitPositionCustomized;
-        feyaStudioVisitPosition = feyaStudioVisitPositionCustomized
-            ? ClampFeyaStudioVisitPosition(new Vector2(
-                data.feyaStudioVisitPositionX,
-                data.feyaStudioVisitPositionY))
-            : FeyaStudioDefaultPosition;
+        // FEYA's chapter-two staging is authored, not player-customizable.
+        // Ignore legacy dragged coordinates while keeping the serialized fields
+        // above for backwards-compatible save loading.
+        feyaStudioVisitPositionCustomized = false;
+        feyaStudioVisitPosition = FeyaStudioDefaultPosition;
         feyaStudioVisitPresent = false;
         feyaStudioVisitDialogueActive = false;
         feyaStudioVisitConversationComplete = false;
@@ -1630,6 +1718,7 @@ public sealed partial class ShowMeTheRapDemo
                 data.version, data.oddOneLastResultRound,
                 dissStoryComplete))
             CompleteDissStoryIfNeeded();
+        RepairOddOneProgressFromLegacyDirectDiss(data.version);
 
         CopySaveArray(data.careerEventSeen, careerEventSeen);
         careerEventPending = data.careerEventPending;
@@ -1846,6 +1935,12 @@ public sealed partial class ShowMeTheRapDemo
     private void ReconcileCareerProgress()
     {
         if (completedTasks == null || completedTasks.Length == 0) return;
+
+        // Reconcile also runs before every autosave, so these durable repairs
+        // recover the live Editor session even when Unity does not invoke the
+        // post-domain-reload coroutine for that particular compilation.
+        RepairVoiceChangerOwnershipFromDurableEvidence();
+        RepairAcceptedHeartbreakDialogueCheckpoint();
 
         RestoreCompletedTaskFlags();
 
@@ -2147,18 +2242,24 @@ public sealed partial class ShowMeTheRapDemo
 
     private static string CareerArchiveGrade(int score)
     {
-        if (score >= 88) return "S";
-        if (score >= 75) return "A";
-        if (score >= 58) return "B";
-        if (score >= 35) return "C";
-        return "D";
+        return EnglishReleaseReviewPolicy.GradeForRating(score);
     }
 
     private static void PreserveArchiveMetadata(CareerSaveData current,
         CareerSaveData existing)
     {
-        if (current == null || existing == null ||
-            current.completedTasks == null || existing.completedTasks == null)
+        if (current == null || existing == null)
+            return;
+
+        // Store purchases are permanent. A domain reload can briefly rebuild
+        // the readonly runtime array with all false values before the live
+        // snapshot is applied. Never let that transient array overwrite a
+        // purchase already present in the on-disk career.
+        PreservePurchasedStoreItems(current.storePurchased,
+            existing.storePurchased);
+
+        if (current.completedTasks == null ||
+            existing.completedTasks == null)
             return;
 
         if (current.styleArchiveUnlocked != null &&
@@ -2268,6 +2369,57 @@ public sealed partial class ShowMeTheRapDemo
         if (string.IsNullOrWhiteSpace(current[index]) &&
             !string.IsNullOrWhiteSpace(existing[index]))
             current[index] = existing[index];
+    }
+
+    private static void PreservePurchasedStoreItems(bool[] current,
+        bool[] existing)
+    {
+        if (current == null || existing == null) return;
+        var count = Math.Min(current.Length, existing.Length);
+        for (var index = 0; index < count; index++)
+        {
+            // This retired duplicate is deliberately migrated into its
+            // canonical catalog slot and must be allowed to stay cleared.
+            if (index == DuplicateCrateDrop09StoreIndex) continue;
+            current[index] |= existing[index];
+        }
+    }
+
+    private void RepairVoiceChangerOwnershipFromDurableEvidence()
+    {
+        if (StoreVoiceChangerIndex < 0 ||
+            StoreVoiceChangerIndex >= storePurchased.Length ||
+            storePurchased[StoreVoiceChangerIndex])
+            return;
+
+        // This preference can only be marked from the Mixer guide, whose
+        // visibility requires VoiceChangerUnlocked(). New Game clears it.
+        // It is therefore durable proof of a purchase when an Editor hot
+        // reload has already overwritten the career's purchase array.
+        if (DemoPreferences.LoadHeartbreakVoiceFxMixerGuideDismissed())
+            storePurchased[StoreVoiceChangerIndex] = true;
+    }
+
+    private void RepairAcceptedHeartbreakDialogueCheckpoint()
+    {
+        if (!studioTaskAccepted || briefIndex != 3 || producerCollabActive ||
+            !dissStoryComplete || completedTasks == null ||
+            completedTasks.Length <= 3 || completedTasks[3] ||
+            HeartbreakIntroComplete())
+            return;
+
+        // The task cannot be accepted through normal play until all four
+        // listener replies are complete. If a hot reload kept the accepted
+        // mission but reset the transcript, rebuild the least-opinionated
+        // valid choices so HEARTBREAK remains playable.
+        heartbreakDialogueStep = 4;
+        for (var step = 0; step < heartbreakDialogueChoices.Length; step++)
+            if (heartbreakDialogueChoices[step] < 0 ||
+                heartbreakDialogueChoices[step] > 2)
+                heartbreakDialogueChoices[step] = 0;
+        heartbreakDialogueRevealCount = HeartbreakResponseLines(3,
+            heartbreakDialogueChoices[3]).Count;
+        heartbreakDialogueNextRevealAt = Time.unscaledTime;
     }
 
     private static void CopySaveArray<T>(T[] source, T[] target,

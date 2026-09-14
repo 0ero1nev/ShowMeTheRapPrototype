@@ -30,13 +30,16 @@ public struct PillAudioSettings
     {
         intensity = Mathf.Clamp01(intensity);
         return new PillAudioSettings {
-            pitchDriftCents = Mathf.Lerp(0f, 30f, intensity),
-            delayMix = Mathf.Lerp(0f, .24f, intensity),
-            vocalSpaceMix = Mathf.Lerp(0f, .36f, intensity),
-            stereoDrift = Mathf.Lerp(0f, .12f, intensity),
-            filterAmount = Mathf.Lerp(0f, .32f, intensity),
+            // These full-strength values are deliberately bold. The filter
+            // still applies a dose-aware wet blend, so conservative maxima
+            // made a dose-one library preview sound effectively clean.
+            pitchDriftCents = Mathf.Lerp(0f, 48f, intensity),
+            delayMix = Mathf.Lerp(0f, .36f, intensity),
+            vocalSpaceMix = Mathf.Lerp(0f, .50f, intensity),
+            stereoDrift = Mathf.Lerp(0f, .22f, intensity),
+            filterAmount = Mathf.Lerp(0f, .50f, intensity),
             stutterFrequency = intensity,
-            bitcrushAmount = Mathf.Lerp(0f, .30f, intensity)
+            bitcrushAmount = Mathf.Lerp(0f, .46f, intensity)
         };
     }
 }
@@ -132,7 +135,10 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
         ResetPlaybackStateIfRequested();
         BeginRequestedEvent();
 
-        var targetIntensity = Clamp01(requestedIntensity);
+        // Lift low doses onto a perceptual curve. Dose one reaches the mix
+        // screen at roughly 0.3 intensity; multiplying every DSP stage by that
+        // linear value made source auditions almost indistinguishable.
+        var targetIntensity = (float)Math.Sqrt(Clamp01(requestedIntensity));
         var pitchScale = role == PillAudioRole.Vocal ? 1.35f :
             role == PillAudioRole.Beat ? .55f :
             role == PillAudioRole.Instrument ? .72f : 1f;
@@ -172,9 +178,9 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
                     .52f * requestedEventStrength * eventEnvelope *
                     smoothedIntensity);
             // The slow state needs an immediately audible darker tone. Vocal
-            // settles around 8-12 kHz at full intensity; beats stay clearer.
-            var minimumCutoff = role == PillAudioRole.Vocal ? 9000f :
-                role == PillAudioRole.Beat ? 12000f : 10500f;
+            // settles around 5 kHz at full intensity; beats stay clearer.
+            var minimumCutoff = role == PillAudioRole.Vocal ? 5200f :
+                role == PillAudioRole.Beat ? 7800f : 6500f;
             var toneBlend = Math.Min(1f, smoothedIntensity * 1.35f +
                 filterAmount * .35f);
             var cutoff = Lerp(19500f, minimumCutoff, toneBlend);
@@ -194,7 +200,7 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
                 delayFeedback += .22f * requestedEventStrength * eventEnvelope *
                                  smoothedIntensity;
             }
-            delayWet = Math.Min(.52f, delayWet);
+            delayWet = Math.Min(.68f, delayWet);
 
             var stereoPan = requestedStereoPan * stereoScale * smoothedIntensity;
             if (activeEvent == PillAudioEvent.StereoSplit)
@@ -211,8 +217,9 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
                 pitchHistory[pitchWriteFrame * channels + channel] = dry;
                 var pitched = ReadFractional(pitchHistory,
                     pitchWriteFrame - pitchDelayFrames, channel, channels);
-                var chorusWet = (role == PillAudioRole.Vocal ? .58f : .34f) *
-                                smoothedIntensity;
+                var chorusWet = (role == PillAudioRole.Vocal ? .72f :
+                    role == PillAudioRole.Beat ? .48f : .55f) *
+                    smoothedIntensity;
                 var signal = Lerp(dry, pitched, chorusWet);
 
                 stutterHistory[stutterWriteFrame * channels + channel] = signal;
@@ -223,8 +230,8 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
                                               stutterCursor % stutterLoopFrames);
                     var repeated = stutterHistory[readFrame * channels + channel];
                     var roleMix = role == PillAudioRole.Vocal ? 1f :
-                        role == PillAudioRole.Beat ? .45f :
-                        role == PillAudioRole.Instrument ? .55f : .72f;
+                        role == PillAudioRole.Beat ? .68f :
+                        role == PillAudioRole.Instrument ? .76f : .84f;
                     signal = Lerp(signal, repeated, roleMix *
                         requestedEventStrength * eventEnvelope * smoothedIntensity);
                 }
@@ -450,7 +457,8 @@ public sealed class PillAudioFXController
             sessionActive = true;
             ScheduleNextEvent();
         }
-        var speed = active ? .65f : 1.1f;
+        // Auditions are short, so reach the perceptible wet level quickly.
+        var speed = active ? 1.8f : 1.1f;
         intensity = Mathf.MoveTowards(intensity,
             Mathf.Clamp01(targetIntensity), Time.unscaledDeltaTime * speed);
         if (!debugOverride) settings = PillAudioSettings.FromIntensity(1f);
@@ -472,16 +480,17 @@ public sealed class PillAudioFXController
             if (now >= nextEventAt) ScheduleNextEvent();
             return;
         }
-        // A short library preview may finish before the normal 3-10 second
-        // scheduler fires. Give every newly started music source one restrained
-        // event so the pill is audible from the first preview.
+        // A short library preview may finish before the ambient scheduler.
+        // Give every newly started music source one unmistakable mutation.
         if (playbackStarted)
         {
             var openingEvents = new[] {
                 PillAudioEvent.PitchDip,
+                PillAudioEvent.Stutter,
                 PillAudioEvent.DelayBurst,
                 PillAudioEvent.StereoSplit,
-                PillAudioEvent.FilterSweep
+                PillAudioEvent.FilterSweep,
+                PillAudioEvent.BitcrushBurst
             };
             Trigger(openingEvents[random.Next(openingEvents.Length)]);
             ScheduleNextEvent();
@@ -509,7 +518,7 @@ public sealed class PillAudioFXController
         // Tape Stop belongs to DrugSongPostProcessor. Never create it by
         // changing AudioSource.pitch during a playback session.
         if (audioEvent == PillAudioEvent.None) return;
-        var strength = Mathf.Lerp(.42f, .82f, Mathf.Clamp01(intensity));
+        var strength = Mathf.Lerp(.66f, 1f, Mathf.Clamp01(intensity));
         var duration = EventDuration(audioEvent);
         eventSerial++;
         for (var i = bindings.Count - 1; i >= 0; i--)
@@ -574,8 +583,8 @@ public sealed class PillAudioFXController
     private void ScheduleNextEvent()
     {
         var frequency = debugOverride ? debugSettings.stutterFrequency : intensity;
-        var minimum = Mathf.Lerp(10f, 3f, Mathf.Clamp01(frequency));
-        const float maximum = 10f;
+        var minimum = Mathf.Lerp(6f, 2f, Mathf.Clamp01(frequency));
+        const float maximum = 6f;
         nextEventAt = Time.unscaledTime + Mathf.Lerp(minimum, maximum,
             (float)random.NextDouble());
     }

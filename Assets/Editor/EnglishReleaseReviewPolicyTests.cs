@@ -4,10 +4,10 @@ using NUnit.Framework;
 public sealed class EnglishReleaseReviewPolicyTests
 {
     [TestCase(100, "S")]
-    [TestCase(88, "S")]
-    [TestCase(87, "A")]
-    [TestCase(75, "A")]
-    [TestCase(74, "B")]
+    [TestCase(80, "S")]
+    [TestCase(79, "A")]
+    [TestCase(70, "A")]
+    [TestCase(69, "B")]
     [TestCase(58, "B")]
     [TestCase(57, "C")]
     [TestCase(35, "C")]

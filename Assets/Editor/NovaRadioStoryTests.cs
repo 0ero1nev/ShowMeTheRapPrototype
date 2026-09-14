@@ -35,10 +35,10 @@ public sealed class NovaRadioStoryTests
     }
 
     [Test]
-    public void StoryUnlocksOnlyAfterACompletedEmoRapDelivery()
+    public void StoryDoesNotAutoUnlockAfterACompletedEmoRapDelivery()
     {
         Assert.IsFalse(NovaRadioStoryPolicy.ShouldUnlock(false, false));
-        Assert.IsTrue(NovaRadioStoryPolicy.ShouldUnlock(true, false));
+        Assert.IsFalse(NovaRadioStoryPolicy.ShouldUnlock(true, false));
         Assert.IsFalse(NovaRadioStoryPolicy.ShouldUnlock(true, true));
     }
 

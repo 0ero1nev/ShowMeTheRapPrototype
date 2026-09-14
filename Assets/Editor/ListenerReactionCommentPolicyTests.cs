@@ -21,6 +21,36 @@ public sealed class ListenerReactionCommentPolicyTests
     }
 
     [Test]
+    public void ChineseReactionPoolAvoidsKnownLiteralTranslationPhrases()
+    {
+        var asset = Resources.Load<TextAsset>(
+            ListenerReactionCommentPolicy.ResourcePath);
+        Assert.NotNull(asset);
+        var entries = ListenerReactionCommentPolicy.Parse(asset.text);
+        var chinese = string.Join("\n", entries.Select(entry => entry.zh));
+
+        foreach (var phrase in new[]
+                 {
+                     "前面没想到会到这里",
+                     "这下来了",
+                     "后面没跟上",
+                     "我需要别人一起判断",
+                     "这首现在听不太合适"
+                 })
+            StringAssert.DoesNotContain(phrase, chinese);
+
+        Assert.That(entries.Single(entry =>
+            entry.id == "reaction_surprised_06").zh,
+            Is.EqualTo("没想到后面突然来这一段"));
+        Assert.That(entries.Single(entry =>
+            entry.id == "reaction_hype_02").zh,
+            Is.EqualTo("这段终于炸起来了"));
+        Assert.That(entries.Single(entry =>
+            entry.id == "reaction_rough_03").zh,
+            Is.EqualTo("后半段开始听不明白了"));
+    }
+
+    [Test]
     public void CatchyRaisesReplayAndHookedFrequency()
     {
         var baseline = Profile();

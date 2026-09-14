@@ -31,6 +31,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     // time so a fourth song does not replace the whole row.
     private int studioReleaseShelfOffset;
     private int internetStudioReleaseShelfOffset;
+    private const int InternetReleaseShelfVisibleSlots = 3;
     private int studioSfxShelfPage;
     private readonly Texture2D[] studioSfxShelfIconAtlases =
         new Texture2D[5];
@@ -76,6 +77,27 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             StoreThudSfxIndex
         }
+    };
+    // Visible cartridge bottoms measured inside each 512 px atlas cell after
+    // the generated checkerboard is keyed out. The atlases do not share the
+    // same transparent padding, so drawing every cell at the same Y leaves
+    // the physical cartridges sitting on different shelf lines.
+    private static readonly int[][] StudioSfxShelfIconBottomPaddingPixels =
+    {
+        new[] { 35, 87 },
+        new[] { 58, 96 },
+        new[] { 36, 87 },
+        new[] { 54, 113 }
+    };
+    // Horizontal centers of the visible cartridge shell in each atlas cell.
+    // Generated cells are not centered consistently inside their 512 px UV
+    // regions, which otherwise makes equal card spacing look uneven.
+    private static readonly float[][] StudioSfxShelfIconCenterXPixels =
+    {
+        new[] { 284f, 255.5f, 225f, 284f, 256f },
+        new[] { 270.5f, 247.5f, 241.5f, 271f, 245.5f },
+        new[] { 266.5f, 254.5f, 241.5f, 266.5f, 254.5f },
+        new[] { 289.5f, 255.5f, 226.5f, 289.5f, 256f }
     };
     private AudioClip studioCatMeowClip;
     private float studioCatReactionUntil;
@@ -1087,26 +1109,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawRoomPlacementEditLauncher()
     {
-#if UNITY_EDITOR
-        if (roomPlacementEditMode || modularRoomController == null ||
-            !modularRoomController.HasEditablePlacements)
-            return;
-        var rect = new Rect(1034f, 110f, 134f, 25f);
-        var style = new GUIStyle(phoneNavStyle)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 9,
-            fontStyle = FontStyle.Bold
-        };
-        style.normal.textColor = new Color(1f, .82f, .24f);
-        GUI.color = new Color(.008f, .009f, .018f, .9f);
-        GUI.DrawTexture(rect, whiteTexture);
-        GUI.color = new Color(1f, .72f, .12f, .8f);
-        DrawOutline(rect, 1f);
-        GUI.color = Color.white;
-        if (GUI.Button(rect, "PLACEMENT EDIT · F8", style))
-            SetRoomPlacementEditMode(true);
-#endif
+        // Keep the editor placement workflow available through F8 without
+        // exposing its debug launcher over the normal studio presentation.
     }
 
     private string RoomPlacementItemAtGuiPoint(Vector2 guiPoint)
@@ -1524,7 +1528,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var shelf = StudioHomeSourcePixelRectToGuiRect(placement.visualRect);
         DrawInternetReleaseShelfFrame(shelf);
         DrawInternetReleaseShelfContents(shelf, releases,
-            ref internetStudioReleaseShelfOffset, blocked, 5);
+            ref internetStudioReleaseShelfOffset, blocked,
+            InternetReleaseShelfVisibleSlots);
     }
 
     private void DrawInternetSfxCollectionShelf(bool blocked)
@@ -1564,7 +1569,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (index >= releases.Count) break;
             DrawStudioReleaseShelfCard(
                 StudioInternetShelfCardRectForSlots(shelf, slot,
-                    visibleSlots), releases[index], blocked);
+                    visibleSlots), releases[index], blocked, true);
         }
         DrawInternetShelfOffsetButtons(shelf, ref offset, maxOffset,
             blocked, beatRose);
@@ -1586,7 +1591,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (index >= items.Count) break;
             DrawStudioStoreShelfCard(
                 StudioInternetCompactShelfCardRect(shelf, slot),
-                items[index], accent);
+                items[index], accent, false);
         }
         if (pageCount <= 1) return;
         var maxPage = pageCount - 1;
@@ -1598,8 +1603,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         int maximum, bool blocked, Color accent)
     {
         if (maximum <= 0) return;
-        var previous = new Rect(shelf.xMax - 69f, shelf.y + 5f, 28f, 22f);
-        var next = new Rect(shelf.xMax - 35f, shelf.y + 5f, 28f, 22f);
+        var previous = StudioInternetShelfOffsetButtonRect(shelf, true);
+        var next = StudioInternetShelfOffsetButtonRect(shelf, false);
         var style = StudioShelfArrowButtonStyle();
         var oldEnabled = GUI.enabled;
         GUI.enabled = oldEnabled && !blocked && value > 0;
@@ -1608,6 +1613,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (UiButton(next, ">", style)) value++;
         GUI.enabled = oldEnabled;
         GUI.color = Color.white;
+    }
+
+    private static Rect StudioInternetShelfOffsetButtonRect(Rect shelf,
+        bool previous)
+    {
+        const float inset = 7f;
+        const float width = 28f;
+        return new Rect(previous ? shelf.x + inset : shelf.xMax - inset - width,
+            shelf.y + 5f, width, 22f);
     }
 
     private void DrawInternetReleaseShelfFrame(Rect shelf)
@@ -1712,10 +1726,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private static bool StudioShelfStoreItemIsEffect(int index)
     {
-        return index == StoreAutoToneIndex || index == StoreCatVocalizerIndex ||
-               index == StoreGrumpyCatVocalizerIndex ||
-               index == StoreOiiaVocalizerIndex ||
-               index == StoreDogVocalizerIndex;
+        return IsStoreEffectIndex(index);
     }
 
     private static bool StudioShelfStoreItemIsSound(int index)
@@ -1989,11 +2000,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private static Rect StudioInternetCompactShelfCardRect(Rect shelf,
         int slot)
     {
-        const float leftPadding = 10f;
-        const float gap = 1f;
         var contentHeight = Mathf.Max(42f, shelf.height - 12f);
         var width = Mathf.Clamp(contentHeight * .66f, 58f, 82f);
-        return new Rect(shelf.x + leftPadding + slot * (width + gap),
+        // The three cartridges occupy the quarter points, leaving symmetric
+        // gutters for the carousel arrows at the extreme left and right.
+        var centerX = shelf.x + shelf.width * (slot + 1f) / 4f;
+        return new Rect(Mathf.Round(centerX - width * .5f),
             shelf.y + 5f, width, contentHeight);
     }
 
@@ -2029,13 +2041,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(content, "EMPTY", emptyStyle);
     }
 
-    private void DrawStudioReleaseShelfCard(Rect card, MusicFileData file,
-        bool blocked)
+    private static Rect StudioReleaseShelfAlbumCaseRect(Rect card,
+        bool restOnShelfRail)
     {
         var caseSize = Mathf.Floor(Mathf.Min(card.width - 22f,
             card.height - 21f));
-        var albumCase = new Rect(Mathf.Round(card.center.x - caseSize * .5f),
-            card.y + 2f, caseSize, caseSize);
+        // Internet-studio bays are much taller than the compact home shelf.
+        // Keep the title beneath the jewel case and land the complete card on
+        // the lower rail instead of leaving it floating against the bay top.
+        var y = restOnShelfRail
+            ? card.yMax - caseSize - 21f
+            : card.y + 2f;
+        return new Rect(Mathf.Round(card.center.x - caseSize * .5f),
+            Mathf.Round(y), caseSize, caseSize);
+    }
+
+    private void DrawStudioReleaseShelfCard(Rect card, MusicFileData file,
+        bool blocked, bool restOnShelfRail = false)
+    {
+        var albumCase = StudioReleaseShelfAlbumCaseRect(card,
+            restOnShelfRail);
         var hitArea = new Rect(card.x + 3f, card.y,
             card.width - 6f, card.height);
         var hovered = !blocked && hitArea.Contains(Event.current.mousePosition);
@@ -2100,7 +2125,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     }
 
     private void DrawStudioStoreShelfCard(Rect card, int storeIndex,
-        Color accent)
+        Color accent, bool showName = true)
     {
         GUI.color = Color.white;
 
@@ -2129,8 +2154,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             padding = new RectOffset(2, 2, 0, 0)
         };
         nameStyle.normal.textColor = new Color(.88f, .85f, .92f);
-        GUI.Label(new Rect(card.x + 2f, card.yMax - 23f,
-            card.width - 4f, 19f), new GUIContent(name, name), nameStyle);
+        if (showName)
+            GUI.Label(new Rect(card.x + 2f, card.yMax - 23f,
+                card.width - 4f, 19f), new GUIContent(name, name), nameStyle);
         GUI.Label(card, new GUIContent("", name), GUIStyle.none);
     }
 
@@ -2155,12 +2181,29 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private static Rect StudioSfxShelfIconDrawRect(Rect rect,
         int atlasIndex, int slotIndex)
     {
-        // Atlas 03's lower-row cartridges have 18 px more transparent space
-        // below the artwork than its upper-row cartridges (512 px cells).
-        // Compensate at draw time so LIVE ARCADE and both sirens share the
-        // same visible baseline without changing or resampling pixel art.
-        if (atlasIndex == 2 && slotIndex >= 3)
-            rect.y += rect.height * (18f / 512f);
+        const float atlasCellSize = 512f;
+        const int targetBottomPadding = 36;
+        var row = Mathf.Clamp(slotIndex, 0, 4) / 3;
+        if (atlasIndex >= 0 &&
+            atlasIndex < StudioSfxShelfIconCenterXPixels.Length &&
+            slotIndex >= 0 &&
+            slotIndex < StudioSfxShelfIconCenterXPixels[atlasIndex].Length)
+        {
+            var visibleCenterX =
+                StudioSfxShelfIconCenterXPixels[atlasIndex][slotIndex];
+            rect.x += rect.width *
+                      ((atlasCellSize * .5f - visibleCenterX) /
+                       atlasCellSize);
+        }
+        if (atlasIndex >= 0 &&
+            atlasIndex < StudioSfxShelfIconBottomPaddingPixels.Length &&
+            row < StudioSfxShelfIconBottomPaddingPixels[atlasIndex].Length)
+        {
+            var bottomPadding =
+                StudioSfxShelfIconBottomPaddingPixels[atlasIndex][row];
+            rect.y += rect.height *
+                      ((bottomPadding - targetBottomPadding) / atlasCellSize);
+        }
         return rect;
     }
 
@@ -3044,6 +3087,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (internetChallengeDebugAccessInitialized || showingPrologue ||
             !InternetChallengeContactIsUnlocked()) return;
         internetChallengeDebugAccessInitialized = true;
+        if (ViralChallengeCompleted())
+        {
+            internetChallengeDebugInviteUnread = false;
+            return;
+        }
         internetChallengeDebugInviteUnread = true;
         taskUnread = true;
         contactsUnread = true;
@@ -3062,7 +3110,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool InternetChallengeContactHasUnread()
     {
-        if (!InternetChallengeContactIsUnlocked()) return false;
+        if (!InternetChallengeContactIsUnlocked() || ViralChallengeCompleted())
+            return false;
 #if UNITY_EDITOR
         return internetChallengeContactUnread ||
                internetChallengeDebugInviteUnread;
@@ -4043,6 +4092,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         internetEpilogueActive = false;
         internetEpiloguePending = false;
         internetDistrictStoryUnlocked = true;
+        SetChapterTwoStudioMelodyInstrumentsUnlocked(true);
         UnlockChordMode();
         if (careerCityLockMaskTexture != null)
         {
@@ -4051,16 +4101,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         careerCityLockMaskInternetUnlocked = true;
         internetChallengeContactUnlocked = true;
-        internetChallengeContactUnread = true;
-        taskUnread = true;
-        contactsUnread = true;
-        phoneNotificationWasPending = false;
-        ShowPhoneMessagePopup(InternetChallengeContactIndex);
+        var challengePending = !ViralChallengeCompleted();
+        internetChallengeContactUnread = challengePending;
+        if (challengePending)
+        {
+            taskUnread = true;
+            contactsUnread = true;
+            phoneNotificationWasPending = false;
+            ShowPhoneMessagePopup(InternetChallengeContactIndex);
+        }
         cityMapOpen = true;
         cityMapMessage = Loc("story.internet_epilogue.map_unlocked");
         surveyFeedbackPromptOpen = true;
         status = Loc("story.internet_epilogue.complete");
         SaveCareerProgress();
+    }
+
+    private void SetChapterTwoStudioMelodyInstrumentsUnlocked(bool unlocked)
+    {
+        melodyInstrumentUnlocked[TinyBellMelodyInstrument] = unlocked;
+        melodyInstrumentUnlocked[CutestBellMelodyInstrument] = unlocked;
     }
 
     private void BeginFeyaArrival()
@@ -5142,7 +5202,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // A notification always represents the newest exchange. Contacts can
         // now retain several conversations, so opening at y=0 would strand the
         // incoming message below the viewport and make the chat look empty.
-        phoneScroll = new Vector2(0f, 99999f);
+        SetPhoneConversationInitialScroll(phoneMessagePopupContact, true);
         taskUnread = false;
         contactsUnread = false;
         if (phoneMessagePopupContact == EmoBoyContactIndex)
@@ -5299,13 +5359,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void OpenFreestyleRadioContact()
     {
+        var openAtBottom = PhoneContactShouldOpenAtBottom(
+            RadioContactIndex,
+            PhoneContactHasNewMessage(RadioContactIndex));
         if (novaRadioStory.unlocked)
         {
             MarkNovaRadioRead();
             freestyleContactUnread = false;
             selectedPublisher = RadioContactIndex;
             phoneAppPage = 4;
-            phoneScroll = new Vector2(0f, 99999f);
+            SetPhoneConversationInitialScroll(RadioContactIndex,
+                openAtBottom);
             taskUnread = AnyPhoneMessageUnread();
             contactsUnread = taskUnread;
             status = SettingsText("已打开 NOVA 对话",
@@ -5330,7 +5394,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         freestyleContactUnread = false;
         selectedPublisher = RadioContactIndex;
         phoneAppPage = 4;
-        phoneScroll = Vector2.zero;
+        SetPhoneConversationInitialScroll(RadioContactIndex,
+            openAtBottom);
         taskUnread = AnyPhoneMessageUnread();
         contactsUnread = taskUnread;
         status = Loc("career.event.freestyle.opened");
@@ -5613,6 +5678,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 if (PhoneContactHasNewMessage(contact) == unreadPass)
                     contactOrder.Add(contact);
         }
+        PrioritizeActivePhoneTaskContact(contactOrder);
         var visibleContactCount = contactOrder.Count;
         var viewHeight = Mathf.Max(scrollArea.height,
             visibleContactCount * contactRowStep);
@@ -5786,11 +5852,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
             if (UiButton(challengeRow, GUIContent.none, GUIStyle.none))
             {
+                SetPhoneConversationInitialScroll(
+                    InternetChallengeContactIndex, challengeUnread);
                 MarkInternetChallengeContactRead();
                 phoneNotificationWasPending = false;
                 selectedPublisher = InternetChallengeContactIndex;
                 phoneAppPage = 4;
-                phoneScroll = Vector2.zero;
                 taskUnread = AnyPhoneMessageUnread();
                 contactsUnread = taskUnread;
                 SaveCareerProgress();
@@ -5927,9 +5994,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 }
                 selectedPublisher = i;
                 phoneAppPage = 4;
-                phoneScroll = openAtBottom
-                    ? new Vector2(0f, 99999f)
-                    : Vector2.zero;
+                SetPhoneConversationInitialScroll(i, openAtBottom);
             }
         }
 
@@ -6001,6 +6066,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
             if (UiButton(anonymousRow, GUIContent.none, GUIStyle.none))
             {
+                SetPhoneConversationInitialScroll(UnknownContactIndex, true);
                 anonymousContactUnread = false;
                 taskUnread = false;
                 contactsUnread = listenerContactNew || dissContactNew ||
@@ -6008,10 +6074,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 phoneNotificationWasPending = false;
                 selectedPublisher = UnknownContactIndex;
                 phoneAppPage = 4;
-                // UNKNOWN later reveals herself as FEYA, but this remains one
-                // continuous chat. Open on the latest exchange while keeping
-                // the complete earlier transcript available above it.
-                phoneScroll = new Vector2(0f, 99999f);
             }
         }
 
@@ -6101,7 +6163,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 phoneNotificationWasPending = false;
                 selectedPublisher = ProducerContactIndex;
                 phoneAppPage = 4;
-                phoneScroll = new Vector2(0f, 99999f);
+                SetPhoneConversationInitialScroll(ProducerContactIndex, true);
             }
         }
 
@@ -6157,19 +6219,34 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
             if (UiButton(dissRow, GUIContent.none, GUIStyle.none))
             {
+                var openAtBottom = PhoneContactShouldOpenAtBottom(
+                    DissContactIndex, dissContactNew);
                 dissContactNew = false;
                 taskUnread = AnyPhoneMessageUnread();
                 contactsUnread = taskUnread;
                 phoneNotificationWasPending = false;
                 selectedPublisher = DissContactIndex;
                 phoneAppPage = 4;
-                phoneScroll = Vector2.zero;
+                SetPhoneConversationInitialScroll(DissContactIndex,
+                    openAtBottom);
             }
         }
         EndFunctionalVerticalScrollView(scrollArea, ref phoneScroll, viewHeight);
 
         // GUI.Label(new Rect(contentX, phone.y + 574, contentWidth, 38),
         //     "联系人会随着名气增加。对方红了以后也可能装作不认识你。", smallStyle);
+    }
+
+    private void PrioritizeActivePhoneTaskContact(List<int> contactOrder)
+    {
+        if (contactOrder == null || !EmoRapBeatTaskActive) return;
+
+        // Reading the returning client's latest message clears its unread flag,
+        // but the accepted commission is still active. Keep the shared
+        // @OnlineAt2AM thread visible at the top until a beat is successfully
+        // delivered instead of letting it sink below every unread contact.
+        if (!contactOrder.Remove(ListenerContactIndex)) return;
+        contactOrder.Insert(0, ListenerContactIndex);
     }
 
     private bool PhoneContactHasNewMessage(int contact)
@@ -6259,6 +6336,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void DrawPhoneContactChat(Rect phone)
     {
+        ApplyPhoneConversationInitialScroll();
         if (!IsPhoneContactUnlocked(selectedPublisher))
         {
             selectedPublisher = -1;
@@ -6351,16 +6429,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             PublisherRole(selectedPublisher), identityRoleStyle);
         GUI.color = Color.white;
 
-        if (selectedPublisher == 0 && FirstReleasePhoneReviewExists() &&
-            (!firstReleasePhoneRewardClaimed || !DreamAssignmentUnlocked()))
+        // The newest boss contract owns the contact view. Once DREAM has a
+        // review, CanDispatchDream correctly becomes false because the story
+        // has advanced; that must not send the UI back to the first release.
+        if (ShouldDrawBossDreamReview())
         {
-            DrawBossFirstReleasePhoneReview(phone, contentX, contentWidth);
+            DrawBossDreamReview(phone, contentX, contentWidth);
             return;
         }
 
-        if (selectedPublisher == 0 && DreamReviewExists())
+        if (ShouldDrawBossFirstReleaseReview())
         {
-            DrawBossDreamReview(phone, contentX, contentWidth);
+            DrawBossFirstReleasePhoneReview(phone, contentX, contentWidth);
             return;
         }
 
@@ -6497,6 +6577,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (stillAliveBrief) DrawStillAliveMissionCard(missionCard);
         else DrawPhoneContactMissionCard(missionCard, job);
         GUI.enabled = true;
+    }
+
+    private bool ShouldDrawBossDreamReview()
+    {
+        return selectedPublisher == 0 && DreamReviewExists();
+    }
+
+    private bool ShouldDrawBossFirstReleaseReview()
+    {
+        return selectedPublisher == 0 && FirstReleasePhoneReviewExists() &&
+               !DreamReviewExists() &&
+               (!firstReleasePhoneRewardClaimed ||
+                !DreamAssignmentUnlocked());
     }
 
     private static readonly int[][] StillAliveBossMessageGroups =
@@ -6802,12 +6895,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var accept = new Rect(contentX, phone.y + 528f,
             contentWidth, 54f);
-        if (DrawPhoneActionButton(accept,
-                viralChallengeRecord != null &&
-                !string.IsNullOrEmpty(viralChallengeRecord.challengeType)
-                    ? SettingsText("再拍一个 Challenge  >",
-                        "SHOOT ANOTHER CHALLENGE  >")
-                    : SettingsText("好，一起拍  >", "I'M IN  >"), true))
+        var challengeComplete = ViralChallengeCompleted();
+        var wasEnabled = GUI.enabled;
+        GUI.enabled = wasEnabled && !challengeComplete;
+        var accepted = DrawPhoneActionButton(accept,
+            challengeComplete
+                ? SettingsText("直播任务已完成", "LIVE TASK COMPLETE")
+                : SettingsText("好，一起拍  >", "I'M IN  >"), true);
+        GUI.enabled = wasEnabled;
+        if (accepted && !challengeComplete)
         {
             OpenViralChallenge();
             return;
@@ -7021,7 +7117,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var optionsVisible = beatReview
             ? false
             : continuationReply ||
-              djMikeDialogueStep < 2 && !DjMikeResponsePending();
+              djMikeDialogueStep < 3 && !DjMikeResponsePending();
         // Keep both states inside the same phone content bounds. The longer
         // completed transcript scrolls instead of pushing the mission card
         // underneath the bottom navigation.
@@ -7093,7 +7189,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (reviewComplete)
         {
             DrawDjMikeBeatReviewRewardCard(new Rect(contentX,
-                phone.y + 489f, contentWidth, 126f));
+                phone.y + 489f, contentWidth, 152f));
             return;
         }
 
@@ -7183,13 +7279,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         DrawPhoneInsetPanel(card, new Color(.040f, .055f, .043f),
             false, false);
-        GUI.color = acid;
+        GUI.color = DjMikeBeatReviewReward() > 0 ? acid : warning;
         GUI.DrawTexture(new Rect(card.x + 4f, card.y + 4f, 3f,
             card.height - 8f), whiteTexture);
         var titleStyle = new GUIStyle(phoneContactNameStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 14,
+            fontSize = 13,
             fontStyle = FontStyle.Bold,
             clipping = TextClipping.Clip,
             padding = new RectOffset(0, 0, 0, 0)
@@ -7197,30 +7293,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = beatIce;
         GUI.Label(new Rect(card.x + 16f, card.y + 8f,
                 card.width - 32f, 22f),
-            DjMikeBeatReviewEvaluation(),
+            SettingsText($"任务结算 // {DjMikeBeatReviewEvaluation()}",
+                $"JOB RESULT // {DjMikeBeatReviewEvaluation()}"),
             titleStyle);
-        GUI.color = acid;
-        GUI.Label(new Rect(card.x + 16f, card.y + 36f,
-                120f, 31f), DjMikeBeatReviewReward() > 0
+        GUI.color = DjMikeBeatReviewReward() > 0 ? acid : beatRose;
+        GUI.Label(new Rect(card.x + 16f, card.y + 32f,
+                120f, 25f), DjMikeBeatReviewReward() > 0
                 ? $"${DjMikeBeatReviewReward()}"
                 : SettingsText("无奖励", "NO REWARD"), titleStyle);
         GUI.color = beatLavender;
-        GUI.Label(new Rect(card.x + 138f, card.y + 38f,
-                card.width - 154f, 25f),
+        GUI.Label(new Rect(card.x + 138f, card.y + 33f,
+                card.width - 154f, 22f),
             DjMikeBeatReviewReward() > 0
                 ? SettingsText("任务奖励已到账", "JOB REWARD PAID")
                 : SettingsText("未使用自己的声音", "OWN VOICE NOT USED"),
             phoneNavStyle);
-        GUI.color = new Color(.75f, .73f, .80f);
-        GUI.Label(new Rect(card.x + 16f, card.y + 77f,
-                card.width - 32f, 34f),
-            DjMikeBeatReviewReward() > 0
-                ? SettingsText("独立于歌曲发布收入 · 评价结束后发放",
-                    "SEPARATE FROM RELEASE REVENUE · PAID AFTER THE REVIEW")
-                : SettingsText("任务要求：采样自己的声音",
-                    "REQUIRED: SAMPLE YOUR OWN VOICE"),
-            new GUIStyle(phoneNavStyle) { wordWrap = true, fontSize = 9 });
-        GUI.color = Color.white;
+        GUI.color = new Color(.26f, .18f, .31f);
+        GUI.DrawTexture(new Rect(card.x + 14f, card.y + 58f,
+            card.width - 28f, 1f), whiteTexture);
+        DrawMissionResultRequirementLines(card,
+            StreetStoryRequirementLines());
     }
 
     private sealed class DjMikeChatLine
@@ -7262,6 +7354,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             djMikeDialogueStep == 2
                 ? djMikeResponseRevealCount
                 : secondResponse.Count);
+
+        if (djMikeDialogueStep <= 2) return result;
+        AddDjMikeChoice(result, 2);
+        AddRevealedDjMikeLines(result,
+            DjMikeResponseLines(2, djMikeDialogueChoices[2]),
+            djMikeResponseRevealCount);
         return result;
     }
 
@@ -7280,62 +7378,161 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (choice == 0)
             {
                 AddDjMikeLine(lines, false,
-                    "以前在那儿办过地下演出。\n你不用认识我，认识那个地下室就行。",
-                    "I USED TO RUN UNDERGROUND SHOWS THERE.\nYOU DON'T NEED TO KNOW ME. JUST KNOW THE BASEMENT.");
+                    "以前在那儿混过。\n你不用认识我，我认识那个地下室就行。",
+                    "I USED TO HANG AROUND THERE.\nYOU DON'T NEED TO KNOW ME. I KNOW THAT BASEMENT.");
+                AddDjMikeLine(lines, true,
+                    "听起来更可疑了。", "THAT SOUNDS EVEN MORE SUSPICIOUS.");
+                AddDjMikeLine(lines, false,
+                    "那地方以前办过不少地下演出。\n现在应该没几个人记得了。",
+                    "THAT PLACE USED TO HOST A LOT OF UNDERGROUND SHOWS.\nPROBABLY NOT MANY PEOPLE REMEMBER IT NOW.");
             }
             else if (choice == 1)
             {
                 AddDjMikeLine(lines, false,
-                    "看来还是老样子。\n以前我们也天天这么说。",
-                    "SOUNDS LIKE NOTHING'S CHANGED.\nWE USED TO SAY THAT EVERY DAY TOO.");
+                    "看来还是老样子。", "SOUNDS LIKE NOTHING'S CHANGED.");
+                AddDjMikeLine(lines, true,
+                    "你认识它？", "YOU KNOW IT?");
+                AddDjMikeLine(lines, false,
+                    "比认识你早。\n以前那儿办过不少地下演出。",
+                    "LONGER THAN I'VE KNOWN YOU.\nTHERE USED TO BE A LOT OF UNDERGROUND SHOWS THERE.");
+                AddDjMikeLine(lines, true,
+                    "那它人脉比我好。", "SO IT HAS BETTER CONNECTIONS THAN I DO.");
+                AddDjMikeLine(lines, false,
+                    "可惜现在应该没几个人记得了。",
+                    "TOO BAD PROBABLY NOBODY REMEMBERS IT NOW.");
             }
             else
             {
                 AddDjMikeLine(lines, false,
-                    "地下圈子没你想的那么大。\n我以前就在那个地下室办活动。",
-                    "THE UNDERGROUND ISN'T AS BIG AS YOU THINK.\nI USED TO RUN EVENTS IN THAT BASEMENT.");
+                    "地下圈子没你想的那么大。",
+                    "THE UNDERGROUND ISN'T AS BIG AS YOU THINK.");
+                AddDjMikeLine(lines, true,
+                    "这句话没有让我更放心。", "THAT DID NOT MAKE ME FEEL SAFER.");
+                AddDjMikeLine(lines, false,
+                    "放心，我只是以前在那个地下室办过活动。",
+                    "RELAX. I JUST USED TO RUN EVENTS IN THAT BASEMENT.");
+                AddDjMikeLine(lines, false,
+                    "那地方以前挺热闹的。\n现在应该没几个人记得了。",
+                    "THAT PLACE USED TO BE BUSY.\nPROBABLY NOT MANY PEOPLE REMEMBER IT NOW.");
+            }
+            return lines;
+        }
+
+        if (step == 1)
+        {
+            if (choice == 0)
+            {
+                AddDjMikeLine(lines, false,
+                    "直接，我喜欢。\n我想找个人给那个地方做首歌。",
+                    "DIRECT. I LIKE THAT.\nI WANT SOMEONE TO MAKE A TRACK ABOUT THAT PLACE.");
+                AddDjMikeLine(lines, true, "为什么是我？", "WHY ME?");
+                AddDjMikeLine(lines, false,
+                    "因为你现在就蹲在里面。", "BECAUSE YOU'RE SITTING IN IT RIGHT NOW.");
+                AddDjMikeLine(lines, true,
+                    "选角挺严谨。", "SOLID CASTING PROCESS.");
+            }
+            else if (choice == 1)
+            {
+                AddDjMikeLine(lines, false,
+                    "至少我已经搬出地下室了。", "AT LEAST I MOVED OUT OF THE BASEMENT.");
+                AddDjMikeLine(lines, true, "操。", "DAMN.");
+                AddDjMikeLine(lines, false,
+                    "所以我打算给还没搬出去的人一个机会。",
+                    "SO I'M GIVING SOMEONE WHO HASN'T MOVED OUT YET A CHANCE.");
+                AddDjMikeLine(lines, true,
+                    "现在听起来像扶贫。", "NOW IT SOUNDS LIKE CHARITY.");
+                AddDjMikeLine(lines, false,
+                    "随你怎么理解。\n给那个地方做首歌。",
+                    "CALL IT WHATEVER YOU WANT.\nMAKE A TRACK ABOUT THAT PLACE.");
+            }
+            else
+            {
+                AddDjMikeLine(lines, false,
+                    "墙角右边？", "THE RIGHT-HAND CORNER?");
+                AddDjMikeLine(lines, true,
+                    "……你真来过？", "...YOU'VE ACTUALLY BEEN HERE?");
+                AddDjMikeLine(lines, false,
+                    "我还知道下雨的时候左边会滴水。",
+                    "I ALSO KNOW THE LEFT SIDE DRIPS WHEN IT RAINS.");
+                AddDjMikeLine(lines, true,
+                    "那不是漏水。", "THAT'S NOT A LEAK.");
+                AddDjMikeLine(lines, false,
+                    "那是什么？", "THEN WHAT IS IT?");
+                AddDjMikeLine(lines, true,
+                    "天然混响。", "NATURAL REVERB.");
+                AddDjMikeLine(lines, false,
+                    "行。给这个“天然混响”写首歌。",
+                    "FINE. WRITE A TRACK FOR THIS 'NATURAL REVERB'.");
             }
             AddDjMikeLine(lines, false,
-                "那地方以前挺热闹。\n现在应该没几个人记得了。",
-                "THAT PLACE USED TO BE BUSY.\nPROBABLY NOT MANY PEOPLE REMEMBER IT NOW.");
+                "主题很简单。\n写写这个地方以前发生过什么，再写写它现在是什么样。",
+                "THE THEME IS SIMPLE.\nWRITE WHAT USED TO HAPPEN HERE, THEN WRITE WHAT IT'S LIKE NOW.");
             return lines;
         }
 
         if (choice == 0)
         {
-            AddDjMikeLine(lines, false,
-                "给它做首歌。\n以前发生过什么，现在又变成什么样。",
-                "MAKE A TRACK FOR IT.\nWHAT USED TO HAPPEN THERE, AND WHAT IT HAS BECOME NOW.");
+            AddDjMikeLine(lines, false, "不多。", "NOT MUCH.");
+            AddDjMikeLine(lines, true,
+                "这两个字我已经听腻了。", "I'M TIRED OF THOSE TWO WORDS.");
         }
         else if (choice == 1)
         {
-            AddDjMikeLine(lines, false,
-                "它还没死。\n至少你还蹲在里面。",
-                "IT'S NOT DEAD.\nAT LEAST YOU'RE STILL SITTING IN IT.");
+            AddDjMikeLine(lines, false, "它还没死。", "IT'S NOT DEAD YET.");
+            AddDjMikeLine(lines, true,
+                "那叫病危通知书。", "THEN CALL IT A CRITICAL CONDITION NOTICE.");
         }
         else
         {
-            AddDjMikeLine(lines, false, "墙角右边？", "THE RIGHT-HAND CORNER?");
-            AddDjMikeLine(lines, true, "……你真来过？", "...YOU'VE ACTUALLY BEEN HERE?");
-            AddDjMikeLine(lines, false,
-                "下雨左边还会滴水。", "THE LEFT SIDE STILL DRIPS WHEN IT RAINS.");
+            AddDjMikeLine(lines, false, "差不多。", "PRETTY MUCH.");
             AddDjMikeLine(lines, true,
-                "那叫天然混响。", "THAT'S NATURAL REVERB.");
+                "怀旧还开始外包了。", "EVEN NOSTALGIA GETS OUTSOURCED NOW.");
         }
-        AddDjMikeLine(lines, false, "还有一个要求。\n这次别用现成采样。",
-            "ONE MORE RULE.\nDON'T USE A READY-MADE SAMPLE THIS TIME.");
-        AddDjMikeLine(lines, true, "那用什么？", "WHAT DO I USE THEN?");
-        AddDjMikeLine(lines, false,
-            "你自己的声音。\n说话、敲桌子、踩地板，随便录点什么，把它切成鼓或者旋律。",
-            "YOUR OWN SOUND.\nTALK, KNOCK ON THE TABLE, STOMP THE FLOOR—RECORD WHATEVER. CUT IT INTO DRUMS OR A MELODY.");
+        AddDjMikeLine(lines, false, "做不做？", "YOU IN OR NOT?");
+        AddDjMikeLine(lines, true, "发要求。", "SEND THE BRIEF.");
+        AddDjMikeLine(lines, false, "这次别找现成的东西。",
+            "DON'T REACH FOR SOMETHING READY-MADE THIS TIME.");
+        AddDjMikeLine(lines, true, "什么意思？", "WHAT DO YOU MEAN?");
+        AddDjMikeLine(lines, false, "我想听点属于这里的声音。",
+            "I WANT TO HEAR SOMETHING THAT BELONGS TO THIS PLACE.");
+        AddDjMikeLine(lines, true, "这里？", "HERE?");
+        AddDjMikeLine(lines, false, "对。", "YEAH.");
+        AddDjMikeLine(lines, false, "你现在就在那个地下室。",
+            "YOU'RE IN THAT BASEMENT RIGHT NOW.");
+        AddDjMikeLine(lines, false, "墙壁、桌子、灯、脚步声。",
+            "THE WALLS. THE TABLE. THE LIGHTS. FOOTSTEPS.");
+        AddDjMikeLine(lines, false, "这些东西以前也在那里。",
+            "ALL OF IT WAS THERE BACK THEN, TOO.");
+        AddDjMikeLine(lines, true, "你想让我录墙？",
+            "YOU WANT ME TO RECORD A WALL?");
+        AddDjMikeLine(lines, false, "哈。", "HA.");
+        AddDjMikeLine(lines, false, "我想让你用自己的声音做点东西。",
+            "I WANT YOU TO MAKE SOMETHING WITH YOUR OWN SOUND.");
+        AddDjMikeLine(lines, true, "人声？", "VOCALS?");
+        AddDjMikeLine(lines, false, "不只是人声。", "NOT JUST VOCALS.");
+        AddDjMikeLine(lines, false, "一个声音被切开以后。",
+            "ONCE YOU CUT A SOUND APART,");
+        AddDjMikeLine(lines, false, "它可以变成鼓。", "IT CAN BECOME DRUMS.");
+        AddDjMikeLine(lines, false, "可以变成旋律。", "IT CAN BECOME A MELODY.");
+        AddDjMikeLine(lines, false, "可以变成别人从没听过的采样。",
+            "IT CAN BECOME A SAMPLE NOBODY'S HEARD BEFORE.");
         AddDjMikeSystemLine(lines,
-            "新功能解锁：VOICE SAMPLING\n录制声音 → 切成采样 → 用于 Beat",
-            "NEW FEATURE UNLOCKED: VOICE SAMPLING\nRECORD SOUND → CHOP INTO A SAMPLE → USE IN THE BEAT");
-        AddDjMikeLine(lines, true, "然后拿它写地下室？",
-            "THEN I USE IT TO WRITE ABOUT THE BASEMENT?");
-        AddDjMikeLine(lines, false,
-            "对。\n你觉得这是破墙，以前的人觉得这是舞台。\n让新人听见这一点。",
-            "YEAH.\nYOU SEE BROKEN WALLS. THE PEOPLE BACK THEN SAW A STAGE.\nMAKE THE NEW KIDS HEAR THAT.");
+            "新功能解锁：\nVOICE SAMPLING\n录制自己的声音，并将它制作成 Beat 元素",
+            "NEW FEATURE UNLOCKED:\nVOICE SAMPLING\nRECORD YOUR OWN SOUND AND TURN IT INTO A BEAT ELEMENT");
+        AddDjMikeLine(lines, true, "那我要做什么样的歌?",
+            "WHAT KIND OF TRACK AM I MAKING?");
+        AddDjMikeLine(lines, false, "讲故事。", "TELL A STORY.");
+        AddDjMikeLine(lines, false, "讲那个地下室以前发生过什么。",
+            "TELL WHAT USED TO HAPPEN IN THAT BASEMENT.");
+        AddDjMikeLine(lines, false, "也讲现在的它。", "AND WHAT IT IS NOW.");
+        AddDjMikeLine(lines, true, "一个破地下室有什么好讲的？",
+            "WHAT'S THERE TO SAY ABOUT A BROKEN-DOWN BASEMENT?");
+        AddDjMikeLine(lines, false, "你觉得是破墙。",
+            "YOU SEE BROKEN WALLS.");
+        AddDjMikeLine(lines, false, "以前在那里的人觉得那是舞台。",
+            "THE PEOPLE WHO WERE THERE SAW A STAGE.");
+        AddDjMikeLine(lines, false, "你要让新人听见这一点。",
+            "MAKE THE NEW KIDS HEAR THAT.");
         return lines;
     }
 
@@ -7390,13 +7587,23 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 DjMikeReply(ProtagonistReplyTone.Deadpan,
                     "所以你找我干嘛？", "SO WHAT DO YOU WANT FROM ME?"),
                 DjMikeReply(ProtagonistReplyTone.Savage,
-                    "听着像给地下室写悼词。",
-                    "SOUNDS LIKE I'M WRITING THE BASEMENT'S EULOGY."),
+                    "听起来你也没混得多好。",
+                    "SOUNDS LIKE YOU DIDN'T DO THAT WELL EITHER."),
                 DjMikeReply(ProtagonistReplyTone.Weird,
                     "人忘了，霉菌还记得。",
                     "PEOPLE FORGOT. THE MOLD REMEMBERS.")
             };
-        return new DjMikeReplyOption[0];
+        return new[]
+        {
+            DjMikeReply(ProtagonistReplyTone.Deadpan,
+                "多少钱？", "HOW MUCH?"),
+            DjMikeReply(ProtagonistReplyTone.Savage,
+                "听着像给地下室写悼词。",
+                "SOUNDS LIKE I'M WRITING THE BASEMENT'S EULOGY."),
+            DjMikeReply(ProtagonistReplyTone.Weird,
+                "所以你花钱让我怀旧？",
+                "SO YOU'RE PAYING ME TO FEEL NOSTALGIC?")
+        };
     }
 
     private DjMikeReplyOption DjMikeReply(ProtagonistReplyTone tone,
@@ -7411,7 +7618,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void SelectDjMikeReply(int option, ProtagonistReplyTone tone)
     {
-        if (djMikeDialogueStep < 0 || djMikeDialogueStep >= 2) return;
+        if (djMikeDialogueStep < 0 || djMikeDialogueStep >= 3) return;
         PlayDialogueChoiceConfirm();
         djMikeDialogueChoices[djMikeDialogueStep] = option;
         if (tone == ProtagonistReplyTone.Deadpan) protagonistDeadpan++;
@@ -7443,7 +7650,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         phoneScroll = new Vector2(0f, 99999f);
         status = DjMikeResponsePending()
             ? SettingsText("DJ 老麦正在输入……", "DJ MIKE IS TYPING...")
-            : djMikeDialogueStep >= 2
+            : djMikeDialogueStep >= 3
                 ? SettingsText("新任务已送达：Street Story",
                     "NEW JOB RECEIVED: STREET STORY")
                 : SettingsText("DJ 老麦等你回答。", "DJ MIKE IS WAITING.");
@@ -7465,7 +7672,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         if (DjMikeResponsePending()) return;
-        status = djMikeDialogueStep >= 2
+        status = djMikeDialogueStep >= 3
             ? SettingsText("新任务已送达：Street Story",
                 "NEW JOB RECEIVED: STREET STORY")
             : SettingsText("DJ 老麦等你回答。", "DJ MIKE IS WAITING.");
@@ -7473,7 +7680,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool DjMikeIntroComplete()
     {
-        return djMikeDialogueStep >= 2 && !DjMikeResponsePending();
+        return djMikeDialogueStep >= 3 && !DjMikeResponsePending();
     }
 
     private bool DjMikeResponsePending()
@@ -7659,6 +7866,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 else
                     OpenTrack05808Store();
             }
+            return;
+        }
+
+        if (track05 && track05DemoSubmitted && !Track05ReviewPending())
+        {
+            DrawTrack05ResultCard(new Rect(contentX, phone.y + 489f,
+                contentWidth, 152f));
             return;
         }
 
@@ -8281,6 +8495,76 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             AcceptTrack05808Task();
     }
 
+    private string[] Track05RequirementLines()
+    {
+        var count = Mathf.Max(0, track05SubmittedMelodyNotes);
+        var placementMet = track05ReviewTier == Track05EightOhEightPolicy.Good;
+        var placementText = placementMet
+            ? SettingsText($"808 放置有效 · 共 {count} 次",
+                $"808 PLACEMENT PASSED · {count} HIT(S)")
+            : track05ReviewTier == Track05EightOhEightPolicy.TooMany
+                ? SettingsText($"808 使用过多 · 共 {count} 次 · 要求 1–4",
+                    $"TOO MANY 808 HITS · {count} · NEED 1–4")
+                : SettingsText($"808 落点过密或重叠 · 共 {count} 次",
+                    $"808 HITS TOO CLOSE OR STACKED · {count} TOTAL");
+        return new[]
+        {
+            "✓ " + SettingsText("新成品已完成并发布",
+                "NEW MASTER COMPLETED AND RELEASED"),
+            (count > 0 ? "✓ " : "× ") + SettingsText(
+                $"成品包含 RARE 808 // F · {count} 次",
+                $"MASTER CONTAINS RARE 808 // F · {count} HIT(S)"),
+            (placementMet ? "✓ " : "× ") + placementText,
+            "• " + SettingsText("歌词、录音与最终评分不参与判定",
+                "LYRICS, RECORDING, AND FINAL SCORE ARE NOT JUDGED")
+        };
+    }
+
+    private void DrawTrack05ResultCard(Rect card)
+    {
+        var passed = track05ReviewTier == Track05EightOhEightPolicy.Good;
+        var grade = completedTaskGrades != null &&
+                    completedTaskGrades.Length > 4 &&
+                    !string.IsNullOrWhiteSpace(completedTaskGrades[4])
+            ? completedTaskGrades[4]
+            : track05ReviewTier == Track05EightOhEightPolicy.Good ? "A" :
+                track05ReviewTier == Track05EightOhEightPolicy.TooMany
+                    ? "B" : "C";
+        DrawPhoneInsetPanel(card, new Color(.040f, .055f, .043f),
+            false, false);
+        GUI.color = passed ? acid : warning;
+        GUI.DrawTexture(new Rect(card.x + 4f, card.y + 4f, 3f,
+            card.height - 8f), whiteTexture);
+        var titleStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip
+        };
+        GUI.color = beatIce;
+        GUI.Label(new Rect(card.x + 16f, card.y + 8f,
+                card.width - 32f, 22f),
+            SettingsText("任务结算 // TRACK 05", "JOB RESULT // TRACK 05"),
+            titleStyle);
+        GUI.color = passed ? acid : beatRose;
+        GUI.Label(new Rect(card.x + 16f, card.y + 32f, 120f, 25f),
+            SettingsText($"最终评级 {grade}", $"FINAL GRADE {grade}"),
+            titleStyle);
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(card.x + 138f, card.y + 33f,
+                card.width - 154f, 22f),
+            passed ? SettingsText("落点有效", "PLACEMENT PASSED") :
+                track05ReviewTier == Track05EightOhEightPolicy.TooMany
+                    ? SettingsText("808 使用过多", "TOO MANY 808 HITS")
+                    : SettingsText("808 落点重叠", "808 HITS STACKED"),
+            phoneNavStyle);
+        GUI.color = new Color(.26f, .18f, .31f);
+        GUI.DrawTexture(new Rect(card.x + 14f, card.y + 58f,
+            card.width - 28f, 1f), whiteTexture);
+        DrawMissionResultRequirementLines(card, Track05RequirementLines());
+    }
+
     private void AcceptTrack05808Task()
     {
         PlayDialogueChoiceConfirm();
@@ -8418,7 +8702,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (review)
             DrawHeartbreakMissionResultCard(new Rect(contentX,
-                phone.y + 489f, contentWidth, 112f));
+                phone.y + 489f, contentWidth, 152f));
         else if (HeartbreakIntroComplete())
             DrawHeartbreakMissionCard(new Rect(contentX, phone.y + 489f,
                 contentWidth, 136f), NextAvailableTaskForPublisher(
@@ -8427,6 +8711,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int phoneBranchScrollContact = -1;
     private float phoneBranchMaxScroll;
+    private int phoneConversationBottomTarget = -1;
+
+    private void SetPhoneConversationInitialScroll(int contact,
+        bool openAtBottom)
+    {
+        phoneConversationBottomTarget = openAtBottom ? contact : -1;
+        phoneScroll = openAtBottom
+            ? new Vector2(0f, 99999f)
+            : Vector2.zero;
+    }
+
+    private void ApplyPhoneConversationInitialScroll()
+    {
+        if (phoneConversationBottomTarget < 0) return;
+        if (phoneConversationBottomTarget == selectedPublisher)
+            phoneScroll = new Vector2(0f, 99999f);
+        phoneConversationBottomTarget = -1;
+    }
 
     private void PreparePhoneBranchScroll(int contact, float maxScroll)
     {
@@ -9354,9 +9656,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     }
 
     private bool dissProgramDossierPending;
-    // Temporary playtest switch: expose the regular arena without pretending
-    // DREAM was completed. The battle itself keeps its normal settlement.
-    private const bool DissBattleOpenForTesting = true;
 
     private void DrawDissContactChat(Rect phone)
     {
@@ -9423,10 +9722,34 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             wordWrap = true,
             padding = new RectOffset(0, 0, 0, 0)
         };
+        var showOddOneBetTip = OddOneDissUnlocked && !oddOneBetLocked &&
+                               !oddOneDossierPending;
         GUI.Label(new Rect(messagePanel.x + 18f, messagePanel.y + 10f,
-                messagePanel.width - 36f, messagePanel.height - 20f),
+                messagePanel.width - 36f,
+                showOddOneBetTip ? 62f : messagePanel.height - 20f),
             LocFormat("contact.diss.rules", DissOpponent),
             dissRulesStyle);
+        if (showOddOneBetTip)
+        {
+            GUI.color = new Color(acid.r, acid.g, acid.b, .32f);
+            GUI.DrawTexture(new Rect(messagePanel.x + 18f,
+                messagePanel.yMax - 27f, messagePanel.width - 36f, 1f),
+                whiteTexture);
+            GUI.color = Color.white;
+            var betTipStyle = new GUIStyle(smallStyle)
+            {
+                fontSize = UsesEnglishContent() ? 9 : 10,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft,
+                clipping = TextClipping.Clip,
+                wordWrap = false,
+                padding = new RectOffset(0, 0, 0, 0),
+                normal = { textColor = acid }
+            };
+            GUI.Label(new Rect(messagePanel.x + 18f,
+                    messagePanel.yMax - 25f, messagePanel.width - 36f, 20f),
+                Loc("contact.diss.bet_tip"), betTipStyle);
+        }
 
         // The shared subtitle style is sized for Latin glyphs. Its 20 px font
         // overflows a 24 px box once Unity switches to the taller CJK fallback
@@ -9641,8 +9964,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void StartDissBattle()
     {
-        if (!DissBattleOpenForTesting && !oddOneLaunchRequested &&
-            !completedTasks[2])
+        if (!oddOneLaunchRequested && !completedTasks[2])
         {
             status = SettingsText(
                 "先完成第三首任务《DREAM》，地下擂台才会开放。",
@@ -9657,7 +9979,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         else if (!specialDissActive && !dissOpponentProfilePrepared)
             SelectDissOpponentProfile();
-        oddOneBattleActive = oddOneLaunchRequested && oddOneBetLocked;
+        // A locked wager belongs to this shared opponent, regardless of
+        // whether the player enters through ODD ONE or the Contacts dossier.
+        oddOneBattleActive = oddOneBetLocked;
         RefreshDissWeaknessDisplayData();
         EnsureDissFighterVisualResources();
 
@@ -9804,9 +10128,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (DissComebackBlocksBattleUi ||
             !Application.isEditor && !Debug.isDebugBuild) return;
         var toggle = DissPlateRect(1452f, 14f, 190f, 42f);
+        var toggleStyle = new GUIStyle(buttonStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.MiddleCenter,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(6, 6, 2, 2),
+            margin = new RectOffset(0, 0, 0, 0)
+        };
         if (UiButton(toggle,
                 dissWeaknessDebugOpen ? "DISS DEBUG ×" : "DISS DEBUG",
-                buttonStyle))
+                toggleStyle))
             dissWeaknessDebugOpen = !dissWeaknessDebugOpen;
         if (!dissWeaknessDebugOpen) return;
 
@@ -9916,11 +10248,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.DrawTexture(opponentName, whiteTexture);
         GUI.color = Color.white;
         nameStyle.normal.textColor = beatIce;
-        GUI.Label(playerName, $"{DisplayPlayerId()} // UNDERGO", nameStyle);
+        DrawDissRotatedFittedLabel(playerName,
+            $"{DisplayPlayerId()} // UNDERGO", nameStyle, 0f);
         nameStyle.alignment = TextAnchor.MiddleRight;
         nameStyle.normal.textColor = warning;
-        GUI.Label(opponentName, DissOpponent + " // " + DissOpponentTag,
-            nameStyle);
+        DrawDissRotatedFittedLabel(opponentName,
+            DissOpponent + " // " + DissOpponentTag, nameStyle, 0f);
 
         var playerHealthRect = DissPlateRect(65f, 111f, 468f, 39f);
         playerHealthRect.position += DissComebackHeroShake();
@@ -11084,21 +11417,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var messageRect = new Rect(panel.x + 18f, panel.y + 61f,
             panel.width - 36f, 36f);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .09f);
+        GUI.DrawTexture(messageRect, whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .82f);
+        GUI.DrawTexture(new Rect(messageRect.x, messageRect.y, 3f,
+            messageRect.height), whiteTexture);
+        GUI.color = Color.white;
+        var messageTextRect = new Rect(messageRect.x + 11f, messageRect.y,
+            messageRect.width - 20f, messageRect.height);
         var messageStyle = new GUIStyle(smallStyle)
         {
-            fontSize = UsesEnglishContent() ? 10 : 12,
-            alignment = TextAnchor.UpperLeft,
+            fontSize = UsesEnglishContent() ? 12 : 14,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
             wordWrap = true,
             clipping = TextClipping.Clip,
             padding = new RectOffset(0, 0, 0, 0),
-            normal = { textColor = new Color(.76f, .77f, .82f) }
+            normal = { textColor = new Color(.94f, .95f, .98f) }
         };
         var messageContent = new GUIContent(message ?? "");
-        while (messageStyle.fontSize > 9 &&
-               messageStyle.CalcHeight(messageContent, messageRect.width) >
-               messageRect.height)
+        while (messageStyle.fontSize > 10 &&
+               messageStyle.CalcHeight(messageContent, messageTextRect.width) >
+               messageTextRect.height)
             messageStyle.fontSize--;
-        GUI.Label(messageRect, message, messageStyle);
+        GUI.Label(messageTextRect, message, messageStyle);
 
         var rewardArea = new Rect(panel.x + 18f, panel.y + 103f,
             panel.width - 36f, panel.height - 113f);
@@ -11265,9 +11607,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         GUI.Label(DissPlateRect(1302f, 28f, 236f, 62f),
             DissBattleRoundHeader(), roundStyle);
-        DrawDissRotatedLabel(DissPlateRect(328f, 187f, 405f, 45f),
+        DrawDissRotatedFittedLabel(DissPlateRect(328f, 187f, 405f, 45f),
             $"{DisplayPlayerId()} // UNDERGO", cyanHeader, 6f);
-        DrawDissRotatedLabel(DissPlateRect(1010f, 187f, 424f, 45f),
+        DrawDissRotatedFittedLabel(DissPlateRect(1010f, 187f, 424f, 45f),
             DissOpponent + " // " + DissOpponentTag, redHeader, -6f);
 
         if (dissBattlePhase == 1 &&
@@ -11484,6 +11826,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUIUtility.RotateAroundPivot(rotationDegrees, rect.center);
         GUI.Label(rect, text, style);
         GUI.matrix = oldMatrix;
+    }
+
+    private static void DrawDissRotatedFittedLabel(Rect rect, string text,
+        GUIStyle style, float rotationDegrees)
+    {
+        const float horizontalInset = 6f;
+        var fittedRect = new Rect(rect.x + horizontalInset, rect.y,
+            Mathf.Max(1f, rect.width - horizontalInset * 2f), rect.height);
+        var fittedStyle = new GUIStyle(style)
+        {
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var content = new GUIContent(text ?? "");
+        while (fittedStyle.fontSize > 10 &&
+               fittedStyle.CalcSize(content).x > fittedRect.width)
+            fittedStyle.fontSize--;
+        DrawDissRotatedLabel(fittedRect, text, fittedStyle,
+            rotationDegrees);
     }
 
     private void DrawDissRuntimeRecordingDeck()
@@ -13378,6 +13740,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             dissRewardClaimed = true;
             return;
         }
+        // Contacts and ODD ONE are two entrances to the same three-round
+        // event. A direct-entry victory advances the round immediately when
+        // there was no wager; any locked wager was settled in the branch above.
+        if (!dissRewardClaimed && won)
+            AdvanceOddOneAfterDirectDissVictory();
         if (dissRewardClaimed) return;
         dissRewardClaimed = true;
         var requestedFanDelta = won ? 18 : -8;
@@ -13588,8 +13955,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool IsPhoneContactUnlocked(int contact)
     {
-        if (DissBattleOpenForTesting && contact == DissContactIndex)
-            return true;
         if (contact == PillSellerContactIndex)
             return PillSellerContactIsUnlocked();
         if (contact == EmoBoyContactIndex) return emoBoyRequest.unlocked;
@@ -13601,6 +13966,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return anonymousContactUnlocked;
         if (IsRetiredPublisher(contact))
             return false;
+
+        // Chapter-two debug entry can unlock the returning client without
+        // reconstructing every chapter-one completion flag. The Emo Rap
+        // conversation shares the original listener row, so keep that row
+        // reachable whenever the request itself says it is unlocked.
+        if (contact == ListenerContactIndex && emoBoyRequest.unlocked)
+            return true;
 
         // The debug FEAT offer can arrive before the opening contract. Keep
         // its sender reachable after the popup is opened or dismissed.
@@ -13817,14 +14189,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                         ? "先回一下 DJ 老麦的消息。任务会在聊完后出现。"
                         : selectedPublisher >= 0
                         ? "这个联系人目前没有未完成的工作。\n做过的任务已经移到作品档案。"
-                        : "当前没有未完成的任务。\n可以去作品档案重录以前的作品。",
+                        : "当前没有未完成的任务。\n可以去作品档案查看以前的作品。",
                     selectedPublisher == 0 && DreamMessagePending()
                         ? "ANSWER THE BOSS FIRST. DREAM APPEARS AFTER THE CONVERSATION."
                         : selectedPublisher == 1 && !DjMikeIntroComplete()
                         ? "ANSWER DJ MIKE FIRST. THE JOB APPEARS AFTER THE CONVERSATION."
                         : selectedPublisher >= 0
                         ? "NO UNFINISHED JOBS FROM THIS CONTACT.\nCOMPLETED WORK MOVED TO ARCHIVE."
-                        : "NO UNFINISHED JOBS.\nRECORD AN OLD TRACK AGAIN FROM ARCHIVE."),
+                        : "NO UNFINISHED JOBS.\nVIEW EARLIER TRACKS IN THE ARCHIVE."),
                 bodyStyle);
         }
         else
@@ -13926,10 +14298,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.Label(new Rect(contentX, phone.y + 92f, contentWidth, 38f),
             SettingsText($"已完成 {taskIds.Count} 个任务",
                 $"{taskIds.Count} COMPLETED JOBS"), subtitleStyle);
-        GUI.Label(new Rect(contentX, phone.y + 126f, contentWidth, 28f),
-            SettingsText("重录会覆盖旧评分与评论，不会新增重复记录。",
-                "RERECORDING OVERWRITES THE OLD SCORE AND REVIEW."),
-            phoneNavStyle);
 
         if (taskIds.Count == 0)
         {
@@ -13944,7 +14312,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
 
-        var scrollArea = new Rect(contentX, phone.y + 160f, contentWidth, 398f);
+        var scrollArea = new Rect(contentX, phone.y + 132f, contentWidth, 426f);
         var viewWidth = contentWidth - 18f;
         var cardHeight = 174f;
         var viewHeight = Mathf.Max(scrollArea.height,
@@ -14002,14 +14370,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     ? completedTaskScores[task].ToString("000")
                     : "—", archiveScoreStyle);
 
-            var buttonGap = 8f;
-            var buttonWidth = (card.width - 52f) / 3f;
             var playRect = new Rect(card.x + 18f, card.y + 110f,
-                buttonWidth, 38f);
-            var exportRect = new Rect(playRect.xMax + buttonGap,
-                card.y + 110f, buttonWidth, 38f);
-            var rerecordRect = new Rect(exportRect.xMax + buttonGap,
-                card.y + 110f, buttonWidth, 38f);
+                card.width - 36f, 38f);
             var hasPlayback = completedTaskBeatClips[task] != null ||
                               completedTaskVocalClips[task] != null;
             var playingThis = archivedTaskPlaybackTask == task;
@@ -14023,83 +14385,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                         : SettingsText("播放", "PLAY"),
                     hasPlayback))
                 ToggleArchivedTaskPlayback(task);
-            if (DrawPhoneActionButton(exportRect,
-                    SettingsText("导出 WAV", "EXPORT WAV"), hasPlayback))
-                ExportArchivedTaskAudio(task);
             GUI.enabled = archiveControlsEnabled;
-            if (DrawPhoneActionButton(rerecordRect,
-                    SettingsText("重新录制", "RERECORD"), true))
-            {
-                EndFunctionalVerticalScrollView(scrollArea, ref phoneScroll,
-                    viewHeight);
-                BeginArchivedTaskRerecord(task);
-                return;
-            }
         }
         EndFunctionalVerticalScrollView(scrollArea, ref phoneScroll, viewHeight);
-    }
-
-    private void ExportArchivedTaskAudio(int task)
-    {
-        if (task < 0 || task >= completedTaskBeatClips.Length) return;
-        var beat = completedTaskBeatClips[task];
-        var vocal = completedTaskVocalClips[task];
-        if (beat == null && vocal == null) return;
-
-        try
-        {
-            var directory = ArchiveExportDirectory();
-            Directory.CreateDirectory(directory);
-            var title = SafeArchiveExportName(BriefTitleAt(task));
-            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-            var path = UniqueArchiveExportPath(directory,
-                $"{title}_{timestamp}.wav");
-            WavAudioFile.WriteMix(beat, .55f, vocal, 1f,
-                completedTaskVocalOffsets[task], path);
-            status = SettingsText(
-                $"已导出《{BriefTitleAt(task)}》→ {path}",
-                $"EXPORTED {BriefTitleAt(task)} → {path}");
-        }
-        catch (Exception exception)
-        {
-            Debug.LogWarning($"Archive audio export failed: {exception}");
-            status = SettingsText($"导出失败：{exception.Message}",
-                $"EXPORT FAILED: {exception.Message}");
-        }
-    }
-
-    private static string ArchiveExportDirectory()
-    {
-        var music = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
-        if (string.IsNullOrWhiteSpace(music))
-            music = Application.persistentDataPath;
-        return Path.Combine(music, "Show Me The Rap", "Exports");
-    }
-
-    private static string SafeArchiveExportName(string title)
-    {
-        if (string.IsNullOrWhiteSpace(title)) return "Untitled";
-        var invalid = Path.GetInvalidFileNameChars();
-        var safe = new StringBuilder(title.Length);
-        foreach (var character in title.Trim())
-            safe.Append(Array.IndexOf(invalid, character) >= 0 ? '_' : character);
-        var value = safe.ToString().Trim().TrimEnd('.');
-        return string.IsNullOrWhiteSpace(value) ? "Untitled" : value;
-    }
-
-    private static string UniqueArchiveExportPath(string directory,
-        string fileName)
-    {
-        var path = Path.Combine(directory, fileName);
-        if (!File.Exists(path)) return path;
-        var stem = Path.GetFileNameWithoutExtension(fileName);
-        var extension = Path.GetExtension(fileName);
-        for (var copy = 2; copy < 10000; copy++)
-        {
-            path = Path.Combine(directory, $"{stem}_{copy}{extension}");
-            if (!File.Exists(path)) return path;
-        }
-        return Path.Combine(directory, $"{stem}_{Guid.NewGuid():N}{extension}");
     }
 
     private Color GradeColor(string grade)
@@ -14114,31 +14402,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
     }
 
-    private void BeginArchivedTaskRerecord(int task)
-    {
-        if (task < 0 || task >= completedTasks.Length || !completedTasks[task])
-            return;
-        StopArchivedTaskPlayback();
-        briefIndex = task;
-        CancelLiveTranscription(true);
-        CancelFinalTranscription();
-        vocalClip = null;
-        vocalIsFallback = false;
-        quietModeTake = false;
-        vocalContentMode = 0;
-        isTranscribing = false;
-        transcribedLyrics = "";
-        transcriptionStatus = SettingsText("尚未分析实际唱词",
-            "VOCAL TRANSCRIPT NOT ANALYZED YET");
-        autoToneClip = null;
-        lyrics = SuggestedLyrics();
-        lyricEditorFirstLine = 0;
-        ResetFlowScore();
-        EnterBeatWorkspace(true);
-        status = SettingsText(
-            $"正在重录《{BriefTitleAt(task)}》· 新发行会覆盖档案旧成绩",
-            $"RERECORDING {BriefTitleAt(task)} · THE NEW RELEASE WILL OVERWRITE THE ARCHIVE");
-    }
 
     private void ToggleArchivedTaskPlayback(int task)
     {
@@ -14955,13 +15218,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (careerEventPending && !careerEventResolved)
             DrawProducerFeatMissionCard(new Rect(contentX, phone.y + 489f,
                 contentWidth, 126f));
+        else if (producerFeatStoryComplete)
+            DrawProducerFeatResultCard(new Rect(contentX, phone.y + 489f,
+                contentWidth, 152f));
         else
         {
             GUI.color = producerContactAccepted ? acid : beatLavender;
             GUI.Label(new Rect(contentX, phone.y + 521f, contentWidth, 54f),
-                producerFeatStoryComplete
-                    ? ProducerFeatDeliveredStatusText()
-                    : producerCollabActive
+                producerCollabActive
                     ? SettingsText("FEAT 进行中 // 指定 BEAT",
                         "FEAT ACTIVE // ASSIGNED BEAT")
                     : SettingsText("FEAT 消息已处理", "FEAT MESSAGE COMPLETE"),

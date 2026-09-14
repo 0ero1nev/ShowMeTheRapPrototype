@@ -18,11 +18,11 @@ reaction_like_08,Like,loyalfan,"你们都在骂但我觉得行","yall hate it bu
 reaction_reluctant_01,ReluctantLike,any,"说不上来 但我还挺喜欢","cant explain it but i like this",1.2,weird_like,true,true,true,false,false,false,false,false,false,false,false
 reaction_reluctant_02,ReluctantLike,any,"有点怪 但我没关","weirdly i didnt skip",1.2,weird_like,true,true,true,false,false,false,false,false,false,false,false
 reaction_reluctant_03,ReluctantLike,any,"怎么越听越顺","why is this growing on me",1.0,weird_like,true,true,true,false,false,false,false,false,false,false,false
-reaction_reluctant_04,ReluctantLike,any,"我不理解但好像能听","i dont get it but im still here",1.0,weird_like,true,true,true,false,false,false,false,false,false,false,false
+reaction_reluctant_04,ReluctantLike,any,"没太听懂 但居然没舍得关","i dont get it but im still here",1.0,weird_like,true,true,true,false,false,false,false,false,false,false,false
 reaction_reluctant_05,ReluctantLike,any,"本来想关的","i was about to skip",0.9,weird_like,true,true,true,false,false,false,false,true,false,false,false
 reaction_reluctant_06,ReluctantLike,any,"不该喜欢但有点喜欢","i should not like this this much",0.9,weird_like,true,true,true,false,false,false,false,false,false,false,false
 reaction_reluctant_07,ReluctantLike,randomscroller,"没懂 但听完了","no clue but i finished it",0.9,weird_like,true,true,true,false,false,false,false,true,false,false,false
-reaction_reluctant_08,ReluctantLike,any,"粗是粗 但我又回来了","rough but somehow im back",0.7,weird_like,true,true,true,false,false,true,true,false,false,false,false
+reaction_reluctant_08,ReluctantLike,any,"是有点糙 但我怎么又点回来了","rough but somehow im back",0.7,weird_like,true,true,true,false,false,true,true,false,false,false,false
 reaction_dislike_01,Dislike,any,"不太是我的菜","not really my thing",1.2,negative,true,true,true,false,false,false,false,true,false,false,false
 reaction_dislike_02,Dislike,any,"不行","nah",1.0,negative,true,true,true,false,false,false,false,true,false,false,false
 reaction_dislike_03,Dislike,any,"我先走了","im out",1.0,negative,true,true,true,false,false,false,false,true,false,false,false
@@ -38,27 +38,27 @@ reaction_confused_04,Confused,any,"等下","hold up",1.0,confused,true,true,true
 reaction_confused_05,Confused,any,"不是","no wait",0.9,confused,true,true,true,false,false,false,false,true,false,false,false
 reaction_confused_06,Confused,any,"发生什么了","what just happened",1.0,confused,true,true,true,false,false,false,false,true,false,false,false
 reaction_confused_07,Confused,randomscroller,"我刚听了个啥","what did i just hear",1.0,confused,true,true,true,false,false,false,false,false,false,false,false
-reaction_confused_08,Confused,any,"等下 没人唱吗","wait is nobody singing",1.8,missing_vocal,true,true,true,false,false,false,false,false,false,true,false,false
+reaction_confused_08,Confused,any,"等下 没人唱吗","wait is nobody singing",1.8,missing_vocal,true,true,true,false,false,false,false,false,true,false,false
 reaction_confused_09,Confused,any,"这是纯伴奏？","is this just the beat",1.7,missing_vocal,true,true,true,false,true,false,false,false,true,false,false
 reaction_confused_10,Confused,any,"我一直在等人声进来","i kept waiting for the vocal",1.5,missing_vocal,true,true,true,false,true,false,false,false,true,false,false
 reaction_weird_01,Weird,any,"好怪","this is weird",1.2,weird,true,true,true,false,false,false,false,true,false,false,false
-reaction_weird_02,Weird,any,"越来越怪了","it keeps getting weirder",1.0,weird,true,true,true,false,false,false,false,false,false,false,false
+reaction_weird_02,Weird,any,"怎么越听越怪","it keeps getting weirder",1.0,weird,true,true,true,false,false,false,false,false,false,false,false
 reaction_weird_03,Weird,any,"这歌什么路子","what lane is this even in",1.0,weird,true,true,true,false,false,false,false,false,false,false,false
 reaction_weird_04,Weird,any,"很难形容","hard to describe this one",1.0,weird,true,true,true,false,false,false,false,true,false,false,false
 reaction_weird_05,Weird,any,"怪东西","strange little thing",1.0,weird,true,true,true,false,false,false,false,true,false,false,false
 reaction_weird_06,Weird,randomscroller,"怎么会这样","how did we get here",0.9,weird,true,true,true,false,false,false,false,true,false,false,false
 reaction_weird_07,Weird,any,"这是什么方向","what direction is this",0.8,weird,true,true,true,false,false,false,false,false,false,false,false
 reaction_weird_08,Weird,loyalfan,"怪得还挺有自己的样子","odd but it has its own thing",0.7,weird,true,true,true,false,false,true,true,false,false,false,false
-reaction_emotional_01,Emotional,any,"这首有点难受","this one hurts a little",1.2,emotion,true,true,true,false,false,false,false,false,false,false,false
+reaction_emotional_01,Emotional,any,"这首听得我有点难受","this one hurts a little",1.2,emotion,true,true,true,false,false,false,false,false,false,false,false
 reaction_emotional_02,Emotional,any,"谁懂","if you know you know",1.0,emotion,true,true,true,false,false,false,false,true,false,false,false
-reaction_emotional_03,Emotional,any,"有一下突然扎到了","one part hit out of nowhere",1.0,emotion,true,true,true,false,false,false,false,false,false,false,false
-reaction_emotional_04,Emotional,latenightlistener,"这首现在听不太合适","wrong time for this song",1.0,emotion,true,true,true,false,false,false,false,false,false,false,false
-reaction_emotional_05,Emotional,any,"突然安静了","ok that got quiet in my head",0.9,emotion,true,true,true,false,false,false,false,false,false,false,false
+reaction_emotional_03,Emotional,any,"刚才有一句突然扎心了","one part hit out of nowhere",1.0,emotion,true,true,true,false,false,false,false,false,false,false,false
+reaction_emotional_04,Emotional,latenightlistener,"我现在真不该听这首","wrong time for this song",1.0,emotion,true,true,true,false,false,false,false,false,false,false,false
+reaction_emotional_05,Emotional,any,"听完突然说不出话","ok that got quiet in my head",0.9,emotion,true,true,true,false,false,false,false,false,false,false,false
 reaction_emotional_06,Emotional,lyricresonator,"有点戳到不该戳的地方了","that hit somewhere it shouldnt",0.8,emotion,true,true,true,false,false,true,false,false,false,false,false
 reaction_emotional_07,Emotional,any,"今天不该点开这个","should not have played this today",0.8,emotion,true,true,true,false,false,false,false,false,false,false,false
 reaction_emotional_08,Emotional,any,"听完心里空了一下","felt empty for a second after that",0.7,emotion,true,true,true,false,false,true,false,false,false,false,false
 reaction_funny_01,Funny,any,"笑了","ok that got me",1.1,funny,true,true,true,false,false,false,false,true,false,false,false
-reaction_funny_02,Funny,any,"不是你等下","nah hold on",1.0,funny,true,true,true,false,false,false,false,true,false,false,false
+reaction_funny_02,Funny,any,"不是 等会儿","nah hold on",1.0,funny,true,true,true,false,false,false,false,true,false,false,false
 reaction_funny_03,Funny,any,"怎么还有这一出","did not expect that turn",1.0,funny,true,true,true,false,false,false,false,false,false,false,false
 reaction_funny_04,Funny,randomscroller,"我耳机刚才犹豫了","my headphones hesitated",0.8,funny,true,true,true,false,false,true,false,false,false,false,false
 reaction_funny_05,Funny,any,"这下真没想到","yeah did not see that coming",0.9,funny,true,true,true,false,false,false,false,false,false,false,false
@@ -69,14 +69,14 @@ reaction_share_01,Share,any,"我要发给个人听听","sending this to someone"
 reaction_share_02,Share,any,"等下 我叫个人来","hold on im getting someone",1.0,share,true,true,true,false,false,false,false,false,false,false,false
 reaction_share_03,Share,any,"这必须让朋友听一下","my friend needs to hear this",1.0,share,true,true,true,false,false,false,false,false,false,false,false
 reaction_share_04,Share,any,"已经发群里了","sent it to the group",1.0,share,true,true,true,false,false,false,false,true,false,false,false
-reaction_share_05,Share,randomscroller,"我需要别人一起判断","i need a second opinion on this",0.9,share,true,true,true,false,false,false,false,false,false,false,false
+reaction_share_05,Share,randomscroller,"我得叫个人来一起听听","i need a second opinion on this",0.9,share,true,true,true,false,false,false,false,false,false,false,false
 reaction_share_06,Share,any,"转给朋友了","forwarded immediately",0.8,share,true,true,true,false,false,false,false,true,false,false,false
 reaction_share_07,Share,any,"这个不能只让我听见","i cannot be the only one hearing this",0.8,share,true,true,true,false,false,true,false,false,false,false,false
-reaction_hooked_01,Hooked,any,"完了 在脑子里了","great now its stuck in my head",1.2,hook,true,true,true,false,false,false,false,false,false,false,false
+reaction_hooked_01,Hooked,any,"完了 已经赖在脑子里了","great now its stuck in my head",1.2,hook,true,true,true,false,false,false,false,false,false,false,false
 reaction_hooked_02,Hooked,any,"怎么还在脑子里","why is this still in my head",1.1,hook,true,true,true,false,false,false,false,false,false,false,false
 reaction_hooked_03,Hooked,any,"这个东西赶不走了","this thing will not leave",1.0,hook,true,true,true,false,false,false,false,false,false,false,false
 reaction_hooked_04,Hooked,hooklooper,"我已经开始哼了","already humming it",1.0,hook,true,true,true,false,false,false,false,false,false,false,false
-reaction_hooked_05,Hooked,any,"停了还在响","song ended but its still there",0.9,hook,true,true,true,false,false,false,false,false,false,false,false
+reaction_hooked_05,Hooked,any,"都停了 脑子里还在响","song ended but its still there",0.9,hook,true,true,true,false,false,false,false,false,false,false,false
 reaction_hooked_06,Hooked,any,"脑子自动续上了","my brain kept it going",0.9,hook,true,true,true,false,false,false,false,false,false,false,false
 reaction_hooked_07,Hooked,hooklooper,"今天算是被它缠上了","this is following me all day",0.8,hook,true,true,true,false,false,true,false,false,false,false,false
 reaction_hooked_08,Hooked,skeptic,"我知道很上头但还是不行","catchy yes good no",0.7,hook,true,true,true,false,false,true,true,false,false,false,false
@@ -89,27 +89,27 @@ reaction_bored_06,Bored,any,"到后面有点长","started feeling long",0.8,bore
 reaction_bored_07,Bored,skeptic,"大家听完了吗","did anyone finish this",0.7,bored,true,true,true,false,false,true,false,false,false,false,false
 reaction_rough_01,Rough,any,"听着有点累","a little tiring to hear",1.2,rough,true,true,true,false,false,false,false,false,false,false,false
 reaction_rough_02,Rough,any,"有点乱","kind of messy",1.1,rough,true,true,true,false,false,false,false,true,false,false,false
-reaction_rough_03,Rough,any,"后面没跟上","lost track near the end",1.0,rough,true,true,true,false,false,false,false,false,false,false,false
-reaction_rough_04,Rough,any,"感觉东西全堆一起了","feels like everything piled up",1.0,rough,true,true,true,false,true,false,false,false,false,false,false
-reaction_rough_05,Rough,any,"这段我有点顶不住","this part is a lot",1.0,rough,true,true,true,false,false,false,false,false,false,false,false
-reaction_rough_06,Rough,any,"糙是糙","rough around the edges",0.9,rough,true,true,true,false,false,false,false,true,false,false,false
+reaction_rough_03,Rough,any,"后半段开始听不明白了","lost track near the end",1.0,rough,true,true,true,false,false,false,false,false,false,false,false
+reaction_rough_04,Rough,any,"感觉所有声音都挤一块儿了","feels like everything piled up",1.0,rough,true,true,true,false,true,false,false,false,false,false,false
+reaction_rough_05,Rough,any,"这段听得我有点吃不消","this part is a lot",1.0,rough,true,true,true,false,false,false,false,false,false,false,false
+reaction_rough_06,Rough,any,"确实有点糙","rough around the edges",0.9,rough,true,true,true,false,false,false,false,true,false,false,false
 reaction_rough_07,Rough,producer,"人声有点小","vocal feels a little quiet",0.8,technical,true,true,true,true,false,true,false,false,false,false,true
 reaction_rough_08,Rough,producer,"后面听着有点挤","gets crowded near the end",0.8,technical,true,true,true,false,true,true,false,false,false,false,true
 reaction_rough_09,Rough,producer,"鼓是不是太响了","are the drums a little loud",0.7,technical,true,true,true,false,true,true,false,false,false,false,true
 reaction_hype_01,Hype,any,"可以啊","ok go off",1.2,hype,true,true,true,false,false,false,false,true,false,false,false
-reaction_hype_02,Hype,any,"这下来了","there it is",1.0,hype,true,true,true,false,false,false,false,true,false,false,false
-reaction_hype_03,Hype,any,"起了","we are up",1.0,hype,true,true,true,false,true,false,false,true,false,false,false
-reaction_hype_04,Hype,any,"音量加了","turning this up",1.0,hype,true,true,true,false,true,false,false,false,false,false,false
-reaction_hype_05,Hype,loyalfan,"继续这样来","keep this coming",0.9,hype,true,true,true,false,false,false,false,false,false,false,false
-reaction_hype_06,Hype,any,"这首现场应该行","this would go off live",0.8,hype,true,true,true,false,true,true,false,false,false,false,false
-reaction_hype_07,Hype,randomscroller,"本来路过 现在站住了","was scrolling now im staying",0.8,hype,true,true,true,false,false,true,false,false,false,false,false
+reaction_hype_02,Hype,any,"这段终于炸起来了","there it is",1.0,hype,true,true,true,false,false,false,false,true,false,false,false
+reaction_hype_03,Hype,any,"这下气氛起来了","we are up",1.0,hype,true,true,true,false,true,false,false,true,false,false,false
+reaction_hype_04,Hype,any,"已经调大音量了","turning this up",1.0,hype,true,true,true,false,true,false,false,false,false,false,false
+reaction_hype_05,Hype,loyalfan,"就照这个路子继续","keep this coming",0.9,hype,true,true,true,false,false,false,false,false,false,false,false
+reaction_hype_06,Hype,any,"这首现场肯定炸","this would go off live",0.8,hype,true,true,true,false,true,true,false,false,false,false,false
+reaction_hype_07,Hype,randomscroller,"本来随手一刷 现在不走了","was scrolling now im staying",0.8,hype,true,true,true,false,false,true,false,false,false,false,false
 reaction_latenight_01,LateNight,any,"半夜别给我听这个","not this song at midnight",1.2,late_night,true,true,true,false,false,false,false,false,false,false,false
 reaction_latenight_02,LateNight,latenightlistener,"这个点听有点危险","dangerous song for this hour",1.1,late_night,true,true,true,false,false,false,false,false,false,false,false
 reaction_latenight_03,LateNight,any,"凌晨刷到算我倒霉","of course i found this at 2am",1.0,late_night,true,true,true,false,false,false,false,false,false,false,false
-reaction_latenight_04,LateNight,latenightlistener,"关灯以后不一样","hits different with the lights off",1.0,late_night,true,true,true,false,false,false,false,false,false,false,false
+reaction_latenight_04,LateNight,latenightlistener,"关灯听真不一样","hits different with the lights off",1.0,late_night,true,true,true,false,false,false,false,false,false,false,false
 reaction_latenight_05,LateNight,any,"明天白天再听一次","trying this again tomorrow",0.9,late_night,true,true,true,false,false,false,false,false,false,false,false
-reaction_latenight_06,LateNight,any,"今晚先留在这","saving this for tonight",0.9,late_night,true,true,true,false,false,false,false,false,false,false,false
-reaction_latenight_07,LateNight,latenightlistener,"夜里听完没法装没事","hard to shrug this off at night",0.7,late_night,true,true,true,false,false,true,false,false,false,false,false
+reaction_latenight_06,LateNight,any,"今晚就单曲循环了","saving this for tonight",0.9,late_night,true,true,true,false,false,false,false,false,false,false,false
+reaction_latenight_07,LateNight,latenightlistener,"半夜听完真缓不过来","hard to shrug this off at night",0.7,late_night,true,true,true,false,false,true,false,false,false,false,false
 reaction_curious_01,Curious,any,"这人谁","who is this",1.1,curious,true,true,true,false,false,false,false,true,false,false,false
 reaction_curious_02,Curious,any,"这是什么风格","what style is this",1.0,curious,true,true,true,false,false,false,false,false,false,false,false
 reaction_curious_03,Curious,any,"还有别的吗","is there more",1.0,curious,true,true,true,false,false,false,false,true,false,false,false
@@ -117,7 +117,7 @@ reaction_curious_04,Curious,any,"这歌怎么没人听","how has nobody heard th
 reaction_curious_05,Curious,barreader,"这人在写谁","who are they writing about",0.9,curious,true,true,true,true,false,false,false,false,false,true,false
 reaction_curious_06,Curious,any,"从哪刷到的","where did this come from",0.9,curious,true,true,true,false,false,false,false,true,false,false,false
 reaction_curious_07,Curious,any,"有人知道这是谁吗","does anyone know who this is",0.8,curious,true,true,true,false,false,false,false,false,false,false,false
-reaction_curious_08,Curious,any,"怎么会做成这样","how did this become this",0.8,curious,true,true,true,false,false,true,false,false,false,false,false
+reaction_curious_08,Curious,any,"这到底是怎么做出来的","how did this become this",0.8,curious,true,true,true,false,false,true,false,false,false,false,false
 reaction_curious_09,Curious,producer,"我想再听个干净版本","i want to hear another version",0.7,curious,true,true,true,false,false,true,false,false,false,false,false
 reaction_lyric_01,LyricCaught,any,"这句有点狠","that line is sharp",1.2,lyric,true,true,true,true,false,false,false,true,false,true,false
 reaction_lyric_02,LyricCaught,any,"等下这句","wait that line",1.1,lyric,true,true,true,true,false,false,false,true,false,true,false
@@ -131,7 +131,7 @@ reaction_surprised_01,Surprised,any,"刚才那下可以","that part got me",1.1,
 reaction_surprised_02,Surprised,any,"等下 有点东西","wait hold on",1.0,surprised,true,true,true,false,false,false,false,true,false,false,false
 reaction_surprised_03,Surprised,any,"没想到","did not expect that",1.0,surprised,true,true,true,false,false,false,false,true,false,false,false
 reaction_surprised_04,Surprised,randomscroller,"刚才发生了什么","what just happened there",0.9,surprised,true,true,true,false,false,false,false,false,false,false,false
-reaction_surprised_05,Surprised,any,"突然来这一下","that came out of nowhere",0.9,surprised,true,true,true,false,false,false,false,false,false,false,false
-reaction_surprised_06,Surprised,any,"前面没想到会到这里","did not think it would go there",0.8,surprised,true,true,true,false,false,false,false,false,false,false,false
+reaction_surprised_05,Surprised,any,"这一下来得太突然了","that came out of nowhere",0.9,surprised,true,true,true,false,false,false,false,false,false,false,false
+reaction_surprised_06,Surprised,any,"没想到后面突然来这一段","did not think it would go there",0.8,surprised,true,true,true,false,false,false,false,false,false,false,false
 reaction_surprised_07,Surprised,any,"我收回刚才准备划走的手","ok i almost skipped too soon",0.8,surprised,true,true,true,false,false,true,false,false,false,false,false
 reaction_surprised_08,Surprised,loyalfan,"你们先听到后面再说","wait till the second half",0.7,surprised,true,true,true,false,false,true,true,false,false,false,false

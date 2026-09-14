@@ -1348,6 +1348,10 @@ public sealed partial class ShowMeTheRapDemo
     private float viralHitFeedbackTimingDelta;
     private ViralChallengeRecord viralChallengeRecord =
         new ViralChallengeRecord();
+
+    private bool ViralChallengeCompleted() =>
+        viralChallengeRecord != null &&
+        !string.IsNullOrEmpty(viralChallengeRecord.challengeType);
     private AudioClip viralPreviousBeatClip;
     private AudioClip viralPreviousVocalClip;
     private AudioSource viralTimingSfxSource;
@@ -1374,6 +1378,13 @@ public sealed partial class ShowMeTheRapDemo
 
     private void OpenViralChallenge()
     {
+        if (ViralChallengeCompleted())
+        {
+            MarkInternetChallengeContactRead();
+            status = SettingsText("直播任务已完成", "LIVE TASK COMPLETE");
+            SaveCareerProgress();
+            return;
+        }
         StopArchivedTaskPlayback();
         viralChallengeOpen = true;
         StopLobbyBgm();
@@ -1655,7 +1666,10 @@ public sealed partial class ShowMeTheRapDemo
         ResetViralHitFeedback();
         viralRhythmOneWaySeconds = ViralRhythmDurationFromSong();
         viralRhythmCycleStartedAt = Time.unscaledTime;
-        BeginViralLiveGuide();
+        if (viralLiveGuideSeen)
+            StartViralLiveSession();
+        else
+            BeginViralLiveGuide();
     }
 
     private void InitializeViralAudienceMood()
@@ -4279,6 +4293,10 @@ public sealed partial class ShowMeTheRapDemo
                 : viralBestMoment,
             topChat = topChat
         };
+        internetChallengeContactUnread = false;
+#if UNITY_EDITOR
+        internetChallengeDebugInviteUnread = false;
+#endif
         viralChallengePhase = ViralChallengePhase.Results;
         UnlockEmoBoyAfterStream();
         StopViralChallengeAudio();
@@ -6898,22 +6916,9 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = Color.white;
         }
 
-        var again = new Rect(panel.x + 16f, panel.yMax - 84f,
-            panel.width - 32f, 36f);
-        var back = new Rect(panel.x + 16f, panel.yMax - 42f,
-            panel.width - 32f, 34f);
-        if (DrawViralButton(again, SettingsText("重新设计",
-                "DESIGN ANOTHER"), true, false) &&
-            UiButton(again, GUIContent.none, GUIStyle.none))
-        {
-            viralChallengePhase = ViralChallengePhase.Setup;
-            viralGameplayState = ViralGameplayState.Preparing;
-            viralActiveAction = -1;
-            for (var slot = 0; slot < viralSelectedActions.Length; slot++)
-                viralSelectedActions[slot] = -1;
-            viralLiveComments.Clear();
-        }
-        if (DrawViralButton(back, SettingsText("返回互联网",
+        var back = new Rect(panel.x + 16f, panel.yMax - 54f,
+            panel.width - 32f, 42f);
+        if (DrawViralButton(back, SettingsText("完成并返回互联网",
                 "BACK TO INTERNET"), true, true) &&
             UiButton(back, GUIContent.none, GUIStyle.none))
             ExitViralChallenge();
@@ -7838,17 +7843,8 @@ public sealed partial class ShowMeTheRapDemo
             panel.width - 108f, 44f), verdict, subtitleStyle);
         GUI.color = Color.white;
 
-        var again = new Rect(panel.x + 54f, panel.yMax - 62f, 270f, 44f);
-        var back = new Rect(panel.xMax - 324f, panel.yMax - 62f, 270f, 44f);
-        if (DrawViralButton(again,
-                SettingsText("再设计一个", "DESIGN ANOTHER"), true, false) &&
-            UiButton(again, GUIContent.none, GUIStyle.none))
-        {
-            viralChallengePhase = ViralChallengePhase.Setup;
-            for (var slot = 0; slot < viralSelectedActions.Length; slot++)
-                viralSelectedActions[slot] = -1;
-            viralLiveComments.Clear();
-        }
+        var back = new Rect(panel.center.x - 164f,
+            panel.yMax - 62f, 328f, 44f);
         if (DrawViralButton(back,
                 SettingsText("返回互联网", "BACK TO INTERNET"), true, false) &&
             UiButton(back, GUIContent.none, GUIStyle.none))

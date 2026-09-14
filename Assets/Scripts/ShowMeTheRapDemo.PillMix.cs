@@ -78,11 +78,11 @@ public sealed partial class ShowMeTheRapDemo
             drawn.width - 98f, 36f), preview, previewStyle);
         if (hovered) UseHandCursor(row);
         if (!UiButton(row, GUIContent.none, GUIStyle.none)) return;
+        SetPhoneConversationInitialScroll(PillSellerContactIndex, true);
         pillSellerContactUnread = false;
         phoneNotificationWasPending = false;
         selectedPublisher = PillSellerContactIndex;
         phoneAppPage = 4;
-        phoneScroll = new Vector2(0f, 99999f);
         taskUnread = AnyPhoneMessageUnread();
         contactsUnread = taskUnread;
         SaveCareerProgress();

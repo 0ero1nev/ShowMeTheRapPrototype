@@ -210,6 +210,30 @@ public sealed class LyricRhymeFeedbackTests
     }
 
     [Test]
+    public void RoomAndMoveCountAsEnglishAssonanceAcrossLyricPaths()
+    {
+        const string roomLine = "Empty hands, but I can see beyond this room";
+        const string moveLine = "One day our name will make these old walls move";
+        var room = (string)Call("FirstChapterRhymeKeyFromText", roomLine);
+        var move = (string)Call("FirstChapterRhymeKeyFromText", moveLine);
+
+        Assert.AreEqual("UW M", room);
+        Assert.AreEqual("UW V", move);
+        Assert.IsTrue((bool)Call("FirstChapterRhymeKeysMatch", room, move));
+        Assert.AreEqual(RhymeLevel.Good,
+            Call("AnalyzeLyricRhyme", roomLine, moveLine));
+        Assert.IsTrue((bool)Call("FreestyleLinesRhyme", roomLine, moveLine));
+
+        var analysis = Call("AnalyzeRecordedRhymes",
+            roomLine + "\n" + moveLine, false);
+        var analysisType = analysis.GetType();
+        Assert.AreEqual(1,
+            analysisType.GetField("pairCount").GetValue(analysis));
+        Assert.AreEqual(5,
+            analysisType.GetField("bonus").GetValue(analysis));
+    }
+
+    [Test]
     public void MatchingInputDoesNotAwardOrAnnouncePoints()
     {
         var typed = Call("FirstChapterInputRhymeKey", 1);
@@ -348,7 +372,7 @@ public sealed class LyricRhymeFeedbackTests
     }
 
     [Test]
-    public void DreamAndHighPointDoNotProduceAFalseRhymeHit()
+    public void FrontAndBackNasalEndingsProduceARhymeHit()
     {
         var dream = Call("FirstChapterRhymeKeyFromText",
             "我知道这听起来有点蠢，但这是我的梦想");
@@ -356,22 +380,35 @@ public sealed class LyricRhymeFeedbackTests
             "一定要到最高点");
         Assert.AreEqual("IANG", dream);
         Assert.AreEqual("IAN", highPoint);
-        Assert.IsFalse((bool)Call("FirstChapterRhymeKeysMatch",
+        Assert.IsTrue((bool)Call("FirstChapterRhymeKeysMatch",
             dream, highPoint));
-        Assert.AreEqual(RhymeLevel.None, Call("AnalyzeLyricRhyme",
-            "我知道这听起来有点蠢，但这是我的梦想",
-            "一定要到最高点"));
 
         var analysis = Call("AnalyzeRecordedRhymes",
             "我知道这听起来有点蠢，但这是我的梦想\n一定要到最高点",
             false);
         var analysisType = analysis.GetType();
-        Assert.AreEqual(0, analysisType.GetField("pairCount").GetValue(analysis));
-        Assert.AreEqual(0, analysisType.GetField("bonus").GetValue(analysis));
+        Assert.AreEqual(1, analysisType.GetField("pairCount").GetValue(analysis));
+        Assert.AreEqual(5, analysisType.GetField("bonus").GetValue(analysis));
         var matchedTokens = analysisType.GetField("matchedTokens")
             .GetValue(analysis);
-        Assert.AreEqual(0, matchedTokens.GetType().GetProperty("Count")
+        Assert.AreEqual(2, matchedTokens.GetType().GetProperty("Count")
             .GetValue(matchedTokens));
+    }
+
+    [Test]
+    public void NearAndQuietCountAsAFirstChapterRhymeHit()
+    {
+        var near = Call("FirstChapterRhymeKeyFromText",
+            "我分不清你是不是想离开还是想靠近");
+        var quiet = Call("FirstChapterRhymeKeyFromText",
+            "房间安静下来，我终于决定打破这篇宁静");
+
+        Assert.AreEqual("IN", near);
+        Assert.AreEqual("ING", quiet);
+        Assert.IsTrue((bool)Call("FirstChapterRhymeKeysMatch", near, quiet));
+        Assert.AreEqual(RhymeLevel.Perfect, Call("AnalyzeLyricRhyme",
+            "我分不清你是不是想离开还是想靠近",
+            "房间安静下来，我终于决定打破这篇宁静"));
     }
 
     [TestCase("路障锥在对面的街角", "雨一直下 希望遇到你在转角")]

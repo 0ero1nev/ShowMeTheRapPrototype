@@ -51,6 +51,31 @@ public sealed class OddOneOpponentBindingTests
     }
 
     [Test]
+    public void FreshCareerDoesNotExposeDissContact()
+    {
+        Assert.IsFalse((bool)Call("IsPhoneContactUnlocked", 5));
+    }
+
+    [Test]
+    public void FreshCareerCannotOpenDissBattleDirectly()
+    {
+        Call("StartDissBattle");
+
+        Assert.IsFalse(Get<bool>("dissBattleOpen"));
+    }
+
+    [Test]
+    public void CompletingDreamExposesDissContact()
+    {
+        var completedTasks = Get<bool[]>("completedTasks");
+        completedTasks[0] = true;
+        completedTasks[1] = true;
+        completedTasks[2] = true;
+
+        Assert.IsTrue((bool)Call("IsPhoneContactUnlocked", 5));
+    }
+
+    [Test]
     public void FirstCompletedOddOneBattleUnlocksHeartbreak()
     {
         Get<bool[]>("completedTasks")[2] = true;
@@ -68,6 +93,87 @@ public sealed class OddOneOpponentBindingTests
         Assert.IsFalse(Get<bool>("dissContactNew"));
         Assert.AreEqual(3, Get<int>("briefIndex"));
         Assert.AreEqual(0, Get<int>("heartbreakDialogueStep"));
+    }
+
+    [Test]
+    public void DirectDissVictoryAdvancesOddOneAndQueuesSecondOpponentOnce()
+    {
+        Get<bool[]>("completedTasks")[2] = true;
+        Set("oddOneCurrentRound", 1);
+        Set("oddOneHighestUnlockedRound", 1);
+        Set("oddOneOpponentProfileIndex", 0);
+        Set("dissOpponentProfileIndex", 0);
+        Set("dissOpponentProfilePrepared", true);
+        Set("dissBattlePhase", 1);
+        Set("dissPlayerCrowd", 100);
+        Set("dissOpponentCrowd", 0);
+
+        Call("FinishDissBattle");
+        Call("FinishDissBattle");
+
+        Assert.AreEqual(2, Get<int>("oddOneCurrentRound"));
+        Assert.AreEqual(2, Get<int>("oddOneHighestUnlockedRound"));
+        Assert.That(Get<int>("oddOneOpponentProfileIndex"),
+            Is.InRange(1, 2));
+        Assert.IsFalse(Get<bool>("dissOpponentProfilePrepared"));
+        Assert.IsFalse(Get<bool>("oddOneSettlementShown"));
+    }
+
+    [Test]
+    public void DirectDissVictoriesAdvanceThroughAllThreeRounds()
+    {
+        Get<bool[]>("completedTasks")[2] = true;
+        Set("oddOneCurrentRound", 1);
+        Set("oddOneHighestUnlockedRound", 1);
+        Set("oddOneOpponentProfileIndex", 0);
+        Set("dissOpponentProfileIndex", 0);
+        Set("dissOpponentProfilePrepared", true);
+
+        WinDirectDissBattle();
+
+        var roundTwoOpponent = Get<int>("oddOneOpponentProfileIndex");
+        Assert.AreEqual(2, Get<int>("oddOneCurrentRound"));
+        Assert.AreEqual(2, Get<int>("oddOneHighestUnlockedRound"));
+        Assert.That(roundTwoOpponent, Is.InRange(1, 2));
+        Assert.IsFalse(Get<bool>("oddOneSettlementShown"));
+
+        Call("PrepareOddOneOpponent");
+        WinDirectDissBattle();
+
+        var roundThreeOpponent = Get<int>("oddOneOpponentProfileIndex");
+        Assert.AreEqual(3, Get<int>("oddOneCurrentRound"));
+        Assert.AreEqual(3, Get<int>("oddOneHighestUnlockedRound"));
+        Assert.That(roundThreeOpponent, Is.InRange(0, 2));
+        Assert.AreNotEqual(roundTwoOpponent, roundThreeOpponent);
+        Assert.IsFalse(Get<bool>("oddOneSettlementShown"));
+
+        Call("PrepareOddOneOpponent");
+        WinDirectDissBattle();
+
+        Assert.AreEqual(3, Get<int>("oddOneCurrentRound"));
+        Assert.AreEqual(3, Get<int>("oddOneHighestUnlockedRound"));
+        Assert.AreEqual(3, Get<int>("oddOneLastResultRound"));
+        Assert.IsTrue(Get<bool>("oddOneLastBattleWon"));
+        Assert.IsTrue(Get<bool>("oddOneSettlementShown"));
+        Assert.IsTrue((bool)GetProperty("OddOneSeriesComplete"));
+    }
+
+    [Test]
+    public void LegacyDirectDissVictoryRestoresAtRoundTwo()
+    {
+        Get<bool[]>("completedTasks")[2] = true;
+        Set("dissStoryComplete", true);
+        Set("oddOneCurrentRound", 1);
+        Set("oddOneHighestUnlockedRound", 1);
+        Set("oddOneOpponentProfileIndex", 0);
+        Set("dissOpponentProfileIndex", 0);
+
+        Call("RepairOddOneProgressFromLegacyDirectDiss", 52);
+
+        Assert.AreEqual(2, Get<int>("oddOneCurrentRound"));
+        Assert.AreEqual(2, Get<int>("oddOneHighestUnlockedRound"));
+        Assert.That(Get<int>("oddOneOpponentProfileIndex"),
+            Is.InRange(1, 2));
     }
 
     [Test]
@@ -101,6 +207,15 @@ public sealed class OddOneOpponentBindingTests
 
     private object Call(string method, params object[] args) =>
         typeof(ShowMeTheRapDemo).GetMethod(method, Private).Invoke(demo, args);
+
+    private void WinDirectDissBattle()
+    {
+        Set("dissRewardClaimed", false);
+        Set("dissBattlePhase", 1);
+        Set("dissPlayerCrowd", 100);
+        Set("dissOpponentCrowd", 0);
+        Call("FinishDissBattle");
+    }
 
     private object GetProperty(string property) => typeof(ShowMeTheRapDemo)
         .GetProperty(property, Private).GetValue(demo);

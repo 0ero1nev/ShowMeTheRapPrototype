@@ -4,10 +4,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    // Temporary playtest switch: expose the activity before the saved
-    // 800-fan unlock while keeping its stock and ¥1000 checks intact.
-    private const bool RecordStoreSigningEventDebugAccess = true;
-    private const int RecordStoreSigningEventFanRequirement = 800;
+    private const int RecordStoreSigningEventFanRequirement = 150;
     private const int RecordStoreSigningEventCost = 1000;
     private const int RecordStoreSigningRoundCount = 3;
     private const float RecordStoreSigningPlayAreaSize = 520f;
@@ -166,8 +163,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool RecordStoreSigningEventUnlocked()
     {
-        return RecordStoreSigningEventDebugAccess ||
-               recordStoreAlbumLedger != null &&
+        return recordStoreAlbumLedger != null &&
                recordStoreAlbumLedger.signingEventUnlocked;
     }
 

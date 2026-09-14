@@ -178,8 +178,8 @@ public sealed partial class ShowMeTheRapDemo
                 ? SettingsText("老板等你回答。", "BOSS IS WAITING.")
                 : firstReleaseTaskReward > 0
                     ? SettingsText("任务奖励已发送。", "JOB REWARD SENT.")
-                    : SettingsText("任务方向偏离 · 无任务奖励",
-                        "JOB DIRECTION MISSED · NO JOB REWARD");
+                    : SettingsText("最终综合得分不足 · 无任务奖励",
+                        "FINAL SCORE BELOW 60 · NO JOB REWARD");
         SaveCareerProgress();
     }
 
@@ -198,8 +198,8 @@ public sealed partial class ShowMeTheRapDemo
         status = reward > 0
             ? SettingsText("任务奖励已单独到账",
                 "JOB REWARD PAID SEPARATELY")
-            : SettingsText("任务方向偏离 · 无任务奖励",
-                "JOB DIRECTION MISSED · NO JOB REWARD");
+            : SettingsText("最终综合得分不足 · 无任务奖励",
+                "FINAL SCORE BELOW 60 · NO JOB REWARD");
         SaveCareerProgress();
     }
 
@@ -223,6 +223,103 @@ public sealed partial class ShowMeTheRapDemo
         SaveCareerProgress();
     }
 
+    private string[] FirstReleasePhoneRequirementLines()
+    {
+        EnsureFirstReleaseStyleEvidence();
+        var finalScoreMet = firstReleaseDirectionScore >= 0
+            ? firstReleaseDirectionScore >= 60
+            : firstReleaseVerdictTier != ChapterOnePresentationPolicy
+                .FirstReleaseDirectionMissed;
+        var finalScoreResult = firstReleaseDirectionScore >= 0
+            ? SettingsText(
+                $"最终综合得分 {firstReleaseDirectionScore}/100 · 通过需 60",
+                $"FINAL SCORE {firstReleaseDirectionScore}/100 · NEED 60")
+            : finalScoreMet
+                ? SettingsText("最终综合得分已达到 60",
+                    "FINAL SCORE REACHED 60")
+                : SettingsText("最终综合得分未达到 60",
+                    "FINAL SCORE BELOW 60");
+        var lines = new List<string>
+        {
+            "✓ " + SettingsText("作品已完成并发布", "TRACK COMPLETED AND RELEASED"),
+            (finalScoreMet ? "✓ " : "× ") + finalScoreResult
+        };
+        if (firstReleaseJazzStyleScore >= 0f)
+            lines.Add((firstReleaseJazzStyleScore >= 60f ? "✓ " : "× ") +
+                SettingsText("已识别 · JAZZ HIP HOP / JAZZ PIANO",
+                    "DETECTED · JAZZ HIP HOP / JAZZ PIANO"));
+        else
+            lines.Add("• " + SettingsText("爵士风格记录不可用",
+                "JAZZ STYLE RECORD UNAVAILABLE"));
+        if (firstReleaseBoomBapStyleScore >= 0f &&
+            firstReleaseOldSchoolStyleScore >= 0f)
+        {
+            var boomOldSchoolMet = firstReleaseBoomBapStyleScore >= 60f &&
+                                   firstReleaseOldSchoolStyleScore >= 60f;
+            lines.Add((boomOldSchoolMet ? "✓ " : "× ") + SettingsText(
+                "风格质感 · BOOM BAP / OLD SCHOOL",
+                "STYLE FEEL · BOOM BAP / OLD SCHOOL"));
+        }
+        else
+            lines.Add("• " + SettingsText("老派风格记录不可用",
+                "OLD-SCHOOL STYLE RECORD UNAVAILABLE"));
+        if (firstReleaseSubmittedBpm >= 0f)
+        {
+            var bpmMet = firstReleaseSubmittedBpm >= 85f &&
+                         firstReleaseSubmittedBpm <= 100f;
+            lines.Add((bpmMet ? "✓ " : "× ") + SettingsText(
+                $"速度 {firstReleaseSubmittedBpm:0} BPM · 要求 85–100",
+                $"TEMPO {firstReleaseSubmittedBpm:0} BPM · NEED 85–100"));
+        }
+        return lines.ToArray();
+    }
+
+    private void CaptureFirstReleaseStyleEvidence(MusicFileData master)
+    {
+        if (master?.musicDNA == null) return;
+        MusicDNASystem.EnsureAssetDNA(master);
+        firstReleaseJazzStyleScore = master.musicDNA.Get("jazz_hiphop");
+        firstReleaseBoomBapStyleScore = master.musicDNA.Get("boom_bap");
+        firstReleaseOldSchoolStyleScore =
+            ChapterOnePresentationPolicy.FirstReleaseOldSchoolScore(
+                master.musicDNA);
+    }
+
+    private void EnsureFirstReleaseStyleEvidence()
+    {
+        if (firstReleaseJazzStyleScore >= 0f &&
+            firstReleaseBoomBapStyleScore >= 0f &&
+            firstReleaseOldSchoolStyleScore >= 0f) return;
+        var master = FindMusicFile(selectedReleaseMusicFileId);
+        if (master == null || master.evaluationResult?.taskId != "still_alive")
+        {
+            master = null;
+            for (var index = firstChapterMusicLibrary.Count - 1;
+                 index >= 0; index--)
+            {
+                var candidate = firstChapterMusicLibrary[index];
+                if (candidate == null || !candidate.hasBeenReleased ||
+                    candidate.evaluationResult?.taskId != "still_alive")
+                    continue;
+                master = candidate;
+                break;
+            }
+        }
+        CaptureFirstReleaseStyleEvidence(master);
+    }
+
+    private static Rect FirstReleasePhoneRequirementRect(Rect card, int index)
+    {
+        return new Rect(card.x + 16f, card.y + 63f + index * 17f,
+            card.width - 32f, 16f);
+    }
+
+    private static int FirstReleaseSettlementScore(int overallScore,
+        int fallbackRating)
+    {
+        return overallScore >= 0 ? overallScore : fallbackRating;
+    }
+
     private void DrawFirstReleasePhoneRewardCard(Rect card)
     {
         DrawPhoneInsetPanel(card, new Color(.040f, .055f, .043f), false, false);
@@ -238,32 +335,55 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = beatIce;
         GUI.Label(new Rect(card.x + 16f, card.y + 8f,
             card.width - 32f, 22f),
-            SettingsText($"任务完成 // {FirstReleaseVerdictEvaluation()}",
-                $"JOB COMPLETE // {FirstReleaseVerdictEvaluation()}"),
+            SettingsText($"任务结算 // {FirstReleaseVerdictEvaluation()}",
+                $"JOB RESULT // {FirstReleaseVerdictEvaluation()}"),
             titleStyle);
         var hasReward = firstReleaseTaskReward > 0;
         GUI.color = hasReward ? acid : beatRose;
-        GUI.Label(new Rect(card.x + 16f, card.y + 34f, 120f, 31f),
+        GUI.Label(new Rect(card.x + 16f, card.y + 32f, 120f, 25f),
             hasReward
                 ? $"${firstReleaseTaskReward}"
                 : SettingsText("无奖励", "NO REWARD"), titleStyle);
-        GUI.color = Color.white;
         GUI.color = beatLavender;
-        GUI.Label(new Rect(card.x + 138f, card.y + 36f,
-                card.width - 154f, 25f),
+        var resultStatusStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = hasReward ? phoneNavStyle.fontSize : 12,
+            fontStyle = hasReward ? FontStyle.Normal : FontStyle.Bold
+        };
+        GUI.Label(new Rect(card.x + 138f, card.y + 33f,
+                card.width - 154f, 22f),
             hasReward
                 ? SettingsText("任务奖励已到账", "JOB REWARD PAID")
-                : SettingsText("方向偏离", "DIRECTION MISSED"),
-            phoneNavStyle);
-        GUI.color = new Color(.75f, .73f, .80f);
-        GUI.Label(new Rect(card.x + 16f, card.y + 76f,
-                card.width - 32f, 36f),
-            hasReward
-                ? SettingsText("独立于发布收入 · 对话完成后自动发放",
-                    "SEPARATE FROM RELEASE REVENUE · PAID AFTER THE CHAT")
-                : SettingsText("未满足任务方向 · 不发放任务奖励",
-                    "JOB DIRECTION NOT MET · NO JOB REWARD"),
-            new GUIStyle(phoneNavStyle) { wordWrap = true, fontSize = 9 });
+                : SettingsText("综合得分不足", "SCORE BELOW 60"),
+            resultStatusStyle);
+        GUI.color = new Color(.26f, .18f, .31f);
+        GUI.DrawTexture(new Rect(card.x + 14f, card.y + 58f,
+            card.width - 28f, 1f), whiteTexture);
+        var requirementStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var requirementLines = FirstReleasePhoneRequirementLines();
+        for (var index = 0; index < requirementLines.Length; index++)
+        {
+            var line = requirementLines[index];
+            GUI.color = line.StartsWith("✓") ? acid : beatRose;
+            var lineRect = FirstReleasePhoneRequirementRect(card, index);
+            var lineStyle = new GUIStyle(requirementStyle)
+            {
+                fontSize = line.StartsWith("×") ? 13 : 11,
+                fontStyle = line.StartsWith("×")
+                    ? FontStyle.Bold : FontStyle.Normal
+            };
+            while (lineStyle.fontSize > 10 &&
+                   lineStyle.CalcSize(new GUIContent(line)).x > lineRect.width)
+                lineStyle.fontSize--;
+            GUI.Label(lineRect, line, lineStyle);
+        }
         GUI.color = Color.white;
     }
 
@@ -391,6 +511,6 @@ public sealed partial class ShowMeTheRapDemo
         }
         if (FirstReleasePhoneReviewComplete())
             DrawFirstReleasePhoneRewardCard(new Rect(contentX,
-                phone.y + 489f, contentWidth, 126f));
+                phone.y + 489f, contentWidth, 152f));
     }
 }

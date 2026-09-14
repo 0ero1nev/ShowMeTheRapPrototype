@@ -1297,6 +1297,19 @@ public sealed class ReleaseVocalEvidenceTests
         Assert.AreEqual(57, Call("ApplyVocalPerformanceCeiling", 95, 8));
     }
 
+    [TestCase(34, 57)]
+    [TestCase(35, 69)]
+    [TestCase(57, 69)]
+    [TestCase(58, 79)]
+    [TestCase(69, 79)]
+    [TestCase(70, 95)]
+    public void VocalCeilingMatchesCurrentReleaseGradeBands(
+        int vocalScore, int expected)
+    {
+        Assert.AreEqual(expected,
+            Call("ApplyVocalPerformanceCeiling", 95, vocalScore));
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     public void PublishedMasterStaysLockedAfterRenameReloadAndRouteSwitch(int nextRoute)

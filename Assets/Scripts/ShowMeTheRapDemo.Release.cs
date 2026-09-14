@@ -7592,9 +7592,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                                           !sampleSoundMachineUnlocked;
         if (isFirstStillAliveSettlement)
         {
+            // The contract explicitly gates on the same OVERALL score shown
+            // in the release cinematic. The task-DNA score is already folded
+            // into `rating` above and must not be presented as a second,
+            // conflicting "final" score on the phone settlement.
+            firstReleaseDirectionScore =
+                FirstReleaseSettlementScore(ReleaseOverallScore, rating);
+            firstReleaseSubmittedBpm = alchemyMix?.bpm ?? 0f;
+            CaptureFirstReleaseStyleEvidence(alchemyMix);
             firstReleaseVerdictTier =
                 ChapterOnePresentationPolicy.FirstReleaseVerdict(
-                    alchemyMix?.evaluationResult?.taskScore ?? 0,
+                    firstReleaseDirectionScore,
                     alchemyMix?.mixQuality ?? 0f,
                     ReleaseBeatScore());
             firstReleaseTaskReward =
@@ -7707,8 +7715,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (vocalScore < 0) return score;
         if (vocalScore < 35) return Mathf.Min(score, 57);
-        if (vocalScore < 58) return Mathf.Min(score, 74);
-        if (vocalScore < 75) return Mathf.Min(score, 87);
+        if (vocalScore < 58) return Mathf.Min(score, 69);
+        if (vocalScore < 70) return Mathf.Min(score, 79);
         return score;
     }
 
@@ -8125,11 +8133,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string RatingName()
     {
         if (!ReleaseOverallGradeAvailable) return SettingsText("暂无法评级", "NOT RATED");
-        if (rating >= 88) return Loc("release.grade.s");
-        if (rating >= 75) return Loc("release.grade.a");
-        if (rating >= 58) return Loc("release.grade.b");
-        if (rating >= 35) return Loc("release.grade.c");
-        return Loc("release.grade.d");
+        switch (EnglishReleaseReviewPolicy.GradeForRating(rating))
+        {
+            case "S": return Loc("release.grade.s");
+            case "A": return Loc("release.grade.a");
+            case "B": return Loc("release.grade.b");
+            case "C": return Loc("release.grade.c");
+            default: return Loc("release.grade.d");
+        }
     }
 
     // ──────────────────────────────────────────────

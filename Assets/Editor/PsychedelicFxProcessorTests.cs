@@ -113,6 +113,10 @@ public sealed class PsychedelicFxProcessorTests
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var type = typeof(ShowMeTheRapDemo);
         type.GetField("suppressCareerSaveForTitleReload", flags).SetValue(demo, true);
+        // Awake can hydrate the developer's real inventory before suppression
+        // is set. This test owns a clean inventory explicitly.
+        type.GetField("drugInventory", flags).SetValue(demo,
+            new DrugInventory());
         type.GetField("cash", flags).SetValue(demo, 700);
         var select = type.GetMethod("SelectPillSellerReply", flags);
         select.Invoke(demo, new object[] { 0 });
@@ -140,6 +144,8 @@ public sealed class PsychedelicFxProcessorTests
         // Awake may hydrate the active pill flag from the developer's current
         // career save; this test must begin from a clean, inactive session.
         type.GetField("pillEffectActive", flags).SetValue(demo, false);
+        type.GetField("drugInventory", flags).SetValue(demo,
+            new DrugInventory());
         type.GetField("cash", flags).SetValue(demo, 499);
         var purchase = type.GetMethod("TryPurchasePills", flags);
         Assert.IsFalse((bool)purchase.Invoke(demo, new object[] { 1 }));
@@ -275,10 +281,12 @@ public sealed class PsychedelicFxProcessorTests
     public void PerceptionAudioProcessesPlaybackBufferWithoutChangingClip()
     {
         var fullSettings = PillAudioSettings.FromIntensity(1f);
-        Assert.AreEqual(30f, fullSettings.pitchDriftCents, .0001f);
-        Assert.AreEqual(.24f, fullSettings.delayMix, .0001f);
-        Assert.AreEqual(.36f, fullSettings.vocalSpaceMix, .0001f);
-        Assert.AreEqual(.12f, fullSettings.stereoDrift, .0001f);
+        Assert.AreEqual(48f, fullSettings.pitchDriftCents, .0001f);
+        Assert.AreEqual(.36f, fullSettings.delayMix, .0001f);
+        Assert.AreEqual(.50f, fullSettings.vocalSpaceMix, .0001f);
+        Assert.AreEqual(.22f, fullSettings.stereoDrift, .0001f);
+        Assert.AreEqual(.50f, fullSettings.filterAmount, .0001f);
+        Assert.AreEqual(.46f, fullSettings.bitcrushAmount, .0001f);
         const int frames = 4096;
         var gameObject = new GameObject("Pill Perception Audio Test");
         var source = gameObject.AddComponent<AudioSource>();

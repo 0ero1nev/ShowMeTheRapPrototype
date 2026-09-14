@@ -71,4 +71,39 @@ public sealed class StudioOverlayLayoutTests
         Assert.Less(card.yMax, productionRack.yMin);
         AssertInsideStudioCanvas(card);
     }
+
+    [Test]
+    public void StillAliveRequirementSectionsFitInsideExpandedTaskPanel()
+    {
+        var panel = CallRect("StudioCurrentTaskBarRect", true);
+        var screen = new Rect(panel.x + 9f, panel.y + 8f,
+            panel.width - 18f, panel.height - 16f);
+        Rect previous = default;
+        for (var section = 0; section < 3; section++)
+        {
+            var rect = CallRect("StudioStillAliveTaskSectionRect", screen,
+                section);
+            Assert.IsTrue(screen.Contains(rect.min));
+            Assert.IsTrue(screen.Contains(rect.max));
+            if (section > 0)
+                Assert.GreaterOrEqual(rect.y, previous.yMax);
+            previous = rect;
+        }
+    }
+
+    [Test]
+    public void FiveMissionResultChecksFitInsidePhoneResultCard()
+    {
+        var card = new Rect(240f, 480f, 430f, 152f);
+        Rect previous = default;
+        for (var index = 0; index < 5; index++)
+        {
+            var row = CallRect("MissionResultRequirementRect", card, index);
+            Assert.IsTrue(card.Contains(row.min));
+            Assert.IsTrue(card.Contains(row.max));
+            if (index > 0)
+                Assert.GreaterOrEqual(row.y, previous.yMax);
+            previous = row;
+        }
+    }
 }

@@ -91,10 +91,10 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawMelodyModeTabs(Rect panel)
     {
-        var gap = 5f;
+        var gap = 6f;
         var tabWidth = (panel.width - 22f - gap) * .5f;
         var melodyTab = new Rect(panel.x + 11f, panel.y + 6f,
-            tabWidth, 28f);
+            tabWidth, 32f);
         var chordTab = new Rect(melodyTab.xMax + gap, melodyTab.y,
             tabWidth, melodyTab.height);
 
@@ -151,12 +151,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawChordModeEditor(Rect panel)
     {
-        var content = new Rect(panel.x + 11f, panel.y + 40f,
-            panel.width - 22f, panel.height - 48f);
-        GUI.color = new Color(.006f, .010f, .020f, .97f);
+        var content = new Rect(panel.x + 11f, panel.y + 44f,
+            panel.width - 22f, panel.height - 52f);
+        GUI.color = new Color(.010f, .014f, .028f, .98f);
         GUI.DrawTexture(content, whiteTexture);
         GUI.color = new Color(beatLavender.r, beatLavender.g,
-            beatLavender.b, .72f);
+            beatLavender.b, .82f);
         DrawOutline(content, 1f);
         GUI.color = Color.white;
 
@@ -169,47 +169,44 @@ public sealed partial class ShowMeTheRapDemo
         var sectionStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 9,
+            fontSize = 12,
             fontStyle = FontStyle.Bold,
-            padding = new RectOffset(0, 0, 0, 0)
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(7, 0, 0, 0),
+            normal = { textColor = Color.white }
         };
-        GUI.color = beatLavender;
-        GUI.Label(new Rect(content.x + 8f, content.y + 9f,
-            content.width - 16f, 14f),
-            SettingsText("1. 旋律风格", "1. MELODY STYLE"), sectionStyle);
-        GUI.color = Color.white;
-        DrawChordModePresetRow(content, content.y + 28f);
+        DrawChordModeSectionHeader(content, content.y + 8f,
+            SettingsText("1. 旋律风格", "1. MELODY STYLE"),
+            beatLavender, sectionStyle);
+        DrawChordModePresetRow(content, content.y + 31f);
 
-        GUI.color = beatIce;
-        GUI.Label(new Rect(content.x + 8f, content.y + 94f,
-            content.width - 16f, 14f), SettingsText(
+        DrawChordModeSectionHeader(content, content.y + 99f, SettingsText(
                 "2. 和弦 PAD（点击单独试听）",
-                "2. CHORD PADS (CLICK TO AUDITION)"), sectionStyle);
-        GUI.color = Color.white;
-        DrawChordModeProgressionRow(content, content.y + 113f);
+                "2. CHORD PADS (CLICK TO AUDITION)"),
+            beatIce, sectionStyle);
+        DrawChordModeProgressionRow(content, content.y + 122f);
 
-        GUI.color = new Color(beatLavender.r, beatLavender.g,
-            beatLavender.b, .82f);
-        GUI.Label(new Rect(content.x + 8f, content.y + 172f,
-                content.width - 16f, 14f), SettingsText(
+        DrawChordModeSectionHeader(content, content.y + 187f, SettingsText(
                 $"3. 音色：{melodyInstrumentNames[melodyInstrument]} · 用下方 MELODY 旋钮切换",
                 $"3. TIMBRE: {MelodyInstrumentPanelName()} · USE THE MELODY KNOB BELOW"),
-            sectionStyle);
-        GUI.color = Color.white;
+            beatLavender, sectionStyle);
 
-        var actionsY = content.y + 190f;
+        var actionsY = content.y + 210f;
         var actionWidth = (content.width - 22f) * .5f;
         if (DrawChordModeButton(new Rect(content.x + 8f, actionsY,
-                actionWidth, 37f), SettingsText("播放试听", "PLAY PREVIEW"),
+                actionWidth, 38f), SettingsText("播放试听", "PLAY PREVIEW"),
                 false, beatIce))
             PreviewChordModeMelody();
         if (DrawChordModeButton(new Rect(content.x + 14f + actionWidth,
-                actionsY, actionWidth, 37f),
+                actionsY, actionWidth, 38f),
                 SettingsText("换一种", "VARIATION"), false, beatLavender))
             PreviewNextChordModeVariation();
 
+        // Keep the primary action below the preview row even when the Beat
+        // panel is vertically compressed by a short or wide game window.
+        var useY = Mathf.Max(content.yMax - 48f, actionsY + 44f);
         var useRect = new Rect(content.x + 8f,
-            content.yMax - 49f, content.width - 16f, 40f);
+            useY, content.width - 16f, 39f);
         if (DrawChordModeButton(useRect,
                 SettingsText("使用旋律", "USE MELODY"), true, acid))
             TryCommitChordModeMelody();
@@ -225,7 +222,7 @@ public sealed partial class ShowMeTheRapDemo
         for (var index = 0; index < ChordModePresetNames.Length; index++)
         {
             var rect = new Rect(content.x + 8f + index * (width + gap), y,
-                width, 52f);
+                width, 57f);
             var label = SettingsText(
                 $"{ChordModePresetNamesChinese[index]}\n{ChordModeStyleTraitsChinese[index]}",
                 $"{ChordModePresetNames[index]}\n{ChordModeStyleTraits[index]}");
@@ -254,7 +251,7 @@ public sealed partial class ShowMeTheRapDemo
         for (var bar = 0; bar < 4; bar++)
         {
             var rect = new Rect(content.x + 8f + bar * (width + gap), y,
-                width, 40f);
+                width, 43f);
             if (DrawChordModeButton(rect,
                     ChordModePadLabel(chordModeProgression[bar]), false,
                     beatIce))
@@ -263,16 +260,34 @@ public sealed partial class ShowMeTheRapDemo
             var barStyle = new GUIStyle(beatHardwareSmallLabelStyle)
             {
                 alignment = TextAnchor.MiddleCenter,
-                fontSize = 8,
+                fontSize = 10,
                 fontStyle = FontStyle.Bold,
-                padding = new RectOffset(0, 0, 0, 0)
+                padding = new RectOffset(0, 0, 0, 0),
+                normal = { textColor = Color.white }
             };
-            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .68f);
-            GUI.Label(new Rect(rect.x, rect.yMax + 3f, rect.width, 14f),
+            GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .90f);
+            GUI.Label(new Rect(rect.x, rect.yMax + 4f, rect.width, 15f),
                 SettingsText($"第 {bar + 1} 小节", $"BAR {bar + 1}"),
                 barStyle);
             GUI.color = Color.white;
         }
+    }
+
+    private void DrawChordModeSectionHeader(Rect content, float y,
+        string label, Color accent, GUIStyle style)
+    {
+        var rect = new Rect(content.x + 8f, y, content.width - 16f, 18f);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .10f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .95f);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, 3f, rect.height),
+            whiteTexture);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .40f);
+        GUI.DrawTexture(new Rect(rect.x, rect.yMax - 1f, rect.width, 1f),
+            whiteTexture);
+        GUI.color = accent;
+        GUI.Label(rect, label, style);
+        GUI.color = Color.white;
     }
 
     private void ApplyFixedChordModeProgression()
@@ -527,22 +542,37 @@ public sealed partial class ShowMeTheRapDemo
     {
         var hovered = GUI.enabled && rect.Contains(Event.current.mousePosition);
         GUI.color = selected
-            ? new Color(edge.r * .20f, edge.g * .20f, edge.b * .20f, .98f)
-            : new Color(.018f, .024f, .041f, .96f);
+            ? new Color(edge.r * .22f, edge.g * .22f, edge.b * .22f, .98f)
+            : hovered
+                ? new Color(edge.r * .105f, edge.g * .105f,
+                    edge.b * .105f, .98f)
+                : new Color(.030f, .036f, .060f, .98f);
         GUI.DrawTexture(rect, whiteTexture);
         GUI.color = selected || hovered
             ? edge
-            : new Color(edge.r, edge.g, edge.b, .48f);
+            : new Color(edge.r, edge.g, edge.b, .68f);
         DrawOutline(rect, selected ? 2f : 1f);
+        if (selected)
+        {
+            GUI.color = edge;
+            GUI.DrawTexture(new Rect(rect.x + 3f, rect.yMax - 4f,
+                rect.width - 6f, 2f), whiteTexture);
+        }
         var style = new GUIStyle(beatHardwareSmallLabelStyle)
         {
             alignment = TextAnchor.MiddleCenter,
-            fontSize = rect.width < 75f ? 8 : 9,
+            fontSize = rect.height >= 50f ? 13 : 12,
             fontStyle = FontStyle.Bold,
             clipping = TextClipping.Clip,
-            padding = new RectOffset(2, 2, 0, 0)
+            padding = new RectOffset(4, 4, 1, 1),
+            normal = { textColor = Color.white }
         };
-        GUI.color = GUI.enabled ? Color.white : new Color(.42f, .44f, .50f);
+        if (rect.width > 250f && rect.height >= 40f)
+            style.fontSize = 14;
+        if (rect.width < 75f) style.fontSize--;
+        GUI.color = GUI.enabled
+            ? new Color(.97f, .98f, 1f)
+            : new Color(.48f, .50f, .56f);
         GUI.Label(rect, label, style);
         GUI.color = Color.white;
         if (hovered) UseHandCursor(rect);

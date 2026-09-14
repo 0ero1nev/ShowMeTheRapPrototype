@@ -2716,15 +2716,13 @@ public sealed partial class ShowMeTheRapDemo
         const float sourceX = 184f;
         const float framePitch = 500f;
         const float rowPitch = 188f;
-        const float screenLocalX = 321f;
-        const float screenLocalY = 18f;
-        const float screenWidth = 136f;
-        const float screenHeight = 136f;
-        var sourceScreen = new Rect(
-            sourceX + frame * framePitch + screenLocalX,
-            (int)FreestyleHostReaction.MissedWord * rowPitch + 6f +
-            screenLocalY,
-            screenWidth, screenHeight);
+        // The monitor moves left in authored frames 2 and 3. A single X
+        // coordinate only covered the right edge, leaving the baked-in
+        // MICROWAVE prompt visible behind the live prompt.
+        var sourceScreen = FreestyleMissedWordMonitorLocalRect(frame);
+        sourceScreen.x += sourceX + frame * framePitch;
+        sourceScreen.y +=
+            (int)FreestyleHostReaction.MissedWord * rowPitch + 6f;
         var clippedXMin = Mathf.Max(sourceScreen.xMin, sampledX);
         var clippedXMax = Mathf.Min(sourceScreen.xMax,
             sampledX + sampledWidth);
@@ -2799,6 +2797,14 @@ public sealed partial class ShowMeTheRapDemo
             monitor.width - 6f, monitor.height * .23f),
             $"MISS  ×{multiplier:0.0}", metaStyle);
         GUI.color = Color.white;
+    }
+
+    private static Rect FreestyleMissedWordMonitorLocalRect(int frame)
+    {
+        frame = Mathf.Clamp(frame, 0, 2);
+        return frame == 0
+            ? new Rect(291f, 18f, 136f, 136f)
+            : new Rect(256f, 18f, 110f, 136f);
     }
 
     private void DrawFreestyleMetalPanel(Rect rect, Color accentColor,

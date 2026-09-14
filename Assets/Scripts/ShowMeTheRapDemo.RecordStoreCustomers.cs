@@ -58,7 +58,7 @@ public sealed partial class ShowMeTheRapDemo
         recordStoreSalePopups.Clear();
         var now = Time.unscaledTime;
         recordStoreNextCustomerSpawnAt = now +
-            (RecordStoreVideoShowcaseMode
+            (RecordStoreTrafficDebugMode
                 ? UnityEngine.Random.Range(.35f, .8f)
                 : UnityEngine.Random.Range(.8f, 1.8f));
     }
@@ -100,7 +100,7 @@ public sealed partial class ShowMeTheRapDemo
             recordStoreNextCustomerSpawnAt = now + 1f;
             return;
         }
-        if (RecordStoreVideoShowcaseMode &&
+        if (RecordStoreTrafficDebugMode &&
             RecordStoreCustomerIsEntering())
         {
             // Let the current arrival clear the doorway before another one
@@ -209,7 +209,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool TrySpawnRecordStoreCustomer(float now)
     {
-        var showcaseOnly = RecordStoreVideoShowcaseMode;
+        var showcaseOnly = RecordStoreTrafficDebugMode;
         var albumIndex = showcaseOnly
             ? UnityEngine.Random.Range(0,
                 RecordStoreAlbumRowCount * RecordStoreAlbumSlotsPerRow)
@@ -358,7 +358,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private int RecordStoreCustomerCapacity()
     {
-        return RecordStoreVideoShowcaseMode
+        return RecordStoreTrafficDebugMode
             ? RecordStoreShowcaseCustomerCapacity
             : RecordStoreCustomerCapacityForPopularity(fans);
     }
@@ -382,7 +382,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private float RecordStoreCustomerSpawnDelay()
     {
-        return RecordStoreVideoShowcaseMode
+        return RecordStoreTrafficDebugMode
             ? UnityEngine.Random.Range(1.4f, 2.6f)
             : RecordStoreCustomerSpawnDelayForPopularity(fans);
     }

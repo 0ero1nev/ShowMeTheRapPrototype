@@ -276,8 +276,8 @@ public sealed partial class ShowMeTheRapDemo
         sfxSamplerEffectPage = 0;
         EnsureSfxSamplerSelections();
         status = SettingsText(
-            "音效器已打开 · 选择音效后点击歌曲时间轴放置",
-            "SFX SAMPLER OPEN · SELECT A SOUND, THEN CLICK THE SONG TIMELINE");
+            "音效器已打开 · 选择音效后点击歌曲或 BEAT 时间轴放置",
+            "SFX SAMPLER OPEN · SELECT A SOUND, THEN CLICK THE SONG OR BEAT TIMELINE");
         PlayAlchemyClick(1.06f);
     }
 
@@ -285,8 +285,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (sfxSamplerRenderInProgress)
         {
-            status = SettingsText("正在生成音效成品 · 请稍候",
-                "RENDERING SFX MASTER · PLEASE WAIT");
+            status = SettingsText("正在生成带音效版本 · 请稍候",
+                "RENDERING SFX VERSION · PLEASE WAIT");
             return;
         }
         StopSfxSamplerPreview();
@@ -301,10 +301,18 @@ public sealed partial class ShowMeTheRapDemo
         EnsureFirstChapterMusicLibrary();
         return firstChapterMusicLibrary
             .Where(file => MusicFileRecordIsVisible(file) &&
-                           file.type == MusicFileType.FullMix)
+                           (file.type == MusicFileType.FullMix ||
+                            file.type == MusicFileType.Beat))
             .OrderByDescending(file => file.generation)
             .ThenBy(file => file.displayName)
             .ToList();
+    }
+
+    private string SfxSamplerSourceTypeLabel(MusicFileData source)
+    {
+        return source?.type == MusicFileType.Beat
+            ? "BEAT"
+            : SettingsText("成品", "MASTER");
     }
 
     private List<MusicFileData> SfxSamplerEffects()
@@ -345,8 +353,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             Event.current.Use();
             if (sfxSamplerRenderInProgress)
-                status = SettingsText("正在生成音效成品 · 请稍候",
-                    "RENDERING SFX MASTER · PLEASE WAIT");
+                status = SettingsText("正在生成带音效版本 · 请稍候",
+                    "RENDERING SFX VERSION · PLEASE WAIT");
             else
                 CloseSfxSamplerDesktop();
             return;
@@ -384,7 +392,7 @@ public sealed partial class ShowMeTheRapDemo
                 DrawSfxSamplerEffectLibrary(effects);
                 DrawSfxSamplerTrackWorkspace(songs);
                 DrawSfxSamplerTransport();
-                DrawSfxSamplerStatus(songs.Count, effects.Count);
+                DrawSfxSamplerStatus(songs, effects.Count);
             }
             finally
             {
@@ -412,8 +420,8 @@ public sealed partial class ShowMeTheRapDemo
             "SFX SAMPLER // MULTI-POINT EDITOR",
             releaseDesktopTitleBarText, Color.white);
         ReleaseDesktopLabel(ReleaseDesktopRect(895f, 25f, 560f, 48f),
-            SettingsText("选择歌曲 → 选择音效 → 点击时间轴 → 生成新成品",
-                "SELECT SONG → SELECT SFX → PLACE IT → RENDER"),
+            SettingsText("选择歌曲 / BEAT → 选择音效 → 点击时间轴 → 生成",
+                "SELECT SONG / BEAT → SELECT SFX → PLACE IT → RENDER"),
             releaseDesktopTitleBarSmall, Color.white);
         if (ReleaseDesktopButton(ReleaseDesktopRect(1535f, 34f, 34f, 28f),
                 "×", !sfxSamplerRenderInProgress))
@@ -443,10 +451,10 @@ public sealed partial class ShowMeTheRapDemo
         ReleaseDesktopPanel(panel, new Color(.09f, .052f, .14f),
             new Color(.43f, .32f, .56f));
         ReleaseDesktopLabel(ReleaseDesktopRect(40f, 143f, 242f, 35f),
-            SettingsText("① 选择歌曲", "① SELECT A SONG"),
+            SettingsText("① 选择歌曲 / BEAT", "① SONG / BEAT"),
             releaseDesktopHeading, new Color(.82f, .70f, .92f));
         ReleaseDesktopLabel(ReleaseDesktopRect(40f, 183f, 242f, 31f),
-            SettingsText("可插入音效的成品", "AVAILABLE MASTERS"),
+            SettingsText("可插入音效的成品或 BEAT", "MASTERS + BEATS"),
             releaseDesktopSmall, new Color(.72f, .63f, .83f));
 
         if (songs.Count == 0)
@@ -457,8 +465,8 @@ public sealed partial class ShowMeTheRapDemo
                 alignment = TextAnchor.MiddleCenter
             };
             ReleaseDesktopLabel(ReleaseDesktopRect(42f, 270f, 238f, 190f),
-                SettingsText("还没有完成的歌曲\n请先完成并保存混音",
-                    "NO FINISHED SONGS\nCOMPLETE AND SAVE A MIX FIRST"),
+                SettingsText("还没有可用的歌曲或 BEAT\n请先完成并保存作品",
+                    "NO SONGS OR BEATS YET\nFINISH AND SAVE A TRACK FIRST"),
                 empty, new Color(.62f, .53f, .69f));
             return;
         }
@@ -471,6 +479,11 @@ public sealed partial class ShowMeTheRapDemo
             margin = new RectOffset(0, 0, 0, 0),
             clipping = TextClipping.Clip,
             wordWrap = false
+        };
+        var typeStyle = new GUIStyle(durationStyle)
+        {
+            alignment = TextAnchor.MiddleRight,
+            fontStyle = FontStyle.Bold
         };
         var first = sfxSamplerSongPage * SfxSamplerSongPageSize;
         for (var row = 0; row < SfxSamplerSongPageSize &&
@@ -489,10 +502,14 @@ public sealed partial class ShowMeTheRapDemo
                 selected ? new Color(1f, .48f, .83f) :
                     new Color(.29f, .23f, .39f));
             ReleaseDesktopLabel(new Rect(rect.x + 12f, rect.y + 4f,
-                    rect.width - 24f, 27f),
-                MixDesktopShortName(song.displayName, rect.width - 26f,
+                    rect.width - 78f, 27f),
+                MixDesktopShortName(song.displayName, rect.width - 82f,
                     releaseDesktopSmall), releaseDesktopSmall,
                 selected ? new Color(1f, .42f, .76f) : Color.white);
+            ReleaseDesktopLabel(new Rect(rect.xMax - 64f, rect.y + 4f,
+                    52f, 27f), SfxSamplerSourceTypeLabel(song), typeStyle,
+                selected ? new Color(1f, .58f, .86f) :
+                    new Color(.67f, .57f, .77f));
             ReleaseDesktopLabel(new Rect(rect.x + 12f, rect.y + 32f,
                     rect.width - 24f, 18f),
                 playing
@@ -868,15 +885,17 @@ public sealed partial class ShowMeTheRapDemo
         ReleaseDesktopPanel(panel, new Color(.075f, .042f, .115f),
             new Color(.42f, .30f, .54f));
         ReleaseDesktopLabel(ReleaseDesktopRect(605f, 141f, 920f, 36f),
-            SettingsText("③ 在时间轴放置音效（最多 5 轨）",
-                "③ PLACE SFX ON TIMELINE (MAX 5 TRACKS)"),
+            SettingsText("③ 在歌曲 / BEAT 时间轴放置音效（最多 5 轨）",
+                "③ PLACE SFX ON SONG / BEAT (MAX 5 TRACKS)"),
             releaseDesktopHeading, new Color(1f, .54f, .84f));
 
         var songBar = ReleaseDesktopRect(604f, 183f, 954f, 45f);
         ReleaseDesktopPanel(songBar, new Color(.075f, .055f, .12f),
             new Color(.34f, .27f, .46f));
         ReleaseDesktopLabel(new Rect(songBar.x + 11f, songBar.y,
-                82f, songBar.height), SettingsText("歌曲：", "SONG:"),
+                82f, songBar.height), song?.type == MusicFileType.Beat
+                ? "BEAT:"
+                : SettingsText("歌曲：", "SONG:"),
             releaseDesktopSmall, Color.white);
         ReleaseDesktopLabel(new Rect(songBar.x + 91f, songBar.y,
                 songBar.width - 350f, songBar.height), song == null
@@ -976,8 +995,8 @@ public sealed partial class ShowMeTheRapDemo
         sfxSamplerTrackEffectIds.Clear();
         sfxSamplerWaveformFileId = "";
         status = SettingsText(
-            $"已选择歌曲 · {song.displayName}",
-            $"SONG SELECTED · {song.displayName}");
+            $"已选择{(song.type == MusicFileType.Beat ? " BEAT" : "歌曲")} · {song.displayName}",
+            $"{SfxSamplerSourceTypeLabel(song)} SELECTED · {song.displayName}");
         PlayAlchemyClick(1f);
     }
 
@@ -1192,7 +1211,7 @@ public sealed partial class ShowMeTheRapDemo
             if (sfxSamplerRenderInProgress)
                 DrawSfxSamplerRenderProgress(renderRect);
             else if (ReleaseDesktopButton(renderRect,
-                         SettingsText("生成音效成品", "RENDER SFX MASTER"),
+                         SettingsText("生成带音效版本", "RENDER SFX VERSION"),
                          song?.clip != null &&
                          sfxSamplerPlacements.Count > 0,
                          new Color(1f, .36f, .65f)))
@@ -1427,15 +1446,21 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
-    private void DrawSfxSamplerStatus(int songCount, int effectCount)
+    private void DrawSfxSamplerStatus(IReadOnlyList<MusicFileData> sources,
+        int effectCount)
     {
+        var masterCount = sources?.Count(file =>
+            file?.type == MusicFileType.FullMix) ?? 0;
+        var beatCount = sources?.Count(file =>
+            file?.type == MusicFileType.Beat) ?? 0;
         ReleaseDesktopFill(ReleaseDesktopRect(18f, 806f, 1564f, 58f),
             new Color(.25f, .025f, .21f));
         ReleaseDesktopLabel(ReleaseDesktopRect(38f, 806f, 1110f, 58f),
             status, releaseDesktopSmall, Color.white);
         ReleaseDesktopLabel(ReleaseDesktopRect(1180f, 806f, 370f, 58f),
-            SettingsText($"歌曲 {songCount} · 音效 {effectCount}",
-                $"SONGS {songCount} · SFX {effectCount}"),
+            SettingsText(
+                $"成品 {masterCount} · BEAT {beatCount} · 音效 {effectCount}",
+                $"MASTERS {masterCount} · BEATS {beatCount} · SFX {effectCount}"),
             releaseDesktopSmall, new Color(1f, .66f, .90f));
     }
 
@@ -1531,8 +1556,8 @@ public sealed partial class ShowMeTheRapDemo
         sfxSamplerRenderInProgress = true;
         sfxSamplerRenderProgress = .08f;
         sfxSamplerRenderStartedAt = Time.realtimeSinceStartup;
-        status = SettingsText("正在生成音效成品 · 混合时间轴音效",
-            "RENDERING SFX MASTER · MIXING TIMELINE EFFECTS");
+        status = SettingsText("正在生成带音效版本 · 混合时间轴音效",
+            "RENDERING SFX VERSION · MIXING TIMELINE EFFECTS");
         PlayMixAlchemyProcessSfx(false);
         sfxSamplerRenderRoutine = StartCoroutine(
             RenderSfxSamplerArrangementRoutine(source, placements));
@@ -1613,8 +1638,11 @@ public sealed partial class ShowMeTheRapDemo
         mixAlchemyResult = rendered;
         BeginMusicFileNaming(rendered, 4);
         sfxSamplerRenderProgress = 1f;
-        status = SettingsText("音效成品已生成 · 请命名",
-            "SFX MASTER READY · NAME YOUR FILE");
+        status = source.type == MusicFileType.Beat
+            ? SettingsText("带音效的 BEAT 已生成 · 请命名",
+                "SFX BEAT READY · NAME YOUR FILE")
+            : SettingsText("音效成品已生成 · 请命名",
+                "SFX MASTER READY · NAME YOUR FILE");
         yield return null;
 
         BeginMixAlchemyResultWrite(rendered);
@@ -1779,7 +1807,9 @@ public sealed partial class ShowMeTheRapDemo
         clone.displayName = UniqueMusicFileName(
             Path.GetFileNameWithoutExtension(source.displayName) +
             "_SFX.wav");
-        clone.type = MusicFileType.FullMix;
+        // A treated beat must remain a Beat so it can still be used as an
+        // instrumental in the mixer; completed songs remain completed songs.
+        clone.type = source.type;
         clone.audioPath = "";
         clone.clip = renderedClip;
         clone.hasBeenReleased = false;
@@ -1803,6 +1833,7 @@ public sealed partial class ShowMeTheRapDemo
             : source.sfxPlacements.Where(item => item != null)
                 .Select(item => item.Clone()).ToList();
         clone.sfxPlacements.AddRange(applied.Select(item => item.Clone()));
+        ApplySfxSamplerEmoRapEvidence(clone, clone.sfxPlacements);
         if (clone.mixHistory == null)
             clone.mixHistory = new List<MixHistoryEvent>();
         foreach (var placement in applied)
@@ -1822,6 +1853,54 @@ public sealed partial class ShowMeTheRapDemo
         clone.weirdness = Mathf.Clamp(clone.weirdness +
             Mathf.Min(10f, applied.Count * 1.4f), 0f, 100f);
         return clone;
+    }
+
+    private bool ApplySfxSamplerEmoRapEvidence(MusicFileData target,
+        IReadOnlyList<SfxPlacementData> placements)
+    {
+        if (target == null || placements == null || placements.Count == 0)
+            return false;
+
+        var insertedBass = 0f;
+        foreach (var placement in placements)
+        {
+            if (placement == null ||
+                string.IsNullOrWhiteSpace(placement.sfxFileId)) continue;
+            var effect = FindMusicFile(placement.sfxFileId);
+            if (!SfxSamplerEffectIs808(effect)) continue;
+            // Timeline gain is the audible contribution of this authored 808.
+            // A normal placement (.72+) clears the brief's 60-point threshold;
+            // turning it down far enough still prevents inaudible task credit.
+            insertedBass = Mathf.Max(insertedBass,
+                100f * Mathf.Clamp01(placement.gain));
+        }
+        if (insertedBass <= 0f) return false;
+
+        var traits = target.emoRapTraits != null
+            ? target.emoRapTraits.Clone()
+            : EmoRapBeatPolicy.ReadTraits(target);
+        var changed = insertedBass > traits.bass;
+        traits.bass = Mathf.Max(traits.bass, insertedBass);
+        target.emoRapTraits = traits;
+        if (target.tags == null) target.tags = new List<string>();
+        if (!target.tags.Contains("808"))
+        {
+            target.tags.Add("808");
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static bool SfxSamplerEffectIs808(MusicFileData effect)
+    {
+        if (effect == null || effect.type != MusicFileType.SFX) return false;
+        if (EmoRapBeatPolicy.Is808Source(effect)) return true;
+
+        // Saves created before the 808 production tag was authored still use
+        // this stable store-file ID. Recognize it without trusting filenames.
+        var slot = StoreMixerBeatSlot(Track05Required808StoreIndex);
+        return string.Equals(effect.id,
+            $"store_mixer_beat_{slot + 1:00}", StringComparison.Ordinal);
     }
 
     private static Color SfxSamplerPlacementColor(string id)
@@ -2015,7 +2094,8 @@ public sealed partial class ShowMeTheRapDemo
         StopSfxSamplerPreview();
         var previewClip = file.clip;
         var arrangementPointCount = 0;
-        if (file.type == MusicFileType.FullMix &&
+        if ((file.type == MusicFileType.FullMix ||
+             file.type == MusicFileType.Beat) &&
             sfxSamplerPlacements.Count > 0)
         {
             var preview = BuildSfxSamplerResult(file,

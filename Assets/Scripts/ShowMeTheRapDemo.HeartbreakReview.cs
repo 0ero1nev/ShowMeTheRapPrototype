@@ -10,6 +10,16 @@ public sealed partial class ShowMeTheRapDemo
     private bool heartbreakReviewRewardClaimed;
     private int heartbreakReviewRewardPaid;
     private float heartbreakReviewNextRevealAt;
+    private int heartbreakSubmittedScore = -1;
+    private float heartbreakSubmittedRelevance = -1f;
+    private float heartbreakSubmittedDarkness = -1f;
+    private float heartbreakSubmittedEnergy = -1f;
+    private float heartbreakSubmittedChaos = -1f;
+    private float heartbreakSubmittedWeirdness = -1f;
+    private bool heartbreakSubmittedHasMoodEvidence;
+    private bool heartbreakSubmittedVoiceFxApplied;
+    private float heartbreakSubmittedVoiceTexture = -1f;
+    private float heartbreakSubmittedVoiceClarity = -1f;
 
     private bool HeartbreakReviewExists() => heartbreakReviewTier >= 0;
 
@@ -59,17 +69,32 @@ public sealed partial class ShowMeTheRapDemo
                     Mathf.Clamp(file.weirdness, 0f, 100f));
         }
 
+        heartbreakSubmittedScore = rating;
+        heartbreakSubmittedRelevance = releaseTaskRelevanceScore;
+        heartbreakSubmittedDarkness = darknessCount > 0
+            ? darknessTotal / darknessCount : 0f;
+        heartbreakSubmittedEnergy = energyCount > 0
+            ? energyTotal / energyCount : 0f;
+        heartbreakSubmittedChaos = chaos;
+        heartbreakSubmittedWeirdness = weirdness;
+        heartbreakSubmittedHasMoodEvidence = darknessCount > 0;
+        heartbreakSubmittedVoiceFxApplied =
+            HeartbreakVoiceFxApplied(moodFiles);
+        heartbreakSubmittedVoiceTexture =
+            HeartbreakVoiceFxTexture(moodFiles) * 100f;
+        heartbreakSubmittedVoiceClarity =
+            HeartbreakVoiceFxClarity(moodFiles);
         var signals = new HeartbreakReviewSignals(
-            rating,
-            releaseTaskRelevanceScore,
-            darknessCount > 0 ? darknessTotal / darknessCount : 0f,
-            energyCount > 0 ? energyTotal / energyCount : 0f,
-            chaos,
-            weirdness,
-            darknessCount > 0,
-            HeartbreakVoiceFxApplied(moodFiles),
-            HeartbreakVoiceFxTexture(moodFiles) * 100f,
-            HeartbreakVoiceFxClarity(moodFiles));
+            heartbreakSubmittedScore,
+            heartbreakSubmittedRelevance,
+            heartbreakSubmittedDarkness,
+            heartbreakSubmittedEnergy,
+            heartbreakSubmittedChaos,
+            heartbreakSubmittedWeirdness,
+            heartbreakSubmittedHasMoodEvidence,
+            heartbreakSubmittedVoiceFxApplied,
+            heartbreakSubmittedVoiceTexture,
+            heartbreakSubmittedVoiceClarity);
         heartbreakReviewTier = (int)HeartbreakReviewPolicy.Evaluate(signals);
         heartbreakReviewChoice = -1;
         heartbreakReviewOpeningRevealCount = 0;
@@ -210,8 +235,9 @@ public sealed partial class ShowMeTheRapDemo
         status = reward > 0
             ? SettingsText($"HEARTBREAK 任务奖励已到账 · ${reward}",
                 $"HEARTBREAK JOB REWARD PAID · ${reward}")
-            : SettingsText("HEARTBREAK 本次评价无任务奖励",
-                "HEARTBREAK VERDICT · NO JOB REWARD");
+            : SettingsText(
+                $"HEARTBREAK 未通过 · {HeartbreakReviewTierLabel()} · 无任务奖励",
+                $"HEARTBREAK FAILED · {HeartbreakReviewTierLabel()} · NO JOB REWARD");
         SaveCareerProgress();
     }
 
@@ -230,6 +256,54 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
+    private string[] HeartbreakRequirementLines()
+    {
+        if (heartbreakSubmittedScore < 0)
+            return new[]
+            {
+                "✓ " + SettingsText("作品已完成并发布",
+                    "TRACK COMPLETED AND RELEASED"),
+                "• " + SettingsText("历史任务没有保存逐项判定数据",
+                    "DETAILED CHECKS UNAVAILABLE FOR THIS OLD RESULT"),
+                (HeartbreakReviewReward() > 0 ? "✓ " : "× ") +
+                SettingsText($"任务评价 · {HeartbreakReviewTierLabel()}",
+                    $"VERDICT · {HeartbreakReviewTierLabel()}")
+            };
+
+        var moodMet = !heartbreakSubmittedHasMoodEvidence ||
+                      !(heartbreakSubmittedDarkness <= 45f &&
+                        heartbreakSubmittedEnergy >= 55f);
+        var readable = heartbreakSubmittedWeirdness < 68f &&
+                       heartbreakSubmittedChaos < 75f &&
+                       heartbreakSubmittedVoiceTexture <= 85f &&
+                       heartbreakSubmittedVoiceClarity >= .55f;
+        var perfect = CurrentHeartbreakReviewTier() ==
+                      HeartbreakReviewTier.Heartbroken;
+        return new[]
+        {
+            "✓ " + SettingsText("作品已完成并发布",
+                "TRACK COMPLETED AND RELEASED"),
+            (heartbreakSubmittedVoiceFxApplied ? "✓ " : "× ") +
+            SettingsText(heartbreakSubmittedVoiceFxApplied
+                    ? $"人声失真已应用 · 纹理 {heartbreakSubmittedVoiceTexture:0}"
+                    : "人声失真未应用",
+                heartbreakSubmittedVoiceFxApplied
+                    ? $"VOCAL DISTORTION APPLIED · TEXTURE {heartbreakSubmittedVoiceTexture:0}"
+                    : "VOCAL DISTORTION NOT APPLIED"),
+            (moodMet ? "✓ " : "× ") + SettingsText(
+                $"失恋情绪 · 暗度 {heartbreakSubmittedDarkness:0} / 能量 {heartbreakSubmittedEnergy:0}" +
+                (moodMet ? "" : " · 过于开心"),
+                $"HEARTBREAK MOOD · DARK {heartbreakSubmittedDarkness:0} / ENERGY {heartbreakSubmittedEnergy:0}" +
+                (moodMet ? "" : " · TOO HAPPY")),
+            (readable ? "✓ " : "× ") + SettingsText(
+                $"表达可辨 · 混乱 {heartbreakSubmittedChaos:0} / 怪异 {heartbreakSubmittedWeirdness:0}",
+                $"READABLE · CHAOS {heartbreakSubmittedChaos:0} / WEIRD {heartbreakSubmittedWeirdness:0}"),
+            (perfect ? "✓ " : "× ") + SettingsText(
+                $"精准奖励 · 综合分 {heartbreakSubmittedScore}/100 · 需 80 · 关联需 72",
+                $"PERFECT REWARD · FINAL SCORE {heartbreakSubmittedScore}/100 · NEED 80 · RELEVANCE 72")
+        };
+    }
+
     private void DrawHeartbreakMissionResultCard(Rect card)
     {
         var reward = HeartbreakReviewReward();
@@ -241,36 +315,33 @@ public sealed partial class ShowMeTheRapDemo
         var titleStyle = new GUIStyle(phoneContactNameStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 13,
+            fontSize = 12,
             fontStyle = FontStyle.Bold,
             clipping = TextClipping.Clip
         };
-        var bodyStyle = new GUIStyle(phoneNavStyle)
-        {
-            alignment = TextAnchor.MiddleLeft,
-            fontSize = 11,
-            clipping = TextClipping.Clip
-        };
-
         GUI.color = beatIce;
         GUI.Label(new Rect(card.x + 16f, card.y + 8f,
                 card.width - 32f, 22f),
-            SettingsText("任务完成 // HEARTBREAK",
-                "MISSION COMPLETE // HEARTBREAK"), titleStyle);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(card.x + 16f, card.y + 36f,
-                card.width - 32f, 20f),
-            SettingsText($"任务评价 // {HeartbreakReviewTierLabel()}",
-                $"VERDICT // {HeartbreakReviewTierLabel()}"), bodyStyle);
+            SettingsText($"任务结算 // {HeartbreakReviewTierLabel()}",
+                $"JOB RESULT // {HeartbreakReviewTierLabel()}"), titleStyle);
         GUI.color = reward > 0 ? acid : new Color(.75f, .73f, .80f);
-        GUI.Label(new Rect(card.x + 16f, card.y + 70f,
-                card.width - 32f, 28f),
+        GUI.Label(new Rect(card.x + 16f, card.y + 32f,
+                120f, 25f),
             reward > 0
-                ? SettingsText($"奖励 // +${reward}",
-                    $"REWARD // +${reward}")
-                : SettingsText("奖励 // 无", "REWARD // NONE"),
+                ? $"${reward}"
+                : SettingsText("无奖励", "NO REWARD"),
             titleStyle);
-        GUI.color = Color.white;
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(card.x + 138f, card.y + 33f,
+                card.width - 154f, 22f),
+            reward > 0
+                ? SettingsText("任务奖励已到账", "JOB REWARD PAID")
+                : HeartbreakReviewTierLabel(), phoneNavStyle);
+        GUI.color = new Color(.26f, .18f, .31f);
+        GUI.DrawTexture(new Rect(card.x + 14f, card.y + 58f,
+            card.width - 28f, 1f), whiteTexture);
+        DrawMissionResultRequirementLines(card,
+            HeartbreakRequirementLines());
     }
 
     private void SelectHeartbreakReviewReply(int option,

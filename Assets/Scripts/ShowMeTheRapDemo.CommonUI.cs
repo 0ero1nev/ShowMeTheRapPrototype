@@ -918,16 +918,15 @@ public sealed partial class ShowMeTheRapDemo
             briefIndex >= completedTasks.Length || completedTasks[briefIndex]))
             return;
 
-        var stillAliveTask = !EmoRapBeatTaskActive && briefIndex == 0;
-        var streetStoryTask = !EmoRapBeatTaskActive && briefIndex == 1;
-        var dreamTask = !EmoRapBeatTaskActive && briefIndex == 2;
-        var heartbreakTask = !EmoRapBeatTaskActive && briefIndex == 3;
-        var bar = StudioCurrentTaskBarRect(stillAliveTask);
-        if (streetStoryTask) bar.height = 146f;
-        if (dreamTask) bar.height = 196f;
-        if (heartbreakTask) bar.height = 160f;
-        if (track05Task) bar.height = 160f;
-        if (producerFeatTask) bar.height = 176f;
+        var standardTask = !EmoRapBeatTaskActive && !producerFeatTask;
+        var stillAliveTask = standardTask && briefIndex == 0;
+        var streetStoryTask = standardTask && briefIndex == 1;
+        var dreamTask = standardTask && briefIndex == 2;
+        var heartbreakTask = standardTask && briefIndex == 3;
+        var detailedTask = stillAliveTask || streetStoryTask || dreamTask ||
+                           heartbreakTask || track05Task || producerFeatTask ||
+                           EmoRapBeatTaskActive;
+        var bar = StudioCurrentTaskBarRect(detailedTask);
         DrawBeatChassisPanel(bar, true);
         var screen = new Rect(bar.x + 9f, bar.y + 8f,
             bar.width - 18f, bar.height - 16f);
@@ -951,7 +950,8 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.Label(new Rect(screen.x + 10f, screen.y + 23f,
                 screen.width - 20f, 39f),
-            EmoRapBeatTaskActive ? "EMO RAP" : CurrentBriefTitle(), titleStyle);
+            EmoRapBeatTaskActive ? "EMO RAP" : producerFeatTask
+                ? "FEAT // BASEMENT CHROME" : CurrentBriefTitle(), titleStyle);
         var moodStyle = new GUIStyle(phoneNavStyle)
         {
             fontSize = 9,
@@ -964,134 +964,189 @@ public sealed partial class ShowMeTheRapDemo
         {
             var requirementStyle = new GUIStyle(moodStyle)
             {
-                fontSize = 11,
-                alignment = TextAnchor.UpperLeft
+                fontSize = 9,
+                alignment = TextAnchor.UpperLeft,
+                fontStyle = FontStyle.Bold
             };
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 65f,
-                    screen.width - 22f, 54f),
-                SettingsText("风格 // BOOM BAP\nOLD SCHOOL HIP HOP\nJAZZ HIP HOP",
-                    "STYLE // BOOM BAP\nOLD SCHOOL HIP HOP\nJAZZ HIP HOP"),
+            GUI.color = beatRose;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
+                SettingsText(
+                    "【必须完成】\n□ 完成任务歌词\n□ 录音并保存 TAKE\n□ 混音并发布成品\n□ 最终综合得分 ≥ 60",
+                    "【MUST COMPLETE】\n□ FINISH TASK LYRICS\n□ RECORD + SAVE A TAKE\n□ MIX + RELEASE A MASTER\n□ FINAL SCORE ≥ 60"),
                 requirementStyle);
             GUI.color = beatIce;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 122f,
-                    screen.width - 22f, 18f),
-                "BPM // 85–100", requirementStyle);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 145f,
-                    screen.width - 22f, 62f),
-                SettingsText("推荐 // JAZZ PIANO\nVINYL SAMPLE\nBOOM BAP DRUMS · BASS",
-                    "RECOMMENDED // JAZZ PIANO\nVINYL SAMPLE\nBOOM BAP DRUMS · BASS"),
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
+                SettingsText(
+                    "【任务方向】\nBOOM BAP · OLD SCHOOL\nJAZZ HIP HOP · 85–100 BPM",
+                    "【JOB DIRECTION】\nBOOM BAP · OLD SCHOOL\nJAZZ HIP HOP · 85–100 BPM"),
+                requirementStyle);
+            GUI.color = beatLavender;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 2),
+                SettingsText(
+                    "【推荐音色 / SOUNDS】\n爵士钢琴 / JAZZ PIANO\n黑胶采样 / VINYL SAMPLE\n老派鼓 / BOOM BAP DRUMS\n贝斯 / BASS",
+                    "【SOUNDS / 推荐音色】\nJAZZ PIANO / 爵士钢琴\nVINYL SAMPLE / 黑胶采样\nBOOM BAP DRUMS / 老派鼓\nBASS / 贝斯"),
                 requirementStyle);
         }
         else if (streetStoryTask)
         {
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
-                    screen.width - 20f, 28f),
-                SettingsText($"方向：{CurrentBriefMood()}",
-                    $"MOOD: {CurrentBriefMood()}"), moodStyle);
             var requirementStyle = new GUIStyle(moodStyle)
             {
-                fontSize = 10,
-                fontStyle = FontStyle.Bold
+                fontSize = 9,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.UpperLeft
             };
+            GUI.color = beatRose;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
+                SettingsText(
+                    "【必须完成】\n□ 完成任务歌词\n□ 录音并保存 TAKE\n□ Beat 使用自己的声音采样\n□ 混音并发布成品",
+                    "【MUST COMPLETE】\n□ FINISH TASK LYRICS\n□ RECORD + SAVE A TAKE\n□ SAMPLE YOUR OWN VOICE IN THE BEAT\n□ MIX + RELEASE A MASTER"),
+                requirementStyle);
             GUI.color = beatIce;
-            GUI.Label(new Rect(screen.x + 10f, screen.y + 96f,
-                    screen.width - 20f, 27f),
-                SettingsText("要求：采样自己的声音",
-                    "REQUIRED: SAMPLE YOUR OWN VOICE"),
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
+                SettingsText(
+                    "【任务方向】\n地下叙事 · 真实 · 怀旧",
+                    "【JOB DIRECTION】\nSTREET STORY · AUTHENTIC · NOSTALGIC"),
+                requirementStyle);
+            GUI.color = beatLavender;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 2),
+                SettingsText(
+                    "【奖励判定】\n自己的声音采样：$200\n最终评级 B 或以上：$400",
+                    "【REWARD RULE】\nOWN-VOICE SAMPLE: $200\nFINAL GRADE B OR ABOVE: $400"),
                 requirementStyle);
         }
         else if (dreamTask)
         {
             var requirementStyle = new GUIStyle(moodStyle)
             {
-                fontSize = 10,
+                fontSize = 9,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.UpperLeft
             };
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 66f,
-                    screen.width - 22f, 22f),
-                SettingsText("主题 // DREAM", "THEME // DREAM"),
+            GUI.color = beatRose;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
+                SettingsText(
+                    "【必须完成】\n□ 完成任务歌词\n□ 录音并保存 TAKE\n□ 混音并发布成品\n□ TRAP 风格值 ≥ 60",
+                    "【MUST COMPLETE】\n□ FINISH TASK LYRICS\n□ RECORD + SAVE A TAKE\n□ MIX + RELEASE A MASTER\n□ TRAP STYLE SCORE ≥ 60"),
                 requirementStyle);
             GUI.color = beatIce;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 94f,
-                    screen.width - 22f, 24f),
-                SettingsText("指定风格 // TRAP",
-                    "REQUIRED STYLE // TRAP"), requirementStyle);
-            var introductionStyle = new GUIStyle(requirementStyle)
-            {
-                fontSize = 9,
-                fontStyle = FontStyle.Normal
-            };
-            GUI.color = new Color(.74f, .85f, .88f);
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 121f,
-                    screen.width - 22f, 56f),
-                RequiredMusicStyleIntroduction(briefIndex),
-                introductionStyle);
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
+                SettingsText(
+                    "【任务方向】\nDREAM · 野心 · 未来 · 证明自己",
+                    "【JOB DIRECTION】\nDREAM · AMBITION · FUTURE · PROVE IT"),
+                requirementStyle);
+            GUI.color = beatLavender;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 2),
+                SettingsText(
+                    "【奖励判定】\nTRAP 达标：$300\n未达到 60：无任务奖励",
+                    "【REWARD RULE】\nTRAP PASSED: $300\nBELOW 60: NO JOB REWARD"),
+                requirementStyle);
         }
         else if (heartbreakTask)
         {
             var requirementStyle = new GUIStyle(moodStyle)
             {
-                fontSize = 10,
+                fontSize = 9,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.UpperLeft
             };
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 66f,
-                    screen.width - 22f, 22f),
-                SettingsText("主题 // HEARTBREAK",
-                    "THEME // HEARTBREAK"), requirementStyle);
+            GUI.color = beatRose;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
+                SettingsText(
+                    "【必须完成】\n□ 完成任务歌词\n□ 录音并保存 TAKE\n□ 混音并发布成品\n□ 给人声加入失真效果",
+                    "【MUST COMPLETE】\n□ FINISH TASK LYRICS\n□ RECORD + SAVE A TAKE\n□ MIX + RELEASE A MASTER\n□ APPLY VOCAL DISTORTION"),
+                requirementStyle);
             GUI.color = beatIce;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 94f,
-                    screen.width - 22f, 42f),
-                SettingsText("特殊要求 // 让人声产生失真效果",
-                    "SPECIAL REQUEST // DISTORT THE VOCAL"),
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
+                SettingsText(
+                    "【任务方向】\n失恋 · 阴暗 · 可辨识\n避免过于开心或混乱",
+                    "【JOB DIRECTION】\nHEARTBROKEN · DARK · READABLE\nAVOID TOO HAPPY OR CHAOTIC"),
+                requirementStyle);
+            GUI.color = beatLavender;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 2),
+                SettingsText(
+                    "【奖励判定】\n普通完成：$200\n精准命中：$400 · 失败：$0",
+                    "【REWARD RULE】\nSTANDARD: $200\nPERFECT HIT: $400 · FAILED: $0"),
                 requirementStyle);
         }
         else if (track05Task)
         {
             var requirementStyle = new GUIStyle(moodStyle)
             {
-                fontSize = 10,
+                fontSize = 9,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.UpperLeft
             };
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 66f,
-                    screen.width - 22f, 22f),
-                SettingsText("自由制作 // 任意歌曲与混音",
-                    "OPEN PRODUCTION // ANY SONG OR MIX"),
+            GUI.color = beatRose;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
+                SettingsText(
+                    "【任务目标】\n让新的 808 成为成品中的关键落点",
+                    "【MISSION】\nMAKE A NEW 808 THE DEFINING HIT IN THE TRACK"),
                 requirementStyle);
             GUI.color = beatIce;
-            GUI.Label(new Rect(screen.x + 11f, screen.y + 94f,
-                    screen.width - 22f, 42f),
-                SettingsText("唯一要求 // 成品插入 RARE 808 音效",
-                    "ONLY RULE // INSERT THE RARE 808 SFX"),
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
+                SettingsText(
+                    "【创作方向】\n低频有冲击，也要给节奏留出空间",
+                    "【DIRECTION】\nHIT HARD, BUT LEAVE ROOM FOR THE GROOVE"),
+                requirementStyle);
+            GUI.color = beatLavender;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 2),
+                SettingsText(
+                    "【自由发挥】\n其余制作方式由你决定",
+                    "【YOUR CALL】\nTHE REST OF THE PRODUCTION IS UP TO YOU"),
                 requirementStyle);
         }
         else if (producerFeatTask)
         {
-            GUI.color = beatLavender;
-            GUI.Label(new Rect(screen.x + 10f, screen.y + 64f,
-                    screen.width - 20f, 36f),
-                SettingsText("使用指定 Beat 制作成品",
-                    "CREATE A MASTER WITH THE ASSIGNED BEAT"),
-                moodStyle);
             var requirementStyle = new GUIStyle(moodStyle)
             {
                 fontSize = 9,
-                fontStyle = FontStyle.Bold
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.UpperLeft
             };
-            GUI.color = beatIce;
-            GUI.Label(new Rect(screen.x + 10f, screen.y + 103f,
-                    screen.width - 20f, 51f),
+            GUI.color = beatRose;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
                 SettingsText(
-                    "唯一要求：成品包含 BASEMENT CHROME\n无需歌词、录音、音效或等级",
-                    "ONLY RULE: INCLUDE BASEMENT CHROME\nNO LYRICS, RECORDING, SFX, OR GRADE REQUIRED"),
+                    "【必须完成】\n□ Mixer 使用 BASEMENT CHROME\n□ 保存包含该 Beat 的成品\n□ 通过任务路线交付",
+                    "【MUST COMPLETE】\n□ USE BASEMENT CHROME IN THE MIXER\n□ SAVE A MASTER CONTAINING THE BEAT\n□ DELIVER THROUGH THE TASK ROUTE"),
+                requirementStyle);
+            GUI.color = beatIce;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
+                SettingsText(
+                    "【任务奖励】\n交付成功：¥120 · 粉丝 +12",
+                    "【TASK REWARD】\nDELIVERED: ¥120 · FANS +12"),
+                requirementStyle);
+            GUI.color = beatLavender;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 2),
+                SettingsText(
+                    "【不作要求】\n无需歌词、录音、音效或等级",
+                    "【NOT REQUIRED】\nNO LYRICS, RECORDING, SFX, OR GRADE"),
+                requirementStyle);
+        }
+        else if (EmoRapBeatTaskActive)
+        {
+            var requirementStyle = new GUIStyle(moodStyle)
+            {
+                fontSize = 9,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.UpperLeft
+            };
+            GUI.color = beatRose;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
+                SettingsText(
+                    "【必须完成】\n□ 上传含吉他的文件\n□ 情绪风格达到要求\n□ 包含合格的 808 低频",
+                    "【MUST COMPLETE】\n□ UPLOAD A FILE WITH GUITAR\n□ MEET THE EMOTION TARGET\n□ INCLUDE QUALIFYING 808 BASS"),
+                requirementStyle);
+            GUI.color = beatIce;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
+                SettingsText(
+                    "【交付方式】\n作品文档 → 联系人 → 上传文件",
+                    "【DELIVERY】\nPROJECT FILES → CONTACT → UPLOAD"),
+                requirementStyle);
+            GUI.color = beatLavender;
+            GUI.Label(StudioStillAliveTaskSectionRect(screen, 2),
+                SettingsText(
+                    "【失败处理】\n缺少的项目会标 × 并要求重新上传",
+                    "【ON FAILURE】\nMISSING ITEMS SHOW ×; UPLOAD A REVISION"),
                 requirementStyle);
         }
         else
@@ -1107,9 +1162,63 @@ public sealed partial class ShowMeTheRapDemo
 
     private static Rect StudioCurrentTaskBarRect(bool expanded)
     {
-        var height = expanded ? 224f : 112f;
+        var height = expanded ? 280f : 112f;
         var archive = StudioRapArchiveLauncherRect();
         return new Rect(archive.x, archive.yMax + 14f, 178f, height);
+    }
+
+    private static Rect StudioStillAliveTaskSectionRect(Rect screen,
+        int section)
+    {
+        switch (section)
+        {
+            case 0:
+                return new Rect(screen.x + 11f, screen.y + 65f,
+                    screen.width - 22f, 82f);
+            case 1:
+                return new Rect(screen.x + 11f, screen.y + 151f,
+                    screen.width - 22f, 43f);
+            default:
+                return new Rect(screen.x + 11f, screen.y + 198f,
+                    screen.width - 22f, 62f);
+        }
+    }
+
+    private static Rect MissionResultRequirementRect(Rect card, int index)
+    {
+        return new Rect(card.x + 16f, card.y + 63f + index * 17f,
+            card.width - 32f, 16f);
+    }
+
+    private void DrawMissionResultRequirementLines(Rect card, string[] lines)
+    {
+        if (lines == null) return;
+        var baseStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            clipping = TextClipping.Clip,
+            wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var line = lines[index] ?? "";
+            var failed = line.StartsWith("×");
+            GUI.color = line.StartsWith("✓") ? acid : failed
+                ? beatRose : beatLavender;
+            var lineRect = MissionResultRequirementRect(card, index);
+            var lineStyle = new GUIStyle(baseStyle)
+            {
+                fontSize = failed ? 13 : 11,
+                fontStyle = failed ? FontStyle.Bold : FontStyle.Normal
+            };
+            while (lineStyle.fontSize > 9 &&
+                   lineStyle.CalcSize(new GUIContent(line)).x > lineRect.width)
+                lineStyle.fontSize--;
+            GUI.Label(lineRect, line, lineStyle);
+        }
+        GUI.color = Color.white;
     }
 
     private bool DrawProductionExitButton(Rect rect)
@@ -3023,7 +3132,10 @@ public sealed partial class ShowMeTheRapDemo
             beatHardwareSmallLabelStyle != null &&
             releaseStatIconStyle != null && phoneStatusStyle != null &&
             phoneNavStyle != null && phoneNavStyle.padding.top == 0 &&
-            phoneNavStyle.padding.bottom == 0) return;
+            phoneNavStyle.padding.bottom == 0 &&
+            phoneButtonLabelStyle != null &&
+            phoneButtonLabelStyle.padding.top == 0 &&
+            phoneButtonLabelStyle.padding.bottom == 0) return;
         whiteTexture = new Texture2D(1, 1);
         whiteTexture.SetPixel(0, 0, Color.white);
         whiteTexture.Apply();
@@ -3103,6 +3215,7 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip,
             wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0),
             normal = { textColor = Color.white }
         };
         beatHeaderStyle = new GUIStyle(titleStyle)

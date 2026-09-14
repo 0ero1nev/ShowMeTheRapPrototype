@@ -1,0 +1,20 @@
+category,word_a,word_b,pronunciation_a,pronunciation_b,expected_rhyme,note
+perfect,night,light,AY T,AY T,yes,exact stressed vowel and coda
+perfect,flow,show,OW,OW,yes,exact stressed vowel
+perfect,fire,desire,AY ER,AY ER,yes,exact multisound ending
+perfect,game,flame,EY M,EY M,yes,exact stressed vowel and coda
+assonance,room,move,UW M,UW V,yes,same stressed vowel with a different release
+assonance,truth,choose,UW TH,UW Z,yes,same stressed vowel with a different release
+assonance,heart,dark,AA R T,AA R K,yes,same stressed vowel with a different release
+assonance,late,rain,EY T,EY N,yes,same stressed vowel with a different release
+assonance,mind,time,AY N D,AY M,yes,same stressed vowel with a different release
+slant,on,dawn,AA N,AO N,yes,reviewed back-vowel slant rhyme
+near,cat,bet,AE T,EH T,yes,adjacent vowel family with a compatible coda
+near,ship,deep,IH P,IY P,yes,adjacent vowel family with a compatible coda
+near,luck,rock,AH K,AA K,yes,adjacent vowel family with a compatible coda
+near,full,fool,UH L,UW L,yes,adjacent vowel family with a compatible coda
+near,thought,throat,AO T,OW T,yes,adjacent vowel family with a compatible coda
+negative,night,room,AY T,UW M,no,unrelated vowel and coda
+negative,cat,flow,AE T,OW,no,unrelated vowel and coda
+negative,dawn,deep,AO N,IY P,no,unrelated vowel and coda
+negative,flame,truth,EY M,UW TH,no,unrelated vowel and coda

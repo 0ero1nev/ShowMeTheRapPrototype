@@ -7,6 +7,7 @@ public sealed partial class ShowMeTheRapDemo
     private bool dreamReviewAvailable;
     private bool dreamReviewUnread;
     private bool dreamTrapRequirementMet;
+    private float dreamTrapStyleScore = -1f;
     private int dreamReviewRevealCount;
     private bool dreamRewardClaimed;
     private int dreamRewardPaid;
@@ -17,7 +18,8 @@ public sealed partial class ShowMeTheRapDemo
     private void PrepareDreamReview(MusicFileData master)
     {
         MusicDNASystem.EnsureAssetDNA(master);
-        dreamTrapRequirementMet = master?.musicDNA?.Get("trap") >= 60f;
+        dreamTrapStyleScore = master?.musicDNA?.Get("trap") ?? -1f;
+        dreamTrapRequirementMet = dreamTrapStyleScore >= 60f;
         dreamReviewAvailable = true;
         dreamReviewUnread = true;
         dreamReviewRevealCount = 0;
@@ -83,8 +85,7 @@ public sealed partial class ShowMeTheRapDemo
             status = dreamTrapRequirementMet
                 ? SettingsText("DREAM 风格要求已完成。",
                     "DREAM STYLE REQUIREMENT COMPLETE.")
-                : SettingsText("DREAM 风格要求未完成。",
-                    "DREAM STYLE REQUIREMENT MISSED.");
+                : DreamFailureStatus();
         SaveCareerProgress();
     }
 
@@ -103,9 +104,18 @@ public sealed partial class ShowMeTheRapDemo
         status = reward > 0
             ? SettingsText("DREAM 任务奖励已到账 · $300",
                 "DREAM JOB REWARD PAID · $300")
-            : SettingsText("DREAM 风格要求未完成 · 无任务奖励",
-                "DREAM STYLE REQUIREMENT MISSED · NO JOB REWARD");
+            : DreamFailureStatus();
         SaveCareerProgress();
+    }
+
+    private string DreamFailureStatus()
+    {
+        return dreamTrapStyleScore >= 0f
+            ? SettingsText(
+                $"DREAM 未通过 · TRAP {dreamTrapStyleScore:0}/100，要求 ≥ 60 · 无任务奖励",
+                $"DREAM FAILED · TRAP {dreamTrapStyleScore:0}/100, NEED ≥ 60 · NO JOB REWARD")
+            : SettingsText("DREAM 未通过 · TRAP 风格未达到 60 · 无任务奖励",
+                "DREAM FAILED · TRAP STYLE BELOW 60 · NO JOB REWARD");
     }
 
     private void DrawBossDreamReview(Rect phone, float contentX,
@@ -122,14 +132,14 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
         DrawDreamMissionResultCard(new Rect(contentX, phone.y + 489f,
-            contentWidth, 126f));
+            contentWidth, 152f));
     }
 
     private void DrawDreamMissionResultCard(Rect card)
     {
         DrawPhoneInsetPanel(card, new Color(.040f, .055f, .043f),
             false, false);
-        GUI.color = acid;
+        GUI.color = dreamTrapRequirementMet ? acid : warning;
         GUI.DrawTexture(new Rect(card.x + 4f, card.y + 4f, 3f,
             card.height - 8f), whiteTexture);
         var titleStyle = new GUIStyle(phoneContactNameStyle)
@@ -138,34 +148,48 @@ public sealed partial class ShowMeTheRapDemo
             fontSize = 13,
             fontStyle = FontStyle.Bold
         };
-        var bodyStyle = new GUIStyle(phoneNavStyle)
-        {
-            alignment = TextAnchor.MiddleLeft,
-            fontSize = 11
-        };
         GUI.color = beatIce;
         GUI.Label(new Rect(card.x + 16f, card.y + 7f,
                 card.width - 32f, 22f),
-            SettingsText("MISSION COMPLETE // 任务完成", "MISSION COMPLETE"),
+            SettingsText("任务结算 // DREAM", "JOB RESULT // DREAM"),
             titleStyle);
-        GUI.color = Color.white;
-        GUI.Label(new Rect(card.x + 16f, card.y + 34f,
-            card.width - 32f, 20f), SettingsText("DREAM // 梦想", "DREAM"),
-            bodyStyle);
         GUI.color = dreamTrapRequirementMet ? acid : warning;
-        GUI.Label(new Rect(card.x + 16f, card.y + 57f,
-                card.width - 32f, 20f),
-            SettingsText(
-                $"风格要求：TRAP {(dreamTrapRequirementMet ? "✓" : "✕")}",
-                $"STYLE REQUIREMENT: TRAP {(dreamTrapRequirementMet ? "✓" : "✕")}"),
-            bodyStyle);
-        GUI.color = dreamTrapRequirementMet ? acid :
-            new Color(.75f, .73f, .80f);
-        GUI.Label(new Rect(card.x + 16f, card.y + 82f,
-                card.width - 32f, 27f),
-            SettingsText($"奖励：+${(dreamTrapRequirementMet ? DreamStyleReward : 0)}",
-                $"REWARD: +${(dreamTrapRequirementMet ? DreamStyleReward : 0)}"),
+        GUI.Label(new Rect(card.x + 16f, card.y + 32f,
+                120f, 25f),
+            dreamTrapRequirementMet ? $"${DreamStyleReward}" :
+                SettingsText("无奖励", "NO REWARD"),
             titleStyle);
-        GUI.color = Color.white;
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(card.x + 138f, card.y + 33f,
+                card.width - 154f, 22f),
+            dreamTrapRequirementMet
+                ? SettingsText("任务奖励已到账", "JOB REWARD PAID")
+                : SettingsText("TRAP 风格未达标", "TRAP STYLE BELOW TARGET"),
+            phoneNavStyle);
+        GUI.color = new Color(.26f, .18f, .31f);
+        GUI.DrawTexture(new Rect(card.x + 14f, card.y + 58f,
+            card.width - 28f, 1f), whiteTexture);
+        DrawMissionResultRequirementLines(card, DreamRequirementLines());
+    }
+
+    private string[] DreamRequirementLines()
+    {
+        var trapResult = dreamTrapStyleScore >= 0f
+            ? SettingsText(
+                $"TRAP 风格值 {dreamTrapStyleScore:0}/100 · 要求 ≥ 60",
+                $"TRAP STYLE {dreamTrapStyleScore:0}/100 · NEED ≥ 60")
+            : SettingsText(
+                dreamTrapRequirementMet
+                    ? "TRAP 风格要求已完成"
+                    : "TRAP 风格要求未完成",
+                dreamTrapRequirementMet
+                    ? "TRAP STYLE REQUIREMENT PASSED"
+                    : "TRAP STYLE REQUIREMENT FAILED");
+        return new[]
+        {
+            "✓ " + SettingsText("作品已完成并发布",
+                "TRACK COMPLETED AND RELEASED"),
+            (dreamTrapRequirementMet ? "✓ " : "× ") + trapResult
+        };
     }
 }

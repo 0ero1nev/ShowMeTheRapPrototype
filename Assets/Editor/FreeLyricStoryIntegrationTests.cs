@@ -70,6 +70,18 @@ public sealed class FreeLyricStoryIntegrationTests
     }
 
     [Test]
+    public void HeartbreakReadableFillUsesTheSameMeaningCheckAsEarlierTasks()
+    {
+        Set("freeSessionMode", false);
+        Set("lyricBuilderThemeBriefIndex", 3);
+        object[] args = { 1, "今天吃面", null };
+
+        Assert.That((int)Call("FirstChapterInputMeaningScore", args),
+            Is.EqualTo(84));
+        Assert.That(args[2], Is.EqualTo(""));
+    }
+
+    [Test]
     public void RhymeUsesTheEndingOfThePlayersWholeLine()
     {
         Inputs[3] = "天亮之前，我想再见你一次";

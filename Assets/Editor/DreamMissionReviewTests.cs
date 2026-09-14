@@ -55,8 +55,24 @@ public sealed class DreamMissionReviewTests
         Call("PrepareDreamReview", master);
 
         Assert.IsTrue(Get<bool>("dreamTrapRequirementMet"));
+        Assert.AreEqual(75f, Get<float>("dreamTrapStyleScore"));
         Assert.IsTrue(Get<bool>("dreamReviewAvailable"));
         Assert.IsTrue(Get<bool>("dreamReviewUnread"));
+    }
+
+    [Test]
+    public void DreamChecklistShowsActualTrapValueAndFailureReason()
+    {
+        Set("dreamTrapStyleScore", 42f);
+        Set("dreamTrapRequirementMet", false);
+
+        var lines = (string[])Call("DreamRequirementLines");
+
+        Assert.AreEqual(2, lines.Length);
+        StringAssert.StartsWith("✓", lines[0]);
+        StringAssert.StartsWith("×", lines[1]);
+        StringAssert.Contains("42/100", lines[1]);
+        StringAssert.Contains("要求 ≥ 60", lines[1]);
     }
 
     [Test]
@@ -88,6 +104,20 @@ public sealed class DreamMissionReviewTests
         Assert.AreEqual(40, Get<int>("cash"));
         Assert.AreEqual(0, Get<int>("dreamRewardPaid"));
         Assert.IsTrue(Get<bool>("dreamRewardClaimed"));
+    }
+
+    [Test]
+    public void CompletedDreamReviewTakesPriorityOverFirstReleaseHistory()
+    {
+        Set("selectedPublisher", 0);
+        Set("firstReleasePhoneReviewAvailable", true);
+        Set("firstReleaseVerdictTier", 1);
+        Set("firstReleasePhoneRewardClaimed", true);
+        Set("dreamReviewAvailable", true);
+
+        Assert.IsTrue((bool)Call("ShouldDrawBossDreamReview"));
+        Assert.IsFalse((bool)Call("ShouldDrawBossFirstReleaseReview"),
+            "The first release result must not replace DREAM after its review exists.");
     }
 
     private T Get<T>(string field) =>

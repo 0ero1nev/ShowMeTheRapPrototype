@@ -124,6 +124,7 @@ public static class MusicDNASystem
                             : file.lyricTranscript).dna;
                 ComposeVocalDNA(file);
             }
+            VibeProfileResolver.RebuildMaterialVibe(file);
             return;
         }
         file.musicDNA.Set("energy", file.energy);
@@ -162,6 +163,7 @@ public static class MusicDNASystem
                         : file.lyricTranscript).dna;
             ComposeVocalDNA(file);
         }
+        VibeProfileResolver.RebuildMaterialVibe(file);
     }
 
     public static void ComposeVocalDNA(MusicFileData vocal)

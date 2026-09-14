@@ -152,6 +152,30 @@ public sealed partial class ShowMeTheRapDemo
             : SettingsText("任务完成", "JOB COMPLETE");
     }
 
+    private string[] StreetStoryRequirementLines()
+    {
+        var grade = completedTaskGrades != null &&
+                    completedTaskGrades.Length > 1 &&
+                    !string.IsNullOrWhiteSpace(completedTaskGrades[1])
+            ? completedTaskGrades[1] : "–";
+        var highReward = grade == "S" || grade == "A" || grade == "B";
+        return new[]
+        {
+            "✓ " + SettingsText("作品已完成并发布",
+                "TRACK COMPLETED AND RELEASED"),
+            (djMikeUsedPersonalSample ? "✓ " : "× ") +
+            SettingsText(djMikeUsedPersonalSample
+                    ? "Beat 已使用自己的声音采样"
+                    : "未检测到自己的声音采样",
+                djMikeUsedPersonalSample
+                    ? "OWN-VOICE SAMPLE USED IN THE BEAT"
+                    : "OWN-VOICE SAMPLE NOT DETECTED"),
+            (highReward ? "✓ " : "× ") + SettingsText(
+                $"高额奖励档位 · 最终评级 {grade} · 需要 B 以上",
+                $"HIGH REWARD TIER · FINAL GRADE {grade} · NEED B OR ABOVE")
+        };
+    }
+
     private void CompleteDjMikeBeatReviewReward()
     {
         if (!DjMikeBeatReviewComplete())

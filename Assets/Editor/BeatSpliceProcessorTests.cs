@@ -16,32 +16,87 @@ public sealed class StitchModeSystemTests
     }
 
     [Test]
-    public void BoardIsFixedAtThreeTracksByEightColumns()
+    public void BoardIsFixedAtFourTracksBySixteenColumns()
     {
-        Assert.AreEqual(3, StitchModeController.TrackCount);
-        Assert.AreEqual(8, StitchModeController.ColumnCount);
+        Assert.AreEqual(4, StitchModeController.TrackCount);
+        Assert.AreEqual(16, StitchModeController.ColumnCount);
         Assert.AreEqual(4, StitchModeController.BeatsPerBar);
     }
 
-    [TestCase(144f, 146f, true)]
-    [TestCase(148f, 146f, true)]
-    [TestCase(148.01f, 146f, false)]
-    [TestCase(92f, 146f, false)]
-    public void TempoWindowIsTwoBpm(float source, float target, bool expected)
+    [Test]
+    public void AnySourceWithBpmMetadataCanBeAutoAligned()
     {
-        Assert.AreEqual(expected,
-            StitchModeController.IsBpmCompatible(source, target));
+        var controller = new StitchModeController();
+        controller.SetProjectBpm(167f);
+        var vocal = File("vocal", MusicFileType.Vocal, 146f,
+            OneBarClip(.2f));
+
+        Assert.IsTrue(controller.TryAdd(vocal, 0, 0, out var error), error);
+        Assert.AreEqual(167f, controller.Project.bpm);
     }
 
     [Test]
-    public void OneShotsAndVocalsBypassTempoMatching()
+    public void OneShotDoesNotLockBoardTempoBeforeFirstBeat()
     {
-        Assert.IsFalse(StitchModeController.RequiresBpmMatch(
-            File("fx", MusicFileType.SFX, 0f, OneBarClip(.2f))));
-        Assert.IsFalse(StitchModeController.RequiresBpmMatch(
-            File("vocal", MusicFileType.Vocal, 92f, OneBarClip(.2f))));
-        Assert.IsTrue(StitchModeController.RequiresBpmMatch(
-            File("beat", MusicFileType.Beat, 146f, OneBarClip(.2f))));
+        var controller = new StitchModeController();
+        var siren = File("siren", MusicFileType.SFX, 0f,
+            OneBarClip(.2f));
+        var beat = File("beat", MusicFileType.Beat, 146f,
+            OneBarClip(.2f));
+
+        Assert.IsTrue(controller.TryAdd(siren, 0, 0, out var sirenError),
+            sirenError);
+        Assert.AreEqual(0f, controller.Project.bpm,
+            "A tempo-free sound must not lock the board to fallback BPM.");
+        Assert.AreEqual(StitchModeController.DefaultBpm,
+            controller.EffectiveBpm);
+
+        Assert.IsTrue(controller.TryAdd(beat, 2, 0, out var beatError),
+            beatError);
+        Assert.AreEqual(146f, controller.Project.bpm,
+            "The first tempo-bearing source should establish board BPM.");
+    }
+
+    [Test]
+    public void DifferentTempoSourcesAreAcceptedAndKeepTheirBarLength()
+    {
+        var controller = new StitchModeController();
+        controller.SetProjectBpm(167f);
+        var twoBarsAt162 = ConstantClip("Two bars at 162", .2f, 1000,
+            Mathf.RoundToInt(2f * 240f / 162f * 1000f));
+        var beat = File("beat_162", MusicFileType.Beat, 162f,
+            twoBarsAt162);
+
+        Assert.IsTrue(controller.TryAdd(beat, 0, 0, out var error), error);
+        Assert.AreEqual(167f, controller.Project.bpm);
+        Assert.AreEqual(2, controller.Project.clips[0].lengthInColumns);
+    }
+
+    [Test]
+    public void TempoSourceWithoutMetadataCanStillBePlaced()
+    {
+        var controller = new StitchModeController();
+        controller.SetProjectBpm(167f);
+        var beat = File("unknown_bpm", MusicFileType.Beat, 0f,
+            OneBarClip(.2f));
+
+        Assert.IsTrue(controller.TryAdd(beat, 0, 0, out var error), error);
+        Assert.AreEqual(167f, controller.Project.bpm);
+    }
+
+    [Test]
+    public void ProjectTempoCanBeAdjustedAndIsClamped()
+    {
+        var controller = new StitchModeController();
+
+        controller.SetProjectBpm(146.4f);
+        Assert.AreEqual(146f, controller.Project.bpm);
+        controller.SetProjectBpm(10f);
+        Assert.AreEqual(StitchModeController.MinBpm,
+            controller.Project.bpm);
+        controller.SetProjectBpm(400f);
+        Assert.AreEqual(StitchModeController.MaxBpm,
+            controller.Project.bpm);
     }
 
     [Test]
@@ -90,6 +145,42 @@ public sealed class StitchModeSystemTests
     }
 
     [Test]
+    public void RepeatedVerticalMovesPreserveTheGrabbedColumnOffset()
+    {
+        var controller = new StitchModeController();
+        var fourBars = ConstantClip("Four bars", .2f, 1000, 8000);
+        var beat = File("beat", MusicFileType.Beat, 120f, fourBars);
+        Assert.IsTrue(controller.TryAdd(beat, 2, 1, out var addError),
+            addError);
+
+        // Grab the third cell of the block. The pointer remains over column 3
+        // while the block moves vertically, so its left edge stays at 1.
+        for (var move = 0; move < 4; move++)
+        {
+            var track = move % 2 == 0 ? 0 : 2;
+            Assert.IsTrue(controller.TryMoveFromGrabbedCell(
+                0, track, 3, 2, out var moveError), moveError);
+            Assert.AreEqual(track, controller.Project.clips[0].trackIndex);
+            Assert.AreEqual(1, controller.Project.clips[0].startColumn);
+        }
+    }
+
+    [Test]
+    public void CopyUsesAutomaticLengthAndStillRejectsOverlap()
+    {
+        var controller = new StitchModeController();
+        var twoBars = ConstantClip("Two bars to copy", .2f, 1000, 4000);
+        var beat = File("copy_beat", MusicFileType.Beat, 120f, twoBars);
+        Assert.IsTrue(controller.TryAdd(beat, 0, 0, out var addError),
+            addError);
+        Assert.IsTrue(controller.TryAdd(beat, 1, 4, out var copyError),
+            copyError);
+        Assert.AreEqual(2, controller.Project.clips[1].lengthInColumns);
+        Assert.IsFalse(controller.TryAdd(beat, 0, 1, out var overlap));
+        Assert.AreEqual("TRACK_OVERLAP", overlap);
+    }
+
+    [Test]
     public void RendererPlacesSequentialAndParallelAudioOnTimeline()
     {
         var positive = File("positive", MusicFileType.Beat, 120f,
@@ -123,7 +214,7 @@ public sealed class StitchModeSystemTests
         var framesPerBar = Mathf.RoundToInt(
             StitchModeController.SecondsPerColumn(120f) * rendered.frequency);
 
-        Assert.AreEqual(framesPerBar * 8, rendered.samples);
+        Assert.AreEqual(framesPerBar * 16, rendered.samples);
         Assert.That(output[500], Is.EqualTo(.2f).Within(.002f),
             "Parallel +0.4 and -0.2 clips should sum.");
         Assert.That(output[framesPerBar + 500], Is.EqualTo(0f).Within(.002f),
@@ -131,6 +222,40 @@ public sealed class StitchModeSystemTests
         Assert.That(output[framesPerBar * 2 + 500],
             Is.EqualTo(.4f).Within(.002f),
             "The later block should begin at column three.");
+    }
+
+    [Test]
+    public void RendererAutoAlignsAnySourceWithBpmMetadata()
+    {
+        var ramp = AudioClip.Create("Tempo ramp", 2000, 1, 1000, false);
+        clips.Add(ramp);
+        var data = new float[ramp.samples];
+        for (var i = 0; i < data.Length; i++) data[i] = i / 2000f;
+        ramp.SetData(data, 0);
+        var vocal = File("tempo_vocal", MusicFileType.Vocal, 120f, ramp);
+        var project = new StitchProjectData
+        {
+            bpm = 240f,
+            clips = new List<StitchClipData>
+            {
+                new StitchClipData
+                {
+                    sourceFileId = vocal.id,
+                    trackIndex = 0,
+                    startColumn = 0,
+                    lengthInColumns = 1
+                }
+            }
+        };
+
+        var rendered = StitchRenderService.Render(project,
+            id => id == vocal.id ? vocal : null);
+        clips.Add(rendered);
+        var output = new float[rendered.samples];
+        rendered.GetData(output, 0);
+
+        Assert.That(output[500], Is.EqualTo(.5f).Within(.01f),
+            "A 120 BPM vocal at project BPM 240 should play at 2x speed.");
     }
 
     [Test]

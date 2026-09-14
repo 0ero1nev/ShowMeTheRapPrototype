@@ -5,6 +5,7 @@ public sealed partial class ShowMeTheRapDemo
     private enum ViralLiveGuideStep { None, Chat, Cards, Timing }
     private ViralLiveGuideStep viralLiveGuideStep;
     private bool viralLiveGuidePointerCaptured;
+    private bool viralLiveGuideSeen;
 
     private bool ViralLiveGuideActive() =>
         viralChallengePhase == ViralChallengePhase.Live &&
@@ -19,7 +20,9 @@ public sealed partial class ShowMeTheRapDemo
     private void BeginViralLiveGuide()
     {
         ResetViralLiveGuide();
+        viralLiveGuideSeen = true;
         viralLiveGuideStep = ViralLiveGuideStep.Chat;
+        SaveCareerProgress();
         // Use the real mixed chat and response cards as a preview, with no
         // active scoring node. Discard these messages when the song starts.
         for (var i = 0; i < 5; i++) SpawnViralPreMomentChat();
@@ -37,31 +40,36 @@ public sealed partial class ShowMeTheRapDemo
         else
         {
             // Start a fresh clock only after the final acknowledgement.
-            viralLiveGuideStep = ViralLiveGuideStep.None;
-            viralGameplayState = ViralGameplayState.Playing;
-            viralSongTime = 0f;
-            viralLastRenderedSongTime = 0f;
-            viralRenderedSongTimeValid = false;
-            viralLiveStartedAt = Time.unscaledTime;
-            viralAudioDspStartedAt = -1d;
-            viralActionStartedAt = Time.unscaledTime;
-            viralRhythmCycleStartedAt = Time.unscaledTime;
-            viralNextAutoPerformanceAt = Time.unscaledTime + 1.2f;
-            viralNextAudienceMoodDriftAt = Time.unscaledTime + 2.4f;
-            viralNextOrganicCommentAt = Time.unscaledTime + .55f;
-            viralLiveComments.Clear();
-            viralChatCandidates.Clear();
-            viralCommentSequence = 0;
-            viralLastCommentText = "";
-            viralMomentPreferredCard = -1;
-            viralMomentNegativeHypeCard = -1;
-            viralPreMomentClueStreak = viralPreMomentAmbientStreak = 0;
-            viralMomentRareClueUsed = false;
-            SpawnViralTaggedComment(ViralCommentTag.Normal, .05f);
-            SpawnViralTaggedComment(ViralCommentTag.Normal, .34f);
-            StartViralChallengeAudio();
-            EnsureViralTimingFeedbackAudio();
+            StartViralLiveSession();
         }
+    }
+
+    private void StartViralLiveSession()
+    {
+        ResetViralLiveGuide();
+        viralGameplayState = ViralGameplayState.Playing;
+        viralSongTime = 0f;
+        viralLastRenderedSongTime = 0f;
+        viralRenderedSongTimeValid = false;
+        viralLiveStartedAt = Time.unscaledTime;
+        viralAudioDspStartedAt = -1d;
+        viralActionStartedAt = Time.unscaledTime;
+        viralRhythmCycleStartedAt = Time.unscaledTime;
+        viralNextAutoPerformanceAt = Time.unscaledTime + 1.2f;
+        viralNextAudienceMoodDriftAt = Time.unscaledTime + 2.4f;
+        viralNextOrganicCommentAt = Time.unscaledTime + .55f;
+        viralLiveComments.Clear();
+        viralChatCandidates.Clear();
+        viralCommentSequence = 0;
+        viralLastCommentText = "";
+        viralMomentPreferredCard = -1;
+        viralMomentNegativeHypeCard = -1;
+        viralPreMomentClueStreak = viralPreMomentAmbientStreak = 0;
+        viralMomentRareClueUsed = false;
+        SpawnViralTaggedComment(ViralCommentTag.Normal, .05f);
+        SpawnViralTaggedComment(ViralCommentTag.Normal, .34f);
+        StartViralChallengeAudio();
+        EnsureViralTimingFeedbackAudio();
     }
 
     private bool HandleViralLiveGuideInput(Event input)

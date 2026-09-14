@@ -31,6 +31,10 @@ public sealed partial class ShowMeTheRapDemo
     private readonly float[] storeDesktopWaveformTargets =
         new float[StoreDesktopWaveformBars];
     [NonSerialized] private Texture2D[] storeDesktopCoverTemplates;
+    [NonSerialized] private MaterialVibeCatalog storeDesktopVibeCatalog;
+    [NonSerialized] private bool storeDesktopVibeCatalogLoaded;
+    private Vector2 storeDesktopPreviewScroll;
+    private int storeDesktopPreviewScrollItem = -1;
 
     private static Rect StoreDesktopCategoryPanelRect()
     {
@@ -454,7 +458,30 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
 
-        var cover = ReleaseDesktopRect(1200f, 239f, 335f, 190f);
+        if (storeDesktopPreviewScrollItem != storeIndex)
+        {
+            storeDesktopPreviewScrollItem = storeIndex;
+            storeDesktopPreviewScroll = Vector2.zero;
+        }
+
+        var viewport = ReleaseDesktopRect(1196f, 239f, 347f, 542f);
+        var content = ReleaseDesktopRect(0f, 0f, 326f, 600f);
+        storeDesktopPreviewScroll = GUI.BeginScrollView(viewport,
+            storeDesktopPreviewScroll, content, false, true,
+            GUIStyle.none, GUI.skin.verticalScrollbar);
+        try
+        {
+            DrawStoreDesktopPreviewScrollableContent(storeIndex);
+        }
+        finally
+        {
+            GUI.EndScrollView();
+        }
+    }
+
+    private void DrawStoreDesktopPreviewScrollableContent(int storeIndex)
+    {
+        var cover = ReleaseDesktopRect(0f, 0f, 326f, 160f);
         DrawStoreDesktopCover(cover, storeIndex, true);
         var titleStyle = new GUIStyle(releaseDesktopSmall)
         {
@@ -463,7 +490,7 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.UpperLeft,
             clipping = TextClipping.Clip
         };
-        ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 442f, 335f, 45f),
+        ReleaseDesktopLabel(ReleaseDesktopRect(0f, 169f, 326f, 34f),
             StoreDisplayName(storeIndex), titleStyle, ReleaseDesktopInk);
         var descriptionStyle = new GUIStyle(releaseDesktopTiny)
         {
@@ -471,33 +498,26 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.UpperLeft,
             clipping = TextClipping.Clip
         };
-        ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 488f, 335f, 67f),
+        ReleaseDesktopLabel(ReleaseDesktopRect(0f, 207f, 326f, 65f),
             StoreDisplayDescription(storeIndex), descriptionStyle,
             new Color(.29f, .24f, .37f));
-        var creativeMeta = StoreDesktopCreativeMeta(storeIndex);
-        if (!string.IsNullOrEmpty(creativeMeta))
-        {
-            ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 557f, 335f, 21f),
-                StoreDesktopStyleMeta(storeIndex), releaseDesktopTiny,
-                ReleaseDesktopBlue);
-            ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 580f, 335f, 21f),
-                StoreDesktopMoodMeta(storeIndex), releaseDesktopTiny,
-                new Color(.36f, .25f, .48f));
-        }
+
+        if (StoreDesktopCanPreview(storeIndex))
+            DrawStoreDesktopVibeTopThree(ReleaseDesktopRect(
+                0f, 280f, 326f, 113f), storeIndex);
         else
         {
-            ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 557f, 335f, 23f),
+            ReleaseDesktopLabel(ReleaseDesktopRect(0f, 280f, 326f, 20f),
                 StoreDesktopItemMeta(storeIndex), releaseDesktopTiny,
                 new Color(.34f, .28f, .42f));
             if (StoreDesktopIsGear(storeIndex))
-                ReleaseDesktopLabel(ReleaseDesktopRect(1200f, 580f, 335f, 21f),
+                ReleaseDesktopLabel(ReleaseDesktopRect(0f, 304f, 326f, 20f),
                     StoreDesktopGearEffectMeta(storeIndex), releaseDesktopTiny,
                     ReleaseDesktopBlue);
         }
-
-        DrawStoreDesktopWaveform(ReleaseDesktopRect(1200f, 609f, 335f, 70f),
+        DrawStoreDesktopWaveform(ReleaseDesktopRect(0f, 403f, 326f, 56f),
             storeIndex);
-        DrawStoreDesktopPreviewProgress(ReleaseDesktopRect(1200f, 684f, 335f, 22f),
+        DrawStoreDesktopPreviewProgress(ReleaseDesktopRect(0f, 464f, 326f, 20f),
             storeIndex);
 
         var canPreview = StoreDesktopCanPreview(storeIndex);
@@ -506,15 +526,264 @@ public sealed partial class ShowMeTheRapDemo
             : StoreDesktopItemPreviewing(storeIndex)
                 ? SettingsText("停止试听", "STOP PREVIEW")
                 : SettingsText("试听", "PREVIEW");
-        if (ReleaseDesktopButton(ReleaseDesktopRect(1200f, 710f, 159f, 53f),
+        if (ReleaseDesktopButton(ReleaseDesktopRect(0f, 494f, 155f, 51f),
                 previewText, canPreview))
             PreviewStoreDesktopItem(storeIndex);
 
         var actionEnabled = StoreDesktopPrimaryActionEnabled(storeIndex);
-        if (ReleaseDesktopButton(ReleaseDesktopRect(1375f, 710f, 160f, 53f),
+        if (ReleaseDesktopButton(ReleaseDesktopRect(171f, 494f, 155f, 51f),
                 StoreDesktopPrimaryActionText(storeIndex), actionEnabled,
                 actionEnabled ? new Color(.73f, .68f, .82f) : (Color?)null))
             ActivateStoreDesktopItem(storeIndex);
+    }
+
+    private void DrawStoreDesktopVibeTopThree(Rect rect, int storeIndex)
+    {
+        var profile = StoreDesktopVibeProfile(storeIndex);
+        var scaleX = rect.width / 326f;
+        var scaleY = rect.height / 113f;
+        var headerHeight = 22f * scaleY;
+        ReleaseDesktopFill(new Rect(rect.x, rect.y, rect.width, headerHeight),
+            new Color(.20f, .10f, .38f));
+        var headerStyle = new GUIStyle(releaseDesktopTiny)
+        {
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        ReleaseDesktopLabel(new Rect(rect.x + 9f * scaleX, rect.y,
+                rect.width - 18f * scaleX, headerHeight),
+            SettingsText("VIBE 最高三项 · 强度 / 100",
+                "TOP 3 VIBES · SCORE / 100"), headerStyle, Color.white);
+
+        if (profile == null)
+        {
+            ReleaseDesktopLabel(new Rect(rect.x, rect.y + 25f * scaleY,
+                    rect.width, 80f * scaleY),
+                SettingsText("此商品没有音频 Vibe 数据", "NO AUDIO VIBE DATA"),
+                releaseDesktopTiny, new Color(.38f, .32f, .45f));
+            return;
+        }
+
+        var top = StoreDesktopTopVibeIndices(profile);
+        for (var rank = 0; rank < top.Length; rank++)
+        {
+            var value = StoreDesktopVibeValue(profile, top[rank]);
+            var row = new Rect(rect.x,
+                rect.y + (25f + rank * 29f) * scaleY,
+                rect.width, 26f * scaleY);
+            ReleaseDesktopPanel(row, new Color(.70f, .65f, .79f),
+                new Color(.29f, .17f, .47f));
+            ReleaseDesktopFill(new Rect(row.x + 2f * scaleX,
+                    row.y + 2f * scaleY,
+                    Mathf.Max(0f, (row.width - 4f * scaleX) * value / 100f),
+                    row.height - 4f * scaleY),
+                rank == 0 ? new Color(.43f, .20f, .72f) :
+                    new Color(.54f, .34f, .76f));
+            var labelStyle = new GUIStyle(releaseDesktopTiny)
+            {
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            var scoreStyle = new GUIStyle(labelStyle)
+            {
+                alignment = TextAnchor.MiddleRight
+            };
+            ReleaseDesktopLabel(new Rect(row.x + 9f * scaleX, row.y,
+                    row.width - 75f * scaleX, row.height),
+                StoreDesktopVibeLabel(top[rank]), labelStyle, Color.white);
+            ReleaseDesktopLabel(new Rect(row.x + row.width - 72f * scaleX,
+                    row.y, 62f * scaleX, row.height),
+                $"{Mathf.RoundToInt(value)}/100",
+                scoreStyle, Color.white);
+        }
+    }
+
+    private VibeProfile StoreDesktopVibeProfile(int storeIndex)
+    {
+        if (!StoreDesktopCanPreview(storeIndex)) return null;
+
+        var musicFileId = StoreDesktopVibeMusicFileId(storeIndex);
+        var ownedFile = string.IsNullOrEmpty(musicFileId)
+            ? null : FindMusicFile(musicFileId);
+        if (ownedFile?.vibeProfile != null)
+            return ownedFile.vibeProfile.Clone();
+
+        // Preview store audio with the same authored metadata that will be
+        // persisted after purchase. Otherwise buying an item changes its
+        // apparent Vibe because the old preview path only inferred values from
+        // catalog copy and marketing labels.
+        if (IsStoreMixerBeatIndex(storeIndex))
+        {
+            var slot = StoreMixerBeatSlot(storeIndex);
+            if (slot >= 0)
+            {
+                var previewFile = new MusicFileData
+                {
+                    id = musicFileId,
+                    generation = 0
+                };
+                PopulateStoreMixerBeatMetadata(previewFile, storeIndex, slot);
+                return previewFile.vibeProfile?.Clone();
+            }
+        }
+
+        var resourcePath = StoreDesktopVibeResourcePath(storeIndex);
+        var record = StoreDesktopMaterialVibeCatalog()
+            ?.FindByResourcePath(resourcePath);
+        var catalogProfile = record?.vibeProfile?.Clone();
+
+        var type = StoreDesktopVibeMusicFileType(storeIndex);
+        var material = new MusicFileData
+        {
+            type = type,
+            displayName = StoreDisplayName(storeIndex),
+            tags = new List<string>()
+        };
+        var classification = StoreDesktopHasCreativeMeta(storeIndex)
+            ? StoreDesktopStyleTag(storeIndex, true) + " " +
+              StoreDesktopMoodTag(storeIndex, true)
+            : resourcePath + " " + StoreDisplayDescription(storeIndex);
+        float confidence;
+        bool existingDna;
+        var resolved = VibeProfileResolver.ResolveMaterialVibe(material,
+            classification, material.displayName, out confidence,
+            out existingDna);
+        return StoreDesktopMergeVibeProfiles(catalogProfile, resolved);
+    }
+
+    private MaterialVibeCatalog StoreDesktopMaterialVibeCatalog()
+    {
+        if (storeDesktopVibeCatalogLoaded) return storeDesktopVibeCatalog;
+        storeDesktopVibeCatalogLoaded = true;
+        var catalogAsset = Resources.Load<TextAsset>(
+            "Data/MaterialVibeCatalog");
+        if (catalogAsset != null)
+            storeDesktopVibeCatalog = JsonUtility.FromJson<MaterialVibeCatalog>(
+                catalogAsset.text);
+        return storeDesktopVibeCatalog;
+    }
+
+    private string StoreDesktopVibeMusicFileId(int storeIndex)
+    {
+        if (IsStoreMixerBeatIndex(storeIndex))
+        {
+            var slot = StoreMixerBeatSlot(storeIndex);
+            return slot >= 0 ? $"store_mixer_beat_{slot + 1:00}" : "";
+        }
+        if (storeIndex == StoreBackboardBeatIndex)
+            return StoreBackboardBeatMusicFileId;
+        if (storeIndex == StoreCatVocalizerIndex)
+            return StoreCatVocalizerMusicFileId;
+        if (storeIndex == StoreGrumpyCatVocalizerIndex)
+            return StoreGrumpyCatVocalizerMusicFileId;
+        if (storeIndex == StoreOiiaVocalizerIndex)
+            return StoreOiiaVocalizerMusicFileId;
+        if (storeIndex == StoreDogVocalizerIndex)
+            return StoreDogVocalizerMusicFileId;
+        return "";
+    }
+
+    private string StoreDesktopVibeResourcePath(int storeIndex)
+    {
+        if (IsStoreMixerBeatIndex(storeIndex))
+        {
+            var slot = StoreMixerBeatSlot(storeIndex);
+            return slot >= 0 && slot < storeMixerBeatResources.Length
+                ? storeMixerBeatResources[slot] : "";
+        }
+        if (storeIndex == StoreBackboardBeatIndex)
+            return "Audio/Beats/BackboardBeatLoop1";
+        if (storeIndex == StoreFahMelodyIndex)
+            return "Audio/Instruments/Fah";
+        if (storeIndex == StoreCatVocalizerIndex)
+            return StoreCatVocalizerResource;
+        if (storeIndex == StoreGrumpyCatVocalizerIndex)
+            return StoreGrumpyCatVocalizerResource;
+        if (storeIndex == StoreOiiaVocalizerIndex)
+            return StoreOiiaVocalizerResource;
+        if (storeIndex == StoreDogVocalizerIndex)
+            return StoreDogVocalizerResource;
+        return "";
+    }
+
+    private static MusicFileType StoreDesktopVibeMusicFileType(int storeIndex)
+    {
+        if (IsStoreMixerBeatIndex(storeIndex))
+            return StoreMixerMusicFileType(storeIndex);
+        if (storeIndex == StoreBackboardBeatIndex) return MusicFileType.Beat;
+        if (storeIndex == StoreStartup1995BellIndex ||
+            storeIndex == StoreFahMelodyIndex) return MusicFileType.Instrument;
+        return MusicFileType.SFX;
+    }
+
+    private static VibeProfile StoreDesktopMergeVibeProfiles(
+        VibeProfile first, VibeProfile second)
+    {
+        if (first == null) return second?.Clone();
+        if (second == null) return first.Clone();
+        return new VibeProfile
+        {
+            emotional = Mathf.Max(first.emotional, second.emotional),
+            dreamy = Mathf.Max(first.dreamy, second.dreamy),
+            dark = Mathf.Max(first.dark, second.dark),
+            energetic = Mathf.Max(first.energetic, second.energetic),
+            aggressive = Mathf.Max(first.aggressive, second.aggressive),
+            catchy = Mathf.Max(first.catchy, second.catchy),
+            digital = Mathf.Max(first.digital, second.digital),
+            oldSchool = Mathf.Max(first.oldSchool, second.oldSchool)
+        };
+    }
+
+    private static int[] StoreDesktopTopVibeIndices(VibeProfile profile)
+    {
+        var ranked = new[] { 0, 1, 2, 3, 4, 5, 6, 7 };
+        if (profile == null) return new[] { 0, 1, 2 };
+        for (var rank = 0; rank < 3; rank++)
+        {
+            for (var candidate = rank + 1; candidate < ranked.Length;
+                 candidate++)
+            {
+                if (StoreDesktopVibeValue(profile, ranked[candidate]) <=
+                    StoreDesktopVibeValue(profile, ranked[rank])) continue;
+                var previous = ranked[rank];
+                ranked[rank] = ranked[candidate];
+                ranked[candidate] = previous;
+            }
+        }
+        return new[] { ranked[0], ranked[1], ranked[2] };
+    }
+
+    private static float StoreDesktopVibeValue(VibeProfile profile, int index)
+    {
+        if (profile == null) return 0f;
+        switch (index)
+        {
+            case 0: return profile.emotional;
+            case 1: return profile.dreamy;
+            case 2: return profile.dark;
+            case 3: return profile.energetic;
+            case 4: return profile.aggressive;
+            case 5: return profile.catchy;
+            case 6: return profile.digital;
+            case 7: return profile.oldSchool;
+            default: return 0f;
+        }
+    }
+
+    private string StoreDesktopVibeLabel(int index)
+    {
+        switch (index)
+        {
+            case 0: return SettingsText("情绪感", "EMOTIONAL");
+            case 1: return SettingsText("梦幻", "DREAMY");
+            case 2: return SettingsText("阴暗", "DARK");
+            case 3: return SettingsText("能量", "ENERGETIC");
+            case 4: return SettingsText("攻击性", "AGGRESSIVE");
+            case 5: return SettingsText("抓耳", "CATCHY");
+            case 6: return SettingsText("数码感", "DIGITAL");
+            case 7: return SettingsText("复古感", "OLD SCHOOL");
+            default: return "VIBE";
+        }
     }
 
     private void DrawStoreDesktopCover(Rect rect, int storeIndex, bool large)
@@ -783,7 +1052,18 @@ public sealed partial class ShowMeTheRapDemo
     private static bool StoreItemSharedBetweenChapters(int storeIndex)
     {
         return IsStoreOneShotSfxIndex(storeIndex) ||
+               IsStoreEffectIndex(storeIndex) ||
                storeIndex == StoreFahMelodyIndex;
+    }
+
+    private static bool IsStoreEffectIndex(int storeIndex)
+    {
+        return storeIndex == StoreAutoToneIndex ||
+               storeIndex == StoreVoiceChangerIndex ||
+               storeIndex == StoreCatVocalizerIndex ||
+               storeIndex == StoreGrumpyCatVocalizerIndex ||
+               storeIndex == StoreOiiaVocalizerIndex ||
+               storeIndex == StoreDogVocalizerIndex;
     }
 
     private bool HeartbreakVoiceFxStoreAvailable()
@@ -995,8 +1275,8 @@ public sealed partial class ShowMeTheRapDemo
                 screen.width - 48f, 154f),
             featGuide
                 ? SettingsText(
-                    "@808档案室送来的音效器已经放到桌面。\n\n你可以把枪声、猫叫或爆炸声放到歌曲的指定时间。\n\nFEAT 的唯一要求仍然是成品包含 BASEMENT CHROME。",
-                    "THE SFX SAMPLER FROM @808ARCHIVE IS NOW ON YOUR DESK.\n\nPLACE GUNSHOTS, MEOWS, OR EXPLOSIONS AT EXACT TIMES IN A SONG.\n\nFEAT'S ONLY REQUIREMENT IS STILL TO INCLUDE BASEMENT CHROME.")
+                    "@808档案室送来的音效器已经放到桌面。\n\n你可以把枪声、猫叫或爆炸声放到歌曲或 Beat 的指定时间。\n\nFEAT 的唯一要求仍然是成品包含 BASEMENT CHROME。",
+                    "THE SFX SAMPLER FROM @808ARCHIVE IS NOW ON YOUR DESK.\n\nPLACE GUNSHOTS, MEOWS, OR EXPLOSIONS AT EXACT TIMES IN A SONG OR BEAT.\n\nFEAT'S ONLY REQUIREMENT IS STILL TO INCLUDE BASEMENT CHROME.")
                 : SettingsText(
                     "这次的人声需要有一点失真和破碎感。\n\n你目前没有能改变人声音色的设备。\n\n商店已上新 VOICE FX // 变音器，购买后可在 Mixer 中使用。",
                     "THIS VOCAL NEEDS A DISTORTED, BROKEN TEXTURE.\n\nYOU DO NOT OWN A DEVICE THAT CAN CHANGE VOCAL TONE YET.\n\nVOICE FX // VOICE CHANGER IS NOW IN THE STORE. BUY IT TO USE VOICE MOD IN THE MIXER."),
@@ -1072,12 +1352,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (storeIndex >= StoreGearStartIndex && storeIndex <= StoreGearEndIndex)
             return StoreDesktopCategoryGear;
-        if (storeIndex == StoreAutoToneIndex ||
-            storeIndex == StoreVoiceChangerIndex ||
-            storeIndex == StoreCatVocalizerIndex ||
-            storeIndex == StoreGrumpyCatVocalizerIndex ||
-            storeIndex == StoreOiiaVocalizerIndex ||
-            storeIndex == StoreDogVocalizerIndex)
+        if (IsStoreEffectIndex(storeIndex))
             return StoreDesktopCategoryEffects;
         if (IsStoreOneShotSfxIndex(storeIndex))
             return StoreDesktopCategorySfx;
@@ -1200,7 +1475,7 @@ public sealed partial class ShowMeTheRapDemo
             case 19: return english ? "CYBER TRAP" : "赛博 TRAP";
             case 20: return english ? "DARK TRAP" : "暗黑 TRAP";
             case 21: return english ? "AMBIENT TRAP" : "氛围 TRAP";
-            case 22: return english ? "BASS TRAP" : "低音 TRAP";
+            case 22: return english ? "GUITAR TRAP" : "吉他 TRAP";
             case 23: return english ? "AMBIENT TRAP" : "氛围 TRAP";
             case 25: return english ? "TRAP HOOK" : "TRAP HOOK";
             case 26: return english ? "HYPERPOP TRAP" : "HYPERPOP TRAP";
@@ -1252,7 +1527,7 @@ public sealed partial class ShowMeTheRapDemo
             case 19: return english ? "FUTURISTIC / CONFIDENT" : "未来 / 自信";
             case 20: return english ? "OMINOUS / INTENSE" : "压迫 / 强烈";
             case 21: return english ? "SPACIOUS / MELANCHOLIC" : "空旷 / 忧郁";
-            case 22: return english ? "RAW / AGGRESSIVE" : "粗粝 / 侵略";
+            case 22: return english ? "UPBEAT / BOUNCY" : "轻快 / 灵动";
             case 23: return english ? "SPACIOUS / MOODY" : "空旷 / 情绪化";
             case 25: return english ? "PLAYFUL / CONFIDENT" : "俏皮 / 自信";
             case 26: return english ? "BRIGHT / EUPHORIC" : "明亮 / 兴奋";

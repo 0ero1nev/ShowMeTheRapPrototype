@@ -80,8 +80,8 @@ public static partial class GameLocalization
             { "phone.desktop.soundrein.status", new AsianEntry("SOUNDREINを開いた · コメント欄は曲より先に完成しがち", "SOUNDREIN 열림 · 댓글은 보통 곡보다 먼저 완성됩니다") },
             { "phone.desktop.jobs.tooltip", new AsianEntry("依頼｜未完了の制作依頼だけを表示。", "의뢰｜완료하지 않은 제작 의뢰만 표시.") },
             { "phone.desktop.jobs.status", new AsianEntry("依頼一覧を開いた · 完了済みは表示されません", "의뢰 목록 열림 · 완료한 작업은 표시되지 않습니다") },
-            { "phone.desktop.archive.tooltip", new AsianEntry("作品アーカイブ｜完了作品を確認して再録音。", "작품 보관함｜완료한 작업 확인 및 재녹음.") },
-            { "phone.desktop.archive.status", new AsianEntry("作品アーカイブを開いた · 再録音すると旧スコアを上書きします", "작품 보관함 열림 · 재녹음하면 이전 점수를 덮어씁니다") },
+            { "phone.desktop.archive.tooltip", new AsianEntry("作品アーカイブ｜完了作品を確認。", "작품 보관함｜완료한 작업 확인.") },
+            { "phone.desktop.archive.status", new AsianEntry("作品アーカイブを開いた", "작품 보관함 열림") },
 
             { "settings.ui_language", new AsianEntry("UI言語", "UI 언어") },
             { "settings.transcript_language", new AsianEntry("録音認識言語", "녹음 인식 언어") },
@@ -353,6 +353,7 @@ public static partial class GameLocalization
             { "contact.diss.dossier", new AsianEntry("対戦相手ファイル // 攻撃可能情報", "상대 파일 // 공격 가능 정보") },
             { "contact.diss.accept", new AsianEntry("マッチ承認 // 地下リングへ →", "매치 수락 // 언더그라운드 링 입장 →") },
             { "contact.diss.prototype_note", new AsianEntry("初期版はテキストでの参加に対応。録音Takeとローカル文字起こしは今後接続予定。", "첫 버전은 텍스트 배틀을 지원합니다. 녹음 Take와 로컬 전사는 이후 연결됩니다.") },
+            { "contact.diss.bet_tip", new AsianEntry("開始前TIP // ODD // ONEでベットできます", "시작 전 TIP // ODD // ONE에서 베팅할 수 있습니다") },
             { "diss.text.no_words", new AsianEntry("有効な単語がありません。対戦相手への攻撃文を書いてください。", "유효한 단어가 없습니다. 상대를 향한 공격 문장을 작성하세요.") },
             { "diss.text.incomplete", new AsianEntry("キーワードを一つの攻撃文にしてください。キーワードの羅列ではダメージを与えられません。", "키워드를 완전한 공격 문장으로 만드세요. 키워드 나열만으로는 피해를 줄 수 없습니다.") },
 

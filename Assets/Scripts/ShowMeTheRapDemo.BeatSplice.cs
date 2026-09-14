@@ -12,6 +12,8 @@ public sealed partial class ShowMeTheRapDemo
         new Rect[StitchModeController.TrackCount, StitchModeController.ColumnCount];
     private int stitchSelectedClipIndex = -1;
     private int stitchDraggingClipIndex = -1;
+    private int stitchCopyClipIndex = -1;
+    private int stitchClipDragColumnOffset;
     private Vector2 stitchClipDragStartScreen;
     private bool stitchClearConfirmOpen;
     private bool stitchExitConfirmOpen;
@@ -24,24 +26,35 @@ public sealed partial class ShowMeTheRapDemo
     private bool StitchConfirmationOpen => stitchClearConfirmOpen ||
                                            stitchExitConfirmOpen;
 
+    private bool CanUseStitchMode()
+    {
+        // Beat stitching is introduced with the internet chapter. Keep the
+        // feature unavailable throughout chapter one, even if an old editor
+        // session or direct method call tries to enter it early.
+        return internetDistrictStoryUnlocked;
+    }
+
     private static Rect StitchCellRect(int track, int column)
     {
         const float startX = 1112f;
-        const float startY = 258f;
-        const float cellWidth = 52f;
-        const float rowHeight = 74f;
+        const float startY = 246f;
+        const float cellWidth = 26f;
+        const float rowHeight = 58f;
         return MixDesktopRect(startX + column * cellWidth,
-            startY + track * rowHeight, cellWidth, 60f);
+            startY + track * rowHeight, cellWidth, 48f);
     }
 
     private void EnterStitchMode()
     {
+        if (!CanUseStitchMode()) return;
         StopAlchemySourcePreview();
         StopStitchPreview();
         CancelMixDesktopDrag();
         stitchMode.Reset();
         stitchSelectedClipIndex = -1;
         stitchDraggingClipIndex = -1;
+        stitchCopyClipIndex = -1;
+        stitchClipDragColumnOffset = 0;
         stitchClearConfirmOpen = false;
         stitchExitConfirmOpen = false;
         stitchMessage = "";
@@ -69,6 +82,8 @@ public sealed partial class ShowMeTheRapDemo
         if (discard) stitchMode.Reset();
         stitchSelectedClipIndex = -1;
         stitchDraggingClipIndex = -1;
+        stitchCopyClipIndex = -1;
+        stitchClipDragColumnOffset = 0;
         stitchClearConfirmOpen = false;
         stitchExitConfirmOpen = false;
         stitchMessage = "";
@@ -127,19 +142,27 @@ public sealed partial class ShowMeTheRapDemo
     {
         switch (error)
         {
-            case "BPM_MISMATCH":
-                return SettingsText("BPM 差太多，不能放进这个拼接。",
-                    "BPM IS TOO FAR FROM THIS STITCH.");
             case "TRACK_OVERLAP":
                 return SettingsText("这里已经有素材了。",
                     "THIS TRACK SPACE IS ALREADY OCCUPIED.");
             case "OUT_OF_BOUNDS":
-                return SettingsText("素材太长，放在这里会超出第 8 格。",
-                    "THE CLIP WOULD EXTEND PAST COLUMN 08.");
+                return SettingsText("后面空间不够，素材会超出第 16 格。",
+                    "NOT ENOUGH SPACE AFTER THIS CELL; THE CLIP WOULD EXTEND PAST COLUMN 16.");
             default:
                 return SettingsText("这个音频文件暂时无法读取。",
                     "THIS AUDIO FILE COULD NOT BE READ.");
         }
+    }
+
+    private static string StitchFileDescriptor(MusicFileData file)
+    {
+        if (file == null) return "";
+        EnsureMusicFileClip(file);
+        var descriptor = MusicFileDescriptor(file);
+        if (file.clip == null) return descriptor;
+        var bpm = file.bpm > 0f ? file.bpm : StitchModeController.DefaultBpm;
+        var bars = StitchModeController.EstimateLengthInColumns(file.clip, bpm);
+        return $"{descriptor} · {bars} BAR{(bars == 1 ? "" : "S")}";
     }
 
     private void StopStitchPreview()
@@ -162,18 +185,12 @@ public sealed partial class ShowMeTheRapDemo
         return file;
     }
 
-    private void ToggleStitchPreview()
+    private void PlayStitchPreviewFromStart()
     {
         if (!stitchMode.HasContent)
         {
             stitchMessage = SettingsText("先拖入至少一个素材。",
                 "DROP AT LEAST ONE FILE ONTO THE BOARD.");
-            return;
-        }
-        if (stitchPreviewClip != null && vocalSource != null &&
-            vocalSource.clip == stitchPreviewClip && vocalSource.isPlaying)
-        {
-            StopStitchPreview();
             return;
         }
         StopAlchemySourcePreview();
@@ -203,7 +220,7 @@ public sealed partial class ShowMeTheRapDemo
             vocalSource.clip != stitchPreviewClip || !vocalSource.isPlaying)
             return -1;
         var seconds = StitchModeController.SecondsPerColumn(
-            stitchMode.Project.bpm);
+            stitchMode.EffectiveBpm);
         return Mathf.Clamp(Mathf.FloorToInt(vocalSource.time / seconds),
             0, StitchModeController.ColumnCount - 1);
     }
@@ -267,6 +284,7 @@ public sealed partial class ShowMeTheRapDemo
         stitchMode.Reset();
         mixingAlchemyMode = MixingAlchemyMode.NormalMix;
         stitchSelectedClipIndex = -1;
+        stitchCopyClipIndex = -1;
         mixDesktopFilter = 0;
         mixDesktopPage = 0;
         PlayAlchemyClick(1.12f);
@@ -274,13 +292,30 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStitchBoard(bool canEdit)
     {
-        MixDesktopLabel(MixDesktopRect(995, 181, 280, 31),
+        MixDesktopLabel(MixDesktopRect(995, 181, 180, 31),
             SettingsText("拼接板", "STITCH BOARD"), mixDesktopTextStyle);
-        MixDesktopLabel(MixDesktopRect(1284, 183, 248, 26),
-            stitchMode.Project.bpm > 0f
-                ? $"{stitchMode.Project.bpm:0} BPM · 1 BAR / CELL"
-                : "1 BAR / CELL", mixDesktopSmallStyle);
+        MixDesktopLabel(MixDesktopRect(1176, 183, 132, 26),
+            "1 BAR / CELL", mixDesktopSmallStyle);
+        if (MixDesktopButton(MixDesktopRect(1315, 180, 38, 30), "−",
+                canEdit, MixDesktopSilver,
+                SettingsText("降低 1 BPM；按住 Shift 点击降低 5 BPM",
+                    "LOWER 1 BPM; SHIFT-CLICK FOR 5 BPM")))
+            ChangeStitchBpm(Event.current.shift ? -5 : -1);
+        var headerAlignment = mixDesktopSmallStyle.alignment;
+        mixDesktopSmallStyle.alignment = TextAnchor.MiddleCenter;
+        MixDesktopLabel(MixDesktopRect(1357, 183, 128, 26),
+            $"BPM {stitchMode.EffectiveBpm:0}", mixDesktopSmallStyle,
+            SettingsText("拼接试听与保存都会使用这个 BPM",
+                "PREVIEW AND SAVE USE THIS PROJECT BPM"));
+        mixDesktopSmallStyle.alignment = headerAlignment;
+        if (MixDesktopButton(MixDesktopRect(1489, 180, 38, 30), "+",
+                canEdit, MixDesktopSilver,
+                SettingsText("提高 1 BPM；按住 Shift 点击提高 5 BPM",
+                    "RAISE 1 BPM; SHIFT-CLICK FOR 5 BPM")))
+            ChangeStitchBpm(Event.current.shift ? 5 : 1);
         var activeColumn = ActiveStitchColumn();
+        var hasDropPreview = TryGetStitchPlacementPreview(out var previewTrack,
+            out var previewStart, out var previewLength, out var previewValid);
         for (var column = 0; column < StitchModeController.ColumnCount; column++)
         {
             var cell = StitchCellRect(0, column);
@@ -300,11 +335,36 @@ public sealed partial class ShowMeTheRapDemo
             for (var column = 0; column < StitchModeController.ColumnCount; column++)
             {
                 var cell = StitchCellRect(track, column);
-                MixDesktopPanel(cell, column == activeColumn
-                    ? new Color(.91f, .80f, .92f)
-                    : new Color(.86f, .83f, .89f), MixDesktopEdge);
+                var inPreview = hasDropPreview && track == previewTrack &&
+                                column >= previewStart &&
+                                column < previewStart + previewLength;
+                var fill = inPreview
+                    ? previewValid ? new Color(.78f, .94f, .63f) :
+                        new Color(.96f, .58f, .67f)
+                    : column == activeColumn
+                        ? new Color(.91f, .80f, .92f)
+                        : new Color(.86f, .83f, .89f);
+                var edge = inPreview
+                    ? previewValid ? acid : beatRose : MixDesktopEdge;
+                MixDesktopPanel(cell, fill, edge);
             }
         }
+
+        // Four-bar phrasing guides; the centre divider is stronger so the
+        // whole arrangement reads immediately as bars 1–8 and 9–16.
+        var gridTop = StitchCellRect(0, 0).y - MixDesktopRect(0, 0, 0, 3).height;
+        var gridBottom = StitchCellRect(StitchModeController.TrackCount - 1,
+            StitchModeController.ColumnCount - 1).yMax;
+        foreach (var boundary in new[] { 4, 8, 12 })
+        {
+            var x = StitchCellRect(0, boundary).x;
+            var width = MixDesktopRect(0, 0, boundary == 8 ? 4f : 2f, 0).width;
+            MixDesktopFill(new Rect(x - width * .5f, gridTop, width,
+                gridBottom - gridTop), boundary == 8 ? beatRose :
+                    new Color(.47f, .34f, .57f));
+        }
+
+        if (HandleStitchCopyPlacement(canEdit)) return;
 
         for (var index = 0; index < stitchMode.Project.clips.Count; index++)
         {
@@ -324,14 +384,162 @@ public sealed partial class ShowMeTheRapDemo
             var oldAlignment = mixDesktopSmallStyle.alignment;
             mixDesktopSmallStyle.alignment = TextAnchor.MiddleCenter;
             var name = Path.GetFileNameWithoutExtension(file.displayName);
-            MixDesktopLabel(new Rect(block.x + 5f, block.y + 4f,
-                    block.width - 10f, block.height - 8f),
-                MixDesktopShortName(name, block.width - 10f,
-                    mixDesktopSmallStyle), mixDesktopSmallStyle,
-                file.displayName);
+            var tooltip = StitchBlockTooltip(file, placement);
+            if (placement.lengthInColumns >= 3)
+            {
+                MixDesktopLabel(new Rect(block.x + 4f, block.y + 2f,
+                        block.width - 8f, block.height * .55f),
+                    MixDesktopShortName(name, block.width - 8f,
+                        mixDesktopSmallStyle), mixDesktopSmallStyle, tooltip);
+                MixDesktopLabel(new Rect(block.x + 4f,
+                        block.y + block.height * .48f, block.width - 8f,
+                        block.height * .45f),
+                    $"{placement.lengthInColumns} BARS",
+                    mixDesktopSmallStyle, tooltip);
+            }
+            else
+                MixDesktopLabel(new Rect(block.x + 3f, block.y + 3f,
+                        block.width - 6f, block.height - 6f),
+                    MixDesktopShortName(name, block.width - 6f,
+                        mixDesktopSmallStyle), mixDesktopSmallStyle, tooltip);
             mixDesktopSmallStyle.alignment = oldAlignment;
             if (HandleStitchBlockInput(block, index, canEdit)) return;
         }
+        DrawStitchCopyGhost();
+    }
+
+    private void ChangeStitchBpm(int delta)
+    {
+        StopStitchPreview();
+        stitchMode.SetProjectBpm(stitchMode.EffectiveBpm + delta);
+        stitchMessage = SettingsText(
+            $"项目速度已设为 {stitchMode.EffectiveBpm:0} BPM",
+            $"PROJECT TEMPO SET TO {stitchMode.EffectiveBpm:0} BPM");
+    }
+
+    private bool TryGetStitchPlacementPreview(out int track, out int start,
+        out int length, out bool valid)
+    {
+        track = start = -1;
+        length = 1;
+        valid = false;
+        var copying = stitchCopyClipIndex >= 0 &&
+                      stitchCopyClipIndex < stitchMode.Project.clips.Count;
+        if (!copying && !mixAlchemyDragging) return false;
+        var pointer = copying
+            ? GUIUtility.GUIToScreenPoint(Event.current.mousePosition)
+            : mixAlchemyDragPointerScreen;
+        if (!TryFindStitchCell(pointer, out track, out var hoveredColumn))
+            return false;
+
+        if (copying)
+        {
+            var source = FindMusicFile(stitchMode.Project
+                .clips[stitchCopyClipIndex].sourceFileId);
+            EnsureMusicFileClip(source);
+            start = hoveredColumn;
+            valid = stitchMode.CanAdd(source, track, start,
+                out length, out _);
+            return true;
+        }
+
+        if (stitchDraggingClipIndex >= 0)
+        {
+            valid = stitchMode.CanMoveFromGrabbedCell(
+                stitchDraggingClipIndex, track, hoveredColumn,
+                stitchClipDragColumnOffset, out start, out length, out _);
+            return true;
+        }
+
+        var file = FindMusicFile(mixAlchemyDragFileId);
+        EnsureMusicFileClip(file);
+        start = hoveredColumn;
+        valid = stitchMode.CanAdd(file, track, start, out length, out _);
+        return true;
+    }
+
+    private bool HandleStitchCopyPlacement(bool canEdit)
+    {
+        if (stitchCopyClipIndex < 0) return false;
+        if (stitchCopyClipIndex >= stitchMode.Project.clips.Count)
+        {
+            stitchCopyClipIndex = -1;
+            return false;
+        }
+        var current = Event.current;
+        if (!canEdit || current.type != EventType.MouseDown ||
+            current.button != 0) return false;
+        var pointer = GUIUtility.GUIToScreenPoint(current.mousePosition);
+        if (!TryFindStitchCell(pointer, out var track, out var column))
+            return false;
+        var source = FindMusicFile(stitchMode.Project
+            .clips[stitchCopyClipIndex].sourceFileId);
+        EnsureMusicFileClip(source);
+        StopStitchPreview();
+        if (!stitchMode.TryAdd(source, track, column, out var error))
+        {
+            stitchMessage = StitchErrorText(error);
+            current.Use();
+            return true;
+        }
+        stitchSelectedClipIndex = stitchMode.Project.clips.Count - 1;
+        stitchCopyClipIndex = -1;
+        stitchMessage = SettingsText(
+            $"已复制到 TRACK {track + 1} · 第 {column + 1:00} 格",
+            $"COPIED TO TRACK {track + 1} · COLUMN {column + 1:00}");
+        PlayMixDesktopDropSfx(false);
+        current.Use();
+        return true;
+    }
+
+    private void DrawStitchCopyGhost()
+    {
+        if (stitchCopyClipIndex < 0 ||
+            stitchCopyClipIndex >= stitchMode.Project.clips.Count) return;
+        var source = FindMusicFile(stitchMode.Project
+            .clips[stitchCopyClipIndex].sourceFileId);
+        if (source == null) return;
+        var pointer = Event.current.mousePosition;
+        var ghost = new Rect(pointer.x + 10f, pointer.y + 10f,
+            MixDesktopRect(0, 0, 150f, 36f).width,
+            MixDesktopRect(0, 0, 0, 36f).height);
+        MixDesktopPanel(ghost, MixDesktopPaper, MusicFileAccent(source.type));
+        MixDesktopLabel(new Rect(ghost.x + 5f, ghost.y + 2f,
+                ghost.width - 10f, ghost.height - 4f),
+            MixDesktopShortName(Path.GetFileNameWithoutExtension(
+                source.displayName), ghost.width - 10f, mixDesktopSmallStyle),
+            mixDesktopSmallStyle, source.displayName);
+    }
+
+    private string StitchBlockTooltip(MusicFileData file,
+        StitchClipData placement)
+    {
+        if (file == null || placement == null) return "";
+        var lines = new List<string> { file.displayName };
+        if (file.bpm > 0f) lines.Add($"{file.bpm:0} BPM");
+        if (!string.IsNullOrWhiteSpace(file.key)) lines.Add(file.key);
+        lines.Add($"{placement.lengthInColumns} BAR" +
+                  (placement.lengthInColumns == 1 ? "" : "S"));
+        var projectKey = StitchProjectKey(file.id);
+        if (!string.IsNullOrWhiteSpace(projectKey) &&
+            !string.IsNullOrWhiteSpace(file.key) &&
+            !string.Equals(projectKey, file.key,
+                StringComparison.OrdinalIgnoreCase))
+            lines.Add(SettingsText("调性不太搭，可能会听起来很怪",
+                "KEYS MAY CLASH; THIS COULD SOUND STRANGE"));
+        return string.Join("\n", lines);
+    }
+
+    private string StitchProjectKey(string excludingFileId = "")
+    {
+        foreach (var placement in stitchMode.Project.clips)
+        {
+            if (placement == null || placement.sourceFileId == excludingFileId)
+                continue;
+            var file = FindMusicFile(placement.sourceFileId);
+            if (!string.IsNullOrWhiteSpace(file?.key)) return file.key;
+        }
+        return "";
     }
 
     private bool HandleStitchBlockInput(Rect block, int index, bool canEdit)
@@ -348,8 +556,14 @@ public sealed partial class ShowMeTheRapDemo
                 stitchDraggingClipIndex = index;
                 stitchClipDragStartScreen = CurrentAlchemyPointerScreen();
                 mixAlchemyDragPointerScreen = stitchClipDragStartScreen;
-                mixAlchemyDragFileId =
-                    stitchMode.Project.clips[index].sourceFileId;
+                var placement = stitchMode.Project.clips[index];
+                mixAlchemyDragFileId = placement.sourceFileId;
+                stitchClipDragColumnOffset = 0;
+                if (TryFindStitchCell(stitchClipDragStartScreen,
+                        out _, out var grabbedColumn))
+                    stitchClipDragColumnOffset = Mathf.Clamp(
+                        grabbedColumn - placement.startColumn, 0,
+                        placement.lengthInColumns - 1);
                 mixAlchemyDragging = false;
                 current.Use();
                 return false;
@@ -376,7 +590,8 @@ public sealed partial class ShowMeTheRapDemo
                     if (TryFindStitchCell(mixAlchemyDragPointerScreen,
                             out var track, out var column))
                     {
-                        if (!stitchMode.TryMove(index, track, column,
+                        if (!stitchMode.TryMoveFromGrabbedCell(index, track,
+                                column, stitchClipDragColumnOffset,
                                 out var error))
                             stitchMessage = StitchErrorText(error);
                         else
@@ -397,6 +612,7 @@ public sealed partial class ShowMeTheRapDemo
                 else stitchSelectedClipIndex = index;
                 GUIUtility.hotControl = 0;
                 stitchDraggingClipIndex = -1;
+                stitchClipDragColumnOffset = 0;
                 mixAlchemyDragFileId = "";
                 mixAlchemyDragging = false;
                 current.Use();
@@ -411,8 +627,8 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText("声音积木板", "SOUND BLOCK BOARD"),
             mixDesktopHeadingStyle);
         MixDesktopLabel(MixDesktopRect(260, 643, 650, 24),
-            SettingsText("往右 = 晚一点响    放下面 = 一起响",
-                "MOVE RIGHT = LATER    ANOTHER TRACK = TOGETHER"),
+            SettingsText("4 轨 × 16 Bars · 往右 = 晚一点响 · 放下面 = 一起响",
+                "4 TRACKS × 16 BARS · RIGHT = LATER · ANOTHER TRACK = TOGETHER"),
             mixDesktopTextStyle);
         MixDesktopLabel(MixDesktopRect(260, 681, 650, 23),
             SettingsText("拖出网格即可移除 · 同一轨道不能重叠",
@@ -433,23 +649,43 @@ public sealed partial class ShowMeTheRapDemo
         var previewing = stitchPreviewClip != null && vocalSource != null &&
                          vocalSource.clip == stitchPreviewClip &&
                          vocalSource.isPlaying;
-        if (MixDesktopButton(MixDesktopRect(995, 642, 254, 42),
-                previewing ? SettingsText("■ 停止", "■ STOP") :
-                    SettingsText("▶ 试听", "▶ PREVIEW"),
+        if (MixDesktopButton(MixDesktopRect(995, 642, 150, 42),
+                SettingsText("▶ 从头播放", "▶ PLAY FROM START"),
                 canEdit && stitchMode.HasContent, acid))
-            ToggleStitchPreview();
-        if (MixDesktopButton(MixDesktopRect(1270, 642, 265, 42),
+            PlayStitchPreviewFromStart();
+        if (MixDesktopButton(MixDesktopRect(1155, 642, 110, 42),
+                SettingsText("■ 停止", "■ STOP"),
+                canEdit && previewing, MixDesktopSilver))
+            StopStitchPreview();
+        if (MixDesktopButton(MixDesktopRect(1275, 642, 260, 42),
                 SettingsText("保存为 Beat", "SAVE AS BEAT"),
                 canEdit && stitchMode.HasContent,
                 new Color(.91f, .72f, .89f))) SaveStitchAsBeat();
-        if (MixDesktopButton(MixDesktopRect(995, 703, 163, 36),
+        if (MixDesktopButton(MixDesktopRect(995, 703, 120, 36),
                 SettingsText("清空", "CLEAR"),
                 canEdit && stitchMode.HasContent, MixDesktopSilver))
         {
             StopStitchPreview();
+            stitchCopyClipIndex = -1;
             stitchClearConfirmOpen = true;
         }
-        if (MixDesktopButton(MixDesktopRect(1173, 703, 163, 36),
+        if (MixDesktopButton(MixDesktopRect(1125, 703, 120, 36),
+                stitchCopyClipIndex >= 0
+                    ? SettingsText("取消复制", "CANCEL COPY")
+                    : SettingsText("复制所选", "COPY"), canEdit &&
+                    stitchSelectedClipIndex >= 0 &&
+                    stitchSelectedClipIndex < stitchMode.Project.clips.Count,
+                MixDesktopSilver))
+        {
+            StopStitchPreview();
+            stitchCopyClipIndex = stitchCopyClipIndex >= 0 ? -1 :
+                stitchSelectedClipIndex;
+            stitchMessage = stitchCopyClipIndex >= 0
+                ? SettingsText("复制模式 · 点击一个空闲格放置副本",
+                    "COPY MODE · CLICK A FREE CELL TO PLACE THE COPY")
+                : "";
+        }
+        if (MixDesktopButton(MixDesktopRect(1255, 703, 120, 36),
                 SettingsText("移除所选", "REMOVE"), canEdit &&
                     stitchSelectedClipIndex >= 0 &&
                     stitchSelectedClipIndex < stitchMode.Project.clips.Count,
@@ -458,10 +694,11 @@ public sealed partial class ShowMeTheRapDemo
             StopStitchPreview();
             stitchMode.RemoveAt(stitchSelectedClipIndex);
             stitchSelectedClipIndex = -1;
+            stitchCopyClipIndex = -1;
             stitchMessage = SettingsText("已从拼接板移除素材。",
                 "CLIP REMOVED FROM THE BOARD.");
         }
-        if (MixDesktopButton(MixDesktopRect(1350, 703, 185, 36),
+        if (MixDesktopButton(MixDesktopRect(1385, 703, 150, 36),
                 SettingsText("返回混音", "BACK TO MIX"), canEdit,
                 MixDesktopSilver)) RequestLeaveStitchMode();
     }
@@ -501,6 +738,7 @@ public sealed partial class ShowMeTheRapDemo
             {
                 stitchMode.Reset();
                 stitchSelectedClipIndex = -1;
+                stitchCopyClipIndex = -1;
                 stitchClearConfirmOpen = false;
                 stitchMessage = "";
             }

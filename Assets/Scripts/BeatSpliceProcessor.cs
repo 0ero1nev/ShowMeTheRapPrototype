@@ -52,23 +52,30 @@ public sealed class StitchProjectData
 }
 
 /// <summary>
-/// Owns the small 3 x 8 board's rules. UI code supplies files and snapped
+/// Owns the 4 x 16 board's rules. UI code supplies files and snapped
 /// grid coordinates; this class owns compatibility and collision decisions.
 /// </summary>
 public sealed class StitchModeController
 {
-    public const int TrackCount = 3;
-    public const int ColumnCount = 8;
+    public const int TrackCount = 4;
+    public const int ColumnCount = 16;
     public const int BeatsPerBar = 4;
     public const float DefaultBpm = 120f;
-    public const float AllowedBpmDelta = 2f;
+    public const float MinBpm = 40f;
+    public const float MaxBpm = 240f;
 
     public StitchProjectData Project { get; private set; } = NewProject();
     public bool HasContent => Project.clips != null && Project.clips.Count > 0;
+    public float EffectiveBpm => Project.bpm > 0f ? Project.bpm : DefaultBpm;
 
     public void Reset()
     {
         Project = NewProject();
+    }
+
+    public void SetProjectBpm(float bpm)
+    {
+        Project.bpm = Mathf.Clamp(Mathf.Round(bpm), MinBpm, MaxBpm);
     }
 
     public bool ContainsSource(string sourceFileId)
@@ -81,18 +88,10 @@ public sealed class StitchModeController
     public bool TryAdd(MusicFileData source, int track, int startColumn,
         out string error)
     {
-        error = "";
-        if (source?.clip == null)
-        {
-            error = "SOURCE_UNREADABLE";
+        if (!CanAdd(source, track, startColumn, out var length, out error))
             return false;
-        }
-        var targetBpm = Project.bpm > 0f ? Project.bpm :
-            source.bpm > 0f ? source.bpm : DefaultBpm;
-        if (!BpmCompatible(source, targetBpm, out error)) return false;
-        var length = EstimateLengthInColumns(source.clip, targetBpm);
-        if (!CanOccupy(track, startColumn, length, -1, out error)) return false;
-        Project.bpm = targetBpm;
+        var targetBpm = Project.bpm > 0f ? Project.bpm : source.bpm;
+        if (source.bpm > 0f && Project.bpm <= 0f) Project.bpm = targetBpm;
         Project.clips.Add(new StitchClipData
         {
             sourceFileId = source.id,
@@ -101,6 +100,27 @@ public sealed class StitchModeController
             lengthInColumns = length
         });
         return true;
+    }
+
+    public bool CanAdd(MusicFileData source, int track, int startColumn,
+        out int length, out string error)
+    {
+        length = 1;
+        error = "";
+        if (source?.clip == null)
+        {
+            error = "SOURCE_UNREADABLE";
+            return false;
+        }
+        // Every readable source may be placed. Tempo-bearing sources with BPM
+        // metadata are retimed by the renderer; sources without metadata keep
+        // their original speed and use the project grid to estimate length.
+        var targetBpm = Project.bpm;
+        if (targetBpm <= 0f && source.bpm > 0f) targetBpm = source.bpm;
+        var layoutBpm = source.bpm > 0f ? source.bpm :
+            targetBpm > 0f ? targetBpm : DefaultBpm;
+        length = EstimateLengthInColumns(source.clip, layoutBpm);
+        return CanOccupy(track, startColumn, length, -1, out error);
     }
 
     public bool TryMove(int clipIndex, int track, int startColumn,
@@ -121,36 +141,37 @@ public sealed class StitchModeController
         return true;
     }
 
+    public bool TryMoveFromGrabbedCell(int clipIndex, int track,
+        int hoveredColumn, int grabbedColumnOffset, out string error)
+    {
+        // The hovered cell is the point under the pointer, not necessarily
+        // the clip's left edge. Preserve where the player grabbed a multi-bar
+        // block so moving it vertically does not shift its start column.
+        return TryMove(clipIndex, track,
+            hoveredColumn - Mathf.Max(0, grabbedColumnOffset), out error);
+    }
+
+    public bool CanMoveFromGrabbedCell(int clipIndex, int track,
+        int hoveredColumn, int grabbedColumnOffset, out int startColumn,
+        out int length, out string error)
+    {
+        startColumn = hoveredColumn - Mathf.Max(0, grabbedColumnOffset);
+        length = 1;
+        error = "";
+        if (clipIndex < 0 || clipIndex >= Project.clips.Count ||
+            Project.clips[clipIndex] == null)
+        {
+            error = "CLIP_MISSING";
+            return false;
+        }
+        length = Project.clips[clipIndex].lengthInColumns;
+        return CanOccupy(track, startColumn, length, clipIndex, out error);
+    }
+
     public void RemoveAt(int clipIndex)
     {
         if (clipIndex >= 0 && clipIndex < Project.clips.Count)
             Project.clips.RemoveAt(clipIndex);
-    }
-
-    public static bool RequiresBpmMatch(MusicFileData source)
-    {
-        if (source == null) return false;
-        if (source.type == MusicFileType.SFX ||
-            source.type == MusicFileType.FX ||
-            source.type == MusicFileType.Sample ||
-            source.type == MusicFileType.Vocal ||
-            source.type == MusicFileType.Adlib) return false;
-        if (source.tags != null && source.tags.Any(tag =>
-                string.Equals(tag, "one-shot", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(tag, "vocal-chop", StringComparison.OrdinalIgnoreCase)))
-            return false;
-        return source.type == MusicFileType.Beat ||
-               source.type == MusicFileType.FullMix ||
-               source.type == MusicFileType.Melody ||
-               source.type == MusicFileType.Instrument ||
-               source.tags != null && source.tags.Any(tag =>
-                   string.Equals(tag, "loop", StringComparison.OrdinalIgnoreCase));
-    }
-
-    public static bool IsBpmCompatible(float sourceBpm, float targetBpm)
-    {
-        return sourceBpm > 0f && targetBpm > 0f &&
-               Mathf.Abs(sourceBpm - targetBpm) <= AllowedBpmDelta;
     }
 
     public static float SecondsPerColumn(float bpm)
@@ -173,16 +194,6 @@ public sealed class StitchModeController
             columnCount = ColumnCount,
             clips = new List<StitchClipData>()
         };
-    }
-
-    private static bool BpmCompatible(MusicFileData source, float targetBpm,
-        out string error)
-    {
-        error = "";
-        if (!RequiresBpmMatch(source)) return true;
-        if (IsBpmCompatible(source.bpm, targetBpm)) return true;
-        error = "BPM_MISMATCH";
-        return false;
     }
 
     private bool CanOccupy(int track, int start, int length, int ignoredIndex,
@@ -246,10 +257,17 @@ public static class StitchRenderService
             var source = item.source.clip;
             var samples = new float[source.samples * source.channels];
             if (!source.GetData(samples, 0)) return null;
+            // Tempo-bearing material follows the chosen project BPM. This is
+            // deliberately a simple speed change rather than a DAW-style
+            // time-stretch editor. Any source carrying BPM metadata follows
+            // the project tempo, including vocal loops.
+            var playbackRate = item.source.bpm > 0f
+                ? bpm / item.source.bpm : 1f;
             var startFrame = item.placement.startColumn * framesPerColumn;
             var blockFrames = item.placement.lengthInColumns * framesPerColumn;
             var availableFrames = Mathf.Min(blockFrames, (int)Math.Ceiling(
-                source.samples * (double)sampleRate / source.frequency));
+                source.samples * (double)sampleRate /
+                (source.frequency * playbackRate)));
             var fadeFrames = Mathf.Min(Mathf.RoundToInt(
                 EdgeFadeSeconds * sampleRate), availableFrames / 2);
             for (var localFrame = 0; localFrame < availableFrames; localFrame++)
@@ -262,7 +280,7 @@ public static class StitchRenderService
                 for (var channel = 0; channel < channels; channel++)
                     output[destinationFrame * channels + channel] +=
                         SampleAt(source, samples, localFrame, sampleRate,
-                            channel) * envelope;
+                            channel, playbackRate) * envelope;
             }
         }
 
@@ -292,9 +310,11 @@ public static class StitchRenderService
     }
 
     private static float SampleAt(AudioClip clip, float[] samples,
-        int outputFrame, int outputRate, int outputChannel)
+        int outputFrame, int outputRate, int outputChannel,
+        float playbackRate)
     {
-        var position = outputFrame * (double)clip.frequency / outputRate;
+        var position = outputFrame * (double)clip.frequency / outputRate *
+                       playbackRate;
         if (position < 0d || position >= clip.samples) return 0f;
         var firstFrame = Mathf.Min((int)position, clip.samples - 1);
         var secondFrame = Mathf.Min(firstFrame + 1, clip.samples - 1);

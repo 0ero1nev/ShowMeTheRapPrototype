@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -11,6 +12,44 @@ public sealed class StoreDesktopTests
                                          BindingFlags.NonPublic;
     private GameObject host;
     private ShowMeTheRapDemo demo;
+
+    [MenuItem("Tools/Rap Or Die/Run Store Vibe Preview Tests")]
+    public static void RunVibePreviewTestsFromMenu()
+    {
+        var tests = new StoreDesktopTests();
+        tests.SetUp();
+        try
+        {
+            tests.PreviewDeckShowsOnlyTheThreeHighestVibeScores();
+            tests.UnownedPreviewUsesPurchasedAuthoredVibeProfile();
+            tests.EngineRoomPreviewUsesAuthoredPurchasedVibes();
+            Debug.Log("StoreDesktopTests: 3/3 store Vibe preview tests passed.");
+            EditorUtility.DisplayDialog("Store Vibe preview",
+                "3/3 store Vibe preview tests passed.", "OK");
+        }
+        finally
+        {
+            tests.TearDown();
+        }
+    }
+
+    [MenuItem("Tools/Rap Or Die/Run Voice Changer Hot Reload Tests")]
+    public static void RunVoiceChangerHotReloadTestsFromMenu()
+    {
+        var tests = new StoreDesktopTests();
+        tests.SetUp();
+        try
+        {
+            tests.HotReloadRepairsPurchasedVoiceChangerAndAcceptedHeartbreak();
+            tests.ExistingCareerPurchaseSurvivesTransientEmptyReloadArray();
+            Debug.Log("StoreDesktopTests: 2/2 voice changer hot-reload " +
+                      "tests passed.");
+        }
+        finally
+        {
+            tests.TearDown();
+        }
+    }
 
     [SetUp]
     public void SetUp()
@@ -64,10 +103,35 @@ public sealed class StoreDesktopTests
 
         CollectionAssert.AreEqual(new[]
             { 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-              39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 50, 51, 52,
+              36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
+              47, 48, 49, 50, 51, 52,
               57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
               69, 71, 72, 73, 74, 75 },
             Call<List<int>>("BuildStoreCatalogItems"));
+    }
+
+    [Test]
+    public void EveryEffectProductIsSharedByBothChapterStores()
+    {
+        foreach (var index in new[] { 7, 36, 37, 38, 46, 68 })
+            Assert.IsTrue(Call<bool>("StoreItemSharedBetweenChapters", index),
+                $"Effect {index} must be available in both chapters once its own unlock condition is met.");
+
+        // The voice changer keeps its story reveal, but chapter selection must
+        // not hide it after that reveal has happened.
+        Set("heartbreakDialogueStep", 4);
+        var choices = Get<int[]>("heartbreakDialogueChoices");
+        for (var index = 0; index < choices.Length; index++) choices[index] = 0;
+        Set("heartbreakDialogueRevealCount", 99);
+        Set("internetStudioActive", false);
+        var chapterOne = Call<List<int>>("BuildStoreCatalogItems");
+        Set("internetStudioActive", true);
+        var chapterTwo = Call<List<int>>("BuildStoreCatalogItems");
+        foreach (var index in new[] { 36, 37, 38, 46, 68 })
+        {
+            Assert.Contains(index, chapterOne);
+            Assert.Contains(index, chapterTwo);
+        }
     }
 
     [Test]
@@ -307,6 +371,66 @@ public sealed class StoreDesktopTests
     }
 
     [Test]
+    public void HotReloadRepairsPurchasedVoiceChangerAndAcceptedHeartbreak()
+    {
+        const string mixerGuideKey =
+            "show_me_the_rap.heartbreak_voice_fx_mixer_guide_dismissed";
+        var hadMixerGuidePreference = PlayerPrefs.HasKey(mixerGuideKey);
+        var mixerGuidePreference = PlayerPrefs.GetInt(mixerGuideKey, 0);
+        PlayerPrefs.SetInt(mixerGuideKey, 1);
+        try
+        {
+            Set("showingPrologue", false);
+            Set("internetStudioActive", false);
+            Set("studioTaskAccepted", true);
+            Set("briefIndex", 3);
+            Set("producerCollabActive", false);
+            Set("dissStoryComplete", true);
+            var completed = Get<bool[]>("completedTasks");
+            completed[0] = true;
+            completed[1] = true;
+            completed[2] = true;
+            completed[3] = false;
+            Get<bool[]>("storePurchased")[68] = false;
+            Set("heartbreakDialogueStep", 0);
+            var choices = Get<int[]>("heartbreakDialogueChoices");
+            for (var index = 0; index < choices.Length; index++)
+                choices[index] = -1;
+            Set("heartbreakDialogueRevealCount", 0);
+
+            Call("RepairVoiceChangerOwnershipFromDurableEvidence");
+            Call("RepairAcceptedHeartbreakDialogueCheckpoint");
+
+            Assert.IsTrue(Call<bool>("VoiceChangerUnlocked"));
+            Assert.IsTrue(Call<bool>("HeartbreakIntroComplete"));
+            Assert.IsTrue(Call<bool>("ShouldShowVoiceChangerStudioDevice"));
+        }
+        finally
+        {
+            if (hadMixerGuidePreference)
+                PlayerPrefs.SetInt(mixerGuideKey, mixerGuidePreference);
+            else
+                PlayerPrefs.DeleteKey(mixerGuideKey);
+            PlayerPrefs.Save();
+        }
+    }
+
+    [Test]
+    public void ExistingCareerPurchaseSurvivesTransientEmptyReloadArray()
+    {
+        var current = new bool[76];
+        var existing = new bool[76];
+        existing[68] = true;
+        existing[21] = true;
+
+        Call("PreservePurchasedStoreItems", current, existing);
+
+        Assert.IsTrue(current[68]);
+        Assert.IsFalse(current[21],
+            "The retired duplicate slot must remain eligible for migration.");
+    }
+
+    [Test]
     public void VoiceChangerAppearsOnlyWhenHeartbreakArrives()
     {
         const int voiceChanger = 68;
@@ -471,6 +595,59 @@ public sealed class StoreDesktopTests
         Assert.AreEqual("MOOD // VULNERABLE / MELANCHOLIC",
             Call<string>("StoreDesktopMoodMeta", 51));
         Assert.AreEqual("", Call<string>("StoreDesktopCreativeMeta", 57));
+    }
+
+    [Test]
+    public void PreviewDeckShowsOnlyTheThreeHighestVibeScores()
+    {
+        var profile = new VibeProfile
+        {
+            emotional = 22f,
+            dreamy = 71f,
+            dark = 48f,
+            energetic = 83f,
+            aggressive = 18f,
+            catchy = 62f,
+            digital = 33f,
+            oldSchool = 12f
+        };
+
+        CollectionAssert.AreEqual(new[] { 3, 1, 5 },
+            Call<int[]>("StoreDesktopTopVibeIndices", profile));
+    }
+
+    [Test]
+    public void UnownedPreviewUsesPurchasedAuthoredVibeProfile()
+    {
+        const int crateDrop06StoreIndex = 18;
+
+        var profile = Call<VibeProfile>("StoreDesktopVibeProfile",
+            crateDrop06StoreIndex);
+
+        Assert.That(profile.energetic, Is.EqualTo(78f));
+        Assert.That(profile.aggressive, Is.EqualTo(72f));
+        Assert.That(profile.dark, Is.EqualTo(48f));
+        CollectionAssert.AreEqual(new[] { 3, 4, 2 },
+            Call<int[]>("StoreDesktopTopVibeIndices", profile));
+    }
+
+    [Test]
+    public void EngineRoomPreviewUsesAuthoredPurchasedVibes()
+    {
+        const int engineRoomStoreIndex = 44;
+        Assert.AreEqual(
+            "Audio/StoreBeats/KMRBI_GHS_140_songstarter_loop_engineroom_G#m",
+            Call<string>("StoreDesktopVibeResourcePath",
+                engineRoomStoreIndex));
+
+        var profile = Call<VibeProfile>("StoreDesktopVibeProfile",
+            engineRoomStoreIndex);
+        Assert.IsNotNull(profile);
+        Assert.That(profile.energetic, Is.EqualTo(86f));
+        Assert.That(profile.aggressive, Is.EqualTo(82f));
+        Assert.That(profile.dark, Is.EqualTo(66f));
+        CollectionAssert.AreEqual(new[] { 3, 4, 2 },
+            Call<int[]>("StoreDesktopTopVibeIndices", profile));
     }
 
     [Test]

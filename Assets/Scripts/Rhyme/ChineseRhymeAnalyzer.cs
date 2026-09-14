@@ -57,6 +57,8 @@ public sealed class ChineseRhymeAnalyzer : IRhymeAnalyzer
                 return string.Equals(ending1, ending2,
                     StringComparison.Ordinal)
                     ? RhymeType.Rhyme : RhymeType.Perfect;
+            case PhonemeRelation.NasalEquivalent:
+                return RhymeType.Perfect;
             case PhonemeRelation.Compatible:
                 return RhymeType.Rhyme;
             case PhonemeRelation.Similar:
@@ -71,7 +73,9 @@ public sealed class ChineseRhymeAnalyzer : IRhymeAnalyzer
         RhymeConfig config)
     {
         string explanation;
-        if (type == RhymeType.Perfect)
+        if (relation == PhonemeRelation.NasalEquivalent)
+            explanation = "韵腹一致；按当前说唱规则忽略前后鼻音差异，计为完美押韵。";
+        else if (type == RhymeType.Perfect)
             explanation = "最后一个音节的标准化韵母完全一致。";
         else if (type == RhymeType.Rhyme && relation == PhonemeRelation.Exact)
             explanation = "使用了相同的句尾文本；发音一致，但属于重复用词。";
@@ -100,6 +104,7 @@ public sealed class ChineseRhymeAnalyzer : IRhymeAnalyzer
         var relation = ChineseRhymeNormalizer.Relate(leftEarlier.Final,
             rightEarlier.Final);
         return relation == PhonemeRelation.Exact ||
+               relation == PhonemeRelation.NasalEquivalent ||
                relation == PhonemeRelation.Compatible;
     }
 

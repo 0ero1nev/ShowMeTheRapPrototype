@@ -184,7 +184,7 @@ public sealed class ViralChallengeAudioTests
     }
 
     [Test]
-    public void ExitingGuidePreservesOriginalAudioAndReentryRestartsFirstStep()
+    public void ExitingGuidePreservesOriginalAudioAndReentrySkipsSeenGuide()
     {
         beat.clip = lobbyClip;
         beat.volume = .37f;
@@ -198,7 +198,46 @@ public sealed class ViralChallengeAudioTests
         Assert.AreEqual("None", Get<object>("viralLiveGuideStep").ToString());
         Invoke("OpenViralChallenge");
         Invoke("BeginViralChallengeLive");
-        Assert.AreEqual("Chat", Get<object>("viralLiveGuideStep").ToString());
+        Assert.AreEqual("None", Get<object>("viralLiveGuideStep").ToString());
+        Assert.AreEqual("Playing", Get<object>("viralGameplayState").ToString());
+        Assert.IsTrue(beat.isPlaying);
+    }
+
+    [Test]
+    public void SeenGuideStartsLaterLiveEntryImmediately()
+    {
+        Set("viralLiveGuideSeen", true);
+
+        Invoke("BeginViralChallengeLive");
+
+        Assert.AreEqual("None", Get<object>("viralLiveGuideStep").ToString());
+        Assert.AreEqual("Playing", Get<object>("viralGameplayState").ToString());
+        Assert.IsTrue(beat.isPlaying);
+    }
+
+    [Test]
+    public void SeenGuideSurvivesCareerSaveRoundTrip()
+    {
+        Set("viralLiveGuideSeen", true);
+        var save = Invoke("BuildCareerSaveData", false);
+        var restored = JsonUtility.FromJson(JsonUtility.ToJson(save),
+            save.GetType());
+        Set("viralLiveGuideSeen", false);
+
+        Invoke("ApplyCareerSaveData", restored);
+
+        Assert.IsTrue(Get<bool>("viralLiveGuideSeen"));
+    }
+
+    [Test]
+    public void CompletedLiveTaskCannotBeOpenedAgain()
+    {
+        var record = Get<object>("viralChallengeRecord");
+        record.GetType().GetField("challengeType").SetValue(record, "COOL");
+
+        Invoke("OpenViralChallenge");
+
+        Assert.IsFalse(Get<bool>("viralChallengeOpen"));
     }
 
     [Test]

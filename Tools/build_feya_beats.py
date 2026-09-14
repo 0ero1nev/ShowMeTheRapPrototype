@@ -204,7 +204,11 @@ def samples() -> dict[str, np.ndarray]:
         "vinyl": AUDIO / "Freestyle/Reactions/fail_vinyl_drop.wav",
         "zap": AUDIO / "AlteredExclusiveSfx/brain_zap.wav",
         "crack": AUDIO / "AlteredExclusiveSfx/reality_crack.wav",
+        "ear_ring": AUDIO / "AlteredExclusiveSfx/ear_ring.wav",
+        "wrong_room": AUDIO / "AlteredExclusiveSfx/wrong_room.wav",
         "reverse_breath": AUDIO / "AlteredExclusiveSfx/reverse_breath.wav",
+        "camera_shutter": AUDIO / "RecordStoreSigning/BRS_Camera_Canon_T2i_Shutter_30_Very_Close_3.wav",
+        "sub_impact": AUDIO / "Diss/Impacts/FXT_fx_sub_impact_dry.wav",
         "neon0": AUDIO / "Kits/UserAI/NeonDustPitch0.wav",
         "neon1": AUDIO / "Kits/UserAI/NeonDustPitch1.wav",
         "neon2": AUDIO / "Kits/UserAI/NeonDustPitch2.wav",
@@ -230,8 +234,18 @@ def samples() -> dict[str, np.ndarray]:
 def build_fridge(s: dict[str, np.ndarray]) -> np.ndarray:
     output, beat, duration = track(92.0, 8)
     output += tone(duration, 87.31, 0.11, 0.008, 92)
+    compressor_whine = echo(
+        filter_fft(pitch(trim(s["ear_ring"]), -12), low=180, high=3600),
+        beat * 0.75, 0.26, 2)
+    relay_noise = bitcrush(
+        filter_fft(crop(trim(s["crackle"]), 0.02, 0.48),
+                   low=650, high=8500), 7200, 6)
+    appliance_beep = echo(
+        filter_fft(pitch(crop(trim(s["chime"]), 0, 0.48), 7),
+                   low=900, high=8000), beat * 0.5, 0.34, 3)
     add(output, echo(filter_fft(pitch(trim(s["fah"]), -12), high=520),
                      0.34, 0.38, 4), 0.05, 0.31)
+    add(output, compressor_whine, 0.08, 0.38, -0.28)
     kick = combine((s["kick"], 0.95), (crop(s["boom"], 0, 0.45), 0.22))
     click = fade(filter_fft(crop(s["glitch_perc"], 0, 0.16),
                             low=900, high=6500), 0.002, 0.02)
@@ -253,6 +267,14 @@ def build_fridge(s: dict[str, np.ndarray]) -> np.ndarray:
         for step in (0.75, 1.75, 2.75, 3.75):
             add(output, click, start + step * beat, 0.38,
                 -0.55 if int(step) % 2 == 0 else 0.55)
+        if bar in (1, 4, 7):
+            add(output, relay_noise, start + 3.45 * beat, 0.58,
+                -0.62 if bar % 2 else 0.62)
+        if bar in (2, 6):
+            add(output, appliance_beep, start + 1.5 * beat, 0.52,
+                0.46 if bar == 2 else -0.46)
+        if bar == 4:
+            add(output, compressor_whine, start, 0.44, 0.32)
     stutter = bitcrush(crop(s["fah"], 0.12, 0.18), 6000, 6)
     for index in range(8):
         add(output, pitch(stutter, index % 3 * 3),
@@ -266,11 +288,20 @@ def build_door(s: dict[str, np.ndarray]) -> np.ndarray:
                              low=55, high=7200), 0.001, 0.08)
     door_b = fade(filter_fft(crop(trim(s["door_b"]), 0, 0.82),
                              low=65, high=5200), 0.001, 0.10)
+    latch = fade(filter_fft(crop(trim(s["camera_shutter"]), 0, 0.34),
+                            low=450, high=10500), 0.001, 0.045)
+    sub_slam = fade(filter_fft(crop(trim(s["sub_impact"]), 0, 0.78),
+                               high=620), 0.001, 0.14)
     door_hit = combine((door_a, 0.82), (pitch(door_b, -3), 0.48),
-                       (s["snare"], 0.22))
+                       (s["snare"], 0.22), (sub_slam, 0.35))
     door_hit = np.tanh(door_hit * 1.8).astype(np.float32)
-    add(output, door_a, 0.03, 0.92)
+    add(output, latch, 0.03, 0.72, -0.42)
+    add(output, door_a, 0.16, 0.92)
     add(output, echo(door_b, 0.19, 0.30, 3), beat * 2.0, 0.62)
+    room_tail = echo(
+        filter_fft(crop(trim(s["wrong_room"]), 0, 1.45),
+                   low=180, high=3800), beat * 0.75, 0.33, 2)
+    add(output, room_tail, beat * 2.15, 0.20, 0.24)
     bass = filter_fft(trim(s["bass"]), high=310)
     piano = [s["piano_cs"], s["piano_f"], s["piano_g"], s["piano_ds"]]
     for bar in range(1, 8):
@@ -281,6 +312,9 @@ def build_door(s: dict[str, np.ndarray]) -> np.ndarray:
         for step in (0.0, 2.0, 2.5 if bar % 2 else 3.25):
             add(output, s["kick"], start + step * beat, 0.72)
         for step in (1.0, 3.0):
+            add(output, pitch(latch, 2 if step == 1 else -2),
+                start + step * beat - 0.09, 0.46,
+                -0.48 if step == 1 else 0.48)
             add(output, door_hit, start + step * beat, 0.72,
                 -0.10 if step == 1 else 0.10)
         for eighth in range(8):
@@ -290,6 +324,10 @@ def build_door(s: dict[str, np.ndarray]) -> np.ndarray:
                 0.16, -0.5 if eighth % 2 else 0.5)
     riser = fade(door_b[::-1].copy(), 0.04, 0.004)
     add(output, riser, 4 * 4 * beat - len(riser) / RATE, 0.58)
+    suction = fade(filter_fft(trim(s["reverse_breath"]),
+                              low=220, high=5200), 0.10, 0.035)
+    add(output, suction, 6 * 4 * beat - len(suction) / RATE, 0.24)
+    add(output, room_tail, 6 * 4 * beat + 0.12, 0.17, -0.30)
     return output
 
 

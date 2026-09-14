@@ -7,10 +7,10 @@ public sealed partial class ShowMeTheRapDemo
 {
     // Shipping flow: the launcher appears only after the owner introduction.
     private const bool RecordStoreDebugAccess = false;
-    // Capture preset: keeps the shop visually stocked and busy for footage
-    // without changing the player's saved album inventory or sales totals.
-    // Set this to false after the record-store video has been captured.
-    private const bool RecordStoreVideoShowcaseMode = true;
+    // The one traffic debug switch. Enable only when footage/debugging needs a
+    // stocked, busy shop without changing saved inventory or sales totals.
+    // Shipping gameplay uses popularity, stock, and real album sales.
+    private const bool RecordStoreTrafficDebugMode = false;
     private const int RecordStoreOwnerLineCount = 8;
     private const string RecordStoreBackgroundResource =
         "UI/RecordStoreBackground";
@@ -2463,7 +2463,7 @@ public sealed partial class ShowMeTheRapDemo
         var realAlbumCount = albums == null ? 0 : albums.Count;
         var shelfCapacity = RecordStoreAlbumRowCount *
                             RecordStoreAlbumSlotsPerRow;
-        var visibleCount = RecordStoreVideoShowcaseMode
+        var visibleCount = RecordStoreTrafficDebugMode
             ? shelfCapacity
             : Mathf.Min(realAlbumCount, shelfCapacity);
         for (var index = 0; index < visibleCount; index++)

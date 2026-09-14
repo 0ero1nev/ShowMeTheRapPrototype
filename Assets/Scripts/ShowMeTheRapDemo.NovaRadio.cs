@@ -6,21 +6,6 @@ public sealed partial class ShowMeTheRapDemo
     private NovaRadioStoryState novaRadioStory = new NovaRadioStoryState();
     private float novaRadioNextRevealAt;
 
-    private void UnlockNovaRadioStory()
-    {
-        if (!NovaRadioStoryPolicy.ShouldUnlock(emoBoyRequest.beatCompleted,
-                novaRadioStory.unlocked))
-            return;
-        novaRadioStory = new NovaRadioStoryState
-        {
-            unlocked = true,
-            unread = true
-        };
-        novaRadioNextRevealAt = Time.unscaledTime + .34f;
-        taskUnread = contactsUnread = true;
-        phoneNotificationWasPending = false;
-    }
-
     private void RestoreNovaRadioStoryAfterLoad(bool hadSavedState)
     {
         if (NovaRadioStoryPolicy.ShouldUnlock(emoBoyRequest.beatCompleted,

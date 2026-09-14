@@ -137,4 +137,57 @@ public sealed partial class ShowMeTheRapDemo
             $"FEAT 已交付\n任务奖励 // ¥{ProducerFeatTaskRewardCash}",
             $"FEAT DELIVERED\nTASK REWARD // ¥{ProducerFeatTaskRewardCash}");
     }
+
+    private string[] ProducerFeatRequirementLines()
+    {
+        return new[]
+        {
+            "✓ " + SettingsText("成品已完成并交付",
+                "MASTER COMPLETED AND DELIVERED"),
+            "✓ " + SettingsText("成品包含 BASEMENT CHROME",
+                "MASTER CONTAINS BASEMENT CHROME"),
+            "• " + SettingsText(producerCollabUsedSfx
+                    ? "可选项：使用了音效器音效"
+                    : "可选项：未使用音效器，不影响任务",
+                producerCollabUsedSfx
+                    ? "OPTIONAL: SFX SAMPLER USED"
+                    : "OPTIONAL: NO SFX USED; TASK UNAFFECTED"),
+            "• " + SettingsText("歌词、录音与等级不参与判定",
+                "LYRICS, RECORDING, AND GRADE ARE NOT JUDGED")
+        };
+    }
+
+    private void DrawProducerFeatResultCard(Rect card)
+    {
+        DrawPhoneInsetPanel(card, new Color(.040f, .055f, .043f),
+            false, false);
+        GUI.color = acid;
+        GUI.DrawTexture(new Rect(card.x + 4f, card.y + 4f, 3f,
+            card.height - 8f), whiteTexture);
+        var titleStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip
+        };
+        GUI.color = beatIce;
+        GUI.Label(new Rect(card.x + 16f, card.y + 8f,
+                card.width - 32f, 22f),
+            SettingsText("任务结算 // FEAT", "JOB RESULT // FEAT"),
+            titleStyle);
+        GUI.color = acid;
+        GUI.Label(new Rect(card.x + 16f, card.y + 32f, 120f, 25f),
+            $"¥{ProducerFeatTaskRewardCash}", titleStyle);
+        GUI.color = beatLavender;
+        GUI.Label(new Rect(card.x + 138f, card.y + 33f,
+                card.width - 154f, 22f),
+            SettingsText("任务奖励已到账", "JOB REWARD PAID"),
+            phoneNavStyle);
+        GUI.color = new Color(.26f, .18f, .31f);
+        GUI.DrawTexture(new Rect(card.x + 14f, card.y + 58f,
+            card.width - 28f, 1f), whiteTexture);
+        DrawMissionResultRequirementLines(card,
+            ProducerFeatRequirementLines());
+    }
 }

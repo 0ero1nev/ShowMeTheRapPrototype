@@ -57,6 +57,34 @@ public sealed class HeartbreakMissionReviewTests
         Assert.IsFalse(Get<bool>("heartbreakReviewRewardClaimed"));
     }
 
+    [Test]
+    public void HeartbreakChecklistExplainsHappyMoodAndMissingDistortion()
+    {
+        Set("uiLanguageIndex", 0);
+        Set("heartbreakReviewTier", (int)HeartbreakReviewTier.TooHappy);
+        Set("heartbreakSubmittedScore", 90);
+        Set("heartbreakSubmittedRelevance", 88f);
+        Set("heartbreakSubmittedDarkness", 35f);
+        Set("heartbreakSubmittedEnergy", 72f);
+        Set("heartbreakSubmittedChaos", 20f);
+        Set("heartbreakSubmittedWeirdness", 10f);
+        Set("heartbreakSubmittedHasMoodEvidence", true);
+        Set("heartbreakSubmittedVoiceFxApplied", false);
+        Set("heartbreakSubmittedVoiceTexture", 0f);
+        Set("heartbreakSubmittedVoiceClarity", 1f);
+
+        var lines = (string[])Call("HeartbreakRequirementLines");
+
+        Assert.AreEqual(5, lines.Length);
+        StringAssert.StartsWith("✓", lines[0]);
+        StringAssert.StartsWith("×", lines[1]);
+        StringAssert.Contains("失真未应用", lines[1]);
+        StringAssert.StartsWith("×", lines[2]);
+        StringAssert.Contains("过于开心", lines[2]);
+        StringAssert.StartsWith("✓", lines[3]);
+        StringAssert.StartsWith("×", lines[4]);
+    }
+
     private T Get<T>(string field) =>
         (T)typeof(ShowMeTheRapDemo).GetField(field, Private).GetValue(demo);
 

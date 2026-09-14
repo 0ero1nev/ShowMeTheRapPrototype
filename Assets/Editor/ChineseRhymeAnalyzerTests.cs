@@ -35,14 +35,24 @@ public sealed class ChineseRhymeAnalyzerTests
     }
 
     [Test]
-    public void FrontAndBackNasalWithSameNucleusIsNear()
+    public void FrontAndBackNasalWithSameNucleusIsPerfect()
     {
         var result = analyzer.Compare("安", "光", new RhymeConfig());
 
-        Assert.AreEqual(RhymeType.Near, result.Type);
-        Assert.IsFalse(result.IsRhyme);
-        Assert.IsTrue(new RhymeConfig { AcceptNearRhyme = true }
-            .Accepts(result));
+        Assert.AreEqual(RhymeType.Perfect, result.Type);
+        Assert.IsTrue(result.IsRhyme);
+        StringAssert.Contains("忽略前后鼻音", result.Explanation);
+    }
+
+    [Test]
+    public void NearAndQuietArePerfectUnderRapNasalRule()
+    {
+        var result = analyzer.Compare("靠近", "宁静", new RhymeConfig());
+
+        Assert.AreEqual(RhymeType.Perfect, result.Type);
+        Assert.IsTrue(result.IsRhyme);
+        StringAssert.EndsWith("IN", result.RhymeUnit1);
+        StringAssert.EndsWith("ING", result.RhymeUnit2);
     }
 
     [Test]

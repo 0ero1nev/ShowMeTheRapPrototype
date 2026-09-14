@@ -13,13 +13,13 @@ public sealed class PillVisualFXDebugWindow : EditorWindow
     private bool audioOverride;
     private bool pillAudioActive = true;
     private float audioIntensity = .75f;
-    private float pitchDrift = 30f;
-    private float delayMix = .24f;
-    private float vocalSpaceMix = .36f;
-    private float stereoDrift = .12f;
-    private float filterAmount = .32f;
+    private float pitchDrift = 48f;
+    private float delayMix = .36f;
+    private float vocalSpaceMix = .50f;
+    private float stereoDrift = .22f;
+    private float filterAmount = .50f;
     private float stutterFrequency = .75f;
-    private float bitcrushAmount = .30f;
+    private float bitcrushAmount = .46f;
 
     [MenuItem("Tools/Show Me The Rap/Debug/Pill Visual FX Panel")]
     public static void Open()

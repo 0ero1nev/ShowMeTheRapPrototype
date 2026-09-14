@@ -599,10 +599,9 @@ public sealed partial class ShowMeTheRapDemo
     {
         value = (value ?? "").Trim();
         if (string.IsNullOrWhiteSpace(value)) return "";
-        // A +5 live hit is an exact end-rhyme reward, so compare the actual
-        // Mandarin final / English pronunciation. Broad sound families are
-        // useful for weak-rhyme analysis, but treating ENG and ONG as the same
-        // key made 能 (eng) incorrectly match 中 (ong).
+        // Live rhyme rewards compare the actual Mandarin final / English
+        // pronunciation. The matching step may then accept a reviewed slant
+        // or near-rhyme relation without relying on spelling alone.
         var rhymeLine = BuildRhymeLine(value);
         return rhymeLine.exactUnits.Count > 0
             ? rhymeLine.exactUnits[0].ToUpperInvariant() : "";
@@ -617,8 +616,31 @@ public sealed partial class ShowMeTheRapDemo
         if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
             return true;
         return EnglishBackVowelSlantRhymeMatch(left, right) ||
+               EnglishAssonanceRhymeMatch(left, right) ||
+               EnglishNearRhymeMatch(left, right) ||
                MandarinSlantRhymeMatch(left, right) ||
                CrossLanguageRhymeMatcher.KeysMatch(left, right);
+    }
+
+    private static bool EnglishAssonanceRhymeMatch(string left, string right)
+    {
+        if (string.IsNullOrWhiteSpace(left) ||
+            string.IsNullOrWhiteSpace(right) ||
+            left.StartsWith("SPELL:", StringComparison.OrdinalIgnoreCase) ||
+            right.StartsWith("SPELL:", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var leftPhones = left.Trim().ToUpperInvariant().Split(
+            new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        var rightPhones = right.Trim().ToUpperInvariant().Split(
+            new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        if (leftPhones.Length == 0 || rightPhones.Length == 0)
+            return false;
+        // EnglishRhymeMap starts each key at the final stressed vowel. In rap,
+        // matching that vowel is a usable end rhyme even when the release
+        // consonant differs: room/move/truth/choose are UW M/V/TH/Z.
+        return EnglishVowelFamily(leftPhones[0]) != leftPhones[0] &&
+               string.Equals(leftPhones[0], rightPhones[0],
+                   StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool EnglishBackVowelSlantRhymeMatch(string left,
@@ -643,13 +665,41 @@ public sealed partial class ShowMeTheRapDemo
         return true;
     }
 
+    private static bool EnglishNearRhymeMatch(string left, string right)
+    {
+        if (string.IsNullOrWhiteSpace(left) ||
+            string.IsNullOrWhiteSpace(right) ||
+            left.StartsWith("SPELL:", StringComparison.OrdinalIgnoreCase) ||
+            right.StartsWith("SPELL:", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var leftPhones = left.Trim().ToUpperInvariant().Split(
+            new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        var rightPhones = right.Trim().ToUpperInvariant().Split(
+            new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        if (leftPhones.Length == 0 || rightPhones.Length == 0 ||
+            EnglishVowelFamily(leftPhones[0]) == leftPhones[0] ||
+            EnglishVowelFamily(rightPhones[0]) == rightPhones[0])
+            return false;
+        // Adjacent vowels with a compatible release are a useful rap near
+        // rhyme: cat/bet, ship/deep, luck/rock, full/fool, thought/throat.
+        // Requiring the complete normalized family (vowel + final consonant)
+        // keeps this narrower than unrestricted assonance.
+        return string.Equals(EnglishRhymeFamily(left.Trim().ToUpperInvariant()),
+            EnglishRhymeFamily(right.Trim().ToUpperInvariant()),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool MandarinSlantRhymeMatch(string left, string right)
     {
         left = left.Trim().ToUpperInvariant();
         right = right.Trim().ToUpperInvariant();
-        // Only keep explicitly reviewed slant pairs. Front-nasal and
-        // back-nasal finals must not be fused as whole groups: doing that made
-        // 梦想 (iang) incorrectly match 高点 (ian).
+        // In this rap ruleset, a front/back nasal distinction does not break
+        // a rhyme when the nucleus is otherwise the same (in/ing, an/ang,
+        // ian/iang, and so on).
+        if (ChineseRhymeNormalizer.Relate(left, right) ==
+            PhonemeRelation.NasalEquivalent)
+            return true;
+        // Keep the remaining slant pairs explicitly reviewed.
         return left == "IE" && right == "IAN" ||
                left == "IAN" && right == "IE" ||
                left == "VE" && right == "VAN" ||
@@ -1052,12 +1102,31 @@ public sealed partial class ShowMeTheRapDemo
             ? AnalyzeEnglishRhyme(left, right) : RhymeLevel.None;
     }
 
-    private static RhymeLevel AnalyzeEnglishRhyme(string left, string right)
+    private RhymeLevel AnalyzeEnglishRhyme(string left, string right)
     {
         var leftWord = CleanEnglishLastWord(left);
         var rightWord = CleanEnglishLastWord(right);
         if (leftWord.Length == 0 || rightWord.Length == 0)
             return RhymeLevel.None;
+        var leftLine = BuildRhymeLine(left);
+        var rightLine = BuildRhymeLine(right);
+        if (leftLine.exactUnits.Count > 0 && rightLine.exactUnits.Count > 0)
+        {
+            var leftPronunciation = leftLine.exactUnits[0];
+            var rightPronunciation = rightLine.exactUnits[0];
+            if (leftPronunciation == rightPronunciation)
+                return leftWord == rightWord
+                    ? RhymeLevel.Good : RhymeLevel.Perfect;
+            if (EnglishBackVowelSlantRhymeMatch(leftPronunciation,
+                    rightPronunciation) ||
+                EnglishAssonanceRhymeMatch(leftPronunciation,
+                    rightPronunciation) ||
+                EnglishNearRhymeMatch(leftPronunciation,
+                    rightPronunciation))
+                return RhymeLevel.Good;
+        }
+
+        // Unknown words retain the deterministic spelling fallback.
         var leftKey = GetEnglishRhymeKey(leftWord);
         var rightKey = GetEnglishRhymeKey(rightWord);
         if (leftKey == rightKey && leftKey.Length >= 3)
@@ -1077,7 +1146,7 @@ public sealed partial class ShowMeTheRapDemo
         return RhymeLevel.None;
     }
 
-    private static RhymeLevel AnalyzeChineseRhyme(string left, string right)
+    private RhymeLevel AnalyzeChineseRhyme(string left, string right)
     {
         var leftClean = CleanRhymeText(left);
         var rightClean = CleanRhymeText(right);
@@ -1087,10 +1156,20 @@ public sealed partial class ShowMeTheRapDemo
         var rightTail = rightClean.Substring(Mathf.Max(0, rightClean.Length - 2));
         if (leftTail == rightTail)
             return leftClean == rightClean ? RhymeLevel.Good : RhymeLevel.Perfect;
-        var leftKey = ChineseRhymeKey(leftClean);
-        var rightKey = ChineseRhymeKey(rightClean);
+        // Use the complete offline final map here as well as in live scoring.
+        // The old hand-authored tail table omitted valid characters such as
+        // 近 and 静, so completed-lyric previews could disagree with input.
+        var leftLine = BuildRhymeLine(leftClean);
+        var rightLine = BuildRhymeLine(rightClean);
+        var leftKey = leftLine.exactUnits.Count > 0
+            ? leftLine.exactUnits[0].ToUpperInvariant() : "";
+        var rightKey = rightLine.exactUnits.Count > 0
+            ? rightLine.exactUnits[0].ToUpperInvariant() : "";
         if (leftKey.Length > 0 && leftKey == rightKey)
             return RhymeLevel.Good;
+        if (ChineseRhymeNormalizer.Relate(leftKey, rightKey) ==
+            PhonemeRelation.NasalEquivalent)
+            return RhymeLevel.Perfect;
         return leftClean[leftClean.Length - 1] == rightClean[rightClean.Length - 1]
             ? RhymeLevel.Weak : RhymeLevel.None;
     }

@@ -86,8 +86,8 @@ public static partial class GameLocalization
             { "phone.desktop.soundrein.status", new Entry("SOUNDREIN 已打开 · 评论区通常比歌曲更早完成", "SOUNDREIN OPEN · THE COMMENTS USUALLY FINISH BEFORE THE SONG") },
             { "phone.desktop.jobs.tooltip", new Entry("接单｜只显示尚未完成的创作委托。", "JOBS | SHOW UNFINISHED CREATIVE CONTRACTS.") },
             { "phone.desktop.jobs.status", new Entry("接单已打开 · 已完成任务不会再混在这里", "JOBS OPEN · COMPLETED WORK STAYS OUT OF THIS LIST") },
-            { "phone.desktop.archive.tooltip", new Entry("作品档案｜查看已完成任务并重新录制。", "ARCHIVE | VIEW COMPLETED JOBS AND RERECORD THEM.") },
-            { "phone.desktop.archive.status", new Entry("作品档案已打开 · 重录会覆盖旧成绩", "ARCHIVE OPEN · RERECORDING OVERWRITES THE OLD RESULT") },
+            { "phone.desktop.archive.tooltip", new Entry("作品档案｜查看已完成任务。", "ARCHIVE | VIEW COMPLETED JOBS.") },
+            { "phone.desktop.archive.status", new Entry("作品档案已打开", "ARCHIVE OPEN") },
 
             { "settings.ui_language", new Entry("界面语言", "UI LANGUAGE") },
             { "settings.transcript_language", new Entry("录音识别语言", "LOCAL TRANSCRIPT LANGUAGE") },
@@ -456,6 +456,7 @@ public static partial class GameLocalization
             { "contact.diss.accept", new Entry("接受匹配 // 进入地下擂台 →", "ACCEPT MATCH // ENTER THE ARENA →") },
             { "contact.diss.prototype_note", new Entry("首版支持文字上麦。之后会接入录音 Take 与本地转写。", "THE FIRST BUILD SUPPORTS TEXT BARS. RECORDED TAKES AND LOCAL TRANSCRIPTION COME NEXT.") },
             { "contact.diss.rules", new Entry("今晚匹配到 {0}。\n双方轮流 Diss，收集情报，\n写出攻击词，直到对方破防。", "MATCHED WITH {0} TONIGHT.\nTAKE TURNS DISSING. GATHER INTEL AND WRITE ATTACK BARS\nUNTIL YOUR OPPONENT BREAKS.") },
+            { "contact.diss.bet_tip", new Entry("赛前提醒 // 开始前可前往 ODD // ONE 下注", "PRE-FIGHT TIP // PLACE A BET IN ODD // ONE BEFORE STARTING") },
             { "diss.text.title", new Entry("输入攻击点　押韵更好", "ENTER YOUR ATTACK // RHYMES SCORE BETTER") },
             { "diss.text.hint", new Entry("结合对手情报写一句攻击词……", "USE THE DOSSIER TO WRITE AN ATTACK BAR...") },
             { "diss.text.clear", new Entry("清空", "CLEAR") },

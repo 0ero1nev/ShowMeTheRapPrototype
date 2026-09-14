@@ -45,10 +45,13 @@ public static class EmoRapBeatPolicy
             guitar = HasTag(file, "guitar", "acoustic guitar", "electric guitar", "吉他") ? 100f : 0f,
             emotion = HasTag(file, "emo", "emo rap", "emotional", "sad", "情绪", "丧")
                 ? 75f : Score(file.darkness),
-            bass = HasTag(file, "808", "808 bass")
+            bass = Is808Source(file)
                 ? Mathf.Min(Score(file.aggression), Score(file.energy)) : 0f
         };
     }
+
+    public static bool Is808Source(MusicFileData file)
+        => HasTag(file, "808", "808 bass");
 
     private static bool HasTag(MusicFileData file, params string[] tags)
     {

@@ -485,6 +485,7 @@ public sealed partial class ShowMeTheRapDemo
             case EventType.MouseDown:
                 if (!GUI.enabled || current.button != 0 ||
                     !card.Contains(current.mousePosition)) return;
+                if (StitchModeActive) stitchCopyClipIndex = -1;
                 GUIUtility.hotControl = controlId;
                 mixAlchemyDragFileId = file.id;
                 mixAlchemyDragging = false;
@@ -910,6 +911,8 @@ public sealed partial class ShowMeTheRapDemo
                 ? completedSong.taskRelevanceScore
                 : TaskLyricRelevancePolicy.ScoreCompletedDraft(
                     briefIndex, existing.lyricDraft);
+        existing.lyricTaskRelevanceScoreVersion =
+            TaskLyricRelevancePolicy.CurrentCompletedDraftScoreVersion;
         existing.vocalEvidence = CaptureVocalEvidence(existing.id);
         existing.tags = new List<string> { "vocal", "rap" };
         if (briefIndex <= 1) existing.tags.Add("old-school");
@@ -1439,6 +1442,13 @@ public sealed partial class ShowMeTheRapDemo
             .Where(score => score >= 0)
             .DefaultIfEmpty(-1)
             .First();
+        var inheritedLyricTaskRelevanceScoreVersion = inputs
+            .Where(file => file != null &&
+                ResolveMusicFileLyricTaskIndex(file) == inheritedTaskIndex &&
+                file.lyricTaskRelevanceScore >= 0)
+            .Select(file => file.lyricTaskRelevanceScoreVersion)
+            .DefaultIfEmpty(0)
+            .First();
         mixAlchemyResult = new MusicFileData
         {
             id = id,
@@ -1480,6 +1490,8 @@ public sealed partial class ShowMeTheRapDemo
             lyricDraft = string.Join("\n", inheritedDrafts),
             lyricTaskIndex = inheritedTaskIndex,
             lyricTaskRelevanceScore = inheritedLyricTaskRelevanceScore,
+            lyricTaskRelevanceScoreVersion =
+                inheritedLyricTaskRelevanceScoreVersion,
             clip = clip
         };
         mixAlchemyResult.alteredStateData = SongAlteredStateData.Create(
@@ -1820,7 +1832,7 @@ public sealed partial class ShowMeTheRapDemo
         SaveFirstChapterMusicLibrary();
         status = SettingsText($"已保存到文件库 · {mixAlchemyResult.displayName}",
             $"SAVED TO LIBRARY · {mixAlchemyResult.displayName}");
-        RequireMusicLibraryCapacity(MusicFileType.FullMix);
+        RequireMusicLibraryCapacity(mixAlchemyResult.type);
     }
 
     private void ThrowAlchemyResultBackIn()
@@ -2594,11 +2606,33 @@ public sealed partial class ShowMeTheRapDemo
             file = new MusicFileData
             {
                 id = id,
-                type = desiredType,
                 generation = 0
             };
             firstChapterMusicLibrary.Add(file);
         }
+        PopulateStoreMixerBeatMetadata(file, storeIndex, slot);
+        file.clip = LoadStoreMixerBeatClip(storeIndex) ?? file.clip;
+        var hadVocalProduction = file.vocalProduction != null &&
+                                 file.vocalProduction.vocalSourceCount > 0;
+        file.beatProduction = desiredType == MusicFileType.Beat
+            ? BeatProductionScoringPolicy.Analyze(new[] { file }) : null;
+        file.vocalProduction = desiredType == MusicFileType.Vocal
+            ? VocalProductionScoringPolicy.Analyze(new[] { file }, null) : null;
+        var needsAudioCopy = file.clip != null &&
+                             (string.IsNullOrWhiteSpace(file.audioPath) ||
+                              !File.Exists(file.audioPath));
+        if (needsAudioCopy) WriteMusicFileClip(file);
+        if (added || classificationChanged || needsAudioCopy ||
+            desiredType == MusicFileType.Vocal && !hadVocalProduction)
+            SaveFirstChapterMusicLibrary();
+        return added;
+    }
+
+    private void PopulateStoreMixerBeatMetadata(MusicFileData file,
+        int storeIndex, int slot)
+    {
+        if (file == null || slot < 0 || slot >= StoreMixerBeatCount) return;
+        var desiredType = StoreMixerMusicFileType(storeIndex);
         file.type = desiredType;
         file.displayName = storeMixerBeatFileNames[slot];
         file.bpm = storeMixerBeatBpms[slot];
@@ -2673,9 +2707,13 @@ public sealed partial class ShowMeTheRapDemo
                         { "beat", "internet", "melodic-loop", "stutter" }
                 : slot >= 19 && slot <= 22
             ? new List<string> { "beat", "organic", "hip-hop", "stem-kit" }
-            : slot >= OriginalStoreMixerBeatCount
+                : slot >= OriginalStoreMixerBeatCount
                 ? new List<string> { "beat", "internet", "vocal-sample" }
                 : new List<string> { "beat" };
+        // This imported one-shot is the Track 05 authored 808. Keep its
+        // production role as metadata instead of relying on its filename.
+        if (storeIndex == Track05Required808StoreIndex)
+            file.tags.Add("808");
         if (desiredType == MusicFileType.Beat ||
             desiredType == MusicFileType.Vocal)
         {
@@ -2688,7 +2726,6 @@ public sealed partial class ShowMeTheRapDemo
             file.musicDNA = new MusicDNA();
             MusicDNASystem.EnsureAssetDNA(file);
         }
-        file.clip = LoadStoreMixerBeatClip(storeIndex) ?? file.clip;
         file.genes = new List<AudioGene>();
         MixGeneticsSystem.EnsureSeedGenes(file);
         if (IsJazzHipHopStoreBeatIndex(storeIndex))
@@ -2704,20 +2741,7 @@ public sealed partial class ShowMeTheRapDemo
             file.musicDNA.Set(slot == StoreMixerBeatCountBeforeJazz
                 ? "acoustic_piano" : "electric_piano", 88f);
         }
-        var hadVocalProduction = file.vocalProduction != null &&
-                                 file.vocalProduction.vocalSourceCount > 0;
-        file.beatProduction = desiredType == MusicFileType.Beat
-            ? BeatProductionScoringPolicy.Analyze(new[] { file }) : null;
-        file.vocalProduction = desiredType == MusicFileType.Vocal
-            ? VocalProductionScoringPolicy.Analyze(new[] { file }, null) : null;
-        var needsAudioCopy = file.clip != null &&
-                             (string.IsNullOrWhiteSpace(file.audioPath) ||
-                              !File.Exists(file.audioPath));
-        if (needsAudioCopy) WriteMusicFileClip(file);
-        if (added || classificationChanged || needsAudioCopy ||
-            desiredType == MusicFileType.Vocal && !hadVocalProduction)
-            SaveFirstChapterMusicLibrary();
-        return added;
+        VibeProfileResolver.RebuildMaterialVibe(file);
     }
 
     private static bool IsStoreOneShotSfxIndex(int storeIndex)
@@ -2893,8 +2917,11 @@ public sealed partial class ShowMeTheRapDemo
                 ? SettingsText("人声已录制 · 请为 Take 命名",
                     "VOCAL RECORDED · NAME YOUR TAKE")
                 : context == 4
-                    ? SettingsText("音效编排已完成 · 请为新成品命名",
-                        "SFX ARRANGEMENT COMPLETE · NAME YOUR NEW MASTER")
+                    ? file.type == MusicFileType.Beat
+                        ? SettingsText("音效编排已完成 · 请为新 BEAT 命名",
+                            "SFX ARRANGEMENT COMPLETE · NAME YOUR NEW BEAT")
+                        : SettingsText("音效编排已完成 · 请为新成品命名",
+                            "SFX ARRANGEMENT COMPLETE · NAME YOUR NEW MASTER")
                     : SettingsText("混音已完成 · 请为成品命名",
                         "MIX COMPLETE · NAME YOUR MASTER");
     }
@@ -2918,7 +2945,9 @@ public sealed partial class ShowMeTheRapDemo
             : pendingMusicFileNameContext == 2
                 ? SettingsText("人声录音", "VOCAL TAKE")
                 : pendingMusicFileNameContext == 4
-                    ? SettingsText("音效成品", "SFX MASTER")
+                    ? pendingMusicFileNameTarget.type == MusicFileType.Beat
+                        ? SettingsText("带音效的 BEAT", "SFX BEAT")
+                        : SettingsText("音效成品", "SFX MASTER")
                     : SettingsText("混音成品", "MIXED MASTER");
         GUI.Label(new Rect(panel.x + 38f, panel.y + 32f,
                 panel.width - 76f, 36f),
@@ -3089,8 +3118,11 @@ public sealed partial class ShowMeTheRapDemo
             mixAlchemyResult = file;
             SaveAlchemyResult();
             status = context == 4
-                ? SettingsText($"音效成品已命名并保存 · {file.displayName}",
-                    $"SFX MASTER NAMED AND SAVED · {file.displayName}")
+                ? file.type == MusicFileType.Beat
+                    ? SettingsText($"带音效的 BEAT 已命名并保存 · {file.displayName}",
+                        $"SFX BEAT NAMED AND SAVED · {file.displayName}")
+                    : SettingsText($"音效成品已命名并保存 · {file.displayName}",
+                        $"SFX MASTER NAMED AND SAVED · {file.displayName}")
                 : SettingsText($"混音成品已命名并保存 · {file.displayName}",
                     $"MIX NAMED AND SAVED · {file.displayName}");
         }
@@ -3407,6 +3439,16 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (firstChapterMusicLibraryLoaded)
         {
+            // With play-mode hot reload the non-serialized list can be rebuilt
+            // before the delayed career restore clears the loaded flag. Reload
+            // durable metadata before any ownership sync is allowed to save.
+            if (firstChapterMusicLibrary.Count == 0 &&
+                File.Exists(MusicLibraryMetadataPath()))
+            {
+                firstChapterMusicLibraryLoaded = false;
+                EnsureFirstChapterMusicLibrary();
+                return;
+            }
             // Domain reload can preserve this bool while recreating the
             // readonly list. Career ownership is authoritative, so repair any
             // purchased store files that are missing from the live library.
@@ -3416,6 +3458,9 @@ public sealed partial class ShowMeTheRapDemo
                 SyncAlteredExclusiveSfxLibrary();
             EnsureProducerFeatTaskBeat();
             EnsureBuiltInRapVocal();
+            var recoveredOrphanedAudio = RecoverOrphanedMusicAudioRecords();
+            if (UpgradeSavedTaskRelevanceScores() || recoveredOrphanedAudio)
+                SaveFirstChapterMusicLibrary();
             RefreshMusicLibraryCapacityState();
             return;
         }
@@ -3439,6 +3484,7 @@ public sealed partial class ShowMeTheRapDemo
                         migratedAlteredSongMetadata = true;
                     file.RestoreReactionProfile();
                     MixGeneticsSystem.EnsureSeedGenes(file);
+                    VibeProfileResolver.RebuildMaterialVibe(file);
                     EnsureMusicFileClip(file);
                 }
                 // A rendered stitch normally loads its cached WAV like any
@@ -3454,7 +3500,9 @@ public sealed partial class ShowMeTheRapDemo
                     }
                     if (!rebuiltAny) break;
                 }
-                if (removedCorruptFiles || migratedAlteredSongMetadata)
+                var repairedTaskRelevance = UpgradeSavedTaskRelevanceScores();
+                if (removedCorruptFiles || migratedAlteredSongMetadata ||
+                    repairedTaskRelevance)
                     SaveFirstChapterMusicLibrary();
             }
         }
@@ -3466,7 +3514,96 @@ public sealed partial class ShowMeTheRapDemo
         SyncAlteredExclusiveSfxLibrary();
         EnsureProducerFeatTaskBeat();
         EnsureBuiltInRapVocal();
+        if (RecoverOrphanedMusicAudioRecords())
+            SaveFirstChapterMusicLibrary();
         RefreshMusicLibraryCapacityState();
+    }
+
+    private bool RecoverOrphanedMusicAudioRecords()
+    {
+        var directory = MusicLibraryDirectory();
+        if (!Directory.Exists(directory)) return false;
+        var changed = false;
+        foreach (var path in Directory.GetFiles(directory, "*.wav")
+                     .OrderBy(value => value, StringComparer.Ordinal))
+        {
+            var id = Path.GetFileNameWithoutExtension(path);
+            if (string.IsNullOrWhiteSpace(id) || FindMusicFile(id) != null ||
+                id.StartsWith("store_", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("builtin_", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            MusicFileType type;
+            var tags = new List<string>();
+            if (id.StartsWith("vocal_", StringComparison.OrdinalIgnoreCase))
+            {
+                type = MusicFileType.Vocal;
+                tags.Add("vocal");
+                tags.Add("recovered");
+            }
+            else if (id.StartsWith("beat_", StringComparison.OrdinalIgnoreCase))
+            {
+                type = MusicFileType.Beat;
+                tags.Add("beat");
+                tags.Add("recovered");
+            }
+            else if (id.StartsWith("mix_", StringComparison.OrdinalIgnoreCase) ||
+                     id.StartsWith("sfxmix_", StringComparison.OrdinalIgnoreCase))
+            {
+                type = MusicFileType.FullMix;
+                tags.Add("mix");
+                tags.Add("recovered");
+            }
+            else continue;
+
+            var releasedIds = modularRoomController == null ||
+                              modularRoomController.CurrentState == null
+                ? Array.Empty<string>()
+                : modularRoomController.CurrentState.releasedSongIds ??
+                  Array.Empty<string>();
+            var file = new MusicFileData
+            {
+                id = id,
+                displayName = Path.GetFileName(path),
+                type = type,
+                audioPath = path,
+                generation = 0,
+                tags = tags,
+                hasBeenReleased = Array.IndexOf(releasedIds, id) >= 0
+            };
+            firstChapterMusicLibrary.Add(file);
+            EnsureMusicFileClip(file);
+            MixGeneticsSystem.EnsureSeedGenes(file);
+            VibeProfileResolver.RebuildMaterialVibe(file);
+            changed = true;
+        }
+        return changed;
+    }
+
+    private bool UpgradeSavedTaskRelevanceScores()
+    {
+        var changed = false;
+        foreach (var file in firstChapterMusicLibrary)
+        {
+            if (file == null || file.lyricTaskRelevanceScore < 0 ||
+                file.lyricTaskRelevanceScoreVersion >=
+                TaskLyricRelevancePolicy.CurrentCompletedDraftScoreVersion)
+                continue;
+            var taskIndex = ResolveMusicFileLyricTaskIndex(file);
+            if (taskIndex != 3) continue;
+            var draft = ResolveMusicFileLyrics(file, false);
+            var repaired = TaskLyricRelevancePolicy
+                .ReconcileSavedCompletedDraftScore(taskIndex, draft,
+                    file.lyricTaskRelevanceScore,
+                    file.lyricTaskRelevanceScoreVersion);
+            if (!TaskReleaseReadinessPolicy.HasCompleteLyricDraft(draft))
+                continue;
+            file.lyricTaskRelevanceScore = repaired;
+            file.lyricTaskRelevanceScoreVersion =
+                TaskLyricRelevancePolicy.CurrentCompletedDraftScoreVersion;
+            changed = true;
+        }
+        return changed;
     }
 
     private bool EnsureBuiltInRapVocal()
@@ -3564,11 +3701,20 @@ public sealed partial class ShowMeTheRapDemo
         {
             Directory.CreateDirectory(MusicLibraryDirectory());
             foreach (var file in firstChapterMusicLibrary)
-                file?.CaptureReactionProfile();
+            {
+                if (file == null) continue;
+                VibeProfileResolver.RebuildMaterialVibe(file);
+                file.CaptureReactionProfile();
+            }
             var data = new MusicFileLibraryData
                 { files = new List<MusicFileData>(firstChapterMusicLibrary) };
-            File.WriteAllText(MusicLibraryMetadataPath(),
-                JsonUtility.ToJson(data, true));
+            var path = MusicLibraryMetadataPath();
+            var temporaryPath = path + ".tmp";
+            var backupPath = path + ".bak";
+            File.WriteAllText(temporaryPath, JsonUtility.ToJson(data, true));
+            if (File.Exists(path)) File.Copy(path, backupPath, true);
+            File.Copy(temporaryPath, path, true);
+            File.Delete(temporaryPath);
         }
         catch (Exception exception)
         {

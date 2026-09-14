@@ -4,7 +4,7 @@ using UnityEngine;
 public sealed partial class ShowMeTheRapDemo
 {
     private static readonly Vector2 FeyaStudioDefaultPosition =
-        new Vector2(851f, 275f);
+        new Vector2(262.9977f, 368.6546f);
     private const float FeyaStudioBodyWidth = 210f;
     private const float FeyaStudioBodyHeight = 280f;
     private static readonly float[] FeyaSmokingFrameEndTimes =
@@ -24,9 +24,6 @@ public sealed partial class ShowMeTheRapDemo
     private Vector2 feyaStudioVisitPosition = FeyaStudioDefaultPosition;
     private bool feyaStudioVisitPositionCustomized;
     private bool feyaStudioVisitPointerDown;
-    private bool feyaStudioVisitDragging;
-    private Vector2 feyaStudioVisitDragStartPointer;
-    private Vector2 feyaStudioVisitDragStartPosition;
 
     private FeyaStudioVisitDefinition CurrentFeyaStudioVisit()
     {
@@ -51,7 +48,8 @@ public sealed partial class ShowMeTheRapDemo
         feyaStudioVisitDefinitionIndex = -1;
         feyaStudioVisitLineIndex = 0;
         feyaStudioVisitPointerDown = false;
-        feyaStudioVisitDragging = false;
+        feyaStudioVisitPosition = FeyaStudioDefaultPosition;
+        feyaStudioVisitPositionCustomized = false;
 
         var chapterTwoUnlocked = storyFlags.producerArrivalComplete &&
                                  internetDistrictStoryUnlocked;
@@ -136,8 +134,8 @@ public sealed partial class ShowMeTheRapDemo
         labelStyle.normal.textColor = hovered ? Color.white : beatRose;
         GUI.Label(label, hovered
             ? feyaStudioVisitConversationComplete
-                ? SettingsText("拖动移动", "DRAG TO MOVE")
-                : SettingsText("拖动移动 · 点击交谈", "DRAG · CLICK TO TALK")
+                ? SettingsText("FEYA · 在听", "FEYA · LISTENING")
+                : SettingsText("点击交谈", "CLICK TO TALK")
             : feyaStudioVisitConversationComplete
                 ? SettingsText("FEYA · 在听", "FEYA · LISTENING")
                 : SettingsText("FEYA · ……", "FEYA · ..."), labelStyle);
@@ -146,14 +144,13 @@ public sealed partial class ShowMeTheRapDemo
         if (blocked)
         {
             feyaStudioVisitPointerDown = false;
-            feyaStudioVisitDragging = false;
             return;
         }
         UseHandCursor(body);
-        HandleFeyaStudioVisitDrag(body);
+        HandleFeyaStudioVisitClick(body);
     }
 
-    private void HandleFeyaStudioVisitDrag(Rect body)
+    private void HandleFeyaStudioVisitClick(Rect body)
     {
         var input = Event.current;
         if (input == null) return;
@@ -161,47 +158,17 @@ public sealed partial class ShowMeTheRapDemo
             body.Contains(input.mousePosition))
         {
             feyaStudioVisitPointerDown = true;
-            feyaStudioVisitDragging = false;
-            feyaStudioVisitDragStartPointer = input.mousePosition;
-            feyaStudioVisitDragStartPosition = feyaStudioVisitPosition;
             input.Use();
             return;
         }
 
         if (!feyaStudioVisitPointerDown || input.button != 0) return;
-        if (input.type == EventType.MouseDrag)
-        {
-            var delta = input.mousePosition - feyaStudioVisitDragStartPointer;
-            if (!feyaStudioVisitDragging && delta.sqrMagnitude >= 16f)
-                feyaStudioVisitDragging = true;
-            if (feyaStudioVisitDragging)
-            {
-                feyaStudioVisitPosition = ClampFeyaStudioVisitPosition(
-                    feyaStudioVisitDragStartPosition + delta);
-                feyaStudioVisitPositionCustomized = true;
-            }
-            input.Use();
-            return;
-        }
-
         if (input.type != EventType.MouseUp) return;
-        var dragged = feyaStudioVisitDragging;
         feyaStudioVisitPointerDown = false;
-        feyaStudioVisitDragging = false;
-        if (dragged)
-            SaveCareerProgress();
-        else if (!feyaStudioVisitConversationComplete &&
-                 body.Contains(input.mousePosition))
+        if (!feyaStudioVisitConversationComplete &&
+            body.Contains(input.mousePosition))
             BeginFeyaStudioVisitDialogue();
         input.Use();
-    }
-
-    private static Vector2 ClampFeyaStudioVisitPosition(Vector2 position)
-    {
-        return new Vector2(
-            Mathf.Clamp(position.x, 16f, 1180f - FeyaStudioBodyWidth - 16f),
-            Mathf.Clamp(position.y, 60f,
-                740f - FeyaStudioBodyHeight - 16f));
     }
 
     private void DrawFeyaSmokingAnimation(Rect body)

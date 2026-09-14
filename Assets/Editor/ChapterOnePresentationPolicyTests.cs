@@ -48,6 +48,22 @@ public sealed class ChapterOnePresentationPolicyTests
     }
 
     [Test]
+    public void FirstReleaseOldSchoolScoreAcceptsTextureOrExplicitEraEvidence()
+    {
+        var dna = new MusicDNA();
+        dna.Set("rawness", 66f);
+        dna.Set("warmth", 84f);
+        dna.Set("swing", 82f);
+
+        Assert.That(ChapterOnePresentationPolicy.FirstReleaseOldSchoolScore(dna),
+            Is.EqualTo((66f + 84f + 82f) / 3f).Within(.01f));
+
+        dna.Set("era_90s", 90f);
+        Assert.That(ChapterOnePresentationPolicy.FirstReleaseOldSchoolScore(dna),
+            Is.EqualTo(90f));
+    }
+
+    [Test]
     public void FeyaArrivalPreservesPauseSpeakersAndHiddenChoiceTiming()
     {
         Assert.That(ChapterOnePresentationPolicy.FeyaImplicationLine,

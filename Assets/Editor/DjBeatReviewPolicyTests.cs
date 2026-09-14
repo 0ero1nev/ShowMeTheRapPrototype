@@ -66,10 +66,11 @@ public sealed class DjBeatReviewPolicyTests
         try
         {
             Set(demo, "suppressCareerSaveForTitleReload", true);
-            Set(demo, "djMikeDialogueStep", 2);
+            Set(demo, "djMikeDialogueStep", 3);
             var choices = (int[])Get(demo, "djMikeDialogueChoices");
             choices[0] = 0;
             choices[1] = 0;
+            choices[2] = 0;
             Set(demo, "djMikeResponseRevealCount", int.MaxValue);
 
             var intro = (IList)Call(demo, "BuildDjMikeConversation");
@@ -145,6 +146,34 @@ public sealed class DjBeatReviewPolicyTests
         }
     }
 
+    [Test]
+    public void ContactListCannotClampAwayTheQueuedLatestMessageScroll()
+    {
+        var host = new GameObject("Phone latest message scroll test");
+        host.SetActive(false);
+        var demo = host.AddComponent<ShowMeTheRapDemo>();
+        try
+        {
+            Set(demo, "selectedPublisher", 1);
+            Set(demo, "phoneAppPage", 4);
+            Call(demo, "SetPhoneConversationInitialScroll", 1, true);
+
+            // The contacts list finishes drawing after the click and clamps
+            // the shared scroll value to its own, much shorter content.
+            Set(demo, "phoneScroll", new Vector2(0f, 120f));
+            Call(demo, "ApplyPhoneConversationInitialScroll");
+
+            Assert.AreEqual(99999f,
+                ((Vector2)Get(demo, "phoneScroll")).y);
+            Assert.AreEqual(-1, Get(demo,
+                "phoneConversationBottomTarget"));
+        }
+        finally
+        {
+            Object.DestroyImmediate(host);
+        }
+    }
+
     [TestCase(false, false, "A", 0)]
     [TestCase(true, true, "S", 400)]
     [TestCase(true, true, "A", 400)]
@@ -208,6 +237,36 @@ public sealed class DjBeatReviewPolicyTests
             Assert.AreEqual(250, Get(demo, "cash"));
             Assert.AreEqual(400, Get(demo,
                 "djMikeBeatReviewRewardPaid"));
+        }
+        finally
+        {
+            Object.DestroyImmediate(host);
+        }
+    }
+
+    [Test]
+    public void StreetStoryChecklistSeparatesRequiredSampleFromGradeBonus()
+    {
+        var host = new GameObject("DJ Mike checklist test");
+        host.SetActive(false);
+        var demo = host.AddComponent<ShowMeTheRapDemo>();
+        try
+        {
+            Set(demo, "suppressCareerSaveForTitleReload", true);
+            Set(demo, "uiLanguageIndex", 0);
+            Set(demo, "djMikeUsedPersonalSample", false);
+            ((string[])Get(demo, "completedTaskGrades"))[1] = "C";
+
+            var lines = (string[])Call(demo,
+                "StreetStoryRequirementLines");
+
+            Assert.AreEqual(3, lines.Length);
+            StringAssert.StartsWith("✓", lines[0]);
+            StringAssert.StartsWith("×", lines[1]);
+            StringAssert.Contains("未检测到", lines[1]);
+            StringAssert.StartsWith("×", lines[2]);
+            StringAssert.Contains("最终评级 C", lines[2]);
+            StringAssert.Contains("需要 B 以上", lines[2]);
         }
         finally
         {

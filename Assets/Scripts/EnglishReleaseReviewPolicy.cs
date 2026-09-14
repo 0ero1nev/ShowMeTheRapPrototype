@@ -12,12 +12,17 @@ public enum ReleaseVocalEvidence
 
 public static class EnglishReleaseReviewPolicy
 {
+    public const int SMinimum = 80;
+    public const int AMinimum = 70;
+    public const int BMinimum = 58;
+    public const int CMinimum = 35;
+
     public static string GradeForRating(int rating)
     {
-        if (rating >= 88) return "S";
-        if (rating >= 75) return "A";
-        if (rating >= 58) return "B";
-        if (rating >= 35) return "C";
+        if (rating >= SMinimum) return "S";
+        if (rating >= AMinimum) return "A";
+        if (rating >= BMinimum) return "B";
+        if (rating >= CMinimum) return "C";
         return "D";
     }
 

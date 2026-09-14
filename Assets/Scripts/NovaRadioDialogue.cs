@@ -97,7 +97,11 @@ public sealed class NovaRadioStoryState
 
 public static class NovaRadioStoryPolicy
 {
+    // The follow-up is authored but intentionally paused. Completing the
+    // Emo Rap request must currently end at the returning client's thread.
+    public const bool AutoUnlockEnabled = false;
+
     public static bool ShouldUnlock(bool emoRapBeatCompleted,
         bool alreadyUnlocked)
-        => emoRapBeatCompleted && !alreadyUnlocked;
+        => AutoUnlockEnabled && emoRapBeatCompleted && !alreadyUnlocked;
 }

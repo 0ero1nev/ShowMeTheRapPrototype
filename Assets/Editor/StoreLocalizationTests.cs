@@ -73,6 +73,37 @@ public sealed class StoreLocalizationTests
     }
 
     [Test]
+    public void NetDrop01CopyReflectsItsLightMusicalFeel()
+    {
+        const int netDrop01StoreIndex = 22;
+
+        Set("uiLanguageIndex", 0);
+        Assert.AreEqual("吉他 TRAP",
+            Call("StoreDesktopStyleTag", netDrop01StoreIndex, false));
+        Assert.AreEqual("轻快 / 灵动",
+            Call("StoreDesktopMoodTag", netDrop01StoreIndex, false));
+        var chineseDescription =
+            (string)Call("StoreDisplayDescription", netDrop01StoreIndex);
+        StringAssert.Contains("轻快", chineseDescription);
+        StringAssert.Contains("吉他拨弦", chineseDescription);
+        StringAssert.DoesNotContain("合成器", chineseDescription);
+        StringAssert.DoesNotContain("强势", chineseDescription);
+        StringAssert.DoesNotContain("侵略", chineseDescription);
+
+        Set("uiLanguageIndex", 1);
+        Assert.AreEqual("GUITAR TRAP",
+            Call("StoreDesktopStyleTag", netDrop01StoreIndex, true));
+        Assert.AreEqual("UPBEAT / BOUNCY",
+            Call("StoreDesktopMoodTag", netDrop01StoreIndex, true));
+        var englishDescription =
+            (string)Call("StoreDisplayDescription", netDrop01StoreIndex);
+        StringAssert.Contains("upbeat", englishDescription);
+        StringAssert.Contains("guitar plucks", englishDescription);
+        StringAssert.DoesNotContain("synths", englishDescription);
+        StringAssert.DoesNotContain("aggressive", englishDescription);
+    }
+
+    [Test]
     public void EveryBeatAndVocalDescriptionUsesTheDetailedMetadataFormat()
     {
         Set("internetStudioActive", false);

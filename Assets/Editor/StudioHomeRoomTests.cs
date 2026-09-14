@@ -138,20 +138,44 @@ public sealed class StudioHomeRoomTests
     }
 
     [Test]
-    public void InternetReleaseShelfFitsFiveAlbumsInOneRow()
+    public void InternetReleaseShelfFitsThreeAlbumsInOneRow()
     {
         var shelf = new Rect(40f, 100f, 620f, 180f);
-        Assert.AreEqual(3,
-            Call<int>("StudioReleaseShelfMaxOffsetForSlots", 8, 5));
-        for (var slot = 0; slot < 5; slot++)
+        var visibleSlots = (int)typeof(ShowMeTheRapDemo).GetField(
+                "InternetReleaseShelfVisibleSlots", PrivateStatic)
+            .GetRawConstantValue();
+        Assert.AreEqual(3, visibleSlots);
+        Assert.AreEqual(5,
+            Call<int>("StudioReleaseShelfMaxOffsetForSlots", 8,
+                visibleSlots));
+        for (var slot = 0; slot < visibleSlots; slot++)
         {
-            var card = Call<Rect>("StudioShelfCardRectForSlots", shelf,
-                slot, 5);
+            var card = Call<Rect>("StudioInternetShelfCardRectForSlots",
+                shelf, slot, visibleSlots);
             Assert.GreaterOrEqual(card.xMin, shelf.xMin);
             Assert.LessOrEqual(card.xMax, shelf.xMax);
             Assert.GreaterOrEqual(card.yMin, shelf.yMin);
             Assert.LessOrEqual(card.yMax, shelf.yMax);
         }
+    }
+
+    [Test]
+    public void InternetReleaseAlbumsRestOnTheLowerShelfRail()
+    {
+        var shelf = new Rect(40f, 100f, 620f, 180f);
+        var card = Call<Rect>("StudioInternetShelfCardRectForSlots",
+            shelf, 0, 3);
+        var homeAligned = Call<Rect>("StudioReleaseShelfAlbumCaseRect",
+            card, false);
+        var internetAligned = Call<Rect>("StudioReleaseShelfAlbumCaseRect",
+            card, true);
+
+        Assert.Greater(internetAligned.y, homeAligned.y,
+            "The tall internet bay must not leave the album at its top edge.");
+        Assert.AreEqual(card.yMax - 21f, internetAligned.yMax, .001f);
+        Assert.AreEqual(card.yMax - 4f,
+            internetAligned.yMax + 3f + 14f, .001f,
+            "The cover title should finish just above the lower shelf rail.");
     }
 
     [Test]
@@ -169,6 +193,32 @@ public sealed class StudioHomeRoomTests
         Assert.Less(sound.y, shelf.y + 27f);
         Assert.LessOrEqual(album.yMax, shelf.yMax);
         Assert.LessOrEqual(sound.yMax, shelf.yMax);
+    }
+
+    [Test]
+    public void InternetSfxCardsLeaveSymmetricGuttersForEdgeArrows()
+    {
+        var shelf = new Rect(20f, 40f, 460f, 150f);
+        var first = Call<Rect>("StudioInternetCompactShelfCardRect",
+            shelf, 0);
+        var second = Call<Rect>("StudioInternetCompactShelfCardRect",
+            shelf, 1);
+        var third = Call<Rect>("StudioInternetCompactShelfCardRect",
+            shelf, 2);
+        var previous = Call<Rect>("StudioInternetShelfOffsetButtonRect",
+            shelf, true);
+        var next = Call<Rect>("StudioInternetShelfOffsetButtonRect",
+            shelf, false);
+
+        Assert.AreEqual(shelf.x + shelf.width * .25f, first.center.x,
+            .001f);
+        Assert.AreEqual(shelf.center.x, second.center.x, .001f);
+        Assert.AreEqual(shelf.x + shelf.width * .75f, third.center.x,
+            .001f);
+        Assert.AreEqual(previous.xMin - shelf.xMin,
+            shelf.xMax - next.xMax, .001f);
+        Assert.Less(previous.xMax, first.xMin);
+        Assert.Greater(next.xMin, third.xMax);
     }
 
     [Test]
@@ -256,21 +306,55 @@ public sealed class StudioHomeRoomTests
     }
 
     [Test]
-    public void ArcadeAtlasLowerRowCompensatesItsExtraBottomPadding()
+    public void SoundShelfAtlasRowsShareOneVisibleCartridgeBaseline()
     {
         var source = new Rect(100f, 200f, 80f, 80f);
-        var liveArcade = Call<Rect>("StudioSfxShelfIconDrawRect",
-            source, 2, 2);
-        var policeSiren = Call<Rect>("StudioSfxShelfIconDrawRect",
-            source, 2, 3);
-        var hyperSiren = Call<Rect>("StudioSfxShelfIconDrawRect",
-            source, 2, 4);
+        var bottomPadding = new[]
+        {
+            new[] { 35, 87 },
+            new[] { 58, 96 },
+            new[] { 36, 87 },
+            new[] { 54, 113 }
+        };
+        float? sharedBaseline = null;
+        for (var atlas = 0; atlas < bottomPadding.Length; atlas++)
+            for (var row = 0; row < bottomPadding[atlas].Length; row++)
+            {
+                var slot = row * 3;
+                var drawn = Call<Rect>("StudioSfxShelfIconDrawRect",
+                    source, atlas, slot);
+                var visibleBottom = drawn.yMax - drawn.height *
+                    (bottomPadding[atlas][row] / 512f);
+                if (sharedBaseline.HasValue)
+                    Assert.AreEqual(sharedBaseline.Value, visibleBottom,
+                        .0001f);
+                else
+                    sharedBaseline = visibleBottom;
+                Assert.AreEqual(source.size, drawn.size);
+            }
+    }
 
-        Assert.AreEqual(source, liveArcade);
-        Assert.AreEqual(source.y + source.height * (18f / 512f),
-            policeSiren.y, .0001f);
-        Assert.AreEqual(policeSiren.y, hyperSiren.y, .0001f);
-        Assert.AreEqual(source.size, policeSiren.size);
+    [Test]
+    public void SoundShelfAtlasCellsShareOneVisibleHorizontalCenter()
+    {
+        var source = new Rect(100f, 200f, 80f, 80f);
+        var visibleCenters = new[]
+        {
+            new[] { 284f, 255.5f, 225f, 284f, 256f },
+            new[] { 270.5f, 247.5f, 241.5f, 271f, 245.5f },
+            new[] { 266.5f, 254.5f, 241.5f, 266.5f, 254.5f },
+            new[] { 289.5f, 255.5f, 226.5f, 289.5f, 256f }
+        };
+
+        for (var atlas = 0; atlas < visibleCenters.Length; atlas++)
+            for (var slot = 0; slot < visibleCenters[atlas].Length; slot++)
+            {
+                var drawn = Call<Rect>("StudioSfxShelfIconDrawRect",
+                    source, atlas, slot);
+                var visibleCenter = drawn.x + drawn.width *
+                    (visibleCenters[atlas][slot] / 512f);
+                Assert.AreEqual(source.center.x, visibleCenter, .0001f);
+            }
     }
 
     [Test]

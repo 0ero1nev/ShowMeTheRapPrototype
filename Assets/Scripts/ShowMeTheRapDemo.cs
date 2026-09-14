@@ -732,10 +732,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string autoToneEngineStatus = "SIGNALSMITH DSP 待机";
     private int melodyInstrument;
     // The studio starts with its sampled jazz piano, electric piano, guitar,
-    // and the trimmed OIIA vocal sample. Hulusi and Neon Dust remain optional
-    // instruments discovered through the shop.
+    // and the trimmed OIIA vocal sample. The two bell timbres arrive with the
+    // chapter-two studio; Hulusi and Neon Dust remain optional shop finds.
     private readonly bool[] melodyInstrumentUnlocked =
-        { true, true, false, true, false, true, false, true, true, false, false };
+        { true, true, false, true, false, true, false, false, false, false, false };
     private readonly string[] melodyInstrumentNames =
     {
         "爵士钢琴", "电钢琴", "葫芦丝", "短拨电吉他", "NEON DUST SAMPLE",
@@ -1082,7 +1082,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "152 BPM · 调性未标注　｜　6.5 秒 Cyber Trap Beat，数码合成器与硬鼓，适合未来感段落。",
         "144 BPM · 调性未标注　｜　10.5 秒暗黑 Trap Beat，厚重低频与压迫氛围，适合主歌。",
         "136 BPM · 调性未标注　｜　11 秒氛围 Trap Beat，宽阔铺底与克制鼓组，适合旋律说唱。",
-        "162 BPM · 调性未标注　｜　7.4 秒失真 Bass Trap Beat，粗粝低频与急促鼓点，适合强势开场。",
+        "162 BPM · 调性未标注　｜　7.4 秒轻快 Guitar Trap Beat，清亮吉他拨弦与弹跳鼓点，适合灵动开场。",
         "136 BPM · 调性未标注　｜　10.5 秒氛围 Trap Beat，空间合成器与稳健节奏，适合完整段落。",
         "时长：0.54 秒　｜　Wet Vocal Ad-lib，一击式人声点缀。",
         "160 BPM · E minor　｜　12 秒干声 Vocal Hook，清晰女声主旋律，适合直接切入副歌。",
@@ -1228,7 +1228,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         "152 BPM · key unlisted  |  6.5-sec Cyber Trap beat with digital synths and hard drums for futuristic verses.",
         "144 BPM · key unlisted  |  10.5-sec Dark Trap beat with thick lows and tense atmosphere for verses.",
         "136 BPM · key unlisted  |  11-sec Ambient Trap beat with wide pads and restrained drums for melodic rap.",
-        "162 BPM · key unlisted  |  7.4-sec Distorted Bass Trap beat with rough lows and urgent drums for hard openings.",
+        "162 BPM · key unlisted  |  7.4-sec upbeat Guitar Trap beat with bright guitar plucks and bouncing drums for a nimble opening.",
         "136 BPM · key unlisted  |  10.5-sec Ambient Trap beat with spacious synths and a steady groove for full sections.",
         "Length: 0.54 sec  |  Wet vocal ad-lib for one-shot accents.",
         "160 BPM · E minor  |  12-sec dry vocal hook with a clear female lead, ready for a chorus.",
@@ -2522,8 +2522,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (dreamReviewUnread && DreamReviewExists()) return 0;
         // Chapter-two Emo Rap continues the first-chapter listener's thread.
         if (emoBoyRequest.unread) return ListenerContactIndex;
-        // NOVA follows up only after that job is delivered. The client's
-        // completion reaction keeps first priority; NOVA remains unread next.
+        // Preserve unread NOVA threads from saves where that authored content
+        // was already unlocked; new Emo Rap deliveries no longer unlock it.
         if (novaRadioStory.unread) return RadioContactIndex;
         if (InternetChallengeContactHasUnread())
             return InternetChallengeContactIndex;

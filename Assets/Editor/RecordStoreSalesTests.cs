@@ -380,16 +380,16 @@ public sealed class RecordStoreSalesTests
     }
 
     [Test]
-    public void SigningEventUnlocksOnceAtEightHundredFans()
+    public void SigningEventUnlocksOnceAtOneHundredFiftyFans()
     {
         SetLedger();
-        Set("fans", 799);
+        Set("fans", 149);
 
         Call("UpdateRecordStoreSigningEventUnlock");
         Assert.IsFalse((bool)LedgerField("signingEventUnlocked").GetValue(
             Get<object>("recordStoreAlbumLedger")));
 
-        Set("fans", 800);
+        Set("fans", 150);
         Call("UpdateRecordStoreSigningEventUnlock");
 
         var ledger = Get<object>("recordStoreAlbumLedger");
@@ -406,12 +406,12 @@ public sealed class RecordStoreSalesTests
     }
 
     [Test]
-    public void SigningEventPlaytestAccessDoesNotPersistAnEarlyUnlock()
+    public void SigningEventStaysLockedBelowFanRequirement()
     {
         SetLedger(Album(20, 0, 0, 0, 0));
-        Set("fans", 799);
+        Set("fans", 149);
 
-        Assert.IsTrue(Call<bool>("RecordStoreSigningEventUnlocked"));
+        Assert.IsFalse(Call<bool>("RecordStoreSigningEventUnlocked"));
         Assert.IsFalse((bool)LedgerField("signingEventUnlocked").GetValue(
             Get<object>("recordStoreAlbumLedger")));
     }
@@ -459,6 +459,8 @@ public sealed class RecordStoreSalesTests
         var album = Album(20, 0, 0, 0, 0);
         Field(album, "id").SetValue(album, "album-a");
         SetLedger(album);
+        LedgerField("signingEventUnlocked").SetValue(
+            Get<object>("recordStoreAlbumLedger"), true);
         Set("cash", 1500);
         Get<EconomyGameClock>("economyGameClock").Restore(12.5f);
 
@@ -708,34 +710,49 @@ public sealed class RecordStoreSalesTests
     }
 
     [Test]
-    public void VideoShowcaseStaggersCustomersAndCapsTheShopAtThree()
+    public void TrafficDebugModeIsRetainedButDisabledByDefault()
+    {
+        var field = typeof(ShowMeTheRapDemo).GetField(
+            "RecordStoreTrafficDebugMode", Private);
+
+        Assert.IsNotNull(field);
+        Assert.IsFalse((bool)field.GetRawConstantValue());
+    }
+
+    [Test]
+    public void NormalTrafficSpawnsFromStockAndUsesPopularityCapacity()
     {
         var placementType = typeof(ShowMeTheRapDemo).GetNestedType(
             "RecordStorePlacementSaveData", BindingFlags.NonPublic);
         Set("recordStorePlacement", Activator.CreateInstance(placementType));
+        SetLedger(Album(20, 0, 0, 0, 0));
+        Set("fans", 600);
 
         Call("ResetRecordStoreCustomers");
 
         Assert.AreEqual(0, Get<IList>("recordStoreCustomers").Count);
         Assert.IsTrue(Call<bool>("TrySpawnRecordStoreCustomer", 1f));
         Assert.AreEqual(1, Get<IList>("recordStoreCustomers").Count);
-        Assert.AreEqual(3, Call<int>("RecordStoreCustomerCapacity"));
+        Assert.AreEqual(4, Call<int>("RecordStoreCustomerCapacity"));
+        var customer = Get<IList>("recordStoreCustomers")[0];
+        Assert.IsFalse((bool)Field(customer, "showcaseOnly")
+            .GetValue(customer));
+        Assert.IsTrue(Call<bool>("RecordStoreCustomerIsEntering"));
     }
 
     [Test]
-    public void VideoShowcaseAllowsOnlyOneCustomerToEnterAtATime()
+    public void NormalTrafficDoesNotSpawnWithoutAStockedAlbum()
     {
         var placementType = typeof(ShowMeTheRapDemo).GetNestedType(
             "RecordStorePlacementSaveData", BindingFlags.NonPublic);
         Set("recordStorePlacement", Activator.CreateInstance(placementType));
 
-        Assert.IsFalse(Call<bool>("RecordStoreCustomerIsEntering"));
-        Assert.IsTrue(Call<bool>("TrySpawnRecordStoreCustomer", 1f));
-        Assert.IsTrue(Call<bool>("RecordStoreCustomerIsEntering"));
+        Assert.IsFalse(Call<bool>("TrySpawnRecordStoreCustomer", 1f));
+        Assert.AreEqual(0, Get<IList>("recordStoreCustomers").Count);
     }
 
     [Test]
-    public void ShowcaseCustomerSaleDoesNotMutateAlbumLedger()
+    public void TrafficDebugCustomerSaleDoesNotMutateAlbumLedger()
     {
         var album = Album(20, 0, 0, 0, 0);
         SetLedger(album);

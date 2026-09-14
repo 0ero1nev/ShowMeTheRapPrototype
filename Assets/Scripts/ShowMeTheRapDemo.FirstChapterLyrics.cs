@@ -1682,13 +1682,6 @@ public sealed partial class ShowMeTheRapDemo
             return 5;
         }
 
-        if (lyricBuilderThemeBriefIndex == 3 &&
-            !TaskLyricRelevancePolicy.IsOnThemePlayerInput(3, compact))
-        {
-            reason = "off_topic";
-            return 24;
-        }
-
         var lower = compact.ToLowerInvariant();
         var objectOnly = IsStandaloneAbsurdObject(lower);
         // In theme-word continuation mode line 01 is deliberately a seed, not
@@ -1763,11 +1756,6 @@ public sealed partial class ShowMeTheRapDemo
                 roast = SettingsText(
                     "键盘可能有情绪，但这串字还不是歌词。",
                     "THE KEYBOARD MAY HAVE FEELINGS. THAT STRING ISN'T A LYRIC YET.");
-                break;
-            case "off_topic":
-                roast = SettingsText(
-                    "这句能读懂，但和这次失恋任务没有关系。写一个离开后留下的动作、物件或感受。",
-                    "I CAN READ THIS, BUT IT DOESN'T BELONG TO THE HEARTBREAK BRIEF. WRITE AN ACTION, OBJECT, OR FEELING LEFT AFTER THE BREAKUP.");
                 break;
             case "object":
                 roast = SettingsText(

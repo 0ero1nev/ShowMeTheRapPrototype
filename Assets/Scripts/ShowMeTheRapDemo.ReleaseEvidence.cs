@@ -34,7 +34,11 @@ public sealed partial class ShowMeTheRapDemo
         if (master != null &&
             ResolveMusicFileLyricTaskIndex(master) == briefIndex &&
             master.lyricTaskRelevanceScore >= 0)
-            return Mathf.Clamp(master.lyricTaskRelevanceScore, 0, 100);
+            return Mathf.Clamp(
+                TaskLyricRelevancePolicy.ReconcileSavedCompletedDraftScore(
+                    briefIndex, draft, master.lyricTaskRelevanceScore,
+                    master.lyricTaskRelevanceScoreVersion),
+                0, 100);
         return TaskLyricRelevancePolicy.ScoreCompletedDraft(briefIndex, draft);
     }
     private bool ReleaseLyricScoreAvailable => ReleaseUsesRecognizedLyricsOnly

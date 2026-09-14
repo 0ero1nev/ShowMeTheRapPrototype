@@ -19,10 +19,11 @@ public sealed class DjMikeDialoguePacingTests
         demo = host.AddComponent<ShowMeTheRapDemo>();
         Set("suppressCareerSaveForTitleReload", true);
         Set("uiLanguageIndex", 0);
-        Set("djMikeDialogueStep", 2);
+        Set("djMikeDialogueStep", 3);
         var choices = (int[])Get("djMikeDialogueChoices");
         choices[0] = 0;
         choices[1] = 0;
+        choices[2] = 0;
     }
 
     [TearDown]
@@ -33,7 +34,7 @@ public sealed class DjMikeDialoguePacingTests
     {
         var response = (IList)Call("DjMikeCurrentResponseLines");
         var playerLineIndex = FindLine(response,
-            "然后拿它写地下室？");
+            "一个破地下室有什么好讲的？");
         Assert.GreaterOrEqual(playerLineIndex, 0);
         Assert.Less(playerLineIndex + 1, response.Count);
 
@@ -43,18 +44,16 @@ public sealed class DjMikeDialoguePacingTests
 
         var beforeClick = (IList)Call("BuildDjMikeConversation");
         Assert.IsFalse(ConversationContains(beforeClick,
-            "然后拿它写地下室？"));
-        Assert.IsFalse(ConversationContains(beforeClick,
-            "对。\n你觉得这是破墙，以前的人觉得这是舞台。\n让新人听见这一点。"));
+            "一个破地下室有什么好讲的？"));
+        Assert.IsFalse(ConversationContains(beforeClick, "你觉得是破墙。"));
 
         Call("SelectDjMikeContinuationReply");
 
         var afterClick = (IList)Call("BuildDjMikeConversation");
         Assert.AreEqual(beforeClick.Count + 1, afterClick.Count);
         Assert.IsTrue(ConversationContains(afterClick,
-            "然后拿它写地下室？"));
-        Assert.IsFalse(ConversationContains(afterClick,
-                "对。\n你觉得这是破墙，以前的人觉得这是舞台。\n让新人听见这一点。"),
+            "一个破地下室有什么好讲的？"));
+        Assert.IsFalse(ConversationContains(afterClick, "你觉得是破墙。"),
             "The following NPC line must remain hidden until the clicked " +
             "reply has handed control back to the timed reveal.");
         Assert.IsTrue((bool)Call("DjMikeAutomatedResponsePending"));
@@ -63,7 +62,7 @@ public sealed class DjMikeDialoguePacingTests
     [Test]
     public void EveryScriptedPlayerLineBecomesAContinuationStop()
     {
-        for (var step = 0; step < 2; step++)
+        for (var step = 0; step < 3; step++)
         {
             Set("djMikeDialogueStep", step + 1);
             for (var choice = 0; choice < 3; choice++)

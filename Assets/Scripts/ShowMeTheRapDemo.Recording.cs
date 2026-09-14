@@ -3188,6 +3188,7 @@ public sealed partial class ShowMeTheRapDemo
             return .68f;
         if (EnglishBackVowelSlantRhymeMatch(leftExact, rightExact))
             return .58f;
+        if (EnglishAssonanceRhymeMatch(leftExact, rightExact)) return .58f;
         if (MandarinSlantRhymeMatch(leftExact, rightExact)) return .58f;
         if (leftFamily == rightFamily) return .68f;
         var leftVowel = leftFamily.Split(':')[0];

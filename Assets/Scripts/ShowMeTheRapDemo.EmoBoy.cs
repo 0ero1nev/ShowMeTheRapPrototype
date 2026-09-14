@@ -316,10 +316,19 @@ public sealed partial class ShowMeTheRapDemo
         var review = emoBoyRequest.beatCompleted ? new EmoRapBeatReview {
             guitar = true, emotion = true, bass = true } : emoBoyRequest.LatestRevision?.review;
         if (review == null) return EmoRapNewRequestSummary;
-        return SettingsText("吉他", "GUITAR") + (review.guitar ? " ✓" : " ···") + " / " +
-            SettingsText("情绪", "EMOTION") + (review.emotion ? " ✓" : " ···") + " / 808" +
-            (review.bass ? " ✓" : " ···") +
-            (emoBoyRequest.beatCompleted ? "" : SettingsText("\n按反馈修改后重新上传", "\nREVISE AND UPLOAD AGAIN"));
+        var checks = SettingsText("吉他", "GUITAR") +
+                     (review.guitar ? " ✓" : " ×") + " / " +
+                     SettingsText("情绪", "EMOTION") +
+                     (review.emotion ? " ✓" : " ×") + " / 808" +
+                     (review.bass ? " ✓" : " ×");
+        if (emoBoyRequest.beatCompleted) return checks;
+        var missing = new List<string>();
+        if (!review.guitar) missing.Add(SettingsText("吉他", "GUITAR"));
+        if (!review.emotion) missing.Add(SettingsText("情绪", "EMOTION"));
+        if (!review.bass) missing.Add("808");
+        return checks + "\n" + SettingsText("未通过：", "FAILED: ") +
+               string.Join(" / ", missing) + SettingsText(
+                   " · 修改后重新上传", " · UPLOAD A REVISION");
     }
 
     private static bool EmoRapUploadHasAudio(AudioClip clip)
@@ -459,6 +468,9 @@ public sealed partial class ShowMeTheRapDemo
                 "AUDIO UNAVAILABLE. PLEASE CHOOSE ANOTHER FILE.");
             return false;
         }
+        // Rehydrate timeline evidence for files rendered before SFX metadata
+        // contributed to the Emo Rap brief.
+        ApplySfxSamplerEmoRapEvidence(file, file.sfxPlacements);
         var review = EmoRapBeatPolicy.Evaluate(file);
         if (!EmoRapUploadHasAudio(file.clip)) review = new EmoRapBeatReview();
         if (review.Accepted)
@@ -474,11 +486,9 @@ public sealed partial class ShowMeTheRapDemo
             Resources.Load<AudioClip>(EmoBoyDialogue.VocalResourcePath) != null;
         emoBoyNextRevealAt = Time.unscaledTime + .62f;
         NotifyEmoBoyMessage();
-        if (review.Accepted)
-            UnlockNovaRadioStory();
         studioToast = review.Accepted
-            ? SettingsText("EMO RAP 已交付 · 收到两条新消息",
-                "EMO RAP DELIVERED · TWO NEW MESSAGES")
+            ? SettingsText("EMO RAP 已交付 · 收到新消息",
+                "EMO RAP DELIVERED · NEW MESSAGE")
             : SettingsText("@凌晨两点在线听完了 · 看看他的修改意见",
                 "@OnlineAt2AM LISTENED · CHECK HIS FEEDBACK");
         studioToastUntil = Time.unscaledTime + 3.4f;

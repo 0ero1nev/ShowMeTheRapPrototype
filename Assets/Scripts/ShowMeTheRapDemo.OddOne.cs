@@ -390,8 +390,7 @@ public sealed partial class ShowMeTheRapDemo
                 oddOneCurrentRound = oddOneLastResultRound + 1;
                 oddOneSettlementShown = false;
                 oddOneStake = 0;
-                oddOneOpponentProfileIndex = -1;
-                dissOpponentProfilePrepared = false;
+                QueueNextOddOneOpponent();
                 SaveCareerProgress();
             }
         }
@@ -438,6 +437,33 @@ public sealed partial class ShowMeTheRapDemo
         RefreshDissWeaknessDisplayData();
         EnsureDissFighterVisualResources();
         return assignedOpponent;
+    }
+
+    private void QueueNextOddOneOpponent()
+    {
+        var profileCount = DissOpponentNames.Length;
+        if (profileCount <= 0)
+        {
+            oddOneOpponentProfileIndex = -1;
+            dissOpponentProfilePrepared = false;
+            return;
+        }
+
+        var previous = oddOneOpponentProfileIndex >= 0 &&
+                       oddOneOpponentProfileIndex < profileCount
+            ? oddOneOpponentProfileIndex
+            : dissOpponentProfileIndex >= 0 &&
+              dissOpponentProfileIndex < profileCount
+                ? dissOpponentProfileIndex
+                : dissLastOpponentProfileIndex;
+        oddOneOpponentProfileIndex = profileCount > 1 && previous >= 0
+            ? (previous + UnityEngine.Random.Range(1, profileCount)) %
+              profileCount
+            : UnityEngine.Random.Range(0, profileCount);
+        // Keep the defeated fighter on the arena result screen. The queued
+        // profile becomes visible when Contacts or ODD ONE next prepares the
+        // shared dossier, and is already persisted if the game closes first.
+        dissOpponentProfilePrepared = false;
     }
 
     private void PlaceOddOneBet()
@@ -536,6 +562,53 @@ public sealed partial class ShowMeTheRapDemo
             : SettingsText("ODD ONE · 本场输了，当前轮仍锁定",
                 "ODD ONE · BATTLE LOST, CURRENT ROUND REMAINS LOCKED");
         SaveCareerProgress();
+    }
+
+    private void AdvanceOddOneAfterDirectDissVictory(bool saveProgress = true)
+    {
+        if (!OddOneDissUnlocked || oddOneBattleActive || OddOneSeriesComplete)
+            return;
+        // A settled ODD ONE win has already unlocked this round. Re-entering
+        // the same opponent through Contacts must not count that win twice.
+        if (oddOneSettlementShown && oddOneLastBattleWon &&
+            oddOneLastResultRound >= oddOneCurrentRound)
+            return;
+
+        var completedRound = oddOneCurrentRound;
+        oddOneLastBattleWon = true;
+        oddOneLastPayout = 0;
+        oddOneLastResultRound = completedRound;
+        oddOneBetLocked = false;
+        oddOneStake = 0;
+        oddOneDossierPending = false;
+
+        if (completedRound < OddOneBettingPolicy.RoundCount)
+        {
+            oddOneHighestUnlockedRound = Mathf.Max(
+                oddOneHighestUnlockedRound, completedRound + 1);
+            oddOneCurrentRound = completedRound + 1;
+            oddOneSettlementShown = false;
+            QueueNextOddOneOpponent();
+        }
+        else
+        {
+            oddOneSettlementShown = true;
+        }
+        if (saveProgress)
+            SaveCareerProgress();
+    }
+
+    private void RepairOddOneProgressFromLegacyDirectDiss(int savedVersion)
+    {
+        if (savedVersion >= 53 || !dissStoryComplete || oddOneBetLocked ||
+            oddOneSettlementShown || oddOneCurrentRound != 1 ||
+            oddOneHighestUnlockedRound != 1)
+            return;
+
+        // Before v53, a win entered through Contacts completed the story but
+        // never advanced the shared ODD ONE series. Treat that persisted story
+        // victory as round one so existing players do not have to repeat it.
+        AdvanceOddOneAfterDirectDissVictory(false);
     }
 
     private int ApplyOddOneOpponentDamage(int damage)

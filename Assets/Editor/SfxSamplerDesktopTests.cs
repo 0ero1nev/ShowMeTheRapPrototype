@@ -174,6 +174,54 @@ public sealed class SfxSamplerDesktopTests
     }
 
     [Test]
+    public void Authored808PlacementContributesToEmoRapBassEvidence()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        song.emoRapTraits = new EmoRapBeatTraits
+            { guitar = 80f, emotion = 80f };
+        var bass = File("rare_808", MusicFileType.SFX,
+            PulseClip("Rare 808", 480, .45f));
+        bass.tags.Add("808");
+        Library().Add(song);
+        Library().Add(bass);
+
+        var result = (MusicFileData)Call("BuildSfxSamplerResult", song,
+            new List<SfxPlacementData> { new SfxPlacementData
+                { sfxFileId = bass.id, timeNormalized = .5f, gain = .72f } });
+
+        Assert.NotNull(result);
+        clips.Add(result.clip);
+        Assert.That(result.emoRapTraits.bass, Is.EqualTo(72f).Within(.001f));
+        Assert.IsTrue(EmoRapBeatPolicy.Evaluate(result).Accepted);
+        CollectionAssert.Contains(result.tags, "808");
+    }
+
+    [Test]
+    public void OrdinarySfxPlacementDoesNotInvent808Evidence()
+    {
+        var song = File("song", MusicFileType.FullMix,
+            SilentClip("Song", 8000));
+        song.emoRapTraits = new EmoRapBeatTraits
+            { guitar = 80f, emotion = 80f };
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 320, .45f));
+        effect.tags.Add("sound-effect");
+        Library().Add(song);
+        Library().Add(effect);
+
+        var result = (MusicFileData)Call("BuildSfxSamplerResult", song,
+            new List<SfxPlacementData> { new SfxPlacementData
+                { sfxFileId = effect.id, timeNormalized = .5f, gain = 1.15f } });
+
+        Assert.NotNull(result);
+        clips.Add(result.clip);
+        Assert.That(result.emoRapTraits.bass, Is.EqualTo(0f).Within(.001f));
+        Assert.IsFalse(EmoRapBeatPolicy.Evaluate(result).bass);
+        CollectionAssert.DoesNotContain(result.tags, "808");
+    }
+
+    [Test]
     public void SongPreviewIncludesPendingTimelineEffectsBeforeRender()
     {
         var song = File("song", MusicFileType.FullMix,
@@ -291,7 +339,7 @@ public sealed class SfxSamplerDesktopTests
     }
 
     [Test]
-    public void SamplerLibrarySeparatesSongsFromOwnedOneShots()
+    public void SamplerLibraryIncludesSongsAndBeatsButNotOtherTracks()
     {
         Library().Add(File("master", MusicFileType.FullMix,
             SilentClip("Master", 8000)));
@@ -299,14 +347,74 @@ public sealed class SfxSamplerDesktopTests
             PulseClip("Gun", 200, .4f)));
         Library().Add(File("beat", MusicFileType.Beat,
             SilentClip("Beat", 8000)));
+        Library().Add(File("vocal", MusicFileType.Vocal,
+            SilentClip("Vocal", 8000)));
 
         var songs = (List<MusicFileData>)Call("SfxSamplerSongs");
         var effects = (List<MusicFileData>)Call("SfxSamplerEffects");
 
-        Assert.AreEqual(1, songs.Count);
-        Assert.AreEqual("master", songs[0].id);
+        CollectionAssert.AreEquivalent(new[] { "master", "beat" },
+            songs.ConvertAll(file => file.id));
         Assert.AreEqual(1, effects.Count);
         Assert.AreEqual("gun", effects[0].id);
+    }
+
+    [Test]
+    public void BeatRenderStaysABeatAndIncludesTimelineEffect()
+    {
+        var beat = File("beat", MusicFileType.Beat,
+            SilentClip("Beat", 8000));
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 320, .45f));
+        Library().Add(beat);
+        Library().Add(effect);
+        var placements = new List<SfxPlacementData>
+        {
+            new SfxPlacementData
+                { sfxFileId = effect.id, timeNormalized = .5f, gain = .72f }
+        };
+
+        var result = (MusicFileData)Call("BuildSfxSamplerResult",
+            beat, placements);
+
+        Assert.NotNull(result);
+        clips.Add(result.clip);
+        Assert.AreEqual(MusicFileType.Beat, result.type);
+        CollectionAssert.Contains(result.parentIds, beat.id);
+        CollectionAssert.Contains(result.sourceFileIds, effect.id);
+        CollectionAssert.Contains(result.tags, "inserted-sfx");
+        var samples = new float[result.clip.samples * result.clip.channels];
+        Assert.IsTrue(result.clip.GetData(samples, 0));
+        Assert.That(PeakAround(samples, 4000, 180), Is.GreaterThan(.05f));
+    }
+
+    [Test]
+    public void BeatPreviewIncludesPendingTimelineEffectsBeforeRender()
+    {
+        var beat = File("beat", MusicFileType.Beat,
+            SilentClip("Beat", 8000));
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 320, .45f));
+        Library().Add(beat);
+        Library().Add(effect);
+        Set("sfxSamplerSelectedSongId", beat.id);
+        var placements = (List<SfxPlacementData>)Get(
+            "sfxSamplerPlacements");
+        placements.Add(new SfxPlacementData
+            { sfxFileId = effect.id, timeNormalized = .5f, gain = .72f });
+
+        Call("ToggleSfxSamplerPreview", beat, false);
+
+        var source = (AudioSource)Get("sfxSamplerPreviewSource");
+        var preview = (AudioClip)Get("sfxSamplerArrangementPreviewClip");
+        Assert.NotNull(preview);
+        Assert.AreSame(preview, source.clip);
+        Assert.AreNotSame(beat.clip, source.clip);
+        var samples = new float[preview.samples * preview.channels];
+        Assert.IsTrue(preview.GetData(samples, 0));
+        Assert.That(PeakAround(samples, 4000, 180), Is.GreaterThan(.05f));
+
+        Call("StopSfxSamplerPreview");
     }
 
     [Test]

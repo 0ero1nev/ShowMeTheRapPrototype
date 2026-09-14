@@ -145,7 +145,7 @@ public static class ChineseRhymeNormalizer
             return PhonemeRelation.Compatible;
         if (left.Nucleus == right.Nucleus && IsNasalNeighbor(
                 left.Coda, right.Coda))
-            return PhonemeRelation.Similar;
+            return PhonemeRelation.NasalEquivalent;
         if (ExplicitSimilarPairs.Contains(PairKey(left.Final, right.Final)))
             return PhonemeRelation.Similar;
         return PhonemeRelation.Different;

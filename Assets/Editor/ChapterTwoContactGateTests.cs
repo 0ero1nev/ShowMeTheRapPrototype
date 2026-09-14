@@ -1,5 +1,7 @@
+using System;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -54,6 +56,17 @@ public sealed class ChapterTwoContactGateTests
     }
 
     [Test]
+    public void CompletedLiveTaskNeverReportsAnotherUnreadInvite()
+    {
+        Set("internetChallengeContactUnlocked", true);
+        Set("internetChallengeContactUnread", true);
+        var record = Get<object>("viralChallengeRecord");
+        record.GetType().GetField("challengeType").SetValue(record, "COOL");
+
+        Assert.IsFalse((bool)Call("InternetChallengeContactHasUnread"));
+    }
+
+    [Test]
     public void InternetDistrictRestoresFromSavedUnlockFlag()
     {
         Set("internetDistrictStoryUnlocked", true);
@@ -77,7 +90,45 @@ public sealed class ChapterTwoContactGateTests
         Assert.IsTrue(Get<bool>("taskUnread"));
         Assert.IsTrue(Get<bool>("contactsUnread"));
     }
+
+    [Test]
+    public void EditorStartupDoesNotReinjectCompletedLiveTaskInvite()
+    {
+        Set("showingPrologue", false);
+        Set("internetChallengeContactUnlocked", true);
+        Set("internetChallengeContactUnread", false);
+        Set("taskUnread", false);
+        Set("contactsUnread", false);
+        var record = Get<object>("viralChallengeRecord");
+        record.GetType().GetField("challengeType").SetValue(record, "VIRAL");
+
+        Call("EnsureInternetChallengeDebugAccess");
+
+        Assert.IsTrue(Get<bool>("internetChallengeDebugAccessInitialized"));
+        Assert.IsFalse(Get<bool>("internetChallengeDebugInviteUnread"));
+        Assert.IsFalse(Get<bool>("taskUnread"));
+        Assert.IsFalse(Get<bool>("contactsUnread"));
+    }
 #endif
+
+    [MenuItem("Tools/Show Me The Rap/Tests/Chapter Two Contact Gate")]
+    public static void RunChecks()
+    {
+        var count = 0;
+        foreach (var method in typeof(ChapterTwoContactGateTests).GetMethods())
+        {
+            if (!method.IsDefined(typeof(TestAttribute), false)) continue;
+            var tests = new ChapterTwoContactGateTests();
+            try
+            {
+                tests.SetUp();
+                method.Invoke(tests, Array.Empty<object>());
+                count++;
+            }
+            finally { tests.TearDown(); }
+        }
+        Debug.Log($"[CHAPTER TWO CONTACT GATE TESTS] {count} checks passed.");
+    }
 
     private void Set(string field, object value) => typeof(ShowMeTheRapDemo)
         .GetField(field, Private).SetValue(demo, value);

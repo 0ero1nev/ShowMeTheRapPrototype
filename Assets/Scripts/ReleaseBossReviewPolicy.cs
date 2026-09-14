@@ -157,7 +157,7 @@ public static class ReleaseBossReviewPolicy
         // aside and another two in ten gets a score-specific observation.
         var modeRoll = PositiveMod(StableHash("mode", input.seed), 100);
         if (modeRoll < 10 && input.overallScore >= 35 &&
-            input.overallScore < 88)
+            input.overallScore < EnglishReleaseReviewPolicy.SMinimum)
             return Odd;
         if (modeRoll < 30)
         {
@@ -166,7 +166,8 @@ public static class ReleaseBossReviewPolicy
             if (!string.IsNullOrEmpty(specific)) return specific;
         }
 
-        if (input.overallScore >= 75) return OverallGood;
+        if (input.overallScore >= EnglishReleaseReviewPolicy.AMinimum)
+            return OverallGood;
         if (input.overallScore < 35) return OverallBad;
         return OverallAverage;
     }
@@ -205,11 +206,9 @@ public static class ReleaseBossReviewPolicy
 
     private static string GradeComedyCategoryFor(int overallScore)
     {
-        if (overallScore >= 88) return "grade_comedy_s";
-        if (overallScore >= 75) return "grade_comedy_a";
-        if (overallScore >= 58) return "grade_comedy_b";
-        if (overallScore >= 35) return "grade_comedy_c";
-        return "grade_comedy_d";
+        return "grade_comedy_" +
+               EnglishReleaseReviewPolicy.GradeForRating(overallScore)
+                   .ToLowerInvariant();
     }
 
     private static ReleaseBossReviewEntry PickWeighted(

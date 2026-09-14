@@ -68,7 +68,7 @@ public sealed class TaskLyricRelevancePolicyTests
     }
 
     [Test]
-    public void HeartbreakCannotBorrowHighRelevanceFromGeneratedContext()
+    public void HeartbreakUsesTheSameReadableFillRuleAsEarlierTasks()
     {
         const string generatedContext =
             "钥匙还躺在门边，像你随时会回来\n" +
@@ -76,12 +76,13 @@ public sealed class TaskLyricRelevancePolicyTests
             "你留下的东西越来越少，我准备坐地铁\n" +
             "天气不错所以早点回家睡觉";
 
-        Assert.That(TaskLyricRelevancePolicy.Score(3, generatedContext),
-            Is.GreaterThanOrEqualTo(60));
+        var completedDraftScore = TaskLyricRelevancePolicy.Score(
+            3, generatedContext);
+        Assert.That(completedDraftScore, Is.GreaterThanOrEqualTo(60));
         Assert.That(TaskLyricRelevancePolicy.ScoreCompletedDraft(
             3, generatedContext,
             new[] { "今天吃面", "准备坐地铁", "天气不错所以早点回家睡觉" }),
-            Is.LessThan(40));
+            Is.EqualTo(completedDraftScore));
     }
 
     [Test]
@@ -97,6 +98,28 @@ public sealed class TaskLyricRelevancePolicyTests
             3, completedLyrics,
             new[] { "还是想念", "照片却在倒带", "我终于决定放开，不再等你回来" }),
             Is.GreaterThanOrEqualTo(60));
+    }
+
+    [Test]
+    public void HeartbreakScoresTheCompletedDraftWithoutPerBlankKeywords()
+    {
+        const string completedLyrics =
+            "Your key by the door still waits every night\n" +
+            "I TRIED TO PUT IT AWAY SO MANY TIMES, BUT I still leave it there like you're coming back\n" +
+            "IF I REALLY RUN INTO YOU SOMEDAY, then watched your name fade into black.\n" +
+            "I still leave it there like you're coming back";
+        var playerInputs = new[]
+        {
+            "I still leave it there like you're coming back",
+            "then watched your name fade into black.",
+            "I still leave it there like you're coming back"
+        };
+
+        var freshScore = TaskLyricRelevancePolicy.ScoreCompletedDraft(
+            3, completedLyrics, playerInputs);
+        Assert.That(freshScore, Is.GreaterThanOrEqualTo(82));
+        Assert.That(TaskLyricRelevancePolicy.ReconcileSavedCompletedDraftScore(
+            3, completedLyrics, 39, 1), Is.EqualTo(freshScore));
     }
 
     [Test]

@@ -47,6 +47,35 @@ public sealed class FirstReleaseVerdictLayoutTests
         Assert.IsTrue(plate.Contains(panel.max));
     }
 
+    [Test]
+    public void PhoneRequirementChecklistFitsInsideItsResultCard()
+    {
+        var card = new Rect(240f, 480f, 430f, 152f);
+        Rect previous = default;
+        for (var index = 0; index < 5; index++)
+        {
+            var row = (Rect)typeof(ShowMeTheRapDemo).GetMethod(
+                    "FirstReleasePhoneRequirementRect", PrivateStatic)
+                .Invoke(null, new object[] { card, index });
+            Assert.IsTrue(card.Contains(row.min));
+            Assert.IsTrue(card.Contains(row.max));
+            Assert.GreaterOrEqual(row.height, 16f,
+                "Checklist rows must remain tall enough for readable text.");
+            if (index > 0) Assert.GreaterOrEqual(row.y, previous.yMax);
+            previous = row;
+        }
+    }
+
+    [Test]
+    public void PhoneSettlementUsesTheSameOverallScoreAsReleaseCinematic()
+    {
+        var score = (int)typeof(ShowMeTheRapDemo).GetMethod(
+                "FirstReleaseSettlementScore", PrivateStatic)
+            .Invoke(null, new object[] { 33, 55 });
+
+        Assert.AreEqual(33, score);
+    }
+
     private static Rect ResultRect(Rect panel, float x, float y,
         float width, float height) =>
         (Rect)typeof(ShowMeTheRapDemo).GetMethod(

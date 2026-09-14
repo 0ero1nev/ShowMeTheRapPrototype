@@ -12,6 +12,11 @@ public sealed partial class ShowMeTheRapDemo
     private int firstReleaseVerdictStep;
     private bool firstReleaseVerdictComplete;
     private int firstReleaseTaskReward = -1;
+    private int firstReleaseDirectionScore = -1;
+    private float firstReleaseSubmittedBpm = -1f;
+    private float firstReleaseJazzStyleScore = -1f;
+    private float firstReleaseBoomBapStyleScore = -1f;
+    private float firstReleaseOldSchoolStyleScore = -1f;
     private bool oldSchoolKitCleanBlingPlayed;
     private bool sampleSoundMachineUnlocked;
     private bool oldSchoolDrumKitUnlocked = true;
@@ -374,7 +379,7 @@ public sealed partial class ShowMeTheRapDemo
         if (firstReleaseVerdictTier ==
             ChapterOnePresentationPolicy.FirstReleaseCompleted)
             return SettingsText("完成", "COMPLETE");
-        return SettingsText("方向偏离", "OFF DIRECTION");
+        return SettingsText("综合分不足", "SCORE BELOW 60");
     }
 
     private void DrawFirstReleaseVerdict()

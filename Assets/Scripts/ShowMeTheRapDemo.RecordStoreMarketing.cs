@@ -124,8 +124,8 @@ public sealed partial class ShowMeTheRapDemo
                     "有人开始专门跑来唱片店找你了。\n办一场店内签售，看看今天能来多少人。",
                     "PEOPLE ARE ACTUALLY SHOWING UP JUST TO SEE YOU NOW.\nSET UP A SIGNING AND SEE HOW PACKED THE STORE GETS.")
                 : SettingsText(
-                    "粉丝数首次达到 800 后解锁。",
-                    "UNLOCKS AT 800 FANS."), detail);
+                    $"粉丝数首次达到 {RecordStoreSigningEventFanRequirement} 后解锁。",
+                    $"UNLOCKS AT {RecordStoreSigningEventFanRequirement} FANS."), detail);
 
         var state = new GUIStyle(smallStyle)
         {
@@ -151,7 +151,9 @@ public sealed partial class ShowMeTheRapDemo
                             "YOU CAN'T AFFORD THIS RIGHT NOW.")
                         : SettingsText($"现有库存：{inventory} 张",
                             $"STOCK: {inventory}")
-                : SettingsText("需要 800 粉丝", "REQUIRES 800 FANS"), state);
+                : SettingsText(
+                    $"需要 {RecordStoreSigningEventFanRequirement} 粉丝",
+                    $"REQUIRES {RecordStoreSigningEventFanRequirement} FANS"), state);
 
         var action = new Rect(card.x + 22f, card.yMax - 76f,
             card.width - 44f, 52f);

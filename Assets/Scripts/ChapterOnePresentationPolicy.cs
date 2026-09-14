@@ -58,6 +58,14 @@ public static class ChapterOnePresentationPolicy
         return 0;
     }
 
+    public static float FirstReleaseOldSchoolScore(MusicDNA dna)
+    {
+        if (dna == null) return 0f;
+        var texture = (dna.Get("rawness") + dna.Get("warmth") +
+                       dna.Get("swing")) / 3f;
+        return Mathf.Max(dna.Get("era_90s"), texture);
+    }
+
     public static bool FeyaLineIsPlayer(int line)
     {
         return line == 1 || line == 4 || line == 7;

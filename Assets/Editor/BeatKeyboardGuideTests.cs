@@ -157,7 +157,7 @@ public sealed class BeatKeyboardGuideTests
     }
 
     [Test]
-    public void MelodySwitchCyclesThroughUnlockedRecordedSample()
+    public void ChapterOneMelodySwitchSkipsChapterTwoBellTimbres()
     {
         SetStage("Brief");
         var unlocked = Get<bool[]>("melodyInstrumentUnlocked");
@@ -168,17 +168,11 @@ public sealed class BeatKeyboardGuideTests
         Assert.AreEqual(6, Get<int>("melodyInstrument"));
 
         Call("CycleMelodyInstrument");
-        Assert.AreEqual(7, Get<int>("melodyInstrument"));
-
-        Call("CycleMelodyInstrument");
-        Assert.AreEqual(8, Get<int>("melodyInstrument"));
-
-        Call("CycleMelodyInstrument");
         Assert.AreEqual(0, Get<int>("melodyInstrument"));
     }
 
     [Test]
-    public void TinyBellShipsAsAnUnlockedIndependentMelodyTimbre()
+    public void TinyBellShipsAsAChapterTwoIndependentMelodyTimbre()
     {
         var clip = Resources.Load<AudioClip>(
             "Audio/Instruments/MOTinyBellC");
@@ -186,7 +180,7 @@ public sealed class BeatKeyboardGuideTests
         Assert.NotNull(clip);
         Assert.AreEqual(44100, clip.frequency);
         Assert.Greater(clip.length, 3f);
-        Assert.IsTrue(Get<bool[]>("melodyInstrumentUnlocked")[7]);
+        Assert.IsFalse(Get<bool[]>("melodyInstrumentUnlocked")[7]);
         Assert.AreEqual("微光铃", Get<string[]>("melodyInstrumentNames")[7]);
         Set("melodyInstrument", 7);
         Assert.AreEqual("TINY BELL", Call("MelodyInstrumentPanelName"));
@@ -200,9 +194,9 @@ public sealed class BeatKeyboardGuideTests
     }
 
     [Test]
-    public void CutestBellPresetIsUnlockedAndRendersAudibleAudio()
+    public void CutestBellPresetIsChapterTwoAndRendersAudibleAudio()
     {
-        Assert.IsTrue(Get<bool[]>("melodyInstrumentUnlocked")[8]);
+        Assert.IsFalse(Get<bool[]>("melodyInstrumentUnlocked")[8]);
         Assert.AreEqual("可爱拨弦铃", Get<string[]>("melodyInstrumentNames")[8]);
         Set("melodyInstrument", 8);
         Assert.AreEqual("CUTEST BELL", Call("MelodyInstrumentPanelName"));
@@ -233,6 +227,19 @@ public sealed class BeatKeyboardGuideTests
             "IsCustomMelodyInstrument",
             BindingFlags.Static | BindingFlags.NonPublic);
         Assert.IsFalse((bool)isCustom.Invoke(null, new object[] { 8 }));
+    }
+
+    [Test]
+    public void ChapterTwoUnlocksBothBellTimbresTogether()
+    {
+        var unlocked = Get<bool[]>("melodyInstrumentUnlocked");
+        Assert.IsFalse(unlocked[7]);
+        Assert.IsFalse(unlocked[8]);
+
+        Call("SetChapterTwoStudioMelodyInstrumentsUnlocked", true);
+
+        Assert.IsTrue(unlocked[7]);
+        Assert.IsTrue(unlocked[8]);
     }
 
     [Test]
