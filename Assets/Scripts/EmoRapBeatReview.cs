@@ -39,10 +39,21 @@ public static class EmoRapBeatPolicy
     {
         if (file == null || file.type == MusicFileType.Vocal || file.type == MusicFileType.Adlib)
             return new EmoRapBeatTraits();
-        if (file.emoRapTraits != null) return file.emoRapTraits.Clone();
+        if (file.emoRapTraits != null)
+        {
+            var snapshot = file.emoRapTraits.Clone();
+            // Store-authored style metadata uses a normalized structured tag.
+            // Older Net Drop 01 and its SFX renders already saved a zeroed
+            // trait snapshot, so repair that catalog evidence at evaluation
+            // time without trusting arbitrary filenames.
+            if (HasTag(file, "guitar_trap", "guitar trap", "guitar-trap"))
+                snapshot.guitar = Mathf.Max(snapshot.guitar, 100f);
+            return snapshot;
+        }
         // Conservative legacy support for authored tags; never inspect the name.
         return new EmoRapBeatTraits {
-            guitar = HasTag(file, "guitar", "acoustic guitar", "electric guitar", "吉他") ? 100f : 0f,
+            guitar = HasTag(file, "guitar", "acoustic guitar", "electric guitar",
+                "guitar_trap", "guitar trap", "guitar-trap", "吉他") ? 100f : 0f,
             emotion = HasTag(file, "emo", "emo rap", "emotional", "sad", "情绪", "丧")
                 ? 75f : Score(file.darkness),
             bass = Is808Source(file)

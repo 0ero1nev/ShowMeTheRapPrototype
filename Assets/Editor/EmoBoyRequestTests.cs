@@ -743,6 +743,25 @@ public sealed class EmoBoyRequestTests
     }
 
     [Test]
+    public void StoreGuitarTrapTagRepairsOlderZeroTraitSnapshot()
+    {
+        var file = AddUploadFile("net_drop_01_sfx", MusicFileType.Beat);
+        file.tags = new List<string>
+            { "beat", "guitar_trap", "inserted-sfx", "808" };
+        file.emoRapTraits = new EmoRapBeatTraits
+            { guitar = 0f, emotion = 0f, bass = 100f };
+
+        var review = EmoRapBeatPolicy.Evaluate(file);
+
+        Assert.IsTrue(review.guitar,
+            "The store's authored GUITAR TRAP tag is explicit guitar evidence");
+        Assert.IsFalse(review.emotion,
+            "The guitar style tag must not invent the separate emotion requirement");
+        Assert.IsTrue(review.bass,
+            "Existing inserted-808 evidence must remain intact");
+    }
+
+    [Test]
     public void SilentUploadGetsRevisionEvenWithPerfectMetadata()
     {
         var state = Ready();
