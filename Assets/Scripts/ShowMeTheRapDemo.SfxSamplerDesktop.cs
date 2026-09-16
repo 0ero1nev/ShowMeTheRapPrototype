@@ -1810,6 +1810,9 @@ public sealed partial class ShowMeTheRapDemo
         // A treated beat must remain a Beat so it can still be used as an
         // instrumental in the mixer; completed songs remain completed songs.
         clone.type = source.type;
+        // Tempo belongs to the underlying song. Keep it explicit here so an
+        // SFX render can never silently turn a known tempo into zero.
+        clone.bpm = source.bpm;
         clone.audioPath = "";
         clone.clip = renderedClip;
         clone.hasBeenReleased = false;
@@ -1825,6 +1828,21 @@ public sealed partial class ShowMeTheRapDemo
             ? new List<string>() : new List<string>(source.tags);
         if (!clone.tags.Contains("inserted-sfx"))
             clone.tags.Add("inserted-sfx");
+
+        // Materialize task identity on the new render instead of depending on
+        // the source Mix remaining in the finite project-file library. This is
+        // especially important for legacy Mixes whose task metadata still
+        // lives only on their Vocal parent.
+        var inheritedTaskIndex = ResolveMusicFileLyricTaskIndex(source);
+        if (inheritedTaskIndex >= 0)
+            clone.lyricTaskIndex = inheritedTaskIndex;
+        var inheritedDraft = ResolveMusicFileLyrics(source, false);
+        if (!string.IsNullOrWhiteSpace(inheritedDraft))
+            clone.lyricDraft = inheritedDraft;
+        var inheritedTranscript = ResolveMusicFileLyrics(source, true);
+        if (!string.IsNullOrWhiteSpace(inheritedTranscript))
+            clone.lyricTranscript = inheritedTranscript;
+
         clone.tags.RemoveAll(tag => tag != null &&
             tag.StartsWith("sfx-points:", StringComparison.Ordinal));
         clone.tags.Add($"sfx-points:{applied.Count}");

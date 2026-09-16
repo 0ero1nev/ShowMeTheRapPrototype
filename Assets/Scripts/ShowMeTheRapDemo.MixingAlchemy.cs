@@ -32,6 +32,7 @@ public sealed partial class ShowMeTheRapDemo
     private Vector2 mixAlchemyVocalScroll;
     private Vector2 mixAlchemyMixScroll;
     private string mixAlchemyPreviewFileId = "";
+    private AudioClip mixAlchemyAlteredPreviewClip;
     private string mixAlchemyDragFileId = "";
     private bool mixAlchemyDragging;
     private Vector2 mixAlchemyDragStartScreen;
@@ -365,8 +366,7 @@ public sealed partial class ShowMeTheRapDemo
                 2f, cardWidth, 43f);
             var selected = mixAlchemySlotIds.Contains(file.id);
             var playing = mixAlchemyPreviewFileId == file.id &&
-                          vocalSource != null && vocalSource.isPlaying &&
-                          vocalSource.clip == file.clip;
+                          vocalSource != null && vocalSource.isPlaying;
             GUI.color = selected
                 ? new Color(.025f, .038f, .045f, .96f)
                 : new Color(.020f, .014f, .034f, .98f);
@@ -1925,8 +1925,15 @@ public sealed partial class ShowMeTheRapDemo
             if (!string.IsNullOrWhiteSpace(savedText)) return savedText;
         }
         if (!string.IsNullOrWhiteSpace(direct)) return direct;
-        if (file.parentIds == null || file.parentIds.Count == 0) return "";
-        return string.Join("\n", file.parentIds
+        // parentIds describe the editable document chain, while sourceFileIds
+        // are the immutable render-time ancestry snapshot. SFX rendering and
+        // capacity cleanup can remove an intermediate parent, so task Vocal
+        // evidence must be recoverable from either chain.
+        var ancestryIds = (file.parentIds ?? new List<string>())
+            .Concat(file.sourceFileIds ?? new List<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct();
+        return string.Join("\n", ancestryIds
             .Select(FindMusicFile)
             .Select(parent => ResolveMusicFileLyrics(parent, transcript, visited))
             .Where(value => !string.IsNullOrWhiteSpace(value)));
@@ -1942,11 +1949,14 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (file == null || !visited.Add(file.id ?? "")) return -1;
         if (file.lyricTaskIndex >= 0) return file.lyricTaskIndex;
-        if (file.parentIds == null) return -1;
-        for (var index = 0; index < file.parentIds.Count; index++)
+        var ancestryIds = (file.parentIds ?? new List<string>())
+            .Concat(file.sourceFileIds ?? new List<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct();
+        foreach (var id in ancestryIds)
         {
             var inherited = ResolveMusicFileLyricTaskIndex(
-                FindMusicFile(file.parentIds[index]), visited);
+                FindMusicFile(id), visited);
             if (inherited >= 0) return inherited;
         }
         return -1;
@@ -2057,8 +2067,7 @@ public sealed partial class ShowMeTheRapDemo
                 "THIS AUDIO FILE COULD NOT BE LOADED");
             return;
         }
-        if (mixAlchemyPreviewFileId == file.id && vocalSource.isPlaying &&
-            vocalSource.clip == file.clip)
+        if (mixAlchemyPreviewFileId == file.id && vocalSource.isPlaying)
         {
             StopAlchemySourcePreview();
             status = SettingsText("素材试听已停止", "SOURCE PREVIEW STOPPED");
@@ -2067,7 +2076,11 @@ public sealed partial class ShowMeTheRapDemo
 
         beatSource.Stop();
         vocalSource.Stop();
-        vocalSource.clip = file.clip;
+        ReleaseAlchemyAlteredPreview();
+        var previewClip = BuildAlchemyAlteredPreview(file);
+        var printedPreview = previewClip != null && previewClip != file.clip;
+        pillAudioFX.SetPrintedAudition(vocalSource, printedPreview);
+        vocalSource.clip = previewClip ?? file.clip;
         vocalSource.loop = file.type == MusicFileType.Beat ||
                            file.type == MusicFileType.FullMix;
         vocalSource.volume = .88f * AlchemyVolumeForFile(file);
@@ -2075,10 +2088,15 @@ public sealed partial class ShowMeTheRapDemo
         vocalSource.pitch = selectedBpm > 0f && file.bpm > 0f
             ? selectedBpm / file.bpm : 1f;
         vocalSource.time = 0f;
+        if (!printedPreview) PreparePillAudioAudition(vocalSource, file);
         vocalSource.Play();
         mixAlchemyPreviewFileId = file.id;
-        status = SettingsText($"正在试听 · {file.displayName}",
-            $"PREVIEWING · {file.displayName}");
+        var pillLevel = CurrentPillFxLevel();
+        status = pillLevel > 0
+            ? SettingsText($"药效试听 ×{pillLevel} · {file.displayName}",
+                $"ALTERED PREVIEW ×{pillLevel} · {file.displayName}")
+            : SettingsText($"正在试听 · {file.displayName}",
+                $"PREVIEWING · {file.displayName}");
     }
 
     private void StopAlchemySourcePreview()
@@ -2090,6 +2108,35 @@ public sealed partial class ShowMeTheRapDemo
             vocalSource.loop = false;
         }
         mixAlchemyPreviewFileId = "";
+        ReleaseAlchemyAlteredPreview();
+    }
+
+    private AudioClip BuildAlchemyAlteredPreview(MusicFileData file)
+    {
+        var level = CurrentPillFxLevel();
+        if (file?.clip == null || level <= 0 ||
+            !playerAlteredState.IsActive) return file?.clip;
+        var seed = StableCommentSeed((file.id ?? "") +
+            "|altered-preview|" + level);
+        List<PsychedelicFxEvent> ignored;
+        var previewClip = PsychedelicFxProcessor.BuildPreview(
+            file.clip, file.type, level, seed, out ignored);
+        // BuildPreview intentionally falls back to the library clip if PCM data
+        // cannot be read. Only own/destroy a clip that we actually generated.
+        mixAlchemyAlteredPreviewClip = previewClip != file.clip
+            ? previewClip : null;
+        return previewClip;
+    }
+
+    private void ReleaseAlchemyAlteredPreview()
+    {
+        pillAudioFX.SetPrintedAudition(vocalSource, false);
+        if (mixAlchemyAlteredPreviewClip == null) return;
+        if (vocalSource != null &&
+            vocalSource.clip == mixAlchemyAlteredPreviewClip)
+            vocalSource.clip = null;
+        DestroyTransientAlchemyClip(mixAlchemyAlteredPreviewClip);
+        mixAlchemyAlteredPreviewClip = null;
     }
 
     private static bool IsStoreMixerBeatIndex(int storeIndex)
@@ -3694,9 +3741,15 @@ public sealed partial class ShowMeTheRapDemo
                !string.IsNullOrWhiteSpace(file.displayName);
     }
 
-    private void SaveFirstChapterMusicLibrary()
+    private void SaveFirstChapterMusicLibrary(bool allowDuringHotReload = false)
     {
-        if (suppressCareerSaveForTitleReload) return;
+        // The pre-reload callback gets one explicit write while the complete
+        // live list still exists. All post-reload sync writes wait until the
+        // durable library has been restored, otherwise they can replace it
+        // with only built-in/recovered files and erase BPM/name provenance.
+        if (suppressCareerSaveForTitleReload ||
+            (!allowDuringHotReload && CareerSaveSuppressedForHotReload()))
+            return;
         try
         {
             Directory.CreateDirectory(MusicLibraryDirectory());

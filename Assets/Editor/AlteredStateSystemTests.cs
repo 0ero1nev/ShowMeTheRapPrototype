@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
@@ -210,6 +211,51 @@ public sealed class AlteredStateSystemTests
             CollectionAssert.Contains(english[dose],
                 "what did you put in this song");
         }
+    }
+
+    [Test]
+    public void ChaosSnapshotReleaseStillIncludesDoseSpecificComments()
+    {
+        var host = CreateDemo(out var demo);
+        var song = new MusicFileData
+        {
+            id = "altered-chaos-snapshot",
+            displayName = "altered-chaos-snapshot.wav",
+            type = MusicFileType.FullMix,
+            chaos = 80f,
+            drugFx = DrugSongPostProcessor.Plan(
+                "altered-chaos-snapshot", 20f, 3),
+            alteredStateData = SongAlteredStateData.Create(3,
+                DrugSongPostProcessor.Plan(
+                    "altered-chaos-snapshot", 20f, 3)),
+            reactionProfile = new ReleaseReactionProfile
+            {
+                releaseId = "altered-chaos-snapshot",
+                comments = new List<CommentEntry>
+                {
+                    new CommentEntry
+                    {
+                        id = "ordinary-snapshot-comment",
+                        username = "@ordinary_listener",
+                        text = "snapshot reaction"
+                    }
+                }
+            }
+        };
+        var library = (List<MusicFileData>)Field(
+            "firstChapterMusicLibrary").GetValue(demo);
+        library.Add(song);
+        Set(demo, "selectedReleaseMusicFileId", song.id);
+
+        CallVoid(demo, "BeginReleaseCommentsInternal", false,
+            "AlteredStateSystemTests");
+
+        var authors = (List<string>)Field("liveCommentAuthors")
+            .GetValue(demo);
+        Assert.That(authors, Does.Contain("@ordinary_listener"));
+        Assert.That(authors, Does.Contain("@phase_error"));
+        Assert.Greater(authors.Count, song.reactionProfile.comments.Count);
+        Object.DestroyImmediate(host);
     }
 
     private static GameObject CreateDemo(out ShowMeTheRapDemo demo)

@@ -349,6 +349,89 @@ public sealed class PsychedelicFxProcessorTests
     }
 
     [Test]
+    public void ResetDoesNotSwallowNewAuditionOpeningEvent()
+    {
+        var gameObject = new GameObject("Pill Reset Race Test");
+        var source = gameObject.AddComponent<AudioSource>();
+        var filter = gameObject.AddComponent<PillPerceptionAudioFilter>();
+        filter.Initialize(PillAudioRole.Vocal);
+        filter.ResetPerceptionState();
+        filter.SetParameters(.8f, PillAudioSettings.FromIntensity(1f),
+            18f, .1f);
+        filter.Trigger(PillAudioEvent.DelayBurst, 1f, 1f, 1);
+
+        var callback = typeof(PillPerceptionAudioFilter).GetMethod(
+            "OnAudioFilterRead", BindingFlags.Instance | BindingFlags.NonPublic);
+        var buffer = new float[4096 * 2];
+        for (var index = 0; index < buffer.Length; index++)
+            buffer[index] = Mathf.Sin(index * .031f) * .3f;
+        callback.Invoke(filter, new object[] { buffer, 2 });
+
+        var activeEvent = typeof(PillPerceptionAudioFilter).GetField(
+            "activeEvent", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.AreEqual(PillAudioEvent.DelayBurst,
+            (PillAudioEvent)activeEvent.GetValue(filter));
+        Object.DestroyImmediate(gameObject);
+    }
+
+    [Test]
+    public void PrepareAuditionImmediatelyAppliesDoseAndMaterialRole()
+    {
+        var gameObject = new GameObject("Pill Audition Priming Test");
+        var source = gameObject.AddComponent<AudioSource>();
+        var controller = new PillAudioFXController();
+        controller.Register(source, PillAudioRole.Vocal);
+
+        controller.PrepareAudition(source, PillAudioRole.Beat, .835f,
+            PillAudioEvent.Stutter);
+
+        Assert.AreEqual(.835f, controller.Intensity, .0001f);
+        var filter = gameObject.GetComponent<PillPerceptionAudioFilter>();
+        Assert.AreEqual(PillAudioRole.Beat, filter.Role);
+        var requestedIntensity = typeof(PillPerceptionAudioFilter).GetField(
+            "requestedIntensity", BindingFlags.Instance |
+                                  BindingFlags.NonPublic);
+        Assert.AreEqual(.835f, (float)requestedIntensity.GetValue(filter),
+            .0001f);
+        Object.DestroyImmediate(gameObject);
+    }
+
+    [Test]
+    public void AlteredPreviewPrintsFxWithoutChangingLibraryClip()
+    {
+        const int frames = 48000;
+        var source = AudioClip.Create("preview source", frames, 1, 48000,
+            false);
+        var original = new float[frames];
+        for (var index = 0; index < frames; index++)
+            original[index] = Mathf.Sin(index * .041f) * .32f;
+        source.SetData(original, 0);
+
+        List<PsychedelicFxEvent> events;
+        var preview = PsychedelicFxProcessor.BuildPreview(source,
+            MusicFileType.Vocal, 3, 8172, out events);
+
+        Assert.AreNotSame(source, preview);
+        Assert.IsNotEmpty(events);
+        var rendered = new float[frames];
+        preview.GetData(rendered, 0);
+        var openingChanged = false;
+        for (var index = 0; index < 4096; index++)
+            if (Mathf.Abs(rendered[index] - original[index]) > .0001f)
+            {
+                openingChanged = true;
+                break;
+            }
+        Assert.IsTrue(openingChanged,
+            "The opening preview must already sound altered.");
+        var stored = new float[frames];
+        source.GetData(stored, 0);
+        CollectionAssert.AreEqual(original, stored);
+        Object.DestroyImmediate(preview);
+        Object.DestroyImmediate(source);
+    }
+
+    [Test]
     public void PillGrabShaderExistsAndIsSupportedByCurrentRenderer()
     {
         var shader = Shader.Find("Hidden/ShowMeTheRap/PillTripGrab");

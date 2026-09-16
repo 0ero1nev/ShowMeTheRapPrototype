@@ -28,6 +28,7 @@ public static class BuildScript
         var scenes = new[] { "Assets/Scenes/ShowMeTheRapDemo.unity" };
         var projectRoot = Directory.GetParent(Application.dataPath).FullName;
         var outputDir = Path.Combine(projectRoot, "Builds", "Windows");
+        ConfigureDesktopWindow();
         // A Windows player is a group of sibling files and directories. Clear
         // the previous group first so renamed Unity/Tuanjie binaries or stale
         // managed assemblies cannot leak into the new test package.
@@ -54,6 +55,7 @@ public static class BuildScript
         var scenes = new[] { "Assets/Scenes/ShowMeTheRapDemo.unity" };
         var projectRoot = Directory.GetParent(Application.dataPath).FullName;
         var outputDir = Path.Combine(projectRoot, "Builds", outputFolder);
+        ConfigureDesktopWindow();
         if (Directory.Exists(outputDir))
             Directory.Delete(outputDir, true);
         Directory.CreateDirectory(outputDir);
@@ -69,6 +71,14 @@ public static class BuildScript
         else
             BundleLocalRuntime(path);
         Debug.Log($"Build complete: {path} ({report.summary.totalSize} bytes)");
+    }
+
+    private static void ConfigureDesktopWindow()
+    {
+        // The game owns Alt+Enter/F11 so the shortcut works from every modal
+        // without Unity's native switch also toggling it a second time.
+        PlayerSettings.resizableWindow = true;
+        PlayerSettings.allowFullscreenSwitch = false;
     }
 
     private static void BundleIntelRuntime(string appPath)

@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 53;
+    private const int CareerSaveVersion = 54;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
@@ -61,6 +61,7 @@ public sealed partial class ShowMeTheRapDemo
         public ViralChallengeRecord viralChallengeRecord;
         public EmoBoyRequestState emoBoyRequest;
         public NovaRadioStoryState novaRadioStory;
+        public LivehouseData livehouseData;
 
         public int cash;
         public int oddOneCurrentRound = 1;
@@ -346,7 +347,7 @@ public sealed partial class ShowMeTheRapDemo
         // post-reload list.
         if (firstChapterMusicLibraryLoaded &&
             firstChapterMusicLibrary.Count > 0)
-            SaveFirstChapterMusicLibrary();
+            SaveFirstChapterMusicLibrary(true);
     }
 
     private bool CaptureCareerHotReloadSnapshot()
@@ -758,6 +759,8 @@ public sealed partial class ShowMeTheRapDemo
             viralChallengeRecord = viralChallengeRecord == null
                 ? new ViralChallengeRecord()
                 : viralChallengeRecord.Clone(),
+            livehouseData = livehouseData == null
+                ? new LivehouseData() : livehouseData.Clone(),
             cash = cash,
             oddOneCurrentRound = oddOneCurrentRound,
             oddOneHighestUnlockedRound = oddOneHighestUnlockedRound,
@@ -1118,6 +1121,8 @@ public sealed partial class ShowMeTheRapDemo
         novaRadioStory = hadSavedNovaRadioStory
             ? data.novaRadioStory.Clone()
             : new NovaRadioStoryState();
+        livehouseData = data.version >= 54 && data.livehouseData != null
+            ? data.livehouseData.Clone() : new LivehouseData();
         RestoreNovaRadioStoryAfterLoad(hadSavedNovaRadioStory);
         freeSessionMode = false;
         beatWorkspaceNeedsFreshStart = true;

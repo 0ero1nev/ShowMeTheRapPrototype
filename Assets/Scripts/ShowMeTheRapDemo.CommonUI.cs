@@ -548,11 +548,39 @@ public sealed partial class ShowMeTheRapDemo
                 Display.main.systemWidth,
                 Display.main.systemHeight,
                 FullScreenMode.FullScreenWindow);
+            Debug.Log($"[Display] Fullscreen requested: " +
+                      $"{Display.main.systemWidth}x{Display.main.systemHeight}");
         }
         else
         {
-            Screen.SetResolution(1600, 900, FullScreenMode.Windowed);
+            // Keep enough desktop visible that the player can reach other
+            // applications even on common 1366x768 laptop displays. Preserve
+            // the game's 16:9 layout and let the OS resize it afterwards.
+            var displayWidth = Mathf.Max(640, Display.main.systemWidth);
+            var displayHeight = Mathf.Max(360, Display.main.systemHeight);
+            var width = Mathf.Min(1280,
+                Mathf.Max(640, Mathf.FloorToInt(displayWidth * .85f)));
+            var height = Mathf.RoundToInt(width * 9f / 16f);
+            var maxHeight = Mathf.Max(360,
+                Mathf.FloorToInt(displayHeight * .82f));
+            if (height > maxHeight)
+            {
+                height = maxHeight;
+                width = Mathf.RoundToInt(height * 16f / 9f);
+            }
+            Screen.SetResolution(width, height, FullScreenMode.Windowed);
+            Debug.Log($"[Display] Resizable window requested: {width}x{height}");
         }
+    }
+
+    private bool HandleDisplayModeShortcut()
+    {
+        var altEnter = (Input.GetKey(KeyCode.LeftAlt) ||
+                        Input.GetKey(KeyCode.RightAlt)) &&
+                       Input.GetKeyDown(KeyCode.Return);
+        if (!altEnter && !Input.GetKeyDown(KeyCode.F11)) return false;
+        ToggleFullscreen();
+        return true;
     }
 
     private void CloseSettings()
@@ -720,19 +748,19 @@ public sealed partial class ShowMeTheRapDemo
                 gameLanguageNames[index], gameLanguageIndex == index,
                 languageLocked);
 
-        var saveInfo = new Rect(panel.x + 34f, panel.y + 587f,
-            panel.width - 68f, 34f);
-        DrawSettingsInsetWell(saveInfo, languageLocked ? beatRose : acid,
-            false);
-        DrawSettingsLed(new Rect(saveInfo.x + 16f,
-            saveInfo.center.y - 4f, 8f, 8f),
-            languageLocked ? beatRose : acid);
-        DrawPinnedLabel(new Rect(saveInfo.x + 35f, saveInfo.y + 3f,
-                saveInfo.width - 45f, 31f),
-            languageLocked
-                ? Loc("settings.language_locked")
-                : Loc("settings.saved_local"),
-            releaseSmallStyle, new Color(.55f, .55f, .66f));
+        if (languageLocked)
+        {
+            var languageLockInfo = new Rect(panel.x + 34f,
+                panel.y + 587f, panel.width - 68f, 34f);
+            DrawSettingsInsetWell(languageLockInfo, beatRose, false);
+            DrawSettingsLed(new Rect(languageLockInfo.x + 16f,
+                languageLockInfo.center.y - 4f, 8f, 8f), beatRose);
+            DrawPinnedLabel(new Rect(languageLockInfo.x + 35f,
+                    languageLockInfo.y + 3f,
+                    languageLockInfo.width - 45f, 31f),
+                Loc("settings.language_locked"), releaseSmallStyle,
+                new Color(.55f, .55f, .66f));
+        }
 
         var quitRect = SettingsQuitRect(panel);
         var quitHovered = quitRect.Contains(Event.current.mousePosition);
@@ -2955,7 +2983,6 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(bubble.x + 22f, bubble.y + 36f, bubble.width - 40f, 36f),
             instruction, smallStyle);
 
-        Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         if (action != null)
         {
             UseHandCursor(target);

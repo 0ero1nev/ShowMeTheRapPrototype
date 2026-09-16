@@ -69,6 +69,40 @@ public static class PsychedelicFxProcessor
         return result.SetData(samples, 0) ? result : source;
     }
 
+    public static AudioClip BuildPreview(AudioClip source, MusicFileType type,
+        int doseLevel, int seed, out List<PsychedelicFxEvent> events)
+    {
+        events = new List<PsychedelicFxEvent>();
+        if (source == null || doseLevel <= 0) return source;
+        if (source.loadState == AudioDataLoadState.Unloaded &&
+            !source.LoadAudioData()) return source;
+        var channels = Mathf.Max(1, source.channels);
+        var samples = new float[source.samples * channels];
+        if (!source.GetData(samples, 0)) return source;
+
+        // Preview owns a disposable PCM copy. This makes the audible result
+        // independent of AudioSource reuse and audio-thread timing while the
+        // library asset remains byte-for-byte untouched.
+        var dspLevel = Mathf.Clamp(doseLevel, 1, 3);
+        var bedType = SupportsStemBed(type) ? type : MusicFileType.Instrument;
+        ApplyStemBed(samples, channels, source.frequency, bedType, dspLevel,
+            seed ^ 0x2A71);
+        var eventSource = (float[])samples.Clone();
+        events = GenerateEvents(source.length, dspLevel, seed ^ 0x51A7);
+        foreach (var item in events)
+            Apply(samples, eventSource, channels, source.frequency, item);
+        for (var index = 0; index < samples.Length; index++)
+            samples[index] = Mathf.Clamp(
+                (float)Math.Tanh(samples[index] * 1.08f), -.94f, .94f);
+
+        var result = AudioClip.Create(source.name + " [ALTERED PREVIEW]",
+            source.samples, channels, source.frequency, false);
+        if (result.SetData(samples, 0)) return result;
+        if (Application.isPlaying) UnityEngine.Object.Destroy(result);
+        else UnityEngine.Object.DestroyImmediate(result);
+        return source;
+    }
+
     // Prints a continuous, role-aware psychedelic bed into the source PCM
     // before the stems are mixed. Master events alone are too sparse to make
     // both the vocal and beat sound treated throughout the finished song.

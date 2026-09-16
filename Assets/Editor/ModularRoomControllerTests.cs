@@ -84,7 +84,6 @@ public sealed class ModularRoomControllerTests
         controller.UseInternetPlacementLayout = true;
         var keys = new[]
         {
-            ModularRoomController.InternetCouchPlacementKey,
             ModularRoomController.InternetEquipmentRackPlacementKey,
             ModularRoomController.InternetRugPlacementKey,
             ModularRoomController.InternetRoadCasesPlacementKey,
@@ -106,6 +105,11 @@ public sealed class ModularRoomControllerTests
                 keys[i]);
             Assert.IsFalse(controller.IsPlacementLocked(keys[i]), keys[i]);
         }
+        RoomPlacementEditItem removedCouch;
+        Assert.IsFalse(controller.TryGetPlacementEditItem(
+            "InternetDecorCouch", out removedCouch));
+        Assert.IsNull(controller.GetDecorationTexture(
+            "InternetDecorCouch"));
 
         RoomPlacementEditItem internetMicrophone;
         Assert.IsTrue(controller.TryGetPlacementEditItem(
@@ -155,18 +159,8 @@ public sealed class ModularRoomControllerTests
             internetSamplerMoved, 1.2f,
             internetSampler.sortingOrder + 2, false));
 
-        RoomPlacementEditItem couch;
-        Assert.IsTrue(controller.TryGetPlacementEditItem(
-            ModularRoomController.InternetCouchPlacementKey, out couch));
-        Assert.AreEqual("studio_couch_worn_angled_02", couch.assetId);
-        var moved = couch.position + new Vector2(24f, -11f);
-        Assert.IsTrue(controller.ApplyPlacementEdit(couch.key, moved,
-            couch.scale + .02f, couch.sortingOrder + 1, false));
-
         controller.UseInternetPlacementLayout = false;
         RoomPlacementEditItem absentFromHome;
-        Assert.IsFalse(controller.TryGetPlacementEditItem(couch.key,
-            out absentFromHome));
         Assert.IsFalse(controller.TryGetPlacementEditItem(
             ModularRoomController.InternetSfxShelfDisplayPlacementKey,
             out absentFromHome));
@@ -179,10 +173,6 @@ public sealed class ModularRoomControllerTests
         Assert.AreNotEqual(internetSamplerMoved, homeSampler.position);
 
         controller.UseInternetPlacementLayout = true;
-        RoomPlacementEditItem edited;
-        Assert.IsTrue(controller.TryGetPlacementEditItem(couch.key,
-            out edited));
-        Assert.AreEqual(moved, edited.position);
         RoomPlacementEditItem editedSampler;
         Assert.IsTrue(controller.TryGetPlacementEditItem(
             ModularRoomController.SfxSamplerDevicePlacementKey,
@@ -228,19 +218,18 @@ public sealed class ModularRoomControllerTests
     }
 
     [Test]
-    public void InternetWideRoomMigratesSavedFrontFacingCouchPlacement()
+    public void InternetWideRoomIgnoresSavedPlacementForRemovedCouch()
     {
         controller.UseInternetPlacementLayout = true;
-        var savedPosition = new Vector2(318f, 744f);
         controller.ApplyPlacementEditState(new RoomPlacementEditState
         {
             items = new[]
             {
                 new RoomPlacementEditEntry
                 {
-                    key = ModularRoomController.InternetCouchPlacementKey,
+                    key = "InternetDecorCouch",
                     assetId = "studio_couch_worn_01",
-                    position = savedPosition,
+                    position = new Vector2(318f, 744f),
                     scale = .27f,
                     sortingOrder = 48
                 }
@@ -248,12 +237,10 @@ public sealed class ModularRoomControllerTests
         });
 
         RoomPlacementEditItem couch;
-        Assert.IsTrue(controller.TryGetPlacementEditItem(
-            ModularRoomController.InternetCouchPlacementKey, out couch));
-        Assert.AreEqual("studio_couch_worn_angled_02", couch.assetId);
-        Assert.AreEqual(savedPosition, couch.position);
-        Assert.AreEqual(.27f, couch.scale, .001f);
-        Assert.AreEqual(48, couch.sortingOrder);
+        Assert.IsFalse(controller.TryGetPlacementEditItem(
+            "InternetDecorCouch", out couch));
+        Assert.IsNull(controller.GetDecorationTexture(
+            "InternetDecorCouch"));
     }
 
     [Test]

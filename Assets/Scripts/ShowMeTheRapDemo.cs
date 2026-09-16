@@ -1836,6 +1836,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private Texture2D careerCityLockMaskTexture;
     private Texture2D careerMapLauncherIconTexture;
     private Texture2D handCursorTexture;
+    private bool guiHandCursorRequested;
+    private bool guiHandCursorApplied;
+    private bool guiCursorAppliedStateKnown;
     private Texture2D studioLampGlowTexture;
     private readonly Color acid = new Color(0.74f, 1f, 0.08f);
     private readonly Color warning = new Color(1f, 0.20f, 0.28f);
@@ -2046,6 +2049,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         StopLivehousePerformance();
         StopSfxSamplerPreview();
         StopStitchPreview();
+        StopAlchemySourcePreview();
         ReleaseChordModePadPreviewClip();
         ReleaseChordModePreviewClip();
         if (!suppressCareerSaveForTitleReload &&
@@ -2124,6 +2128,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void Update()
     {
+        // Display switching must remain available before every modal/page
+        // early-return so players never have to quit just to reach the desktop.
+        if (HandleDisplayModeShortcut()) return;
         UpdatePillAudioFxLifecycle();
         UpdateRecordStoreHallucinationLifecycle();
         UpdateFeyaStudioVisitEntryBoundary();
@@ -2152,6 +2159,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         UpdateAlteredStateLifecycle();
         UpdateRecordStoreWeeklySettlement();
 #if UNITY_EDITOR
+        // Livehouse is hidden from the normal launcher while it is under
+        // development. F10 opens the same song picker without shipping a
+        // player-facing shortcut in builds.
+        if (Input.GetKeyDown(KeyCode.F10) && !showingPrologue &&
+            !livehouseActive)
+        {
+            OpenLivehouseEditorDebug();
+            return;
+        }
         // Let F9 jump straight into the influencer live challenge from the
         // title screen as well as from the studio during Play Mode debugging.
         if (Input.GetKeyDown(KeyCode.F9) && !showingPrologue)
@@ -2615,6 +2631,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnGUI()
     {
+        BeginGuiCursorPass();
+        try
+        {
         // Tooltips registered explicitly during this IMGUI pass must never
         // survive after the pointer leaves their current hit area.
         frameTooltip = "";
@@ -2666,7 +2685,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Production hardware ends at y=708. It previously used the studio's
         // 760-high canvas, leaving a detached 52 px footer below the machine.
         var canvasHeight = productionFlowPage || freestylePage ? 708f : 760f;
-        Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         var scale = Mathf.Min(Screen.width / 1180f, Screen.height / canvasHeight);
         var oldMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.TRS(
@@ -2991,6 +3009,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         DrawGlobalPillVisualFx(1180f, canvasHeight);
         GUI.matrix = oldMatrix;
+        }
+        finally
+        {
+            FinishGuiCursorPass();
+        }
     }
 
 }

@@ -179,6 +179,21 @@ public sealed class StudioHomeRoomTests
     }
 
     [Test]
+    public void InternetReleaseCardDoesNotStealNextPagerClick()
+    {
+        var shelf = new Rect(40f, 100f, 620f, 180f);
+        var lastCard = Call<Rect>("StudioInternetShelfCardRectForSlots",
+            shelf, 2, 3);
+        var cardHitArea = Call<Rect>("StudioReleaseShelfCardHitRect",
+            lastCard, true);
+        var next = Call<Rect>("StudioInternetShelfOffsetButtonRect",
+            shelf, false);
+
+        Assert.IsFalse(cardHitArea.Overlaps(next),
+            "The album preview target must not intercept the next arrow.");
+    }
+
+    [Test]
     public void InternetShelfPlacementAreaDoesNotReserveHeaderSpace()
     {
         var shelf = new Rect(40f, 100f, 620f, 180f);

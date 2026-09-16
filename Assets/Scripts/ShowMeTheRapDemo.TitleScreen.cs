@@ -18,7 +18,10 @@ public sealed partial class ShowMeTheRapDemo
     private bool titleNewGameConfirm;
     private bool titleNewGameResetFailed;
     private bool freshCareerReloadPending;
+    private bool freshCareerResetComplete;
     private bool suppressCareerSaveForTitleReload;
+    private int freshCareerLoadingRequestedFrame;
+    private AsyncOperation freshCareerSceneLoad;
     private int titleMenuSelection;
     private float titleScreenStartedAt;
     private Texture2D titleScreenTexture;
@@ -28,7 +31,6 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawTitleScreenRoot()
     {
-        Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
         var oldMatrix = GUI.matrix;
         var scale = Mathf.Min(Screen.width / TitleCanvasWidth,
             Screen.height / TitleCanvasHeight);
@@ -44,6 +46,8 @@ public sealed partial class ShowMeTheRapDemo
         DrawTitleMenu();
         if (titleNewGameConfirm)
             DrawTitleNewGameConfirmation();
+        if (freshCareerReloadPending)
+            DrawTitleNewGameLoading();
         if (settingsOpen)
             DrawSettingsControl();
 
@@ -200,7 +204,8 @@ public sealed partial class ShowMeTheRapDemo
         var settingsRect = new Rect(startX + (buttonWidth + gap) * 2f,
             buttonY, buttonWidth, buttonHeight);
 
-        var interactive = !settingsOpen && !titleNewGameConfirm;
+        var interactive = !settingsOpen && !titleNewGameConfirm &&
+                          !freshCareerReloadPending;
         if (DrawTitleMenuButton(continueRect, Loc("title.continue"),
                 "CONTINUE SESSION", 0,
                 careerSaveAvailable && interactive))
@@ -518,8 +523,66 @@ public sealed partial class ShowMeTheRapDemo
         return UiButton(rect, GUIContent.none, GUIStyle.none);
     }
 
+    private void DrawTitleNewGameLoading()
+    {
+        GUI.color = new Color(0f, 0f, 0f, .86f);
+        GUI.DrawTexture(new Rect(0f, 0f, TitleCanvasWidth,
+            TitleCanvasHeight), whiteTexture);
+
+        var panel = new Rect(330f, 266f, 520f, 228f);
+        GUI.color = new Color(.010f, .006f, .021f, .995f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = beatRose;
+        GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 4f),
+            whiteTexture);
+        GUI.color = beatLavender;
+        GUI.DrawTexture(new Rect(panel.x, panel.yMax - 3f,
+            panel.width, 3f), whiteTexture);
+
+        var headingStyle = new GUIStyle(titleStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 27,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var dotCount = 1 + Mathf.FloorToInt(Time.unscaledTime * 3f) % 3;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 30f, panel.y + 31f,
+                panel.width - 60f, 45f),
+            Loc("title.loading.heading") + new string('.', dotCount),
+            headingStyle);
+
+        var copyStyle = new GUIStyle(bodyStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 16,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.color = new Color(.78f, .74f, .84f);
+        GUI.Label(new Rect(panel.x + 36f, panel.y + 86f,
+                panel.width - 72f, 30f),
+            Loc(freshCareerResetComplete
+                ? "title.loading.scene" : "title.loading.reset"),
+            copyStyle);
+
+        var track = new Rect(panel.x + 52f, panel.y + 146f,
+            panel.width - 104f, 14f);
+        GUI.color = new Color(.16f, .12f, .22f, 1f);
+        GUI.DrawTexture(track, whiteTexture);
+        var progress = freshCareerSceneLoad == null
+            ? .04f
+            : Mathf.Clamp01(freshCareerSceneLoad.progress / .9f);
+        GUI.color = Color.Lerp(beatRose, acid, progress);
+        GUI.DrawTexture(new Rect(track.x, track.y,
+            Mathf.Max(8f, track.width * progress), track.height),
+            whiteTexture);
+        GUI.color = Color.white;
+    }
+
     private void UpdateTitleScreenInput()
     {
+        if (freshCareerReloadPending) return;
         if (settingsOpen)
         {
             if (Input.GetKeyDown(KeyCode.Escape)) CloseSettings();
@@ -611,33 +674,46 @@ public sealed partial class ShowMeTheRapDemo
 
     private void StartNewCareerFromTitle()
     {
+        if (freshCareerReloadPending) return;
         PlayDialogueChoiceConfirm();
+        titleNewGameConfirm = false;
+        titleNewGameResetFailed = false;
         suppressCareerSaveForTitleReload = true;
-        StopCustomMelodyCapture(true);
-        CancelMixAlchemyRender();
-        StopAlchemySourcePreview();
-        try
-        {
-            DeleteCareerFilesForNewGame();
-            DemoPreferences.ResetCareerProgress();
-        }
-        catch (Exception exception)
-        {
-            suppressCareerSaveForTitleReload = false;
-            ShowNewCareerResetFailure(exception);
-            return;
-        }
-        startFreshCareerAfterReload = true;
         freshCareerReloadPending = true;
+        freshCareerResetComplete = false;
+        freshCareerSceneLoad = null;
+        freshCareerLoadingRequestedFrame = Time.frameCount;
     }
 
     private void ReloadFreshCareerSceneIfPending()
     {
         if (!freshCareerReloadPending) return;
-        freshCareerReloadPending = false;
+
+        // The click arrives during an IMGUI pass. Keep the current scene alive
+        // through the following frame so the loading overlay is actually
+        // presented before filesystem work or scene initialization can block.
+        if (Time.frameCount <= freshCareerLoadingRequestedFrame + 1) return;
 
         try
         {
+            if (!freshCareerResetComplete)
+            {
+                StopCustomMelodyCapture(true);
+                CancelMixAlchemyRender();
+                StopAlchemySourcePreview();
+                DeleteCareerFilesForNewGame();
+                DemoPreferences.ResetCareerProgress();
+                startFreshCareerAfterReload = true;
+                freshCareerResetComplete = true;
+            }
+
+            if (freshCareerSceneLoad != null)
+            {
+                if (freshCareerSceneLoad.progress >= .9f)
+                    freshCareerSceneLoad.allowSceneActivation = true;
+                return;
+            }
+
             // Unity can restore an unsaved editor session as
             // Temp/__Backupscenes/0.backup. Reloading the active scene in
             // that state leaves New Game pointing at the temporary recovery
@@ -645,9 +721,17 @@ public sealed partial class ShowMeTheRapDemo
             var buildIndex = SceneUtility.GetBuildIndexByScenePath(
                 MainGameScenePath);
             if (buildIndex >= 0)
-                SceneManager.LoadScene(buildIndex);
+                freshCareerSceneLoad = SceneManager.LoadSceneAsync(buildIndex);
             else
-                SceneManager.LoadScene(MainGameSceneName);
+                freshCareerSceneLoad = SceneManager.LoadSceneAsync(
+                    MainGameSceneName);
+            if (freshCareerSceneLoad == null)
+                throw new InvalidOperationException(
+                    "Unity did not create the new-game scene load operation.");
+            // Hold activation until a later Update. Besides keeping the loading
+            // UI responsive while Unity reads the scene, this prevents a very
+            // fast load from replacing the scene in the same frame it began.
+            freshCareerSceneLoad.allowSceneActivation = false;
         }
         catch (Exception exception)
         {
@@ -664,6 +748,9 @@ public sealed partial class ShowMeTheRapDemo
     private void ShowNewCareerResetFailure(Exception exception)
     {
         startFreshCareerAfterReload = false;
+        freshCareerReloadPending = false;
+        freshCareerResetComplete = false;
+        freshCareerSceneLoad = null;
         titleNewGameConfirm = true;
         titleNewGameResetFailed = true;
         Debug.LogWarning("New game reset failed: " + exception.Message);

@@ -1382,6 +1382,15 @@ public sealed partial class ShowMeTheRapDemo
         if (!microphoneInputReady || microphoneInputClip == null)
         {
             isArmingRecording = false;
+            if (dissBattleOpen)
+            {
+                dissTranscriptReady = false;
+                dissBattleLog = SettingsText(
+                    "没有检测到麦克风。你仍可在唱词框中输入攻击词。",
+                    "NO MICROPHONE DETECTED. YOU CAN STILL TYPE AN ATTACK BAR.");
+                status = dissBattleLog;
+                yield break;
+            }
             status = SettingsText("没有检测到麦克风，已切换到安静模式",
                 "NO MICROPHONE DETECTED · SWITCHED TO QUIET MODE");
             CreateQuietTake();
@@ -1498,6 +1507,17 @@ public sealed partial class ShowMeTheRapDemo
             recordingStartSample, position, microphoneInputClip != null ? microphoneInputClip.samples : 0);
         if (microphoneInputClip == null || recordedSamples <= 0)
         {
+            if (dissBattleOpen)
+            {
+                vocalClip = null;
+                dissTranscriptReady = false;
+                dissBattleLog = SettingsText(
+                    "麦克风没有返回有效声音。请重录，或直接输入攻击词。",
+                    "THE MIC RETURNED NO AUDIO. RETAKE OR TYPE AN ATTACK BAR.");
+                status = dissBattleLog;
+                StartDissBattleMusic();
+                return;
+            }
             CreateFallbackVocal();
             status = SettingsText(
                 "麦克风没有返回有效声音 · 可试听或保存模拟 Take，按 RECORD 重录",
@@ -3014,6 +3034,129 @@ public sealed partial class ShowMeTheRapDemo
         // link is accepted; no fractional reward is hidden from the player.
         analysis.bonus = analysis.pairCount * 5;
         return analysis;
+    }
+
+    private RhymeAnalysis AnalyzeDissRhymes(string transcript)
+    {
+        // A typed Diss is presented as one attack sentence, while the regular
+        // recording analyzer expects punctuation-delimited lyric lines. Keep
+        // explicit line endings authoritative, then recognize the natural
+        // contrast breaks people use when writing a punchline without commas.
+        var explicitAnalysis = AnalyzeRecordedRhymes(transcript, false);
+        if (explicitAnalysis.pairCount > 0)
+            return explicitAnalysis;
+
+        var clauses = SplitDissRhymeClauses(transcript);
+        if (clauses.Count < 2)
+        {
+            var balancedAnalysis = AnalyzeBalancedDissRhyme(transcript);
+            return balancedAnalysis.pairCount > explicitAnalysis.pairCount
+                ? balancedAnalysis : explicitAnalysis;
+        }
+        return AnalyzeRecordedRhymes(string.Join("\n", clauses), false);
+    }
+
+    private RhymeAnalysis AnalyzeBalancedDissRhyme(string transcript)
+    {
+        var noMatch = new RhymeAnalysis();
+        if (string.IsNullOrWhiteSpace(transcript) || !ContainsCjk(transcript))
+            return noMatch;
+
+        // Last-resort support for compact bars such as
+        // "你说你是王我看你像只狼". Search only the balanced middle of a
+        // sufficiently long CJK sentence; this recognizes an intentional
+        // internal bar ending without chopping arbitrary text into four parts.
+        var compact = Regex.Replace(transcript, @"[^\u3400-\u9fff]", "");
+        if (compact.Length < 8) return noMatch;
+        var minimumBoundary = Mathf.Max(4,
+            Mathf.CeilToInt(compact.Length * .30f));
+        var maximumBoundary = Mathf.Min(compact.Length - 4,
+            Mathf.FloorToInt(compact.Length * .70f));
+        var bestBoundary = -1;
+        var bestSimilarity = 0f;
+        for (var boundary = minimumBoundary;
+             boundary <= maximumBoundary; boundary++)
+        {
+            var left = BuildRhymeLine(compact.Substring(0, boundary));
+            var right = BuildRhymeLine(compact.Substring(boundary));
+            var similarity = CompareRhymeLines(left, right, out _);
+            if (similarity < .55f || similarity <= bestSimilarity) continue;
+            bestSimilarity = similarity;
+            bestBoundary = boundary;
+        }
+        if (bestBoundary < 0) return noMatch;
+        return AnalyzeRecordedRhymes(
+            compact.Substring(0, bestBoundary) + "\n" +
+            compact.Substring(bestBoundary), false);
+    }
+
+    private static List<string> SplitDissRhymeClauses(string transcript)
+    {
+        var clauses = new List<string>();
+        if (string.IsNullOrWhiteSpace(transcript)) return clauses;
+
+        var explicitPieces = Regex.Split(transcript,
+            @"[，。！？!?；;,:：/／|｜\n\r]+|\s*[—–]\s*");
+        AddDissRhymeClauses(clauses, explicitPieces);
+        if (clauses.Count >= 2) return clauses;
+
+        var clean = transcript.Trim();
+        clauses.Clear();
+        if (ContainsCjk(clean))
+        {
+            // Chinese players often use a space as the visual bar break.
+            // Accept it only when both sides are substantial CJK phrases so
+            // mixed-language wording is not split into individual words.
+            var spaced = Regex.Split(clean, @"\s+");
+            var spacedClauses = new List<string>();
+            AddDissRhymeClauses(spacedClauses, spaced);
+            var allCjkPhrases = spacedClauses.Count >= 2;
+            for (var index = 0; index < spacedClauses.Count; index++)
+                if (!ContainsCjk(spacedClauses[index]))
+                {
+                    allCjkPhrases = false;
+                    break;
+                }
+            if (allCjkPhrases) return spacedClauses;
+
+            return SplitDissAtConnectors(clean,
+                @"但是|可是|不过|其实|只是|结果|可惜|反而|最后|却|但");
+        }
+
+        return SplitDissAtConnectors(clean,
+            @"\b(?:but|yet|while|though|instead|still|then)\b",
+            RegexOptions.IgnoreCase);
+    }
+
+    private static List<string> SplitDissAtConnectors(string source,
+        string pattern, RegexOptions options = RegexOptions.None)
+    {
+        var result = new List<string>();
+        var matches = Regex.Matches(source, pattern, options);
+        var start = 0;
+        foreach (Match match in matches)
+        {
+            // Keep the connector on the following clause. A connector at the
+            // beginning is not a useful line break.
+            if (match.Index - start < 2) continue;
+            var clause = source.Substring(start, match.Index - start).Trim();
+            if (clause.Length >= 2) result.Add(clause);
+            start = match.Index;
+        }
+        var tail = source.Substring(start).Trim();
+        if (tail.Length >= 2) result.Add(tail);
+        if (result.Count < 2) result.Clear();
+        return result;
+    }
+
+    private static void AddDissRhymeClauses(List<string> destination,
+        IEnumerable<string> pieces)
+    {
+        foreach (var piece in pieces)
+        {
+            var clean = piece.Trim();
+            if (clean.Length >= 2) destination.Add(clean);
+        }
     }
 
     private List<string> SplitRhymeLines(string transcript,

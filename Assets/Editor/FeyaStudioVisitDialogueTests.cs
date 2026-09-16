@@ -51,8 +51,10 @@ public sealed class FeyaStudioVisitDialogueTests
     {
         Assert.IsTrue(FeyaStudioVisitDialogue.ShouldAppear(true, true,
             true, FeyaStudioVisitDialogue.AppearanceChance - .0001f));
-        Assert.IsTrue(FeyaStudioVisitDialogue.ShouldAppear(true, true,
+        Assert.IsFalse(FeyaStudioVisitDialogue.ShouldAppear(true, true,
             true, FeyaStudioVisitDialogue.AppearanceChance));
+        Assert.IsFalse(FeyaStudioVisitDialogue.ShouldAppear(true, true,
+            true, .999999f));
     }
 
     [Test]

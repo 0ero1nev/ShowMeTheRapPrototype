@@ -1864,7 +1864,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             localAiState = request.result == UnityWebRequest.Result.Success
                 ? LocalAiState.Online : LocalAiState.Offline;
             aiCommentStatus = localAiState == LocalAiState.Online
-                ? "厂牌舆情组已上线" : "本地 AI 离线 · 使用内置判定";
+                ? "厂牌舆情组已上线" : "舆情组离线 · 使用内置判定";
         }
     }
 
@@ -2035,7 +2035,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseCommentTarget = TargetReleaseCommentCount();
         // A published master owns one immutable internet reaction snapshot.
         // If present, use it verbatim instead of rerolling authored/AI pools.
-        if (TryPopulateChaosReactionComments()) return;
+        if (TryPopulateChaosReactionComments())
+        {
+            // Altered mixes are usually chaotic enough to use an immutable
+            // reaction snapshot. That snapshot is the ordinary feed, not a
+            // replacement for authored event reactions. Keep dose-specific
+            // posts on this early-return path as well.
+            AddDrugReleaseComments();
+            return;
+        }
         TraceReleaseCommentHeader();
         // A FEAT release should open with the collaborator's response. Adding
         // it before ordinary topic discussion keeps the final feed at the

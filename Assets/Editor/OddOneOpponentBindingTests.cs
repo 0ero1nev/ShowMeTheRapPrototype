@@ -96,6 +96,30 @@ public sealed class OddOneOpponentBindingTests
     }
 
     [Test]
+    public void OddOneVictoryAlsoGrantsFameRewards()
+    {
+        Get<bool[]>("completedTasks")[2] = true;
+        Set("oddOneBattleActive", true);
+        Set("oddOneBetLocked", true);
+        Set("oddOneStake", 100);
+        Set("fans", 50);
+        Set("streetReputation", 200);
+        Set("internetTraffic", 5000);
+        Set("dissBattlePhase", 1);
+        Set("dissPlayerCrowd", 100);
+        Set("dissOpponentCrowd", 0);
+
+        Call("FinishDissBattle");
+
+        Assert.AreEqual(68, Get<int>("fans"));
+        Assert.AreEqual(210, Get<int>("streetReputation"));
+        Assert.AreEqual(6200, Get<int>("internetTraffic"));
+        Assert.AreEqual(18, Get<int>("dissResultFanDelta"));
+        Assert.AreEqual(10, Get<int>("dissResultStreetDelta"));
+        Assert.AreEqual(1200, Get<int>("dissResultTrafficDelta"));
+    }
+
+    [Test]
     public void DirectDissVictoryAdvancesOddOneAndQueuesSecondOpponentOnce()
     {
         Get<bool[]>("completedTasks")[2] = true;

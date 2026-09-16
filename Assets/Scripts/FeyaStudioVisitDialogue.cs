@@ -53,7 +53,7 @@ public sealed class FeyaStudioVisitDefinition
 
 public static class FeyaStudioVisitDialogue
 {
-    public const float AppearanceChance = 1f;
+    public const float AppearanceChance = .30f;
 
     private static FeyaStudioVisitLine P(string cn, string en)
     {

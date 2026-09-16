@@ -2191,16 +2191,19 @@ public sealed partial class ShowMeTheRapDemo
         // the adjacent status wells and across the hardware knob.
         var goalScreen = LyricPlateRect(50f, 317f, 580f, 66f);
         DrawLyricBakedScreenContent(goalScreen, beatIce);
-        DrawPinnedLabel(new Rect(goalScreen.x + 18f, goalScreen.y + 10f,
-                goalScreen.width - 36f, 22f),
+        // CJK fallback glyphs extend below the pixel font's reported line
+        // metrics. Give this clipped label a taller box so strokes such as
+        // 么/地 are not cut off after the large CRT is scaled to the screen.
+        DrawPinnedLabel(new Rect(goalScreen.x + 18f, goalScreen.y + 6f,
+                goalScreen.width - 36f, 28f),
             lyricBuilderThemeBriefIndex == 0
                 ? SettingsText("这一句怎么开始？ // 交代地点",
                     "HOW DOES THE VERSE BEGIN? // SET THE PLACE")
                 : SettingsText("这一句怎么开始？ // 任务开场",
                     "HOW DOES THE VERSE BEGIN? // JOB OPENING"),
             BuilderStyle(9, TextAnchor.MiddleLeft, false), beatIce);
-        DrawPinnedLabel(new Rect(goalScreen.x + 18f, goalScreen.y + 31f,
-                goalScreen.width - 36f, goalScreen.height - 40f),
+        DrawPinnedLabel(new Rect(goalScreen.x + 18f, goalScreen.y + 34f,
+                goalScreen.width - 36f, goalScreen.height - 39f),
             SettingsText("从三句里选一个，直接作为这次任务的第一句。",
                 "CHOOSE ONE OF THREE AS THIS JOB'S OPENING LINE."),
             BuilderStyle(12, TextAnchor.MiddleLeft, true),

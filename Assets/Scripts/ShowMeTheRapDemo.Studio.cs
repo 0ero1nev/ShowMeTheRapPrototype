@@ -2061,8 +2061,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         var albumCase = StudioReleaseShelfAlbumCaseRect(card,
             restOnShelfRail);
-        var hitArea = new Rect(card.x + 3f, card.y,
-            card.width - 6f, card.height);
+        var hitArea = StudioReleaseShelfCardHitRect(card, restOnShelfRail);
         var hovered = !blocked && hitArea.Contains(Event.current.mousePosition);
         if (!blocked)
             DrawStudioHomeHotspotGlow(albumCase, beatRose, hovered, 1.9f);
@@ -2122,6 +2121,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     "点击试听已发行作品", "PLAY RELEASED MASTER")), GUIStyle.none))
                 ToggleAlchemySourcePreview(file);
         }
+    }
+
+    private static Rect StudioReleaseShelfCardHitRect(Rect card,
+        bool sharesTopPager)
+    {
+        const float horizontalInset = 3f;
+        // Internet-studio cards extend beneath the pager for visual density.
+        // Keep their click target below that strip so the later-drawn arrow
+        // receives MouseDown instead of the card starting song playback.
+        var topInset = sharesTopPager ? 23f : 0f;
+        return new Rect(card.x + horizontalInset, card.y + topInset,
+            Mathf.Max(0f, card.width - horizontalInset * 2f),
+            Mathf.Max(0f, card.height - topInset));
     }
 
     private void DrawStudioStoreShelfCard(Rect card, int storeIndex,
@@ -3613,9 +3625,32 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private bool UseHandCursor(Rect rect)
     {
         if (!rect.Contains(Event.current.mousePosition)) return false;
-        if (handCursorTexture != null)
-            Cursor.SetCursor(handCursorTexture, new Vector2(4f, 1f), CursorMode.Auto);
+        guiHandCursorRequested = true;
         return true;
+    }
+
+    private void BeginGuiCursorPass()
+    {
+        // IMGUI can run Layout, input and Repaint passes in one rendered
+        // frame. Only Repaint owns the final hover decision; changing the
+        // native cursor during every pass makes Steam alternate between the
+        // system arrow and this texture several times per frame.
+        if (Event.current.type == EventType.Repaint)
+            guiHandCursorRequested = false;
+    }
+
+    private void FinishGuiCursorPass()
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        var useHand = guiHandCursorRequested && handCursorTexture != null;
+        if (guiCursorAppliedStateKnown && guiHandCursorApplied == useHand)
+            return;
+
+        Cursor.SetCursor(useHand ? handCursorTexture : null,
+            useHand ? new Vector2(4f, 1f) : Vector2.zero,
+            CursorMode.Auto);
+        guiHandCursorApplied = useHand;
+        guiCursorAppliedStateKnown = true;
     }
 
     private static Texture2D BuildPixelHandCursor()
@@ -6896,14 +6931,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var accept = new Rect(contentX, phone.y + 528f,
             contentWidth, 54f);
         var challengeComplete = ViralChallengeCompleted();
-        var wasEnabled = GUI.enabled;
-        GUI.enabled = wasEnabled && !challengeComplete;
         var accepted = DrawPhoneActionButton(accept,
             challengeComplete
-                ? SettingsText("直播任务已完成", "LIVE TASK COMPLETE")
+                ? SettingsText("再开一场直播  >", "GO LIVE AGAIN  >")
                 : SettingsText("好，一起拍  >", "I'M IN  >"), true);
-        GUI.enabled = wasEnabled;
-        if (accepted && !challengeComplete)
+        if (accepted)
         {
             OpenViralChallenge();
             return;
@@ -10028,9 +10060,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissRewardClaimed = false;
         ResetDissFinalComeback();
         StartDissBattleMusic();
-        // Diss battles are text-only. Do not reserve or warm up the microphone.
-        status = SettingsText("地下 DISS 战已开始 · 完成本场后继续主线",
-            "UNDERGROUND DISS STARTED · FINISH THE MATCH TO CONTINUE");
+        // Defer the microphone permission prompt until the player explicitly
+        // chooses voice input. StartRecording will warm the device on demand.
+        status = SettingsText("地下 DISS 战已开始 · 可输入文字或点击麦克风开唱",
+            "UNDERGROUND DISS STARTED · TYPE A BAR OR TAP MIC TO RAP");
     }
 
     private void CloseDissBattle()
@@ -10164,7 +10197,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             panel.width - 44f, 30f), "DISS WEAKNESS DEBUG", titleStyle);
         GUI.Label(new Rect(panel.x + 22f, panel.y + 48f,
             panel.width - 44f, 42f),
-            "AI: " + localAiState + "  //  Rule + Concept + Example + AI",
+            "LOCAL MODEL: " + localAiState + "  //  Rule + Concept + Example + Model",
             bodyStyle);
         if (dissPreviewAnalysis == null ||
             dissPreviewAnalysis.weaknessMatches.Count == 0)
@@ -10198,7 +10231,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 $"RULE {match.legacyRuleScore:0.00}   " +
                 $"CONCEPT {match.conceptScore:0.00}   " +
                 $"EXAMPLE {match.exampleScore:0.00}   " +
-                $"AI {(match.aiAvailable ? match.aiScore.ToString("0.00") : "N/A")}\n" +
+                $"MODEL {(match.aiAvailable ? match.aiScore.ToString("0.00") : "N/A")}\n" +
                 $"TARGET {match.targetScore:0.00}   " +
                 $"WEAKNESS {match.weaknessScore:0.00}   " +
                 $"DIRECTION {match.opponentDirectedScore:0.00}   " +
@@ -10319,7 +10352,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Keep the opponent's line above the arena action. The former lower
         // console placement competed with damage feedback and disappeared as
         // soon as the phase switched back to player input.
-        var panel = DissPlateRect(342f, 158f, 988f, 86f);
+        // Authored counters are two lines. Leave real ascent/descent room so
+        // high-resolution font rasterization cannot clip the first or last
+        // row of glyphs against the banner edges.
+        var panel = DissPlateRect(342f, 150f, 988f, 104f);
         GUI.color = new Color(.003f, .006f, .012f, .95f);
         GUI.DrawTexture(panel, whiteTexture);
         GUI.color = new Color(.92f, .12f, .22f, .92f);
@@ -10336,8 +10372,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             clipping = TextClipping.Clip,
             normal = { textColor = warning }
         };
-        GUI.Label(new Rect(panel.x + 18f, panel.y + 5f,
-                panel.width - 36f, 20f),
+        GUI.Label(new Rect(panel.x + 18f, panel.y + 6f,
+                panel.width - 36f, 22f),
             LocFormat("diss.opponent.counter.header", DissOpponent),
             headerStyle);
 
@@ -10348,13 +10384,25 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             alignment = TextAnchor.MiddleCenter,
             wordWrap = true,
             clipping = TextClipping.Clip,
-            padding = new RectOffset(8, 8, 0, 0),
+            padding = new RectOffset(8, 8, 4, 4),
             normal = { textColor = new Color(1f, .82f, .84f) }
         };
-        GUI.Label(new Rect(panel.x + 14f, panel.y + 24f,
-                panel.width - 28f, panel.height - 29f),
-            VisibleOpponentDissBar(), verseStyle);
+        var verseRect = new Rect(panel.x + 14f, panel.y + 29f,
+            panel.width - 28f, panel.height - 35f);
+        DrawDissWrappedLabelFitted(verseRect, VisibleOpponentDissBar(),
+            verseStyle, UsesEnglishContent() ? 11 : 13);
         GUI.color = Color.white;
+    }
+
+    private static void DrawDissWrappedLabelFitted(Rect rect, string text,
+        GUIStyle sourceStyle, int minimumFontSize)
+    {
+        var content = new GUIContent(text ?? string.Empty);
+        var fitted = new GUIStyle(sourceStyle);
+        while (fitted.fontSize > minimumFontSize &&
+               fitted.CalcHeight(content, rect.width) > rect.height)
+            fitted.fontSize--;
+        GUI.Label(rect, content, fitted);
     }
 
     private void DrawDissStageVersus()
@@ -10677,18 +10725,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (dissForegroundCrowdFramesTexture == null) return;
         var energy = isRecording || dissBattlePhase == 1 ? 6.2f : 3.5f;
         var visualTime = DissBattleVisualTime;
-        var frame = Mathf.FloorToInt(visualTime * energy) % 4;
         var bob = Mathf.Round(Mathf.Max(0f,
             Mathf.Sin(visualTime * energy)) * 3f);
         GUI.color = new Color(1f, 1f, 1f, .97f);
-        for (var group = 0; group < 3; group++)
-        {
-            var groupFrame = (frame + group) % 4;
-            GUI.DrawTextureWithTexCoords(
-                DissPlateRect(group * 557f - 1f, 492f - bob, 560f, 218f),
-                dissForegroundCrowdFramesTexture,
-                new Rect(groupFrame * .25f, .23f, .25f, .45f), true);
-        }
+        // One sparse panoramic layer keeps the foreground readable and avoids
+        // repeating the same dense cluster three times across the stage.
+        GUI.DrawTexture(DissPlateRect(106f, 423f - bob, 1460f, 287f),
+            dissForegroundCrowdFramesTexture, ScaleMode.StretchToFill, true);
         GUI.color = Color.white;
     }
 
@@ -10700,7 +10743,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var titleRect = DissPlateRect(140f, 720f, 828f, 27f);
         var inputRect = DissPlateRect(112f, 748f, 864f, 102f);
         var inputFxRect = DissPlateRect(132f, 748f, 844f, 102f);
-        var clearButton = DissPlateRect(92f, 870f, 223f, 46f);
+        var voiceButton = DissPlateRect(92f, 870f, 139f, 46f);
+        var clearButton = DissPlateRect(231f, 870f, 84f, 46f);
         var helpRect = DissPlateRect(335f, 870f, 648f, 46f);
         var submitButton = DissPlateRect(1035f, 849f, 519f, 67f);
 
@@ -10711,7 +10755,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             alignment = TextAnchor.MiddleLeft,
             normal = { textColor = beatIce }
         };
-        GUI.Label(titleRect, Loc("diss.text.title"), titleStyle);
+        var voiceCaptureActive = isRecording || isArmingRecording ||
+                                 isTranscribing;
+        GUI.Label(titleRect, isRecording
+            ? Loc("diss.voice.listening")
+            : isTranscribing
+                ? Loc("diss.voice.transcribing")
+                : Loc("diss.text.title"), titleStyle);
+        if (isRecording || microphoneInputPreparing || microphoneInputReady)
+            DrawDissInputMeter(DissPlateRect(785f, 732f, 178f, 8f));
 
         var inputStyle = new GUIStyle(GUI.skin.textArea)
         {
@@ -10742,12 +10794,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             }
         };
         var previousBars = dissBattleBars ?? string.Empty;
-        if (dissSemanticAnalysisPending)
+        var shownBars = isRecording
+            ? liveTranscript
+            : isTranscribing && string.IsNullOrWhiteSpace(previousBars)
+                ? liveTranscript
+                : previousBars;
+        if (dissSemanticAnalysisPending || voiceCaptureActive)
         {
-            // The submitted verse is evidence now. Keeping it read-only also
-            // prevents an edit under the judgement overlay from invalidating
-            // the in-flight result and making the transition appear stuck.
-            GUI.Label(inputRect, previousBars, inputStyle);
+            // Submitted or recorded words are evidence. Keeping them read-only
+            // prevents keyboard edits from racing live/final transcription.
+            GUI.Label(inputRect, shownBars, inputStyle);
         }
         else
         {
@@ -10764,7 +10820,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 UpdateDissTextDraft(editedBars);
         }
 
-        if (string.IsNullOrWhiteSpace(dissBattleBars) &&
+        if (string.IsNullOrWhiteSpace(shownBars) &&
             GUI.GetNameOfFocusedControl() != "DissTextInput")
         {
             var hintStyle = new GUIStyle(smallStyle)
@@ -10774,9 +10830,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 padding = new RectOffset(0, 0, 0, 0),
                 normal = { textColor = new Color(.40f, .46f, .54f) }
             };
+            var emptyHint = isArmingRecording
+                ? Loc("diss.voice.count_in")
+                : isRecording
+                    ? Loc("diss.voice.listening")
+                    : isTranscribing
+                        ? Loc("diss.voice.transcribing")
+                        : Loc("diss.text.hint");
             GUI.Label(new Rect(inputRect.x + 20f, inputRect.y + 8f,
-                    inputRect.width - 30f, 24f),
-                Loc("diss.text.hint"), hintStyle);
+                    inputRect.width - 30f, 24f), emptyHint, hintStyle);
         }
 
         // Draw this after TextArea: Unity's control background is rectangular
@@ -10802,11 +10864,46 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             alignment = TextAnchor.MiddleCenter,
             normal = { textColor = new Color(.82f, .72f, .91f) }
         };
+        var voiceLabel = isArmingRecording
+            ? LocFormat("diss.voice.cancel", countInBeat)
+            : isRecording
+                ? Loc("diss.voice.stop")
+                : isTranscribing
+                    ? Loc("diss.voice.retake")
+                    : Loc("diss.voice.start");
+        GUI.Label(voiceButton, voiceLabel, utilityStyle);
+        // Final recognition is cancellable. Starting another take calls
+        // ResetDissTake, which invalidates the old ASR generation and stops
+        // its process before arming the microphone again.
+        var voiceEnabled = !dissSemanticAnalysisPending;
+        GUI.enabled = voiceEnabled;
+        if (voiceEnabled) UseHandCursor(voiceButton);
+        if (UiButton(voiceButton, GUIContent.none, GUIStyle.none))
+        {
+            dissRecordPressedUntil = Time.unscaledTime + .10f;
+            if (isArmingRecording)
+                CancelRecordingCountIn();
+            else if (isRecording)
+            {
+                dissStopPressedUntil = Time.unscaledTime + .14f;
+                StopRecording();
+            }
+            else
+                BeginDissRecording();
+        }
+
+        GUI.color = new Color(.20f, .62f, .69f, .55f);
+        GUI.DrawTexture(new Rect(voiceButton.xMax, voiceButton.y + 8f,
+            1f, voiceButton.height - 16f), whiteTexture);
+        GUI.color = Color.white;
         GUI.Label(clearButton, Loc("diss.text.clear"), utilityStyle);
-        GUI.enabled = !dissSemanticAnalysisPending;
+        GUI.enabled = !dissSemanticAnalysisPending &&
+                      !isRecording && !isArmingRecording;
         if (GUI.enabled) UseHandCursor(clearButton);
         if (UiButton(clearButton, GUIContent.none, GUIStyle.none))
         {
+            if (isTranscribing)
+                ResetDissTake(false);
             UpdateDissTextDraft(string.Empty);
             GUI.FocusControl("DissTextInput");
         }
@@ -10819,7 +10916,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             clipping = TextClipping.Clip,
             normal = { textColor = new Color(.58f, .61f, .70f) }
         };
-        GUI.Label(helpRect, Loc("diss.text.help"), helpStyle);
+        var helpText = isArmingRecording
+            ? LocFormat("diss.voice.countdown_status", countInBeat)
+            : isRecording
+                ? Loc("diss.voice.recording_status")
+                : isTranscribing
+                    ? Loc("diss.voice.transcribing_status")
+                    : microphoneInputPreparing
+                        ? Loc("diss.voice.connecting")
+                        : Loc("diss.text.help_voice");
+        GUI.Label(helpRect, helpText, helpStyle);
 
         var sentenceComplete = DissWeaknessAnalyzer.IsCompleteAttackSentence(
             dissBattleBars);
@@ -11683,18 +11789,26 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void EnsureCleanDissMeterPlates()
     {
         if (dissBattleStagePlateTexture == null ||
-            dissBattleStagePlateTexture.name != "DissBattleStagePlateTextConsole")
+            dissBattleStagePlateTexture.name !=
+            "DissBattleStagePlateUnifiedV2")
         {
-            var textStage =
-                Resources.Load<Texture2D>("UI/DissBattleStagePlateTextConsole");
-            if (textStage != null)
-                dissBattleStagePlateTexture = textStage;
+            var unifiedStage = Resources.Load<Texture2D>(
+                "UI/DissBattleStagePlateUnifiedV2");
+            if (unifiedStage != null)
+                dissBattleStagePlateTexture = unifiedStage;
             else
             {
-                var cleanStage = Resources.Load<Texture2D>(
-                    "UI/DissBattleStagePlateCleanMeter");
-                if (cleanStage != null)
-                    dissBattleStagePlateTexture = cleanStage;
+                var textStage = Resources.Load<Texture2D>(
+                    "UI/DissBattleStagePlateTextConsole");
+                if (textStage != null)
+                    dissBattleStagePlateTexture = textStage;
+                else
+                {
+                    var cleanStage = Resources.Load<Texture2D>(
+                        "UI/DissBattleStagePlateCleanMeter");
+                    if (cleanStage != null)
+                        dissBattleStagePlateTexture = cleanStage;
+                }
             }
         }
         if (dissBattleRuntimePlateTexture == null ||
@@ -11722,18 +11836,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var frame = Mathf.FloorToInt(visualTime * (3.2f + energy * 2.4f)) % 4;
         var bob = Mathf.Round(Mathf.Max(0f,
             Mathf.Sin(visualTime * 5.4f)) * 3f);
-        var crowd = DissPlateRect(570f, 154f - bob, 535f, 238f);
+        var crowd = DissPlateRect(526f, 156f - bob, 620f, 258f);
 
-        // Generated sheets contain generous transparent padding. Crop to the
-        // animated silhouettes and keep the overlay dark enough to sit behind
-        // the metal HUD rather than looking pasted over it.
-        GUI.color = new Color(1f, 1f, 1f, .72f);
+        // The unified sheet is tightly cropped: sample the complete height of
+        // each frame and keep it behind the central meter and fighter layer.
+        GUI.color = new Color(1f, 1f, 1f, .82f);
         GUI.DrawTextureWithTexCoords(crowd, dissCrowdFramesTexture,
-            new Rect(frame * .25f, .20f, .25f, .58f), true);
+            new Rect(frame * .25f, 0f, .25f, 1f), true);
 
-        // Restore the central meter/VS foreground from the original plate so
-        // raised hands disappear behind it, preserving convincing depth.
-        DrawDissPlateCrop(new Rect(720f, 102f, 245f, 354f));
         GUI.color = Color.white;
     }
 
@@ -11794,18 +11904,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             new Rect(frame * .25f, .10f, .25f, .80f), true);
         GUI.color = Color.white;
         GUI.matrix = oldMatrix;
-    }
-
-    private void DrawDissPlateCrop(Rect source)
-    {
-        if (dissBattleRuntimePlateTexture == null) return;
-        var destination = DissPlateRect(source.x, source.y,
-            source.width, source.height);
-        GUI.color = Color.white;
-        GUI.DrawTextureWithTexCoords(destination, dissBattleRuntimePlateTexture,
-            new Rect(source.x / 1672f,
-                1f - (source.y + source.height) / 941f,
-                source.width / 1672f, source.height / 941f), true);
     }
 
     private static Rect DissPlateRect(float sourceX, float sourceY,
@@ -11871,7 +11969,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var retakeButton = DissPlateRect(1000f, 807f, 135f, 100f);
         var submitButton = DissPlateRect(1138f, 805f, 395f, 104f);
 
-        var recordEnabled = !isTranscribing && !isRecording;
+        var recordEnabled = !isRecording;
         GUI.enabled = recordEnabled;
         UseHandCursor(recordButton);
         if (UiButton(recordButton, new GUIContent("", isRecording
@@ -11894,8 +11992,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             else StopRecording();
         }
 
-        GUI.enabled = !isRecording && !isArmingRecording && !isTranscribing &&
-                      (dissTranscriptReady || vocalClip != null);
+        GUI.enabled = !isRecording && !isArmingRecording &&
+                      (isTranscribing || dissTranscriptReady || vocalClip != null);
         UseHandCursor(retakeButton);
         if (UiButton(retakeButton, GUIContent.none, GUIStyle.none))
             ResetDissTake();
@@ -12449,7 +12547,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         var recordLabel = isArmingRecording
             ? SettingsText($"取消倒数 {countInBeat}", $"CANCEL {countInBeat}")
-            : isRecording ? "STOP" : "RECORD";
+            : isRecording ? "STOP"
+            : isTranscribing ? SettingsText("重新录", "RETAKE")
+            : "RECORD";
         if (DrawPhoneActionButton(new Rect(controls.x + 14f, controls.y + 91f,
                 controls.width - 28f, 62f), recordLabel, true))
         {
@@ -12457,12 +12557,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 CancelRecordingCountIn();
             else if (isRecording)
                 StopRecording();
-            else if (!isTranscribing)
+            else
                 BeginDissRecording();
         }
 
-        GUI.enabled = !isRecording && !isArmingRecording && !isTranscribing &&
-                      (dissTranscriptReady || vocalClip != null);
+        GUI.enabled = !isRecording && !isArmingRecording &&
+                      (isTranscribing || dissTranscriptReady || vocalClip != null);
         if (DrawPhoneActionButton(new Rect(controls.x + 14f, controls.y + 162f,
                 controls.width - 28f, 36f), SettingsText("重录", "RETAKE")))
             ResetDissTake();
@@ -12600,9 +12700,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private void BeginDissRecording()
     {
         if (!dissBattleOpen || dissBattlePhase != 0) return;
-        CancelDissRecording();
-        GUI.FocusControl("DissTextInput");
-        status = Loc("diss.text.title");
+        ResetDissTake(false);
+        StartRecording();
     }
 
     private void UpdateDissTextDraft(string draft)
@@ -12654,8 +12753,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         transcribedLyrics = "";
         liveTranscript = "";
         vocalClip = null;
-        // Retained for old hot-reloaded UI calls. Diss turns are text-only,
-        // so resetting a turn must never reacquire the microphone.
+        if (restartMicrophone && dissBattleOpen)
+            BeginMicrophoneWarmup();
     }
 
     private void CancelDissRecording()
@@ -12686,6 +12785,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             yield return StartCoroutine(TranscribeVocalRoutine(generation));
         }
+        // The full recognizer clears this flag itself. The fast live-ASR path
+        // above must do the same or every recording control stays disabled
+        // forever even though the transcript and Diss analysis are complete.
+        if (generation == transcriptionGeneration)
+            isTranscribing = false;
         if (!dissBattleOpen || dissBattlePhase != 0 ||
             generation != transcriptionGeneration)
             yield break;
@@ -12823,7 +12927,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // hand-written list. Reuse the recording system's full pronunciation
         // data instead: 26k Mandarin characters plus the CMU English lexicon,
         // with multi-syllable comparison and repeated-word protection.
-        var rhymeAnalysis = AnalyzeRecordedRhymes(dissBattleBars, false);
+        var rhymeAnalysis = AnalyzeDissRhymes(dissBattleBars);
         dissPreviewRhymeHits = Mathf.Clamp(rhymeAnalysis.pairCount, 0, 6);
         RecalculateDissWordplayAndDamage(analysis);
     }
@@ -13413,7 +13517,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissBattleLog = SettingsText(
             $"ROUND {dissBattleRound + 1}：上一轮已经被剪成短视频。继续把场子抢回来。",
             $"ROUND {dissBattleRound + 1}: THE LAST ROUND IS ALREADY A CLIP. TAKE THE ROOM BACK.");
-        // The next Diss turn remains text-only; no microphone warmup is needed.
+        // Microphone access remains opt-in on each turn; tapping the voice
+        // button warms the device and starts the normal countdown.
     }
 
     private void BuildOpponentDiss(out string opponentBar, out int damage,
@@ -13731,20 +13836,22 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 DissDefeatHostLinesEnglish[dissResultHostLineIndex]);
         }
         // Every completed Diss match advances the story, regardless of
-        // whether it was entered from the main invite or ODD ONE. Betting
-        // settlement and the regular arena rewards remain route-specific.
+        // whether it was entered from the main invite or ODD ONE.
         CompleteDissStoryIfNeeded();
+        // A locked wager settles to cash and a direct-entry win advances the
+        // shared ODD ONE round, but neither replaces the standard fame reward:
+        // fans, street reputation, and traffic are granted on every victory
+        // and deducted on every defeat, no matter which entrance was used.
+        var oddOneNote = string.Empty;
         if (oddOneBattleActive)
         {
             ResolveOddOneBattleSettlement(won);
-            dissRewardClaimed = true;
-            return;
+            oddOneNote = status;
         }
-        // Contacts and ODD ONE are two entrances to the same three-round
-        // event. A direct-entry victory advances the round immediately when
-        // there was no wager; any locked wager was settled in the branch above.
-        if (!dissRewardClaimed && won)
+        else if (!dissRewardClaimed && won)
+        {
             AdvanceOddOneAfterDirectDissVictory();
+        }
         if (dissRewardClaimed) return;
         dissRewardClaimed = true;
         var requestedFanDelta = won ? 18 : -8;
@@ -13762,13 +13869,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         dissResultStreetDelta = streetReputation - previousStreet;
         dissResultTrafficDelta = internetTraffic - previousTraffic;
         if (won) cash += 120;
-        status = SettingsText(
-            $"DISS 结束 · 粉丝 {FormatSignedDissDelta(dissResultFanDelta)} · " +
+        var fame = SettingsText(
+            $"粉丝 {FormatSignedDissDelta(dissResultFanDelta)} · " +
             $"街头声望 {FormatSignedDissDelta(dissResultStreetDelta)} · " +
             $"流量 {FormatSignedDissDelta(dissResultTrafficDelta)}",
-            $"DISS COMPLETE · FANS {FormatSignedDissDelta(dissResultFanDelta)} · " +
+            $"FANS {FormatSignedDissDelta(dissResultFanDelta)} · " +
             $"STREET REP {FormatSignedDissDelta(dissResultStreetDelta)} · " +
             $"TRAFFIC {FormatSignedDissDelta(dissResultTrafficDelta)}");
+        status = string.IsNullOrEmpty(oddOneNote)
+            ? SettingsText($"DISS 结束 · {fame}",
+                $"DISS COMPLETE · {fame}")
+            : $"{oddOneNote} · {fame}";
         SaveCareerProgress();
     }
 
@@ -14481,6 +14592,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (beatSource.clip != null) beatSource.time = 0f;
         if (vocalSource.clip != null) vocalSource.time = 0f;
         archivedTaskPlaybackTask = -1;
+        viralPreviewPlaybackMusicFileId = "";
         archivedTaskPlaybackEndsAt = 0f;
         status = SettingsText("作品播放结束", "ARCHIVE PLAYBACK ENDED");
     }

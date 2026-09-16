@@ -694,7 +694,6 @@ public sealed partial class ShowMeTheRapDemo
     private bool MixDesktopFilePlaying(MusicFileData file)
     {
         return file != null && vocalSource != null && vocalSource.isPlaying &&
-               vocalSource.clip == file.clip &&
                (mixAlchemyPreviewFileId == file.id || mixAlchemyResult == file);
     }
 

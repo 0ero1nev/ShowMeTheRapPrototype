@@ -141,6 +141,7 @@ public sealed partial class ShowMeTheRapDemo
     private sealed class ViralChallengeRecord
     {
         public int songId = -1;
+        public string musicFileId = "";
         public string influencerId = "KID VIRAL";
         public int[] selectedActions = { -1, -1, -1 };
         public string challengeType = "";
@@ -163,12 +164,15 @@ public sealed partial class ShowMeTheRapDemo
         public int bestMomentScore;
         public string bestMoment = "";
         public ViralChatMoment[] topChat = new ViralChatMoment[0];
+        public CurrentLiveAudienceProfile audienceProfile =
+            new CurrentLiveAudienceProfile();
 
         public ViralChallengeRecord Clone()
         {
             return new ViralChallengeRecord
             {
                 songId = songId,
+                musicFileId = musicFileId ?? "",
                 influencerId = influencerId,
                 selectedActions = selectedActions == null
                     ? new[] { -1, -1, -1 }
@@ -192,7 +196,10 @@ public sealed partial class ShowMeTheRapDemo
                 peakHypeChain = peakHypeChain,
                 bestMomentScore = bestMomentScore,
                 bestMoment = bestMoment ?? "",
-                topChat = CloneViralChatMoments(topChat)
+                topChat = CloneViralChatMoments(topChat),
+                audienceProfile = audienceProfile == null
+                    ? new CurrentLiveAudienceProfile()
+                    : audienceProfile.Clone()
             };
         }
 
@@ -1218,6 +1225,12 @@ public sealed partial class ShowMeTheRapDemo
     // feed, so players can read reactions without losing the incoming nodes.
     private const float ViralTimelineJudgeNormalizedX = .28f;
     private int viralSelectedSong = -1;
+    // Gameplay still uses the authored task slot for balancing and legacy
+    // archive stems. The file ID distinguishes every released master inside
+    // that slot, so remixes and free releases remain individually selectable.
+    private string viralSelectedMusicFileId = "";
+    private string viralPreviewPlaybackMusicFileId = "";
+    private Vector2 viralSongPickerScroll;
     private readonly int[] viralSelectedActions = { -1, -1, -1 };
     private readonly int[] viralTimingGrades = { -1, -1, -1 };
     private readonly List<ViralChallengeNode> viralChallengeNodes =
@@ -1378,20 +1391,20 @@ public sealed partial class ShowMeTheRapDemo
 
     private void OpenViralChallenge()
     {
-        if (ViralChallengeCompleted())
-        {
-            MarkInternetChallengeContactRead();
-            status = SettingsText("直播任务已完成", "LIVE TASK COMPLETE");
-            SaveCareerProgress();
-            return;
-        }
         StopArchivedTaskPlayback();
         viralChallengeOpen = true;
         StopLobbyBgm();
         viralChallengePhase = ViralChallengePhase.Setup;
         viralGameplayState = ViralGameplayState.Preparing;
         ResetViralLiveGuide();
-        viralSelectedSong = LatestReleasedViralSong();
+        ResetLiveMusicPreview();
+        var latestRelease = LatestReleasedViralMusicFile();
+        viralSelectedMusicFileId = latestRelease == null
+            ? "" : latestRelease.id ?? "";
+        viralSelectedSong = latestRelease == null
+            ? LatestReleasedViralSong()
+            : ViralSongSlotForPublishedSong(latestRelease);
+        viralSongPickerScroll = Vector2.zero;
         for (var slot = 0; slot < viralSelectedActions.Length; slot++)
             viralSelectedActions[slot] = -1;
         viralLiveComments.Clear();
@@ -1401,8 +1414,11 @@ public sealed partial class ShowMeTheRapDemo
         MarkInternetChallengeContactRead();
         taskUnread = AnyPhoneMessageUnread();
         contactsUnread = taskUnread;
-        status = SettingsText("正在设计 Viral Challenge",
-            "DESIGNING A VIRAL CHALLENGE");
+        status = ViralChallengeCompleted()
+            ? SettingsText("正在准备下一场直播",
+                "SETTING UP YOUR NEXT STREAM")
+            : SettingsText("正在设计 Viral Challenge",
+                "DESIGNING A VIRAL CHALLENGE");
         SaveCareerProgress();
     }
 
@@ -1435,6 +1451,35 @@ public sealed partial class ShowMeTheRapDemo
         }
         if (ViralProducerFeatSongIsAvailable()) return ViralProducerFeatSongId;
         return -1;
+    }
+
+    private List<MusicFileData> ViralReleasedSongsNewestFirst()
+    {
+        EnsureFirstChapterMusicLibrary();
+        var releaseOrder = modularRoomController == null ||
+                           modularRoomController.CurrentState == null
+            ? null
+            : modularRoomController.CurrentState.releasedSongIds;
+        return StudioReleasedSongsNewestFirst(firstChapterMusicLibrary,
+            releaseOrder);
+    }
+
+    private MusicFileData LatestReleasedViralMusicFile()
+    {
+        var songs = ViralReleasedSongsNewestFirst();
+        return songs.Count == 0 ? null : songs[0];
+    }
+
+    private int ViralSongSlotForPublishedSong(MusicFileData song)
+    {
+        if (song == null) return -1;
+        if (PublishedSongUsesProducerFeatBeat(song))
+            return ViralProducerFeatSongId;
+        var task = ResolveMusicFileLyricTaskIndex(song);
+        // TRACK 05 already owns the legacy instrumental/free-release fallback.
+        // Keeping that balance slot lets every published FullMix participate
+        // without inventing an array index that old saves cannot represent.
+        return task >= 0 ? task : 4;
     }
 
     private bool ViralProducerFeatSongIsAvailable()
@@ -1485,8 +1530,25 @@ public sealed partial class ShowMeTheRapDemo
               completedTasks[task];
         if (!available)
             return;
+        viralSelectedMusicFileId = "";
         viralSelectedSong = task;
-        if (archivedTaskPlaybackTask != task)
+        if (archivedTaskPlaybackTask != task ||
+            !string.IsNullOrEmpty(viralPreviewPlaybackMusicFileId))
+            PlayViralSongPreview(task);
+        RefreshViralSongPreviewReactions();
+    }
+
+    private void SelectViralSongAndPreview(MusicFileData song)
+    {
+        if (!StudioShelfIsReleasedSong(song)) return;
+        var task = ViralSongSlotForPublishedSong(song);
+        if (task < 0) return;
+        var musicFileId = song.id ?? "";
+        viralSelectedMusicFileId = musicFileId;
+        viralSelectedSong = task;
+        if (archivedTaskPlaybackTask != task ||
+            !string.Equals(viralPreviewPlaybackMusicFileId, musicFileId,
+                StringComparison.Ordinal))
             PlayViralSongPreview(task);
         RefreshViralSongPreviewReactions();
     }
@@ -1494,8 +1556,12 @@ public sealed partial class ShowMeTheRapDemo
     private void PlayViralSongPreview(int song)
     {
         StopArchivedTaskPlayback();
-        var archivedBeat = ViralSongBeatClip(song);
-        var archivedVocal = ViralSongVocalClip(song);
+        var published = SelectedPublishedSongForViralChallenge(song);
+        var publishedMix = published == null ? null : published.clip;
+        var archivedBeat = publishedMix != null
+            ? publishedMix : ViralSongBeatClip(song);
+        var archivedVocal = publishedMix != null
+            ? null : ViralSongVocalClip(song);
         if (archivedBeat == null && archivedVocal == null) return;
 
         archivePlaybackPreviousBeatClip = beatSource.clip;
@@ -1514,12 +1580,12 @@ public sealed partial class ShowMeTheRapDemo
         vocalSource.spatialBlend = 0f;
         StopLobbyBgm();
         beatSource.clip = archivedBeat;
-        beatSource.loop = true;
-        beatSource.volume = .55f;
+        beatSource.loop = false;
+        beatSource.volume = publishedMix != null ? .92f : .55f;
         vocalSource.clip = archivedVocal;
-        vocalSource.loop = true;
+        vocalSource.loop = false;
         vocalSource.volume = 1f;
-        var offset = ViralSongVocalOffset(song);
+        var offset = publishedMix != null ? 0f : ViralSongVocalOffset(song);
         var dspStart = AudioSettings.dspTime + .08d;
         if (archivedBeat != null)
         {
@@ -1533,17 +1599,18 @@ public sealed partial class ShowMeTheRapDemo
             vocalSource.PlayScheduled(dspStart + Mathf.Max(0f, offset));
         }
         archivedTaskPlaybackTask = song;
-        archivedTaskPlaybackEndsAt = float.PositiveInfinity;
-        status = SettingsText($"正在循环播放《{ViralSongTitle(song)}》",
-            $"LOOPING {ViralSongTitle(song)}");
+        viralPreviewPlaybackMusicFileId = viralSelectedMusicFileId ?? "";
+        archivedTaskPlaybackEndsAt = Time.unscaledTime +
+            LiveMusicPreviewSeconds;
+        MarkLiveMusicPreviewStarted(song);
+        status = SettingsText($"正在试听《{ViralSongTitle(song)}》",
+            $"PREVIEWING {ViralSongTitle(song)}");
     }
 
     private void RefreshViralSongPreviewReactions()
     {
         if (viralChallengePhase != ViralChallengePhase.Setup) return;
-        viralLiveComments.Clear();
-        var result = ViralPreviewReactionForSong(viralSelectedSong);
-        SpawnViralLiveComments(result, 7, false);
+        PrepareLiveMusicPreview(viralSelectedSong);
     }
 
     private ViralActionResult ViralPreviewReactionForSong(int task)
@@ -1568,7 +1635,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool ViralChallengeReady()
     {
-        return viralSelectedSong >= 0;
+        return LiveMusicPreviewCanStart();
     }
 
     private void BeginViralChallengeLive()
@@ -1591,12 +1658,20 @@ public sealed partial class ShowMeTheRapDemo
         viralLastTimingGrade = ViralTimingGrade.None;
         for (var slot = 0; slot < viralTimingGrades.Length; slot++)
             viralTimingGrades[slot] = -1;
-        viralViewers = Mathf.Max(480, 620 + fans * 7 + internetTraffic / 26);
+        var previewProfile = EnsureCurrentLiveAudienceProfile();
+        viralViewers = Mathf.Max(40, previewProfile.initialViewers +
+            fans * 2 + internetTraffic / 80);
         viralStartingViewers = viralViewers;
         viralTargetViewers = viralViewers;
         viralPeakViewers = viralViewers;
-        viralHype = 36f;
-        viralTargetHype = 36f;
+        // Keep the readable baseline used by the timing tutorial. Preview
+        // reactions shape who arrives and how they grow; only a live argument
+        // or an already-breaking sound opens with extra heat.
+        viralHype = Mathf.Clamp(36f +
+            (previewProfile.specialEvent == SongPreviewEventType.ChatArgument
+                ? 8f : previewProfile.specialEvent ==
+                    SongPreviewEventType.SuddenViral ? 12f : 0f), 24f, 64f);
+        viralTargetHype = viralHype;
         viralLastHypeChange = 0f;
         viralLastHypeChangeAt = -99f;
         viralLastHypeBand = ViralHypePolicy.Band(viralHype);
@@ -1687,6 +1762,7 @@ public sealed partial class ShowMeTheRapDemo
             hype = 44f + songMood.aggressive * 4f,
             interaction = 42f
         };
+        ApplyLiveMusicAudienceMood(ref viralAudienceMood);
         ClampViralAudienceMood();
         viralNextAudienceMoodDriftAt = Time.unscaledTime + 2.4f;
     }
@@ -1711,13 +1787,18 @@ public sealed partial class ShowMeTheRapDemo
         {
             case ViralHypeBand.Cold:
                 viralTargetViewers = Mathf.Max(120, viralTargetViewers -
-                    UnityEngine.Random.Range(70, 151));
+                    Mathf.RoundToInt(UnityEngine.Random.Range(70, 151) /
+                        LiveMusicAudienceGrowthMultiplier()));
                 break;
             case ViralHypeBand.Hot:
-                viralTargetViewers += UnityEngine.Random.Range(80, 221);
+                viralTargetViewers += Mathf.RoundToInt(
+                    UnityEngine.Random.Range(80, 221) *
+                    LiveMusicAudienceGrowthMultiplier());
                 break;
             case ViralHypeBand.Viral:
-                viralTargetViewers += UnityEngine.Random.Range(420, 901);
+                viralTargetViewers += Mathf.RoundToInt(
+                    UnityEngine.Random.Range(420, 901) *
+                    LiveMusicAudienceGrowthMultiplier(true));
                 viralAudienceMood.hype += 3f;
                 break;
         }
@@ -2359,6 +2440,11 @@ public sealed partial class ShowMeTheRapDemo
     private void UpdateViralChallenge()
     {
         if (!viralChallengeOpen) return;
+        if (viralChallengePhase == ViralChallengePhase.Setup)
+        {
+            UpdateLiveMusicPreviewCompletion();
+            UpdateArchivedTaskPlayback();
+        }
         if (ViralLiveGuideActive())
         {
             // Keep the example chat readable for as long as the player needs.
@@ -2687,7 +2773,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void BeginViralCardSelectionPause()
     {
-        if (viralCardSelectionStartedAt >= 0f) return;
+        if (!Mathf.Approximately(viralCardSelectionStartedAt, -1f)) return;
         viralCardSelectionStartedAt = Time.unscaledTime;
         if (beatSource != null && beatSource.isPlaying) beatSource.Pause();
         if (vocalSource != null && vocalSource.isPlaying) vocalSource.Pause();
@@ -2695,14 +2781,14 @@ public sealed partial class ShowMeTheRapDemo
 
     private float ViralCardSelectionSecondsRemaining()
     {
-        if (viralCardSelectionStartedAt < 0f) return 0f;
+        if (Mathf.Approximately(viralCardSelectionStartedAt, -1f)) return 0f;
         return Mathf.Max(0f, ViralCardSelectionSeconds -
             (Time.unscaledTime - viralCardSelectionStartedAt));
     }
 
     private void EndViralCardSelectionPause()
     {
-        if (viralCardSelectionStartedAt < 0f) return;
+        if (Mathf.Approximately(viralCardSelectionStartedAt, -1f)) return;
         viralCardSelectionPausedSeconds += Mathf.Max(0f,
             Time.unscaledTime - viralCardSelectionStartedAt);
         viralCardSelectionStartedAt = -1f;
@@ -3601,6 +3687,13 @@ public sealed partial class ShowMeTheRapDemo
             viralCommentSequence++;
             return;
         }
+        if (viralMomentInteractionState == ViralMomentInteractionState.Idle &&
+            Time.unscaledTime >= viralMomentUntil &&
+            TrySpawnLiveMusicAudienceComment())
+        {
+            viralCommentSequence++;
+            return;
+        }
         var tag = ViralWeightedOrganicCommentTag();
         viralCommentSequence++;
         SpawnViralTaggedComment(tag, 0f);
@@ -4268,6 +4361,7 @@ public sealed partial class ShowMeTheRapDemo
         viralChallengeRecord = new ViralChallengeRecord
         {
             songId = viralSelectedSong,
+            musicFileId = viralSelectedMusicFileId ?? "",
             influencerId = "KID VIRAL",
             selectedActions = (int[])viralSelectedActions.Clone(),
             challengeType = type,
@@ -4291,7 +4385,10 @@ public sealed partial class ShowMeTheRapDemo
             bestMoment = string.IsNullOrEmpty(viralBestMoment)
                 ? SettingsText("没有抓住明显的节奏点", "NO CLEAR BEAT MOMENT")
                 : viralBestMoment,
-            topChat = topChat
+            topChat = topChat,
+            audienceProfile = currentLiveAudienceProfile == null
+                ? new CurrentLiveAudienceProfile()
+                : currentLiveAudienceProfile.Clone()
         };
         internetChallengeContactUnread = false;
 #if UNITY_EDITOR
@@ -4462,6 +4559,10 @@ public sealed partial class ShowMeTheRapDemo
 
     private string ViralSongTitle(int song)
     {
+        var selectedRelease = SelectedPublishedSongForViralChallenge(song);
+        var selectedTitle = PublishedSongDisplayTitle(selectedRelease);
+        if (!string.IsNullOrWhiteSpace(selectedTitle)) return selectedTitle;
+
         var stored = song == ViralProducerFeatSongId
             ? producerFeatArchiveSongTitle
             : song >= 0 && song < completedTaskSongTitles.Length
@@ -4495,6 +4596,8 @@ public sealed partial class ShowMeTheRapDemo
     private MusicFileData FindPublishedSongForViralChallenge(int song)
     {
         EnsureFirstChapterMusicLibrary();
+        var selected = SelectedPublishedSongForViralChallenge(song);
+        if (selected != null) return selected;
         var releaseOrder = modularRoomController == null ||
                            modularRoomController.CurrentState == null
             ? null
@@ -4533,6 +4636,14 @@ public sealed partial class ShowMeTheRapDemo
         return null;
     }
 
+    private MusicFileData SelectedPublishedSongForViralChallenge(int song)
+    {
+        if (song != viralSelectedSong ||
+            string.IsNullOrEmpty(viralSelectedMusicFileId)) return null;
+        var selected = FindMusicFile(viralSelectedMusicFileId);
+        return StudioShelfIsReleasedSong(selected) ? selected : null;
+    }
+
     private bool PublishedSongMatchesViralSlot(MusicFileData candidate,
         int song)
     {
@@ -4553,6 +4664,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private AudioClip ViralSongBeatClip(int song)
     {
+        var selectedRelease = SelectedPublishedSongForViralChallenge(song);
+        if (selectedRelease != null && selectedRelease.clip != null)
+            return selectedRelease.clip;
         if (song == ViralProducerFeatSongId)
             return producerFeatArchiveBeatClip != null
                 ? producerFeatArchiveBeatClip : producerFeatBeatClip;
@@ -4562,6 +4676,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private AudioClip ViralSongVocalClip(int song)
     {
+        var selectedRelease = SelectedPublishedSongForViralChallenge(song);
+        if (selectedRelease != null && selectedRelease.clip != null)
+            return null;
         if (song == ViralProducerFeatSongId)
             return producerFeatArchiveVocalClip;
         return song >= 0 && song < completedTaskVocalClips.Length
@@ -4570,6 +4687,9 @@ public sealed partial class ShowMeTheRapDemo
 
     private float ViralSongVocalOffset(int song)
     {
+        var selectedRelease = SelectedPublishedSongForViralChallenge(song);
+        if (selectedRelease != null && selectedRelease.clip != null)
+            return 0f;
         if (song == ViralProducerFeatSongId)
             return producerFeatArchiveVocalOffset;
         return song >= 0 && song < completedTaskVocalOffsets.Length
@@ -4664,7 +4784,9 @@ public sealed partial class ShowMeTheRapDemo
             clipping = TextClipping.Clip
         };
         GUI.Label(new Rect(82f, 7f, 470f, 36f),
-            SettingsText("网红合作", "INFLUENCER CHALLENGE"), title);
+            viralChallengePhase == ViralChallengePhase.Setup
+                ? SettingsText("直播音乐选择", "LIVE MUSIC SELECT")
+                : SettingsText("网红合作", "INFLUENCER CHALLENGE"), title);
         var tiny = new GUIStyle(phoneNavStyle)
         {
             fontSize = 10,
@@ -4672,7 +4794,9 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.color = beatLavender;
         GUI.Label(new Rect(84f, 44f, 460f, 17f),
-            "VIRAL CHALLENGE // " + PublisherName(InternetChallengeContactIndex), tiny);
+            (viralChallengePhase == ViralChallengePhase.Setup
+                ? "PREVIEW CHAT // " : "VIRAL CHALLENGE // ") +
+            PublisherName(InternetChallengeContactIndex), tiny);
         GUI.color = Color.white;
 
         var live = viralChallengePhase == ViralChallengePhase.Live;
@@ -4777,31 +4901,49 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(panel.x + 14f, panel.y + 10f,
             panel.width - 28f, 28f),
             SettingsText("选择一首已发布的歌", "CHOOSE A RELEASED SONG"), head);
-        var y = panel.y + 45f;
-        var released = 0;
-        var featDrawn = false;
-        var producerFeatAvailable = ViralProducerFeatSongIsAvailable();
-        for (var task = 0; task < completedTasks.Length && task < briefs.Length;
-             task++)
+        var songs = ViralReleasedSongsNewestFirst();
+        var legacySlots = new List<int>();
+        // Saves from before the persistent music library only have task audio
+        // archives. Keep those usable when no released masters can be restored.
+        if (songs.Count == 0)
         {
-            if (!completedTasks[task]) continue;
-            DrawViralSongCard(new Rect(panel.x + 10f, y,
-                panel.width - 20f, 60f), task);
-            y += 66f;
-            released++;
-            if (task != 1 || !producerFeatAvailable) continue;
-            DrawViralSongCard(new Rect(panel.x + 10f, y,
-                panel.width - 20f, 60f), ViralProducerFeatSongId);
-            y += 66f;
-            released++;
-            featDrawn = true;
+            var featDrawn = false;
+            var producerFeatAvailable = ViralProducerFeatSongIsAvailable();
+            for (var task = 0;
+                 task < completedTasks.Length && task < briefs.Length; task++)
+            {
+                if (!completedTasks[task]) continue;
+                legacySlots.Add(task);
+                if (task != 1 || !producerFeatAvailable) continue;
+                legacySlots.Add(ViralProducerFeatSongId);
+                featDrawn = true;
+            }
+            if (producerFeatAvailable && !featDrawn)
+                legacySlots.Add(ViralProducerFeatSongId);
         }
-        if (producerFeatAvailable && !featDrawn)
+
+        var released = songs.Count + legacySlots.Count;
+        var infoTop = panel.yMax - 128f;
+        var viewport = new Rect(panel.x + 8f, panel.y + 44f,
+            panel.width - 16f, infoTop - panel.y - 52f);
+        if (released > 0)
         {
-            DrawViralSongCard(new Rect(panel.x + 10f, y,
-                panel.width - 20f, 60f), ViralProducerFeatSongId);
-            y += 66f;
-            released++;
+            const float rowHeight = 66f;
+            var contentHeight = Mathf.Max(viewport.height,
+                released * rowHeight);
+            var content = new Rect(0f, 0f, viewport.width - 16f,
+                contentHeight);
+            viralSongPickerScroll = BeginFunctionalVerticalScrollView(
+                viewport, viralSongPickerScroll, content);
+            var row = 0;
+            for (var index = 0; index < songs.Count; index++, row++)
+                DrawViralSongCard(new Rect(2f, row * rowHeight,
+                    content.width - 4f, 60f), songs[index], index);
+            for (var index = 0; index < legacySlots.Count; index++, row++)
+                DrawViralSongCard(new Rect(2f, row * rowHeight,
+                    content.width - 4f, 60f), legacySlots[index]);
+            EndFunctionalVerticalScrollView(viewport,
+                ref viralSongPickerScroll, contentHeight);
         }
         if (released == 0)
         {
@@ -4829,16 +4971,35 @@ public sealed partial class ShowMeTheRapDemo
             GUI.Label(new Rect(info.x + 12f, info.y + 32f,
                 info.width - 24f, 74f),
                 SettingsText(
-                    $"风格  {ViralSongGenre(viralSelectedSong)}\n情绪  {ViralSongMoodLabel(viralSelectedSong)}\n互联网流量  {ViralCompactNumber(ChallengeSongPopularity(viralSelectedSong))}",
-                    $"GENRE  {ViralSongGenre(viralSelectedSong)}\nMOOD  {ViralSongMoodLabel(viralSelectedSong)}\nTRAFFIC  {ViralCompactNumber(ChallengeSongPopularity(viralSelectedSong))}"),
+                    "数值已隐藏。可以试听并观察观众分歧，也可以直接开播。",
+                    "STATS HIDDEN. PREVIEW THE ROOM OR GO LIVE RIGHT AWAY."),
                 infoStyle);
         }
     }
 
     private void DrawViralSongCard(Rect rect, int task)
     {
+        DrawViralSongCard(rect, task, null, task);
+    }
+
+    private void DrawViralSongCard(Rect rect, MusicFileData song,
+        int colorIndex)
+    {
+        DrawViralSongCard(rect, ViralSongSlotForPublishedSong(song), song,
+            colorIndex);
+    }
+
+    private void DrawViralSongCard(Rect rect, int task,
+        MusicFileData publishedSong, int colorIndex)
+    {
         var interactive = viralChallengePhase == ViralChallengePhase.Setup;
-        var selected = viralSelectedSong == task;
+        var publishedId = publishedSong == null
+            ? "" : publishedSong.id ?? "";
+        var selected = publishedSong == null
+            ? viralSelectedSong == task &&
+              string.IsNullOrEmpty(viralSelectedMusicFileId)
+            : string.Equals(viralSelectedMusicFileId, publishedId,
+                StringComparison.Ordinal);
         var hovered = rect.Contains(Event.current.mousePosition);
         DrawViralRoundedPanel(rect,
             selected ? new Color(.19f, .055f, .34f, .98f) :
@@ -4847,7 +5008,7 @@ public sealed partial class ShowMeTheRapDemo
             selected ? beatLavender : new Color(.12f, .10f, .16f));
         var accent = task == ViralProducerFeatSongId
             ? new Color(1f, .68f, .18f)
-            : beatColors[task % beatColors.Length];
+            : beatColors[Mathf.Abs(colorIndex) % beatColors.Length];
         GUI.color = accent;
         GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 3f, 4f,
             rect.height - 6f), whiteTexture);
@@ -4862,7 +5023,9 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.color = Color.white;
         GUI.Label(new Rect(rect.x + 16f, rect.y + 7f,
-            rect.width - 62f, 22f), ViralSongTitle(task),
+            rect.width - 62f, 22f), publishedSong == null
+                ? ViralSongTitle(task)
+                : PublishedSongDisplayTitle(publishedSong),
             nameStyle);
         var traffic = ChallengeSongPopularity(task);
         var iconStyle = new GUIStyle(phoneNavStyle)
@@ -4892,18 +5055,26 @@ public sealed partial class ShowMeTheRapDemo
             : rect;
         if (interactive && UiButton(selectionHitRect, GUIContent.none,
                 GUIStyle.none))
-            SelectViralSongAndPreview(task);
+        {
+            if (publishedSong == null) SelectViralSongAndPreview(task);
+            else SelectViralSongAndPreview(publishedSong);
+        }
         if (selected)
         {
             DrawViralSongPlayButton(play,
-                archivedTaskPlaybackTask == task, interactive);
+                archivedTaskPlaybackTask == task &&
+                string.Equals(viralPreviewPlaybackMusicFileId, publishedId,
+                    StringComparison.Ordinal), interactive);
             if (interactive && UiButton(play, GUIContent.none,
                     GUIStyle.none))
             {
-                if (archivedTaskPlaybackTask == task)
+                if (archivedTaskPlaybackTask == task &&
+                    string.Equals(viralPreviewPlaybackMusicFileId, publishedId,
+                        StringComparison.Ordinal))
                     StopArchivedTaskPlayback();
-                else
+                else if (publishedSong == null)
                     SelectViralSongAndPreview(task);
+                else SelectViralSongAndPreview(publishedSong);
             }
         }
     }
@@ -5143,6 +5314,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawViralSetupCenter(Rect panel)
     {
+        if (viralChallengePhase == ViralChallengePhase.Setup)
+        {
+            DrawLiveMusicPreviewStage(panel);
+            return;
+        }
         DrawViralPanel(panel, new Color(.018f, .014f, .030f, .95f),
             new Color(.19f, .13f, .26f));
         var room = new Rect(panel.x + 8f, panel.y + 8f,
@@ -6484,11 +6660,11 @@ public sealed partial class ShowMeTheRapDemo
         };
         GUI.Label(new Rect(panel.x + 16f, panel.y + 12f,
             panel.width - 32f, 28f),
-            SettingsText("实时 Challenge", "REAL-TIME CHALLENGE"), panelTitle);
+            SettingsText("试听或直接开播", "PREVIEW OR GO LIVE"), panelTitle);
         GUI.color = beatLavender;
         GUI.Label(new Rect(panel.x + 16f, panel.y + 49f,
             panel.width - 32f, 20f),
-            SettingsText("歌曲与节奏数据", "TRACK & RHYTHM DATA"), phoneNavStyle);
+            SettingsText("正在试听", "NOW PREVIEWING"), phoneNavStyle);
         GUI.color = Color.white;
         var preview = new Rect(panel.x + 16f, panel.y + 75f,
             panel.width - 32f, 184f);
@@ -6507,9 +6683,9 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(new Rect(preview.x + 14f, preview.y + 14f,
             preview.width - 28f, 48f), selectedTitle, trackStyle);
         var metadata = viralSelectedSong >= 0
-            ? $"BPM  {ViralSongBpm(viralSelectedSong)}\n" +
-              SettingsText("时长", "DURATION") + "  " +
-              Mathf.RoundToInt(ViralChallengeSongDuration()) + "s"
+            ? SettingsText(
+                "隐藏标签与评分。先听声音，再读弹幕。\n试听片段  00:07",
+                "TAGS AND SCORES STAY HIDDEN. TRUST THE ROOM.\nPREVIEW CLIP  00:07")
             : SettingsText("从左侧选择一首已发布歌曲。",
                 "CHOOSE A RELEASED TRACK ON THE LEFT.");
         GUI.color = beatLavender;
@@ -6560,7 +6736,8 @@ public sealed partial class ShowMeTheRapDemo
             panel.width - 32f, 52f);
         var ready = ViralChallengeReady();
         if (DrawViralButton(publish,
-                SettingsText("开始直播", "START LIVE"), ready, false) &&
+                SettingsText("开始直播", "START LIVE"),
+                ready, false) &&
             UiButton(publish, GUIContent.none, GUIStyle.none))
             BeginViralChallengeLive();
     }

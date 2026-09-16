@@ -174,6 +174,40 @@ public sealed class SfxSamplerDesktopTests
     }
 
     [Test]
+    public void SfxMasterKeepsTaskVocalEligibilityAfterParentMixIsGone()
+    {
+        const string draft = "第一句\n第二句\n第三句\n第四句";
+        var vocal = File("task_vocal", MusicFileType.Vocal,
+            SilentClip("Task Vocal", 8000));
+        vocal.lyricTaskIndex = 2;
+        vocal.lyricDraft = draft;
+        var legacyMix = File("legacy_mix", MusicFileType.FullMix,
+            SilentClip("Legacy Mix", 8000));
+        legacyMix.parentIds.Add(vocal.id);
+        legacyMix.sourceFileIds.Add(vocal.id);
+        var effect = File("gun", MusicFileType.SFX,
+            PulseClip("Gun", 320, .45f));
+        Library().Add(vocal);
+        Library().Add(legacyMix);
+        Library().Add(effect);
+
+        var result = (MusicFileData)Call("BuildSfxSamplerResult", legacyMix,
+            new List<SfxPlacementData> { new SfxPlacementData
+                { sfxFileId = effect.id, timeNormalized = .5f, gain = .72f } });
+
+        Assert.NotNull(result);
+        clips.Add(result.clip);
+        Assert.AreEqual(2, result.lyricTaskIndex);
+        Assert.AreEqual(draft, result.lyricDraft);
+        Library().Remove(legacyMix);
+        Library().Remove(vocal);
+        Set("releaseRouteSelection", 0);
+        Set("briefIndex", 2);
+        Assert.AreEqual(TaskReleaseReadiness.Ready,
+            Call("TaskReleaseReadinessFor", result));
+    }
+
+    [Test]
     public void Authored808PlacementContributesToEmoRapBassEvidence()
     {
         var song = File("song", MusicFileType.FullMix,

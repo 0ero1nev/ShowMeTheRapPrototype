@@ -26,8 +26,6 @@ public sealed class ModularRoomController : MonoBehaviour
         "VoiceChangerDevice";
     public const string SfxSamplerDevicePlacementKey =
         "SfxSamplerDevice";
-    public const string InternetCouchPlacementKey =
-        "InternetDecorCouch";
     public const string InternetEquipmentRackPlacementKey =
         "InternetDecorEquipmentRack";
     public const string InternetRugPlacementKey =
@@ -694,15 +692,6 @@ public sealed class ModularRoomController : MonoBehaviour
                 string.Equals(current.assetId,
                     "computer_ultrawide_pro_01",
                     StringComparison.Ordinal);
-            var upgradesFrontFacingInternetCouch =
-                UseInternetPlacementLayout &&
-                string.Equals(entry.key, InternetCouchPlacementKey,
-                    StringComparison.Ordinal) &&
-                string.Equals(entry.assetId, "studio_couch_worn_01",
-                    StringComparison.Ordinal) &&
-                string.Equals(current.assetId,
-                    "studio_couch_worn_angled_02",
-                    StringComparison.Ordinal);
             var upgradesOldInternetMicrophone =
                 UseInternetPlacementLayout &&
                 string.Equals(entry.key, InternetMicrophonePlacementKey,
@@ -713,7 +702,6 @@ public sealed class ModularRoomController : MonoBehaviour
                     "mic_condenser_pro_02",
                     StringComparison.Ordinal);
             if (!assetMatches && !upgradesOldInternetComputer &&
-                !upgradesFrontFacingInternetCouch &&
                 !upgradesOldInternetMicrophone)
                 continue;
             var migratedScale = upgradesOldInternetMicrophone
@@ -968,10 +956,6 @@ public sealed class ModularRoomController : MonoBehaviour
             "mic_condenser_pro_02", "Room/Equipment/mic_condenser_pro_02",
             new Vector2(425f, 690f), .276f, 40);
 
-        AddInternetDecoration(InternetCouchPlacementKey,
-            "studio_couch_worn_angled_02",
-            "Room/Furniture/Chapter2/studio_couch_worn_angled_02",
-            new Vector2(230f, 760f), .22f, 45);
         AddInternetDecoration(InternetRoadCasesPlacementKey,
             "studio_road_cases_cluster_01",
             "Room/Furniture/Chapter2/studio_road_cases_cluster_01",

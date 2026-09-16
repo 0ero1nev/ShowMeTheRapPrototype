@@ -465,7 +465,10 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         var viewport = ReleaseDesktopRect(1196f, 239f, 347f, 542f);
-        var content = ReleaseDesktopRect(0f, 0f, 326f, 600f);
+        // The preview copy is localized and some product names wrap to more
+        // than one line. Keep enough scrollable room for the measured text
+        // layout below instead of clipping the last controls when it expands.
+        var content = ReleaseDesktopRect(0f, 0f, 326f, 680f);
         storeDesktopPreviewScroll = GUI.BeginScrollView(viewport,
             storeDesktopPreviewScroll, content, false, true,
             GUIStyle.none, GUI.skin.verticalScrollbar);
@@ -483,6 +486,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         var cover = ReleaseDesktopRect(0f, 0f, 326f, 160f);
         DrawStoreDesktopCover(cover, storeIndex, true);
+        var verticalGap = ReleaseDesktopRect(0f, 0f, 0f, 4f).height;
         var titleStyle = new GUIStyle(releaseDesktopSmall)
         {
             fontStyle = FontStyle.Bold,
@@ -490,35 +494,58 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.UpperLeft,
             clipping = TextClipping.Clip
         };
-        ReleaseDesktopLabel(ReleaseDesktopRect(0f, 169f, 326f, 34f),
-            StoreDisplayName(storeIndex), titleStyle, ReleaseDesktopInk);
+        var displayName = StoreDisplayName(storeIndex);
+        var titleRect = ReleaseDesktopRect(0f, 169f, 326f, 34f);
+        titleRect.height = Mathf.Max(titleRect.height,
+            titleStyle.CalcHeight(new GUIContent(displayName), titleRect.width));
+        ReleaseDesktopLabel(titleRect, displayName, titleStyle,
+            ReleaseDesktopInk);
         var descriptionStyle = new GUIStyle(releaseDesktopTiny)
         {
             wordWrap = true,
             alignment = TextAnchor.UpperLeft,
             clipping = TextClipping.Clip
         };
-        ReleaseDesktopLabel(ReleaseDesktopRect(0f, 207f, 326f, 65f),
-            StoreDisplayDescription(storeIndex), descriptionStyle,
+        var description = StoreDisplayDescription(storeIndex);
+        var descriptionRect = ReleaseDesktopRect(0f, 0f, 326f, 65f);
+        descriptionRect.y = titleRect.yMax + verticalGap;
+        descriptionRect.height = Mathf.Max(descriptionRect.height,
+            descriptionStyle.CalcHeight(new GUIContent(description),
+                descriptionRect.width));
+        ReleaseDesktopLabel(descriptionRect, description, descriptionStyle,
             new Color(.29f, .24f, .37f));
 
+        var detailsRect = ReleaseDesktopRect(0f, 0f, 326f, 113f);
+        detailsRect.y = descriptionRect.yMax +
+            ReleaseDesktopRect(0f, 0f, 0f, 8f).height;
+
         if (StoreDesktopCanPreview(storeIndex))
-            DrawStoreDesktopVibeTopThree(ReleaseDesktopRect(
-                0f, 280f, 326f, 113f), storeIndex);
+            DrawStoreDesktopVibeTopThree(detailsRect, storeIndex);
         else
         {
-            ReleaseDesktopLabel(ReleaseDesktopRect(0f, 280f, 326f, 20f),
+            var metaRect = new Rect(detailsRect.x, detailsRect.y,
+                detailsRect.width,
+                ReleaseDesktopRect(0f, 0f, 0f, 20f).height);
+            ReleaseDesktopLabel(metaRect,
                 StoreDesktopItemMeta(storeIndex), releaseDesktopTiny,
                 new Color(.34f, .28f, .42f));
             if (StoreDesktopIsGear(storeIndex))
-                ReleaseDesktopLabel(ReleaseDesktopRect(0f, 304f, 326f, 20f),
+            {
+                var effectRect = metaRect;
+                effectRect.y += ReleaseDesktopRect(0f, 0f, 0f, 24f).height;
+                ReleaseDesktopLabel(effectRect,
                     StoreDesktopGearEffectMeta(storeIndex), releaseDesktopTiny,
                     ReleaseDesktopBlue);
+            }
         }
-        DrawStoreDesktopWaveform(ReleaseDesktopRect(0f, 403f, 326f, 56f),
-            storeIndex);
-        DrawStoreDesktopPreviewProgress(ReleaseDesktopRect(0f, 464f, 326f, 20f),
-            storeIndex);
+        var waveformRect = ReleaseDesktopRect(0f, 0f, 326f, 56f);
+        waveformRect.y = detailsRect.yMax +
+            ReleaseDesktopRect(0f, 0f, 0f, 10f).height;
+        DrawStoreDesktopWaveform(waveformRect, storeIndex);
+        var progressRect = ReleaseDesktopRect(0f, 0f, 326f, 20f);
+        progressRect.y = waveformRect.yMax +
+            ReleaseDesktopRect(0f, 0f, 0f, 5f).height;
+        DrawStoreDesktopPreviewProgress(progressRect, storeIndex);
 
         var canPreview = StoreDesktopCanPreview(storeIndex);
         var previewText = !canPreview
@@ -526,12 +553,16 @@ public sealed partial class ShowMeTheRapDemo
             : StoreDesktopItemPreviewing(storeIndex)
                 ? SettingsText("停止试听", "STOP PREVIEW")
                 : SettingsText("试听", "PREVIEW");
-        if (ReleaseDesktopButton(ReleaseDesktopRect(0f, 494f, 155f, 51f),
-                previewText, canPreview))
+        var previewButtonRect = ReleaseDesktopRect(0f, 0f, 155f, 51f);
+        previewButtonRect.y = progressRect.yMax +
+            ReleaseDesktopRect(0f, 0f, 0f, 10f).height;
+        if (ReleaseDesktopButton(previewButtonRect, previewText, canPreview))
             PreviewStoreDesktopItem(storeIndex);
 
         var actionEnabled = StoreDesktopPrimaryActionEnabled(storeIndex);
-        if (ReleaseDesktopButton(ReleaseDesktopRect(171f, 494f, 155f, 51f),
+        var actionButtonRect = ReleaseDesktopRect(171f, 0f, 155f, 51f);
+        actionButtonRect.y = previewButtonRect.y;
+        if (ReleaseDesktopButton(actionButtonRect,
                 StoreDesktopPrimaryActionText(storeIndex), actionEnabled,
                 actionEnabled ? new Color(.73f, .68f, .82f) : (Color?)null))
             ActivateStoreDesktopItem(storeIndex);

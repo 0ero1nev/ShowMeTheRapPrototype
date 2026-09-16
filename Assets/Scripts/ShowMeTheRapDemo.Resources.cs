@@ -36,6 +36,12 @@ public sealed partial class ShowMeTheRapDemo
         "Viral Influencer Frames Transparent V5";
     private const string DissHeroFramesResource =
         "UI/DissFighters/DissPlayerHeroFramesV5";
+    private const string DissStagePlateResource =
+        "UI/DissBattleStagePlateUnifiedV2";
+    private const string DissCrowdFramesResource =
+        "UI/DissCrowdFramesUnifiedV2";
+    private const string DissForegroundCrowdResource =
+        "UI/DissForegroundCrowdSparseV2";
     private const string DissHeroRuntimeTextureName =
         "Diss Player Hero Frames Transparent V5";
     private const string DissPlayerDefeatFramesResource =
@@ -232,7 +238,10 @@ public sealed partial class ShowMeTheRapDemo
             LoadTextureIfMissing(ref dissBattleRuntimePlateTexture,
                 "UI/DissBattleRuntimePlate");
         LoadTextureIfMissing(ref dissBattleStagePlateTexture,
-            "UI/DissBattleStagePlateTextConsole");
+            DissStagePlateResource);
+        if (dissBattleStagePlateTexture == null)
+            LoadTextureIfMissing(ref dissBattleStagePlateTexture,
+                "UI/DissBattleStagePlateTextConsole");
         if (dissBattleStagePlateTexture == null)
             LoadTextureIfMissing(ref dissBattleStagePlateTexture,
                 "UI/DissBattleStagePlateCleanMeter");
@@ -241,9 +250,10 @@ public sealed partial class ShowMeTheRapDemo
                 "UI/DissBattleStagePlate");
         LoadTextureIfMissing(ref dissBattleDefeatPlateTexture,
             "UI/DissBattleDefeatPlate");
-        LoadTextureIfMissing(ref dissCrowdFramesTexture, "UI/DissCrowdFrames");
+        LoadTextureIfMissing(ref dissCrowdFramesTexture,
+            DissCrowdFramesResource);
         LoadTextureIfMissing(ref dissForegroundCrowdFramesTexture,
-            "UI/DissForegroundCrowdFrames");
+            DissForegroundCrowdResource);
         LoadTextureIfMissing(ref dissOpponentFramesTexture,
             "UI/DissOpponentFrames");
         var fixedHeroFrames = LoadBundledTexture(DissHeroFramesResource);

@@ -111,6 +111,32 @@ public sealed class RecordingControlTests
     }
 
     [Test]
+    public void DissVoiceInputArmsRecordingAndReplacesTheTypedDraft()
+    {
+        PrepareTake(true);
+        Set("dissBattleOpen", true);
+        Set("dissBattlePhase", 0);
+        Set("dissBattleBars", "old typed attack");
+        Set("dissTranscriptReady", true);
+        Set("liveTranscript", "old live transcript");
+        Set("transcribedLyrics", "old final transcript");
+
+        // The inactive test host cannot run the asynchronous mic warmup, but
+        // the Diss action must enter the shared recording state immediately.
+        LogAssert.Expect(LogType.Error, new Regex(
+            "Coroutine couldn't be started.*inactive"));
+        Call("BeginDissRecording");
+
+        Assert.IsTrue(Get<bool>("isArmingRecording"));
+        Assert.IsFalse(Get<bool>("isRecording"));
+        Assert.IsFalse(Get<bool>("dissTranscriptReady"));
+        Assert.IsEmpty(Get<string>("dissBattleBars"));
+        Assert.IsEmpty(Get<string>("liveTranscript"));
+        Assert.IsEmpty(Get<string>("transcribedLyrics"));
+        Assert.IsNull(Get<AudioClip>("vocalClip"));
+    }
+
+    [Test]
     public void GuidedRecordingShowsStablePlainLyricsInsteadOfDetectionColors()
     {
         Set("transcriptionUsesLyricGuide", true);
@@ -225,6 +251,26 @@ public sealed class RecordingControlTests
         Assert.IsEmpty(Get<string>("currentVocalMusicFileId"));
         Assert.IsFalse(Get<bool>("isTranscribing"));
         Assert.IsFalse(Get<bool>("isPreparingRecordedTake"));
+    }
+
+    [Test]
+    public void FastDissTranscriptReleasesFinalRecognitionLock()
+    {
+        PrepareTake(true);
+        Set("dissBattleOpen", true);
+        Set("dissBattlePhase", 0);
+        Set("transcriptionGeneration", 7);
+        Set("isTranscribing", true);
+        Set("flowDetectedVoiceSeconds", 1f);
+        Set("liveTranscript", "你自称街头之王其实每天都在流浪");
+
+        var routine = (System.Collections.IEnumerator)Call(
+            "TranscribeDissVocalRoutine", 7);
+        while (routine.MoveNext()) { }
+
+        Assert.IsFalse(Get<bool>("isTranscribing"));
+        Assert.IsNotEmpty(Get<string>("dissBattleBars"));
+        Assert.IsTrue(Get<bool>("dissTranscriptReady"));
     }
 
     [Test]

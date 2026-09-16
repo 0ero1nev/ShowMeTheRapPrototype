@@ -230,14 +230,16 @@ public sealed class ViralChallengeAudioTests
     }
 
     [Test]
-    public void CompletedLiveTaskCannotBeOpenedAgain()
+    public void CompletedLiveTaskCanBeOpenedAgain()
     {
         var record = Get<object>("viralChallengeRecord");
         record.GetType().GetField("challengeType").SetValue(record, "COOL");
 
         Invoke("OpenViralChallenge");
 
-        Assert.IsFalse(Get<bool>("viralChallengeOpen"));
+        Assert.IsTrue(Get<bool>("viralChallengeOpen"));
+        Assert.AreEqual("Setup",
+            Get<object>("viralChallengePhase").ToString());
     }
 
     [Test]

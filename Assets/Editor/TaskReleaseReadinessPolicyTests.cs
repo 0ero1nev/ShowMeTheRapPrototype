@@ -97,6 +97,25 @@ public sealed class TaskReleaseGateTests
     }
 
     [Test]
+    public void ExistingSfxMasterCanRecoverTaskVocalFromSourceSnapshot()
+    {
+        var vocal = new MusicFileData
+        {
+            id = "task_vocal", type = MusicFileType.Vocal,
+            lyricTaskIndex = 2, lyricDraft = CompleteDraft
+        };
+        var master = new MusicFileData
+        {
+            id = "sfx_master", type = MusicFileType.FullMix,
+            tags = new List<string> { "inserted-sfx" },
+            sourceFileIds = new List<string> { vocal.id }
+        };
+        Get<List<MusicFileData>>("firstChapterMusicLibrary").Add(vocal);
+
+        Assert.AreEqual(TaskReleaseReadiness.Ready, Readiness(master));
+    }
+
+    [Test]
     public void PartialLyricsDoNotCountAsCompletedWriting()
     {
         Assert.AreEqual(TaskReleaseReadiness.MissingLyrics,

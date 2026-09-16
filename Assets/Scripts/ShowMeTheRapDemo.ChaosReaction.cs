@@ -209,7 +209,9 @@ public sealed partial class ShowMeTheRapDemo
         // their visible text when opened so the next release can still avoid
         // repeating those comments.
         ChaosReactionManager.Instance.Memory.RememberCommentSnapshot(profile);
-        ChaosReactionManager.Instance.Memory.Save(ChaosReactionMemoryPath());
+        if (!suppressCareerSaveForTitleReload)
+            ChaosReactionManager.Instance.Memory.Save(
+                ChaosReactionMemoryPath());
         releaseCommentTarget = validComments.Count;
         TraceReleaseCommentHeader();
         foreach (var entry in validComments)

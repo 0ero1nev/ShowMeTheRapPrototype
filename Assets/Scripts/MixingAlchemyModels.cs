@@ -88,6 +88,10 @@ public sealed class MusicFileData
     public MusicDNA lyricsDNA = new MusicDNA();
     public MusicDNA mixDNA = new MusicDNA();
     public MusicDNA evaluationDNA = new MusicDNA();
+    // Audience-facing interpretation of the final Beat + Vocal + Effect + Mix
+    // DNA. It is cached for saves, but can always be rebuilt from the richer
+    // source data by SongReactionGenerator.
+    public SongTags songTags = new SongTags();
     // Unified, player-facing material feel. This is derived from the richer
     // DNA and legacy classification fields; it never replaces either source.
     public VibeProfile vibeProfile = new VibeProfile();

@@ -75,6 +75,8 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
     private volatile float requestedEventStrength;
     private volatile float requestedEventDuration;
     private volatile int requestedResetSerial;
+    private volatile int requestedResetEventSerial;
+    private volatile bool processingBypassed;
 
     private int observedEventSerial;
     private int observedResetSerial;
@@ -125,7 +127,17 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
         requestedStereoPan = 0f;
         requestedFilterAmount = 0f;
         requestedBitcrushAmount = 0f;
+        // Capture only the events that existed when the reset was requested.
+        // A new audition can enqueue its opening event before the audio thread
+        // receives another buffer; that newer event must survive the reset.
+        requestedResetEventSerial = requestedEventSerial;
         requestedResetSerial++;
+    }
+
+    public void SetProcessingBypassed(bool bypassed)
+    {
+        processingBypassed = bypassed;
+        if (bypassed) ResetPerceptionState();
     }
 
     private void OnAudioFilterRead(float[] data, int channels)
@@ -133,6 +145,7 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
         if (data == null || data.Length == 0 || channels <= 0) return;
         EnsureBuffers(channels);
         ResetPlaybackStateIfRequested();
+        if (processingBypassed) return;
         BeginRequestedEvent();
 
         // Lift low doses onto a perceptual curve. Dose one reaches the mix
@@ -324,7 +337,8 @@ public sealed class PillPerceptionAudioFilter : MonoBehaviour
         smoothedIntensity = 0f;
         activeEvent = PillAudioEvent.None;
         eventFramesTotal = eventFramesRemaining = 0;
-        observedEventSerial = requestedEventSerial;
+        observedEventSerial = Math.Max(observedEventSerial,
+            requestedResetEventSerial);
     }
 
     private float EventEnvelope()
@@ -416,6 +430,65 @@ public sealed class PillAudioFXController
         releaseEndsAt = Time.unscaledTime + Mathf.Clamp(seconds, .5f, 1.5f);
         eventBusyUntil = releaseEndsAt;
         cleanStateApplied = false;
+    }
+
+    public void PrepareAudition(AudioSource source, PillAudioRole role,
+        float targetIntensity, PillAudioEvent openingEvent)
+    {
+        if (source == null) return;
+        Binding target = null;
+        for (var index = 0; index < bindings.Count; index++)
+            if (bindings[index].source == source)
+            {
+                target = bindings[index];
+                break;
+            }
+        if (target == null)
+        {
+            Register(source, role);
+            target = bindings[bindings.Count - 1];
+        }
+        target.filter.Initialize(role);
+        releasing = false;
+        if (debugOverride)
+            targetIntensity = debugActive ? debugIntensity : 0f;
+        sessionActive = targetIntensity > 0f;
+        cleanStateApplied = false;
+        intensity = Mathf.Clamp01(targetIntensity);
+
+        var settings = debugOverride
+            ? debugSettings : PillAudioSettings.FromIntensity(1f);
+        var now = Time.unscaledTime;
+        var pitch = Mathf.Sin(now * .31f) * settings.pitchDriftCents +
+                    Mathf.Sin(now * .117f + 1.7f) *
+                    settings.pitchDriftCents * .35f;
+        var pan = Mathf.Sin(now * .43f + .8f) * settings.stereoDrift;
+        settings.filterAmount *= .58f + .42f *
+            (.5f + .5f * Mathf.Sin(now * .23f + 2.1f));
+        settings.delayMix *= .78f + .22f *
+            (.5f + .5f * Mathf.Sin(now * .19f));
+        ApplyParameters(settings, pitch, pan, now);
+
+        // The caller invokes Play immediately after this method. Marking this
+        // binding avoids replacing the deterministic opening mutation with a
+        // second random event on the following Update tick.
+        target.wasPlaying = true;
+        if (intensity > .04f && openingEvent != PillAudioEvent.None)
+            Trigger(target, openingEvent);
+        ScheduleNextEvent();
+    }
+
+    public void SetPrintedAudition(AudioSource source, bool printed)
+    {
+        if (source == null) return;
+        for (var index = 0; index < bindings.Count; index++)
+        {
+            var binding = bindings[index];
+            if (binding.source != source || binding.filter == null) continue;
+            binding.filter.SetProcessingBypassed(printed);
+            binding.wasPlaying = printed;
+            return;
+        }
     }
 
     public void UpdateEffect(bool active, float targetIntensity)
@@ -531,6 +604,17 @@ public sealed class PillAudioFXController
             }
             binding.filter.Trigger(audioEvent, strength, duration, eventSerial);
         }
+        eventBusyUntil = Time.unscaledTime + duration + .35f;
+    }
+
+    private void Trigger(Binding binding, PillAudioEvent audioEvent)
+    {
+        if (binding == null || binding.source == null ||
+            binding.filter == null || audioEvent == PillAudioEvent.None) return;
+        var strength = Mathf.Lerp(.66f, 1f, Mathf.Clamp01(intensity));
+        var duration = EventDuration(audioEvent);
+        eventSerial++;
+        binding.filter.Trigger(audioEvent, strength, duration, eventSerial);
         eventBusyUntil = Time.unscaledTime + duration + .35f;
     }
 

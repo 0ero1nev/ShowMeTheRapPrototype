@@ -716,6 +716,31 @@ public sealed partial class ShowMeTheRapDemo
         return source;
     }
 
+    private void PreparePillAudioAudition(AudioSource source,
+        MusicFileData file)
+    {
+        var level = CurrentPillFxLevel();
+        if (source == null || file == null || level <= 0 ||
+            !playerAlteredState.IsActive) return;
+        var role = file.type == MusicFileType.Beat
+            ? PillAudioRole.Beat
+            : file.type == MusicFileType.Vocal ||
+              file.type == MusicFileType.Adlib
+                ? PillAudioRole.Vocal
+                : file.type == MusicFileType.FullMix
+                    ? PillAudioRole.Song : PillAudioRole.Instrument;
+        var openingEvent = level >= 4
+            ? PillAudioEvent.BitcrushBurst
+            : level == 3
+                ? PillAudioEvent.Stutter
+                : level == 2
+                    ? PillAudioEvent.DelayBurst
+                    : PillAudioEvent.FilterSweep;
+        var intensity = Mathf.Min(1f,
+            playerAlteredState.VisualIntensity + level * .025f + .06f);
+        pillAudioFX.PrepareAudition(source, role, intensity, openingEvent);
+    }
+
     private Vector2 PillWaveformVisualOffset(int bar)
         => pillVisualFX.WaveformOffset(bar);
 
