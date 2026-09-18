@@ -138,6 +138,12 @@ public static class VibeProfileResolver
         new Mapping("cry", Vibe.Emotional, 52),
         new Mapping("soul", Vibe.Emotional, 34, Vibe.OldSchool, 18),
         new Mapping("rain", Vibe.Emotional, 24, Vibe.Dreamy, 34),
+        new Mapping("introspective", Vibe.Emotional, 48, Vibe.Dreamy, 24),
+        new Mapping("moody", Vibe.Emotional, 44, Vibe.Dark, 24),
+        new Mapping("soulful", Vibe.Emotional, 52, Vibe.OldSchool, 24),
+        new Mapping("yearning", Vibe.Emotional, 52, Vibe.Dreamy, 26),
+        new Mapping("expressive", Vibe.Emotional, 44, Vibe.Catchy, 20),
+        new Mapping("warm", Vibe.Emotional, 38, Vibe.OldSchool, 24),
 
         new Mapping("dream", Vibe.Dreamy, 52),
         new Mapping("dreamy", Vibe.Dreamy, 54),
@@ -148,6 +154,10 @@ public static class VibeProfileResolver
         new Mapping("spacey", Vibe.Dreamy, 48, Vibe.Digital, 10),
         new Mapping("cloud", Vibe.Dreamy, 44),
         new Mapping("float", Vibe.Dreamy, 42),
+        new Mapping("spacious", Vibe.Dreamy, 50),
+        new Mapping("relaxed", Vibe.Dreamy, 36, Vibe.OldSchool, 22),
+        new Mapping("laid back", Vibe.Dreamy, 34, Vibe.OldSchool, 30),
+        new Mapping("mellow", Vibe.Dreamy, 42, Vibe.Emotional, 30),
         new Mapping("whisper", Vibe.Dreamy, 38, Vibe.Dark, 26),
         new Mapping("reverb", Vibe.Dreamy, 28, Vibe.Emotional, 9),
 
@@ -159,6 +169,9 @@ public static class VibeProfileResolver
         new Mapping("cold", Vibe.Dark, 40, Vibe.Digital, 10),
         new Mapping("noir", Vibe.Dark, 46),
         new Mapping("night", Vibe.Dark, 34, Vibe.Dreamy, 10),
+        new Mapping("nocturnal", Vibe.Dark, 38, Vibe.Dreamy, 28),
+        new Mapping("brooding", Vibe.Dark, 50, Vibe.Emotional, 28),
+        new Mapping("restrained", Vibe.Dark, 32, Vibe.Dreamy, 18),
         new Mapping("evil", Vibe.Dark, 50, Vibe.Aggressive, 18),
         new Mapping("horror", Vibe.Dark, 50),
         new Mapping("ghost", Vibe.Dark, 42, Vibe.Dreamy, 16),
@@ -168,6 +181,11 @@ public static class VibeProfileResolver
         new Mapping("fast", Vibe.Energetic, 40),
         new Mapping("uplifting", Vibe.Energetic, 46, Vibe.Catchy, 14),
         new Mapping("bouncy", Vibe.Energetic, 44, Vibe.Catchy, 30),
+        new Mapping("bounce", Vibe.Energetic, 44, Vibe.Catchy, 30),
+        new Mapping("upbeat", Vibe.Energetic, 48, Vibe.Catchy, 28),
+        new Mapping("urgent", Vibe.Energetic, 48, Vibe.Aggressive, 22),
+        new Mapping("frantic", Vibe.Energetic, 52, Vibe.Digital, 18),
+        new Mapping("euphoric", Vibe.Energetic, 52, Vibe.Catchy, 32),
         new Mapping("hype", Vibe.Energetic, 50, Vibe.Aggressive, 12),
         new Mapping("party", Vibe.Energetic, 48, Vibe.Catchy, 22),
         new Mapping("dance", Vibe.Energetic, 40, Vibe.Catchy, 26),
@@ -183,6 +201,9 @@ public static class VibeProfileResolver
         new Mapping("attack", Vibe.Aggressive, 42),
         new Mapping("shout", Vibe.Aggressive, 50, Vibe.Energetic, 32),
         new Mapping("slam", Vibe.Aggressive, 42),
+        new Mapping("forceful", Vibe.Aggressive, 48, Vibe.Energetic, 24),
+        new Mapping("intense", Vibe.Aggressive, 48, Vibe.Dark, 24),
+        new Mapping("confident", Vibe.Aggressive, 38, Vibe.Catchy, 22),
         new Mapping("distort", Vibe.Aggressive, 46, Vibe.Digital, 22),
         new Mapping("distorted", Vibe.Aggressive, 48, Vibe.Digital, 24),
         new Mapping("industrial", Vibe.Aggressive, 46, Vibe.Digital, 34),
@@ -193,6 +214,8 @@ public static class VibeProfileResolver
         new Mapping("hooky", Vibe.Catchy, 52),
         new Mapping("pop", Vibe.Catchy, 42, Vibe.Energetic, 14),
         new Mapping("simple", Vibe.Catchy, 28),
+        new Mapping("playful", Vibe.Catchy, 50, Vibe.Energetic, 18),
+        new Mapping("bright", Vibe.Catchy, 42, Vibe.Energetic, 26),
         new Mapping("repetitive", Vibe.Catchy, 34),
         new Mapping("melodic", Vibe.Catchy, 30, Vibe.Dreamy, 18),
         new Mapping("groove", Vibe.Catchy, 34, Vibe.Energetic, 18),
@@ -210,6 +233,8 @@ public static class VibeProfileResolver
         new Mapping("robotic", Vibe.Digital, 52),
         new Mapping("autotune", Vibe.Digital, 48, Vibe.Catchy, 14),
         new Mapping("chopped", Vibe.Digital, 42, Vibe.Catchy, 16),
+        new Mapping("experimental", Vibe.Digital, 44, Vibe.Dreamy, 18),
+        new Mapping("chaotic", Vibe.Digital, 44, Vibe.Aggressive, 30),
         new Mapping("vocal chop", Vibe.Digital, 46, Vibe.Catchy, 18),
         new Mapping("futuristic", Vibe.Digital, 46, Vibe.Energetic, 14),
 
@@ -224,7 +249,9 @@ public static class VibeProfileResolver
         new Mapping("tape", Vibe.OldSchool, 50, Vibe.Emotional, 16),
         new Mapping("lo fi", Vibe.OldSchool, 42, Vibe.Dreamy, 20),
         new Mapping("lofi", Vibe.OldSchool, 42, Vibe.Dreamy, 20),
-        new Mapping("organic", Vibe.OldSchool, 28, Vibe.Emotional, 10)
+        new Mapping("organic", Vibe.OldSchool, 28, Vibe.Emotional, 10),
+        new Mapping("grounded", Vibe.OldSchool, 34, Vibe.Emotional, 22),
+        new Mapping("raw", Vibe.OldSchool, 42, Vibe.Aggressive, 24)
     };
 
     public static VibeProfile ResolveMaterialVibe(MusicFileData material)
@@ -290,6 +317,27 @@ public static class VibeProfileResolver
         material.vibeConfidence = confidence;
         material.vibeAutoGenerated = true;
         return true;
+    }
+
+    public static VibeProfile ResolveAuthoredStoreVibe(MusicFileData material,
+        string classification)
+    {
+        if (material == null) return new VibeProfile();
+        var measured = ResolveMaterialVibe(material);
+        float confidence;
+        bool existingDna;
+        var authored = ResolveMaterialVibe(new MusicFileData
+        {
+            type = material.type,
+            displayName = "",
+            tags = new List<string>()
+        }, classification, "", out confidence, out existingDna);
+        var measuredValues = measured.ToArray();
+        var scores = authored.ToArray();
+        for (var index = 0; index < scores.Length; index++)
+            scores[index] = Mathf.Max(scores[index], measuredValues[index] * .35f);
+        Normalize(scores, true);
+        return FromScores(scores);
     }
 
     private static int ApplyDNA(float[] scores, IEnumerable<MusicDNA> sources)

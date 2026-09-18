@@ -637,7 +637,9 @@ public sealed partial class ShowMeTheRapDemo
         var ownedFile = string.IsNullOrEmpty(musicFileId)
             ? null : FindMusicFile(musicFileId);
         if (ownedFile?.vibeProfile != null)
-            return ownedFile.vibeProfile.Clone();
+            return StoreDesktopHasCreativeMeta(storeIndex)
+                ? StoreDesktopAuthoredVibeProfile(ownedFile, storeIndex)
+                : ownedFile.vibeProfile.Clone();
 
         // Preview store audio with the same authored metadata that will be
         // persisted after purchase. Otherwise buying an item changes its
@@ -680,6 +682,15 @@ public sealed partial class ShowMeTheRapDemo
             classification, material.displayName, out confidence,
             out existingDna);
         return StoreDesktopMergeVibeProfiles(catalogProfile, resolved);
+    }
+
+    private static VibeProfile StoreDesktopAuthoredVibeProfile(
+        MusicFileData material, int storeIndex)
+    {
+        var classification = StoreDesktopStyleTag(storeIndex, true) + " " +
+                             StoreDesktopMoodTag(storeIndex, true);
+        return VibeProfileResolver.ResolveAuthoredStoreVibe(material,
+            classification);
     }
 
     private MaterialVibeCatalog StoreDesktopMaterialVibeCatalog()
@@ -1453,7 +1464,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         var category = StoreDesktopItemCategory(storeIndex);
         return category == StoreDesktopCategoryBeats ||
-               category == StoreDesktopCategoryVocals;
+               category == StoreDesktopCategoryVocals ||
+               category == StoreDesktopCategorySfx;
     }
 
     private static bool StoreDesktopIsGear(int storeIndex)
@@ -1535,6 +1547,43 @@ public sealed partial class ShowMeTheRapDemo
                 return english ? "CLUB RAP" : "俱乐部 RAP";
             case ImportedAudioStoreStartIndex + 1:
                 return english ? "FREESTYLE RAP" : "FREESTYLE RAP";
+            // One-shot SFX get an authored source label so each sample reads
+            // as a distinct flavor instead of the generic SFX fallback.
+            case StoreMixerBeatStartIndex + 11:
+                return english ? "VOCAL AD-LIB" : "人声点缀";
+            case InternetStoreExpansionStartIndex:
+            case InternetStoreExpansionStartIndex + 1:
+            case InternetStoreSfxExpansionStartIndex:
+                return english ? "VOCAL ONE-SHOT" : "人声单发";
+            case InternetStoreExpansionStartIndex + 2:
+                return english ? "VOCAL ONE-SHOT" : "人声单发";
+            case InternetStoreExpansionStartIndex + 6:
+                return english ? "VOCAL AD-LIB" : "人声点缀";
+            case FirstChapterWoohSfxStoreIndex:
+                return english ? "VOCAL FX" : "人声音效";
+            case ArcadeSfxStoreStartIndex:
+            case ArcadeSfxStoreStartIndex + 1:
+            case ArcadeSfxStoreStartIndex + 2:
+                return english ? "ARCADE" : "街机";
+            case ArcadeSfxStoreStartIndex + 3:
+                return english ? "SYNTH" : "合成";
+            case ArcadeSfxStoreStartIndex + 4:
+            case ArcadeSfxStoreStartIndex + 5:
+                return english ? "SIREN" : "警笛";
+            case ArcadeSfxStoreStartIndex + 6:
+            case ArcadeSfxStoreStartIndex + 7:
+                return english ? "ANIMAL" : "动物";
+            case ArcadeSfxStoreStartIndex + 8:
+                return english ? "WEAPON" : "武器";
+            case ArcadeSfxStoreStartIndex + 9:
+                return english ? "FIREWORK" : "烟花";
+            case Track05Required808StoreIndex:
+                return english ? "SUB-BASS" : "低频";
+            case ImportedAudioStoreStartIndex + 2:
+            case ImportedAudioStoreStartIndex + 3:
+                return english ? "VOCAL AD-LIB" : "人声点缀";
+            case StoreThudSfxIndex:
+                return english ? "IMPACT" : "重击";
             default:
                 return StoreDesktopItemCategory(storeIndex) ==
                        StoreDesktopCategoryVocals
@@ -1558,7 +1607,7 @@ public sealed partial class ShowMeTheRapDemo
             case 19: return english ? "FUTURISTIC / CONFIDENT" : "未来 / 自信";
             case 20: return english ? "OMINOUS / INTENSE" : "压迫 / 强烈";
             case 21: return english ? "SPACIOUS / MELANCHOLIC" : "空旷 / 忧郁";
-            case 22: return english ? "UPBEAT / BOUNCY" : "轻快 / 灵动";
+            case 22: return english ? "EMOTIONAL / BOUNCY" : "情绪 / 灵动";
             case 23: return english ? "SPACIOUS / MOODY" : "空旷 / 情绪化";
             case 25: return english ? "PLAYFUL / CONFIDENT" : "俏皮 / 自信";
             case 26: return english ? "BRIGHT / EUPHORIC" : "明亮 / 兴奋";
@@ -1587,6 +1636,50 @@ public sealed partial class ShowMeTheRapDemo
                 return english ? "BOLD / PROVOCATIVE" : "大胆 / 挑衅";
             case ImportedAudioStoreStartIndex + 1:
                 return english ? "RAW / CONFIDENT" : "粗粝 / 自信";
+            // One-shot SFX mood keywords are the vibe engine input, so every
+            // sample maps to a distinct emotional top-three.
+            case StoreMixerBeatStartIndex + 11:
+                return english ? "CONFIDENT / PLAYFUL" : "自信 / 俏皮";
+            case InternetStoreExpansionStartIndex:
+                return english ? "BRIGHT / CATCHY" : "明亮 / 抓耳";
+            case InternetStoreExpansionStartIndex + 1:
+                return english ? "PLAYFUL / BRIGHT" : "俏皮 / 明亮";
+            case InternetStoreExpansionStartIndex + 2:
+                return english ? "OMINOUS / AGGRESSIVE" : "压迫 / 侵略";
+            case InternetStoreExpansionStartIndex + 6:
+                return english ? "PLAYFUL / CONFIDENT" : "俏皮 / 自信";
+            case InternetStoreSfxExpansionStartIndex:
+                return english ? "MELODIC / BRIGHT" : "旋律 / 明亮";
+            case FirstChapterWoohSfxStoreIndex:
+                return english ? "HYPE / EUPHORIC" : "高亢 / 兴奋";
+            case ArcadeSfxStoreStartIndex:
+                return english ? "FRANTIC / DIGITAL" : "躁动 / 数码";
+            case ArcadeSfxStoreStartIndex + 1:
+                return english ? "BRIGHT / PLAYFUL" : "明亮 / 俏皮";
+            case ArcadeSfxStoreStartIndex + 2:
+                return english ? "OMINOUS / TENSE" : "压迫 / 紧张";
+            case ArcadeSfxStoreStartIndex + 3:
+                return english ? "FUTURISTIC / ENERGETIC" : "未来 / 活力";
+            case ArcadeSfxStoreStartIndex + 4:
+                return english ? "URGENT / DARK" : "急迫 / 阴暗";
+            case ArcadeSfxStoreStartIndex + 5:
+                return english ? "HYPE / URGENT" : "高亢 / 急迫";
+            case ArcadeSfxStoreStartIndex + 6:
+                return english ? "BRIGHT / PLAYFUL" : "明亮 / 俏皮";
+            case ArcadeSfxStoreStartIndex + 7:
+                return english ? "AGGRESSIVE / DARK" : "侵略 / 阴暗";
+            case ArcadeSfxStoreStartIndex + 8:
+                return english ? "INTENSE / RAGE" : "强烈 / 狂暴";
+            case ArcadeSfxStoreStartIndex + 9:
+                return english ? "BRIGHT / UPLIFTING" : "明亮 / 振奋";
+            case Track05Required808StoreIndex:
+                return english ? "BROODING / DARK" : "深沉 / 阴暗";
+            case ImportedAudioStoreStartIndex + 2:
+                return english ? "CONFIDENT / HARD" : "自信 / 硬派";
+            case ImportedAudioStoreStartIndex + 3:
+                return english ? "AGGRESSIVE / FRANTIC" : "侵略 / 躁动";
+            case StoreThudSfxIndex:
+                return english ? "PUNCH / DARK" : "冲击 / 阴暗";
             default:
                 return StoreDesktopItemCategory(storeIndex) ==
                        StoreDesktopCategoryVocals

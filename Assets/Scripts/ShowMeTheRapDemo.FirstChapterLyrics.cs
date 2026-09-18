@@ -54,21 +54,25 @@ public sealed partial class ShowMeTheRapDemo
         var task = new Rect(46f, 158f, 528f, 420f);
         var free = new Rect(606f, 158f, 528f, 420f);
         var taskModeAvailable = CanSelectFirstChapterTaskMode();
+        var track05NoLyrics = track05MissionAccepted && briefIndex == 4;
+        var taskSubtitle = track05NoLyrics || taskModeAvailable
+            ? SettingsText($"当前任务：{CurrentBriefTitle()}",
+                $"CURRENT TASK: {CurrentBriefTitle()}")
+            : SettingsText("当前没有已接任务", "NO ACTIVE TASK ACCEPTED");
+        var taskDescription = track05NoLyrics
+            ? SettingsText("这个任务不要求任务写词\n可以混入任意 Vocal",
+                "THIS TASK DOESN'T REQUIRE TASK LYRICS\nMIX IN ANY VOCAL YOU LIKE")
+            : !taskModeAvailable
+            ? SettingsText("请先在手机中接取任务\n接取后才能使用任务模式\n也可以直接选择自由模式",
+                "ACCEPT A TASK FROM THE PHONE FIRST\nTASK MODE UNLOCKS AFTER ACCEPTANCE\nFREE MODE IS STILL AVAILABLE")
+            : producerCollabActive
+            ? SettingsText("写词与录音为可选步骤\n任务只校验成品是否包含指定 Beat\n仅试听过 Beat 不算使用",
+                "LYRICS AND RECORDING ARE OPTIONAL\nTHE TASK ONLY CHECKS THAT THE MASTER INCLUDES ITS BEAT\nPREVIEWING THE BEAT DOES NOT COUNT")
+            : SettingsText("围绕任务主题写词\n录音会作为任务曲素材\n选择“发行任务曲”后推进任务",
+                "WRITE TO THE ACTIVE BRIEF\nTHE VOCAL BELONGS TO THE TASK SONG\nTASK RELEASE ADVANCES THE JOB");
         DrawFirstChapterLyricModeCard(task, 0, beatRose,
             SettingsText("任务模式", "TASK MODE"),
-            taskModeAvailable
-                ? SettingsText($"当前任务：{CurrentBriefTitle()}",
-                    $"CURRENT TASK: {CurrentBriefTitle()}")
-                : SettingsText("当前没有已接任务", "NO ACTIVE TASK ACCEPTED"),
-            !taskModeAvailable
-                ? SettingsText("请先在手机中接取任务\n接取后才能使用任务模式\n也可以直接选择自由模式",
-                    "ACCEPT A TASK FROM THE PHONE FIRST\nTASK MODE UNLOCKS AFTER ACCEPTANCE\nFREE MODE IS STILL AVAILABLE")
-                : producerCollabActive
-                ? SettingsText("写词与录音为可选步骤\n任务只校验成品是否包含指定 Beat\n仅试听过 Beat 不算使用",
-                    "LYRICS AND RECORDING ARE OPTIONAL\nTHE TASK ONLY CHECKS THAT THE MASTER INCLUDES ITS BEAT\nPREVIEWING THE BEAT DOES NOT COUNT")
-                : SettingsText("围绕任务主题写词\n录音会作为任务曲素材\n选择“发行任务曲”后推进任务",
-                    "WRITE TO THE ACTIVE BRIEF\nTHE VOCAL BELONGS TO THE TASK SONG\nTASK RELEASE ADVANCES THE JOB"),
-            taskModeAvailable);
+            taskSubtitle, taskDescription, taskModeAvailable);
         DrawFirstChapterLyricModeCard(free, 1, beatIce,
             SettingsText("自由模式", "FREE MODE"),
             SettingsText("不绑定当前任务", "NOT TIED TO THE CURRENT TASK"),
@@ -178,6 +182,10 @@ public sealed partial class ShowMeTheRapDemo
     private bool CanSelectFirstChapterTaskMode()
     {
         if (producerCollabActive || specialDissActive) return true;
+        // TRACK 05 has no task-lyric requirement: its job only checks the
+        // Rare 808 placements in the master. Its task mode stays disabled so
+        // the console steers the player toward free mode instead of a brief.
+        if (track05MissionAccepted && briefIndex == 4) return false;
         return studioTaskAccepted && completedTasks != null &&
                briefIndex >= 0 && briefIndex < completedTasks.Length &&
                !completedTasks[briefIndex];
@@ -188,9 +196,13 @@ public sealed partial class ShowMeTheRapDemo
         mode = Mathf.Clamp(mode, 0, 1);
         if (mode == 0 && !CanSelectFirstChapterTaskMode())
         {
-            status = SettingsText(
-                "当前没有已接任务 · 请先在手机中接取任务，或选择自由模式",
-                "NO ACTIVE TASK · ACCEPT ONE FROM THE PHONE OR CHOOSE FREE MODE");
+            status = track05MissionAccepted && briefIndex == 4
+                ? SettingsText(
+                    "这个任务不要求任务写词 · 可选择自由模式混入任意 Vocal",
+                    "THIS TASK DOESN'T REQUIRE TASK LYRICS · USE FREE MODE AND MIX ANY VOCAL")
+                : SettingsText(
+                    "当前没有已接任务 · 请先在手机中接取任务，或选择自由模式",
+                    "NO ACTIVE TASK · ACCEPT ONE FROM THE PHONE OR CHOOSE FREE MODE");
             return false;
         }
 

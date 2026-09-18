@@ -80,4 +80,20 @@ public sealed class LyricModeSelectionTests
         Set(taskFlag, true);
         Assert.IsTrue(Call<bool>("CanSelectFirstChapterTaskMode"));
     }
+
+    [Test]
+    public void Track05DisablesTaskModeAndSteersToFreeMode()
+    {
+        Set("studioTaskAccepted", true);
+        Set("track05MissionAccepted", true);
+        Set("briefIndex", 4);
+        Get<bool[]>("completedTasks")[4] = false;
+
+        Assert.IsFalse(Call<bool>("CanSelectFirstChapterTaskMode"));
+        Assert.IsFalse(Call<bool>("TrySelectFirstChapterLyricMode", 0));
+        Assert.AreEqual(-1, Get<int>("firstChapterLyricModeSelection"));
+        Assert.IsTrue(Call<bool>("TrySelectFirstChapterLyricMode", 1));
+        Assert.AreEqual(1, Get<int>("firstChapterLyricModeSelection"));
+        Assert.IsTrue(Get<bool>("freeSessionMode"));
+    }
 }

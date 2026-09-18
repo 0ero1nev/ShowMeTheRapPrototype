@@ -1106,9 +1106,13 @@ public sealed partial class ShowMeTheRapDemo
             };
             GUI.color = beatRose;
             GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
-                SettingsText(
-                    "【任务目标】\n让新的 808 成为成品中的关键落点",
-                    "【MISSION】\nMAKE A NEW 808 THE DEFINING HIT IN THE TRACK"),
+                Track05808ShoppingRequired()
+                    ? SettingsText(
+                        "【任务目标】\n□ 到商店购买 RARE 808 // F 单发\n让新的 808 成为成品中的关键落点",
+                        "【MISSION】\n□ BUY RARE 808 // F ONE-SHOT IN THE STORE\nMAKE A NEW 808 THE DEFINING HIT IN THE TRACK")
+                    : SettingsText(
+                        "【任务目标】\n让新的 808 成为成品中的关键落点",
+                        "【MISSION】\nMAKE A NEW 808 THE DEFINING HIT IN THE TRACK"),
                 requirementStyle);
             GUI.color = beatIce;
             GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
@@ -1119,8 +1123,8 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = beatLavender;
             GUI.Label(StudioStillAliveTaskSectionRect(screen, 2),
                 SettingsText(
-                    "【自由发挥】\n其余制作方式由你决定",
-                    "【YOUR CALL】\nTHE REST OF THE PRODUCTION IS UP TO YOU"),
+                    "【不作要求】\n无需任务写词\n可混入任意 Vocal",
+                    "【NOT REQUIRED】\nNO TASK LYRICS NEEDED\nMIX IN ANY VOCAL"),
                 requirementStyle);
         }
         else if (producerFeatTask)
@@ -1161,8 +1165,8 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = beatRose;
             GUI.Label(StudioStillAliveTaskSectionRect(screen, 0),
                 SettingsText(
-                    "【必须完成】\n□ 上传含吉他的文件\n□ 情绪风格达到要求\n□ 包含合格的 808 低频",
-                    "【MUST COMPLETE】\n□ UPLOAD A FILE WITH GUITAR\n□ MEET THE EMOTION TARGET\n□ INCLUDE QUALIFYING 808 BASS"),
+                    $"【必须完成】\n□ 上传含吉他的文件\n□ 情绪达到 {EmoRapBeatPolicy.EmotionMinimum:0} 分\n□ 包含合格的 808 低频",
+                    $"【MUST COMPLETE】\n□ UPLOAD A FILE WITH GUITAR\n□ EMOTION ≥ {EmoRapBeatPolicy.EmotionMinimum:0}\n□ INCLUDE QUALIFYING 808 BASS"),
                 requirementStyle);
             GUI.color = beatIce;
             GUI.Label(StudioStillAliveTaskSectionRect(screen, 1),
@@ -2299,6 +2303,121 @@ public sealed partial class ShowMeTheRapDemo
             localRect.width, localRect.height);
     }
 
+    // Bottom navigation skin: the provided bar artwork is used directly.
+    // bottom_bar_5 is the 5-slot module, bottom_bar_4 its spliced 4-slot
+    // variant. The slots are transparent windows in the metalwork, so screen
+    // fills, icons and labels are drawn into the windows while the frame
+    // itself stays untouched art.
+    private const float BottomBarSourceHeight = 232f;
+    private const float BottomBarRailSourceHeight = 195f;
+    private const float BottomBarRailDisplayHeight = 82f;
+    private const float BottomBarWidth = 922f;
+    private const float BottomBarX = 129f;   // (1180 - 922) / 2 — centered
+    private const float BottomBarBottom = 758f;
+    // Screen windows: the transparent core expanded to the baked inner
+    // bevel, so the runtime fill covers the full recessed area.
+    private static readonly Rect[] BottomBar5SlotRects =
+    {
+        new Rect(222f, 73f, 204f, 123f),
+        new Rect(463f, 74f, 219f, 122f),
+        new Rect(719f, 74f, 216f, 122f),
+        new Rect(978f, 73f, 224f, 123f),
+        new Rect(1245f, 74f, 227f, 122f)
+    };
+    private static readonly Rect BottomBar5DisplayRect =
+        new Rect(1556f, 83f, 333f, 108f);
+    private static readonly Rect[] BottomBar4SlotRects =
+    {
+        new Rect(222f, 73f, 204f, 123f),
+        new Rect(463f, 74f, 219f, 122f),
+        new Rect(719f, 74f, 216f, 122f),
+        new Rect(978f, 73f, 224f, 123f)
+    };
+    private static readonly Rect BottomBar4DisplayRect =
+        new Rect(1291f, 83f, 333f, 108f);
+    private Texture2D bottomBarTexture4;
+    private Texture2D bottomBarTexture5;
+    private Texture2D bottomBarIconBeat;
+    private Texture2D bottomBarIconRecord;
+    private Texture2D bottomBarIconMix;
+    private Texture2D bottomBarIconSfx;
+    private Texture2D bottomBarIconRelease;
+    private float nextBottomBarSkinRetryAt;
+
+    private bool EnsureBottomBarSkin()
+    {
+        var ready = bottomBarTexture4 != null && bottomBarTexture5 != null &&
+                    bottomBarIconRelease != null;
+        if (ready) return true;
+        if (Time.unscaledTime < nextBottomBarSkinRetryAt) return false;
+        nextBottomBarSkinRetryAt = Time.unscaledTime + 2f;
+        bottomBarTexture4 = LoadBundledTexture("UI/BottomBar/bottom_bar_4");
+        bottomBarTexture5 = LoadBundledTexture("UI/BottomBar/bottom_bar_5");
+        bottomBarIconBeat = LoadBundledTexture("UI/BottomBar/icon_beat");
+        bottomBarIconRecord = LoadBundledTexture("UI/BottomBar/icon_record");
+        bottomBarIconMix = LoadBundledTexture("UI/BottomBar/icon_mix");
+        bottomBarIconSfx = LoadBundledTexture("UI/BottomBar/icon_sfx");
+        bottomBarIconRelease = LoadBundledTexture("UI/BottomBar/icon_release");
+        return bottomBarTexture4 != null && bottomBarTexture5 != null;
+    }
+
+    private Texture2D StudioProductionBarTexture()
+    {
+        return sfxSamplerUnlocked ? bottomBarTexture5 : bottomBarTexture4;
+    }
+
+    private Rect StudioProductionBarRect()
+    {
+        var height = BottomBarSourceHeight *
+                     (BottomBarRailDisplayHeight / BottomBarRailSourceHeight);
+        return new Rect(BottomBarX, BottomBarBottom - height,
+            BottomBarWidth, height);
+    }
+
+    private Rect MapBottomBarSource(Rect source)
+    {
+        var bar = StudioProductionBarTexture();
+        var barRect = StudioProductionBarRect();
+        if (bar == null) return source;
+        var scaleX = barRect.width / bar.width;
+        var scaleY = barRect.height / bar.height;
+        return new Rect(barRect.x + source.x * scaleX,
+            barRect.y + source.y * scaleY, source.width * scaleX,
+            source.height * scaleY);
+    }
+
+    // Button hit boxes are the artwork's transparent slot windows.
+    private Rect[] StudioProductionSlotRects()
+    {
+        var sources = sfxSamplerUnlocked
+            ? BottomBar5SlotRects : BottomBar4SlotRects;
+        var rects = new Rect[sources.Length];
+        for (var i = 0; i < sources.Length; i++)
+            rects[i] = MapBottomBarSource(sources[i]);
+        return rects;
+    }
+
+    private Rect StudioCareerDisplayRect()
+    {
+        var source = sfxSamplerUnlocked
+            ? BottomBar5DisplayRect : BottomBar4DisplayRect;
+        var display = MapBottomBarSource(source);
+        return new Rect(display.x + 2f, display.y + 2f,
+            display.width - 4f, display.height - 4f);
+    }
+
+    private Texture2D ProductionFlowIconTexture(int step)
+    {
+        switch (step)
+        {
+            case 0: return bottomBarIconBeat;
+            case 1: return bottomBarIconRecord;
+            case 2: return bottomBarIconMix;
+            case 4: return bottomBarIconSfx;
+            default: return bottomBarIconRelease;
+        }
+    }
+
     private void DrawStudioProductionFlow()
     {
         if (showingPrologue || stage != Stage.Brief || tutorialRunActive ||
@@ -2316,14 +2435,11 @@ public sealed partial class ShowMeTheRapDemo
             ? new[] { "MAKE BEAT", "WRITE+REC", "MIX", "INSERT SFX", "RELEASE" }
             : new[] { "MAKE BEAT", "WRITE+REC", "MIX", "RELEASE" };
         var labels = UsesEnglishContent() ? enLabels : cnLabels;
-        // The flow belongs to the studio hub. It sits on the empty right-hand
-        // wall, immediately left of the shop and phone launchers.
+        EnsureBottomBarSkin();
+        var skinReady = bottomBarTexture5 != null;
+        var slots = skinReady ? StudioProductionSlotRects() : null;
         var rack = StudioProductionRackRect();
-        DrawBeatChassisPanel(rack, true);
-        var barY = rack.y + 8f;
-        var startX = rack.x + 10f;
-        var totalW = rack.width - 20f;
-        var segW = (totalW - (labels.Length - 1) * 5f) / labels.Length;
+        if (!skinReady) DrawBeatChassisPanel(rack, true);
         var firstSongGuide = ShouldShowFirstSongProductionGuide() &&
                              firstSongProductionGuideStep != 1;
         var guidedProductionIndex = firstSongProductionGuideStep == 0 ? 0 :
@@ -2340,48 +2456,111 @@ public sealed partial class ShowMeTheRapDemo
 
         for (var i = 0; i < labels.Length; i++)
         {
-            var x = startX + i * (segW + 5f);
-            // Equal hub shortcuts. The opening desk guide highlights Beat;
-            // otherwise only the hovered card is highlighted.
-
-            // Recessed CRT window with a tiny state lamp, matching the
-            // cassette-era display modules used throughout the studio.
-            var screen = new Rect(x, barY, segW, 48f);
+            Rect screen;
+            if (skinReady)
+            {
+                screen = slots[i];
+            }
+            else
+            {
+                var fallbackWidth = (rack.width - 20f -
+                                     (labels.Length - 1) * 5f) / labels.Length;
+                screen = new Rect(
+                    rack.x + 10f + i * (fallbackWidth + 5f),
+                    rack.y + 8f, fallbackWidth, 48f);
+            }
             var hovered = screen.Contains(Event.current.mousePosition);
             var guided = firstSongGuide && i == guidedProductionIndex;
-            if (studioHomeRoomTexture != null)
-                DrawStudioHomeHotspotGlow(screen,
-                    guided ? acid : i % 2 == 0 ? beatRose : beatIce,
-                    hovered || guided, i * .61f);
-            GUI.color = new Color(.006f, .009f, .018f, .97f);
-            GUI.DrawTexture(screen, whiteTexture);
-            GUI.color = new Color(.26f, .22f, .34f, .92f);
-            GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 1f), whiteTexture);
-            GUI.DrawTexture(new Rect(screen.x, screen.y, 1f, screen.height), whiteTexture);
-            GUI.color = new Color(.008f, .006f, .014f, .96f);
-            GUI.DrawTexture(new Rect(screen.x + 3f, screen.y + 3f,
-                screen.width - 6f, screen.height - 6f), whiteTexture);
-
-            var stateColor = guided ? acid : hovered
-                ? beatIce : new Color(.29f, .25f, .36f);
-            if (hovered || guided)
+            var pressed = studioProductionFlowPressedStep == steps[i];
+            var sink = pressed ? 2f : 0f;
+            // Inner drawable area: the full measured window, 1 px inside the
+            // baked bevel so the fill meets the frame with no bare strip.
+            Rect fill = screen;
+            if (skinReady)
+                fill = new Rect(screen.x + 1f, screen.y + 1f,
+                    screen.width - 2f, screen.height - 2f);
+            if (skinReady)
             {
-                GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b, .16f);
-                GUI.DrawTexture(new Rect(screen.center.x - 12f,
-                    screen.y + 4f, 24f, 23f), whiteTexture);
+                // Lit screen fill inside the artwork's window. Hover only
+                // brightens the screen; no outline frame is drawn.
+                GUI.color = pressed
+                    ? new Color(.11f, .10f, .17f, 1f)
+                    : hovered
+                        ? new Color(.085f, .078f, .125f, .97f)
+                        : new Color(.043f, .038f, .066f, .96f);
+                GUI.DrawTexture(fill, whiteTexture);
+                GUI.color = Color.white;
             }
-            GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b,
-                hovered || guided ? 1f : .76f);
-            DrawProductionFlowIcon(new Rect(screen.center.x - 10f, screen.y + 5f,
-                20f, 20f), steps[i], stateColor);
+            else
+            {
+                // Recessed CRT window fallback when the bar artwork is
+                // unavailable, matching the original cassette-era module.
+                if (studioHomeRoomTexture != null)
+                    DrawStudioHomeHotspotGlow(screen,
+                        guided ? acid : i % 2 == 0 ? beatRose : beatIce,
+                        hovered || guided, i * .61f);
+                GUI.color = new Color(.006f, .009f, .018f, .97f);
+                GUI.DrawTexture(screen, whiteTexture);
+                GUI.color = new Color(.26f, .22f, .34f, .92f);
+                GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 1f), whiteTexture);
+                GUI.DrawTexture(new Rect(screen.x, screen.y, 1f, screen.height), whiteTexture);
+                GUI.color = new Color(.008f, .006f, .014f, .96f);
+                GUI.DrawTexture(new Rect(screen.x + 3f, screen.y + 3f,
+                    screen.width - 6f, screen.height - 6f), whiteTexture);
+            }
+
+            // Icon and label form one group, vertically centered in the
+            // window; the label never slides to the frame's bottom edge.
+            var iconTex = ProductionFlowIconTexture(steps[i]);
+            var iconHeight = skinReady ? 17f : 20f;
+            var labelHeight = skinReady ? 13f : 16f;
+            float iconY;
+            float labelY;
+            if (skinReady)
+            {
+                const float groupGap = 2f;
+                var groupHeight = iconHeight + groupGap + labelHeight;
+                var groupY = fill.y + (fill.height - groupHeight) * .5f
+                    + sink;
+                iconY = groupY;
+                labelY = groupY + iconHeight + groupGap;
+            }
+            else
+            {
+                iconY = screen.y + 5f + sink;
+                labelY = screen.y + 28f + sink;
+            }
+            if (iconTex != null)
+            {
+                var iconWidth = Mathf.Min(
+                    iconHeight * iconTex.width / (float)iconTex.height,
+                    screen.width - 12f);
+                var iconRect = new Rect(screen.center.x - iconWidth * .5f,
+                    iconY, iconWidth, iconHeight);
+                GUI.color = hovered || guided || pressed
+                    ? Color.white
+                    : new Color(.60f, .57f, .70f, .92f);
+                GUI.DrawTexture(iconRect, iconTex, ScaleMode.ScaleToFit, true);
+                GUI.color = Color.white;
+            }
+            else
+            {
+                var stateColor = guided ? acid : hovered
+                    ? beatIce : new Color(.29f, .25f, .36f);
+                GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b,
+                    hovered || guided ? 1f : .76f);
+                DrawProductionFlowIcon(new Rect(screen.center.x - 10f,
+                    iconY, 20f, 20f), steps[i], stateColor);
+                GUI.color = Color.white;
+            }
 
             // The state-lamp tint must not multiply the text colour. Without
             // this reset, inactive captions become almost black on the CRT.
             GUI.color = Color.white;
             var labelColor = guided ? acid : hovered
                 ? new Color(.82f, .98f, 1f) : new Color(.66f, .61f, .75f);
-            var labelRect = new Rect(screen.x + 3f, screen.y + 28f,
-                screen.width - 6f, 16f);
+            var labelRect = new Rect(screen.x + 3f, labelY,
+                screen.width - 6f, labelHeight);
             var labelText = labels[i];
             var fittedLabelStyle = new GUIStyle(progressLabelStyle);
             var labelContent = new GUIContent(labelText);
@@ -2411,22 +2590,54 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStudioCareerTime()
     {
-        var panel = StudioCareerTimeRect();
-        DrawBeatChassisPanel(panel, true);
+        EnsureBottomBarSkin();
+        Rect screen;
+        float timeOffsetY, dayOffsetY, dayFontSize;
+        if (bottomBarTexture5 != null)
+        {
+            // The provided bar artwork spans the whole bottom rail; the day
+            // readout lives in its baked cyan display window. No drop shadow:
+            // the artwork's silhouette is irregular, a rectangular shadow
+            // would read as an extra box behind the rail.
+            var barRect = StudioProductionBarRect();
+            GUI.DrawTexture(barRect, StudioProductionBarTexture(),
+                ScaleMode.StretchToFill, true);
+            // Screens start off; the production flow lights them up. The
+            // fill covers the measured window so no bare art shows inside.
+            GUI.color = new Color(.043f, .038f, .066f, .96f);
+            var slots = StudioProductionSlotRects();
+            for (var i = 0; i < slots.Length; i++)
+                GUI.DrawTexture(new Rect(slots[i].x + 1f,
+                    slots[i].y + 1f, slots[i].width - 2f,
+                    slots[i].height - 2f), whiteTexture);
+            GUI.color = Color.white;
+            screen = StudioCareerDisplayRect();
+            timeOffsetY = 2f;
+            dayOffsetY = 13f;
+            dayFontSize = 16f;
+        }
+        else
+        {
+            var panel = StudioCareerTimeRect();
+            DrawBeatChassisPanel(panel, true);
 
-        var screen = new Rect(panel.x + 10f, panel.y + 8f,
-            panel.width - 20f, 48f);
-        GUI.color = new Color(.006f, .009f, .018f, .97f);
-        GUI.DrawTexture(screen, whiteTexture);
-        GUI.color = new Color(.26f, .22f, .34f, .92f);
-        GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 1f),
-            whiteTexture);
-        GUI.DrawTexture(new Rect(screen.x, screen.y, 1f, screen.height),
-            whiteTexture);
-        GUI.color = new Color(.008f, .006f, .014f, .96f);
-        GUI.DrawTexture(new Rect(screen.x + 3f, screen.y + 3f,
-            screen.width - 6f, screen.height - 6f), whiteTexture);
-        GUI.color = Color.white;
+            screen = new Rect(panel.x + 10f, panel.y + 8f,
+                panel.width - 20f, 48f);
+            GUI.color = new Color(.006f, .009f, .018f, .97f);
+            GUI.DrawTexture(screen, whiteTexture);
+            GUI.color = new Color(.26f, .22f, .34f, .92f);
+            GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 1f),
+                whiteTexture);
+            GUI.DrawTexture(new Rect(screen.x, screen.y, 1f, screen.height),
+                whiteTexture);
+            GUI.color = new Color(.008f, .006f, .014f, .96f);
+            GUI.DrawTexture(new Rect(screen.x + 3f, screen.y + 3f,
+                screen.width - 6f, screen.height - 6f), whiteTexture);
+            GUI.color = Color.white;
+            timeOffsetY = 3f;
+            dayOffsetY = 16f;
+            dayFontSize = 18f;
+        }
 
         var captionStyle = new GUIStyle(beatHardwareSmallLabelStyle)
         {
@@ -2441,19 +2652,19 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip,
             wordWrap = false,
-            fontSize = 18,
+            fontSize = (int)dayFontSize,
             padding = new RectOffset(0, 0, 0, 0),
             contentOffset = Vector2.zero
         };
-        DrawPinnedLabel(new Rect(screen.x + 4f, screen.y + 3f,
+        DrawPinnedLabel(new Rect(screen.x + 4f, screen.y + timeOffsetY,
                 screen.width - 8f, 13f),
             SettingsText("时间", "TIME"), captionStyle,
             new Color(.58f, .63f, .73f));
         var day = economyGameClock.CurrentDayNumber;
-        DrawPinnedLabel(new Rect(screen.x + 4f, screen.y + 16f,
+        DrawPinnedLabel(new Rect(screen.x + 4f, screen.y + dayOffsetY,
                 screen.width - 8f, 27f),
             SettingsText($"第 {day} 天", $"DAY {day}"), dayStyle, beatIce);
-        GUI.Label(panel, new GUIContent("", SettingsText(
+        GUI.Label(StudioCareerTimeRect(), new GUIContent("", SettingsText(
             "游戏时间从第 1 天开始，暂停和设置时不会流逝。",
             "Game time begins on Day 1 and stops while paused or in settings.")),
             GUIStyle.none);
@@ -2486,18 +2697,32 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         var steps = StudioProductionFlowSteps();
-        var rack = StudioProductionRackRect();
-        var totalW = rack.width - 20f;
-        var gap = 5f;
-        var segmentWidth = (totalW - (steps.Length - 1) * gap) / steps.Length;
+        EnsureBottomBarSkin();
+        Rect[] rects;
+        if (bottomBarTexture5 != null)
+        {
+            rects = StudioProductionSlotRects();
+        }
+        else
+        {
+            var rack = StudioProductionRackRect();
+            var totalW = rack.width - 20f;
+            var gap = 5f;
+            var segmentWidth = (totalW - (steps.Length - 1) * gap) /
+                               steps.Length;
+            rects = new Rect[steps.Length];
+            for (var i = 0; i < steps.Length; i++)
+                rects[i] = new Rect(
+                    rack.x + 10f + i * (segmentWidth + gap),
+                    rack.y + 8f, segmentWidth, 48f);
+        }
         var pointer = input.mousePosition;
 
         if (input.type == EventType.MouseDown && input.button == 0)
         {
             for (var index = 0; index < steps.Length; index++)
             {
-                var rect = new Rect(rack.x + 10f + index * (segmentWidth + gap),
-                    rack.y + 8f, segmentWidth, 48f);
+                var rect = rects[index];
                 if (!rect.Contains(pointer)) continue;
 
                 // Lock the semantic step at MouseDown. The optional SFX item
@@ -2522,7 +2747,8 @@ public sealed partial class ShowMeTheRapDemo
         if (input.type == EventType.MouseUp && input.button == 0)
         {
             var step = studioProductionFlowPressedStep;
-            var releasedInside = studioProductionFlowPressedRect.Contains(pointer);
+            var releasedInside = studioProductionFlowPressedRect
+                .Contains(pointer);
             studioProductionFlowPressedStep = -1;
             input.Use();
             if (releasedInside)
@@ -2585,6 +2811,7 @@ public sealed partial class ShowMeTheRapDemo
                 break;
         }
     }
+
 
     private void DrawProductionFlowIcon(Rect rect, int icon, Color color)
     {

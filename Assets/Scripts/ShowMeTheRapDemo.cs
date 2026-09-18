@@ -722,6 +722,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int phoneMessagePopupContact = -1;
     private string studioToast = "";
     private float studioToastUntil;
+    private float demoEndPromptUntil;
     private int storePage;
     private int storeCategory;
     private int storeSelectedItem = -1;
@@ -2836,9 +2837,25 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 else if (recordStoreOwnerEventActive)
                     DrawRecordStoreOwnerIntroduction();
                 else if (internetEpilogueActive)
+                {
+                    if (internetStudioActive)
+                        DrawInternetStudioHubInteractables();
+                    else
+                        DrawStudioHubInteractables();
                     DrawInternetEpilogueEvent();
+                }
                 else if (feyaArrivalActive)
+                {
+                    // IMGUI furniture only exists for the frame in which its
+                    // draw path runs. Keep the room visible under Feya's
+                    // arrival modal; the hub method's blocked state disables
+                    // every room interaction.
+                    if (internetStudioActive)
+                        DrawInternetStudioHubInteractables();
+                    else
+                        DrawStudioHubInteractables();
                     DrawFeyaArrivalEvent();
+                }
                 else if (feyaStudioVisitDialogueActive)
                 {
                     // IMGUI furniture only exists for the frame in which its
@@ -2850,7 +2867,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     DrawFeyaStudioVisitEvent();
                 }
                 else if (internetStudioIntroActive)
+                {
+                    if (internetStudioActive)
+                        DrawInternetStudioHubInteractables();
+                    else
+                        DrawStudioHubInteractables();
                     DrawInternetStudioIntro();
+                }
                 else if (internetStudioActive)
                     DrawInternetStudioHubInteractables();
                 else
@@ -3006,6 +3029,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawTaskEquipmentGuide();
         DrawDreamStyleGuide();
         DrawStyleArchiveDiscoveryToast();
+        DrawDemoEndPrompt();
 
         DrawGlobalPillVisualFx(1180f, canvasHeight);
         GUI.matrix = oldMatrix;
@@ -3014,6 +3038,39 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             FinishGuiCursorPass();
         }
+    }
+
+    private void DrawDemoEndPrompt()
+    {
+        if (demoEndPromptUntil <= 0f || Time.unscaledTime >= demoEndPromptUntil)
+            return;
+        var shownFor = 20f - (demoEndPromptUntil - Time.unscaledTime);
+        var remaining = demoEndPromptUntil - Time.unscaledTime;
+        var alpha = Mathf.Clamp01(Mathf.Min(shownFor / .5f, remaining / 1f));
+
+        GUI.color = new Color(0f, 0f, 0f, .58f * alpha);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+
+        var panel = new Rect(320f, 330f, 540f, 120f);
+        GUI.color = new Color(.014f, .009f, .024f, .97f * alpha);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(1f, 1f, 1f, .55f * alpha);
+        DrawOutline(panel, 2f);
+        GUI.color = new Color(.82f, .18f, .98f, alpha);
+        GUI.DrawTexture(new Rect(panel.x + 8f, panel.y + 8f, 5f,
+            panel.height - 16f), whiteTexture);
+
+        var style = new GUIStyle(titleStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = UsesEnglishContent() ? 22 : 26,
+            fontStyle = FontStyle.Bold,
+            normal = { textColor = new Color(1f, 1f, 1f, alpha) }
+        };
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 24f, panel.y + 8f,
+                panel.width - 48f, panel.height - 16f),
+            SettingsText("demo内容已结束", "DEMO CONTENT HAS ENDED"), style);
     }
 
 }

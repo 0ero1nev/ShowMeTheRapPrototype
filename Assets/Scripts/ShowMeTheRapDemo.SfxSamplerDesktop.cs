@@ -12,6 +12,7 @@ public sealed partial class ShowMeTheRapDemo
     private const int SfxSamplerSongPageSize = 6;
     private const int SfxSamplerEffectPageSize = 6;
     private const float SfxSamplerDefaultPlacementGain = 1.15f;
+    private const float SfxSamplerVibeContribution = .25f;
     private const float SfxSamplerLiveBeatGain = .74f;
     private const int SfxSamplerLivePreviewVoiceCount = 6;
     private static readonly Rect SfxSamplerDefaultStudioSourceRect =
@@ -168,15 +169,7 @@ public sealed partial class ShowMeTheRapDemo
         if (sfxSamplerDeviceTexture == null) return;
 
         var device = SfxSamplerStudioGuiRect();
-        var hovered = !blocked && device.Contains(Event.current.mousePosition);
         DrawSfxSamplerStudioLighting(device, blocked);
-        if (hovered)
-        {
-            var pulse = .13f + .05f * Mathf.Sin(Time.unscaledTime * 4.2f);
-            GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
-            GUI.DrawTexture(new Rect(device.x - 7f, device.y - 5f,
-                device.width + 14f, device.height + 10f), whiteTexture);
-        }
         GUI.color = blocked
             ? new Color(.68f, .61f, .76f, .88f)
             : internetStudioActive
@@ -659,8 +652,13 @@ public sealed partial class ShowMeTheRapDemo
         PlayAlchemyClick(1.08f);
     }
 
-    private static string SfxSamplerFriendlyName(MusicFileData effect)
+    private string SfxSamplerFriendlyName(MusicFileData effect)
     {
+        // Owned store one-shots: prefer the store's localized display name
+        // so the sampler speaks the same language as the shop.
+        var storeName = SfxSamplerStoreEffectName(effect);
+        if (!string.IsNullOrEmpty(storeName)) return storeName;
+
         var name = (effect?.displayName ?? "SFX").ToUpperInvariant();
         if (name.Contains("MACHINE GUN") ||
             SfxSamplerNameHasToken(name, "GUNSHOT"))
@@ -684,6 +682,26 @@ public sealed partial class ShowMeTheRapDemo
         if (SfxSamplerNameHasToken(name, "WOOH")) return "WOOH";
         return Path.GetFileNameWithoutExtension(effect?.displayName ?? "SFX")
             .ToUpperInvariant();
+    }
+
+    private string SfxSamplerStoreEffectName(MusicFileData effect)
+    {
+        var raw = effect?.displayName ?? "";
+        if (string.IsNullOrEmpty(raw)) return null;
+        var baseName = Path.GetFileNameWithoutExtension(raw);
+        for (var slot = 0; slot < storeMixerBeatFileNames.Length; slot++)
+        {
+            if (!string.Equals(
+                    Path.GetFileNameWithoutExtension(
+                        storeMixerBeatFileNames[slot]),
+                    baseName, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var storeIndex = StoreMixerBeatStoreIndex(slot);
+            if (storeIndex < 0 || storeIndex >= storeNames.Length)
+                return null;
+            return StoreDisplayName(storeIndex);
+        }
+        return null;
     }
 
     private static bool SfxSamplerNameHasToken(string name, string token)
@@ -1870,7 +1888,45 @@ public sealed partial class ShowMeTheRapDemo
             Mathf.Min(8f, applied.Count * 1.15f), 0f, 100f);
         clone.weirdness = Mathf.Clamp(clone.weirdness +
             Mathf.Min(10f, applied.Count * 1.4f), 0f, 100f);
+        BlendSfxSamplerResultVibe(clone, applied);
         return clone;
+    }
+
+    private void BlendSfxSamplerResultVibe(MusicFileData target,
+        IReadOnlyList<SfxPlacementData> placements)
+    {
+        // Timeline SFX ADD their vibe onto the source instead of averaging it
+        // down. A loud 808 raises the dark/emotional feel rather than diluting
+        // it, matching how one-shot samples flavor the underlying track.
+        if (target == null || placements == null || placements.Count == 0)
+            return;
+        var result = target.vibeProfile != null
+            ? target.vibeProfile.Clone() : new VibeProfile();
+        var applied = false;
+        foreach (var placement in placements)
+        {
+            if (placement == null ||
+                string.IsNullOrWhiteSpace(placement.sfxFileId)) continue;
+            var effect = FindMusicFile(placement.sfxFileId);
+            if (effect?.vibeProfile == null) continue;
+            var factor = SfxSamplerVibeContribution *
+                         Mathf.Clamp01(placement.gain);
+            result.emotional += effect.vibeProfile.emotional * factor;
+            result.dreamy += effect.vibeProfile.dreamy * factor;
+            result.dark += effect.vibeProfile.dark * factor;
+            result.energetic += effect.vibeProfile.energetic * factor;
+            result.aggressive += effect.vibeProfile.aggressive * factor;
+            result.catchy += effect.vibeProfile.catchy * factor;
+            result.digital += effect.vibeProfile.digital * factor;
+            result.oldSchool += effect.vibeProfile.oldSchool * factor;
+            applied = true;
+        }
+        if (!applied) return;
+        result.Clamp();
+        target.vibeProfile = result;
+        target.vibeManualOverride = true;
+        target.vibeAutoGenerated = false;
+        target.vibeConfidence = .80f;
     }
 
     private bool ApplySfxSamplerEmoRapEvidence(MusicFileData target,

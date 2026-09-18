@@ -39,26 +39,33 @@ public static class EmoRapBeatPolicy
     {
         if (file == null || file.type == MusicFileType.Vocal || file.type == MusicFileType.Adlib)
             return new EmoRapBeatTraits();
+        EmoRapBeatTraits traits;
         if (file.emoRapTraits != null)
         {
-            var snapshot = file.emoRapTraits.Clone();
-            // Store-authored style metadata uses a normalized structured tag.
-            // Older Net Drop 01 and its SFX renders already saved a zeroed
-            // trait snapshot, so repair that catalog evidence at evaluation
-            // time without trusting arbitrary filenames.
-            if (HasTag(file, "guitar_trap", "guitar trap", "guitar-trap"))
-                snapshot.guitar = Mathf.Max(snapshot.guitar, 100f);
-            return snapshot;
+            traits = file.emoRapTraits.Clone();
         }
-        // Conservative legacy support for authored tags; never inspect the name.
-        return new EmoRapBeatTraits {
-            guitar = HasTag(file, "guitar", "acoustic guitar", "electric guitar",
-                "guitar_trap", "guitar trap", "guitar-trap", "吉他") ? 100f : 0f,
-            emotion = HasTag(file, "emo", "emo rap", "emotional", "sad", "情绪", "丧")
-                ? 75f : Score(file.darkness),
-            bass = Is808Source(file)
-                ? Mathf.Min(Score(file.aggression), Score(file.energy)) : 0f
-        };
+        else
+        {
+            // Conservative legacy support for authored tags; never inspect the name.
+            traits = new EmoRapBeatTraits {
+                guitar = HasTag(file, "guitar", "acoustic guitar",
+                    "electric guitar", "吉他") ? 100f : 0f,
+                emotion = HasTag(file, "emo", "emo rap", "emotional", "sad",
+                    "情绪", "丧") ? 75f : Score(file.darkness),
+                bass = Is808Source(file)
+                    ? Mathf.Min(Score(file.aggression), Score(file.energy)) : 0f
+            };
+        }
+
+        // The store's GUITAR TRAP classification is authored production data,
+        // not a filename guess. Older Net Drop 01 and SFX renders already saved
+        // a zeroed snapshot, so merge the catalog evidence at evaluation time.
+        if (HasTag(file, "guitar_trap", "guitar trap", "guitar-trap"))
+        {
+            traits.guitar = Mathf.Max(traits.guitar, 100f);
+            traits.emotion = Mathf.Max(traits.emotion, 68f);
+        }
+        return traits;
     }
 
     public static bool Is808Source(MusicFileData file)

@@ -190,6 +190,7 @@ public sealed class EmoBoyRequestState
     public string beatFileId = "";
     public string submittedFileName = "";
     public bool vocalOffered, vocalReceived;
+    public bool released;
     public int vocalChoice = -1;
     public List<EmoBoyRevision> revisions = new List<EmoBoyRevision>();
     public EmoBoyRevision LatestRevision => revisions != null && revisions.Count > 0

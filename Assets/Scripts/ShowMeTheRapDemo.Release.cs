@@ -7315,6 +7315,19 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // FEAT is an assigned-beat delivery, not a lyric/performance task.
         // The selected master is validated separately by provenance below.
         if (producerCollabActive) return TaskReleaseReadiness.Ready;
+        // The @OnlineAt2AM request completes by mixing the received vocal with
+        // the beat the player already sent him. Lyrics/recording don't apply.
+        if (emoBoyRequest != null && emoBoyRequest.vocalReceived)
+        {
+            var sources = MusicFileProvenancePolicy.CollectSources(
+                master != null ? new[] { master } : null, FindMusicFile);
+            var hasVocal = sources.Contains(EmoBoyDialogue.VocalFileId);
+            var hasBeat = !string.IsNullOrEmpty(emoBoyRequest.beatFileId) &&
+                          sources.Contains(emoBoyRequest.beatFileId);
+            return hasVocal && hasBeat
+                ? TaskReleaseReadiness.Ready
+                : TaskReleaseReadiness.MissingEmoBoySources;
+        }
 
         bool hasTaskLyrics;
         bool hasTaskRecording;
@@ -7363,6 +7376,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 return SettingsText(
                     "任务曲暂不能发布：请先完成当前任务的写词和录音，再重新混音。",
                     "TASK SONG LOCKED: FINISH THE CURRENT TASK LYRICS AND RECORDING, THEN REMIX.");
+            case TaskReleaseReadiness.MissingEmoBoySources:
+                return SettingsText(
+                    "任务曲暂不能发布：请用 @凌晨两点在线 发来的人声，与你发给他的 Beat 混音后发布。",
+                    "TASK SONG LOCKED: MIX THE VOCAL FROM @OnlineAt2AM WITH THE BEAT YOU SENT HIM.");
             default:
                 return "";
         }
@@ -7680,6 +7697,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         firstReleaseKitEventPending = false;
         if (producerCollabReleased) StoreProducerFeatArchiveSnapshot();
         StoreTaskArchiveSnapshot();
+        if (IsTaskReleaseRoute() && emoBoyRequest != null &&
+            emoBoyRequest.vocalReceived && !emoBoyRequest.released)
+        {
+            emoBoyRequest.released = true;
+            demoEndPromptUntil = Time.unscaledTime + 20f;
+        }
         CompleteTrack05808Release(alchemyMix);
         if (alchemyMix != null)
         {
@@ -7834,7 +7857,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (freeSessionMode || producerCollabActive ||
             producerCollabReleased || briefIndex < 0 ||
-            briefIndex >= completedTasks.Length || briefIndex >= briefs.Length)
+            briefIndex >= completedTasks.Length || briefIndex >= briefs.Length ||
+            (emoBoyRequest != null && emoBoyRequest.vocalReceived))
             return;
         var firstCompletion = !completedTasks[briefIndex];
         completedTasks[briefIndex] = true;

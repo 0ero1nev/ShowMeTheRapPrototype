@@ -23,9 +23,10 @@ public sealed class StoreDesktopTests
             tests.PreviewDeckShowsOnlyTheThreeHighestVibeScores();
             tests.UnownedPreviewUsesPurchasedAuthoredVibeProfile();
             tests.EngineRoomPreviewUsesAuthoredPurchasedVibes();
-            Debug.Log("StoreDesktopTests: 3/3 store Vibe preview tests passed.");
+            tests.GuitarTrapPreviewShowsItsEmotionalCharacter();
+            Debug.Log("StoreDesktopTests: 4/4 store Vibe preview tests passed.");
             EditorUtility.DisplayDialog("Store Vibe preview",
-                "3/3 store Vibe preview tests passed.", "OK");
+                "4/4 store Vibe preview tests passed.", "OK");
         }
         finally
         {
@@ -624,10 +625,10 @@ public sealed class StoreDesktopTests
         var profile = Call<VibeProfile>("StoreDesktopVibeProfile",
             crateDrop06StoreIndex);
 
-        Assert.That(profile.energetic, Is.EqualTo(78f));
-        Assert.That(profile.aggressive, Is.EqualTo(72f));
-        Assert.That(profile.dark, Is.EqualTo(48f));
-        CollectionAssert.AreEqual(new[] { 3, 4, 2 },
+        Assert.That(profile.energetic, Is.EqualTo(64f));
+        Assert.That(profile.catchy, Is.EqualTo(52f));
+        Assert.That(profile.aggressive, Is.EqualTo(25.2f).Within(.01f));
+        CollectionAssert.AreEqual(new[] { 3, 5, 4 },
             Call<int[]>("StoreDesktopTopVibeIndices", profile));
     }
 
@@ -643,11 +644,26 @@ public sealed class StoreDesktopTests
         var profile = Call<VibeProfile>("StoreDesktopVibeProfile",
             engineRoomStoreIndex);
         Assert.IsNotNull(profile);
-        Assert.That(profile.energetic, Is.EqualTo(86f));
-        Assert.That(profile.aggressive, Is.EqualTo(82f));
-        Assert.That(profile.dark, Is.EqualTo(66f));
-        CollectionAssert.AreEqual(new[] { 3, 4, 2 },
+        Assert.That(profile.dark, Is.EqualTo(64f));
+        Assert.That(profile.aggressive, Is.EqualTo(46f));
+        Assert.That(profile.digital, Is.EqualTo(42f));
+        CollectionAssert.AreEqual(new[] { 2, 4, 6 },
             Call<int[]>("StoreDesktopTopVibeIndices", profile));
+    }
+
+    [Test]
+    public void GuitarTrapPreviewShowsItsEmotionalCharacter()
+    {
+        const int netDrop01StoreIndex = 22;
+
+        var profile = Call<VibeProfile>("StoreDesktopVibeProfile",
+            netDrop01StoreIndex);
+
+        CollectionAssert.AreEqual(new[] { 0, 3, 5 },
+            Call<int[]>("StoreDesktopTopVibeIndices", profile));
+        Assert.That(profile.emotional, Is.EqualTo(64f));
+        Assert.That(profile.energetic, Is.EqualTo(44f));
+        Assert.That(profile.catchy, Is.EqualTo(30f));
     }
 
     [Test]
@@ -700,5 +716,41 @@ public sealed class StoreDesktopTests
 
         Call<object>("ToggleGear", 1);
         Assert.IsFalse(Get<bool[]>("gearEquipped")[1]);
+    }
+}
+
+[InitializeOnLoad]
+internal static class CodexTemporaryVibeVerification
+{
+    static CodexTemporaryVibeVerification()
+    {
+        EditorApplication.delayCall += Run;
+    }
+
+    private static void Run()
+    {
+        var store = new StoreDesktopTests();
+        store.SetUp();
+        try
+        {
+            store.UnownedPreviewUsesPurchasedAuthoredVibeProfile();
+            store.EngineRoomPreviewUsesAuthoredPurchasedVibes();
+            store.GuitarTrapPreviewShowsItsEmotionalCharacter();
+        }
+        finally
+        {
+            store.TearDown();
+        }
+        var emo = new EmoBoyRequestTests();
+        emo.SetUp();
+        try
+        {
+            emo.StoreGuitarTrapTagRepairsOlderZeroTraitSnapshot();
+        }
+        finally
+        {
+            emo.TearDown();
+        }
+        Debug.Log("CODEX_VIBE_VERIFICATION_PASSED");
     }
 }

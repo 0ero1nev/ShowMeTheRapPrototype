@@ -67,17 +67,8 @@ public sealed partial class ShowMeTheRapDemo
         LoadTextureIfMissing(ref voiceChangerStudioDeviceTexture,
             VoiceChangerStudioDeviceResource);
         var rect = VoiceChangerStudioGuiRect();
-        var hovered = !blocked && rect.Contains(Event.current.mousePosition);
         var guidePending =
             !DemoPreferences.LoadHeartbreakVoiceFxMixerGuideDismissed();
-        if (hovered || guidePending)
-        {
-            var pulse = .16f + .08f *
-                (.5f + .5f * Mathf.Sin(Time.unscaledTime * 5.2f));
-            GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, pulse);
-            GUI.DrawTexture(new Rect(rect.x - 7f, rect.y - 6f,
-                rect.width + 14f, rect.height + 12f), whiteTexture);
-        }
 
         if (voiceChangerStudioDeviceTexture != null)
         {

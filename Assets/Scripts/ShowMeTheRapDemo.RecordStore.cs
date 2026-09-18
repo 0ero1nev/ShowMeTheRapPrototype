@@ -593,18 +593,7 @@ public sealed partial class ShowMeTheRapDemo
                 disc.center.y - 2f, 4f, 4f), whiteTexture);
         }
 
-        var labelStyle = new GUIStyle(phoneNavStyle)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 8,
-            fontStyle = FontStyle.Bold,
-            padding = new RectOffset(0, 0, 0, 0)
-        };
-        labelStyle.normal.textColor = accent;
         GUI.color = Color.white;
-        GUI.Label(new Rect(button.x, button.y + 57f,
-            button.width, 16f), Loc("record_store.launcher"),
-            labelStyle);
 
         if (RecordStoreStatementIsUnread())
         {
@@ -2138,9 +2127,17 @@ public sealed partial class ShowMeTheRapDemo
             clipping = TextClipping.Clip
         };
         infoStyle.normal.textColor = beatLavender;
-        GUI.Label(new Rect(rect.x + 9f, rect.y + 139f,
-                rect.width - 54f, 18f), RecordStoreSongGenre(song),
-            infoStyle);
+        var genre = RecordStoreSongGenre(song);
+        // The joined tags can exceed the card width at 10 px; shrink to fit
+        // instead of clipping mid-word, and expose the full text on hover.
+        const int minimumGenreFontSize = 7;
+        var genreRect = new Rect(rect.x + 9f, rect.y + 139f,
+            rect.width - 50f, 18f);
+        var genreContent = new GUIContent(genre, genre);
+        while (infoStyle.fontSize > minimumGenreFontSize &&
+               infoStyle.CalcSize(genreContent).x > genreRect.width)
+            infoStyle.fontSize--;
+        GUI.Label(genreRect, genreContent, infoStyle);
         var scoreStyle = new GUIStyle(nameStyle)
         {
             alignment = TextAnchor.MiddleRight,

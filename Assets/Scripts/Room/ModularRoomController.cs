@@ -956,10 +956,8 @@ public sealed class ModularRoomController : MonoBehaviour
             "mic_condenser_pro_02", "Room/Equipment/mic_condenser_pro_02",
             new Vector2(425f, 690f), .276f, 40);
 
-        AddInternetDecoration(InternetRoadCasesPlacementKey,
-            "studio_road_cases_cluster_01",
-            "Room/Furniture/Chapter2/studio_road_cases_cluster_01",
-            new Vector2(1420f, 860f), .17f, 50);
+        // The road-cases/crate cluster was removed from the chapter-two
+        // composition. The key remains so old placement saves load cleanly.
         AddInternetDecoration(InternetChairPlacementKey,
             "chair-office-draped", "Room/Decoration/UserDecor/chair-office-draped",
             new Vector2(790f, 760f), .25f, 60);

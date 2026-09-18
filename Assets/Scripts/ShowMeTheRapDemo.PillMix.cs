@@ -26,6 +26,8 @@ public sealed partial class ShowMeTheRapDemo
     private int pillSellerDialogueStep;
     private readonly int[] pillSellerDialogueChoices = { -1, -1 };
     private bool pillSellerPaymentRejected;
+    private int pillSellerResponseRevealCount;
+    private float pillSellerNextRevealAt;
 
     private bool PillSellerHasUnread()
     {
@@ -90,6 +92,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawPillSellerContactChat(Rect phone)
     {
+        UpdatePillSellerDialogueReveal();
         var contentX = phone.x + 30f;
         var contentWidth = phone.width - 60f;
         var header = new Rect(contentX, phone.y + 101f, contentWidth, 76f);
@@ -110,6 +113,12 @@ public sealed partial class ShowMeTheRapDemo
         var conversation = BuildPillSellerConversation();
         DrawPhoneBranchTranscript(phone, contentX, contentWidth, conversation,
             PillSellerContactIndex);
+        if (PillSellerResponsePending())
+        {
+            DrawPhoneTypingIndicator(new Rect(contentX, phone.y + 489f,
+                contentWidth, 42f), "？？？");
+            return;
+        }
         if (pillSellerDialogueStep >= 2)
         {
             DrawPillInventoryControls(phone, contentX, contentWidth);
@@ -238,6 +247,22 @@ public sealed partial class ShowMeTheRapDemo
         AddPillLine(lines, false, SettingsText("我这有个好东西",
             "I'VE GOT SOMETHING GOOD"));
         if (pillSellerDialogueStep <= 0) return lines;
+
+        var step0 = BuildPillSellerStep0Response();
+        if (pillSellerDialogueStep == 1)
+        {
+            AddRevealedDjMikeLines(lines, step0, pillSellerResponseRevealCount);
+            return lines;
+        }
+        AddRevealedDjMikeLines(lines, step0, step0.Count);
+        AddRevealedDjMikeLines(lines, BuildPillSellerStep1Response(),
+            pillSellerResponseRevealCount);
+        return lines;
+    }
+
+    private List<DjMikeChatLine> BuildPillSellerStep0Response()
+    {
+        var lines = new List<DjMikeChatLine>();
         var first = PillSellerChoice(0);
         AddPillLine(lines, true, PillSellerOptions(0)[first].text);
         if (first == 0)
@@ -268,7 +293,12 @@ public sealed partial class ShowMeTheRapDemo
         AddPillLine(lines, true, SettingsText("？", "?"));
         AddPillLine(lines, false, SettingsText("吃了以后写歌特别牛",
             "TAKE IT AND YOU'LL MAKE CRAZY GOOD MUSIC"));
-        if (pillSellerDialogueStep <= 1) return lines;
+        return lines;
+    }
+
+    private List<DjMikeChatLine> BuildPillSellerStep1Response()
+    {
+        var lines = new List<DjMikeChatLine>();
         var second = PillSellerChoice(1);
         AddPillLine(lines, true, PillSellerOptions(1)[second].text);
         if (second == 0)
@@ -304,6 +334,27 @@ public sealed partial class ShowMeTheRapDemo
         return lines;
     }
 
+    private bool PillSellerResponsePending()
+    {
+        if (pillSellerDialogueStep <= 0) return false;
+        var current = pillSellerDialogueStep == 1
+            ? BuildPillSellerStep0Response()
+            : BuildPillSellerStep1Response();
+        return pillSellerResponseRevealCount < current.Count;
+    }
+
+    private void UpdatePillSellerDialogueReveal()
+    {
+        if (!PillSellerResponsePending() ||
+            Time.unscaledTime < pillSellerNextRevealAt)
+            return;
+        pillSellerResponseRevealCount++;
+        pillSellerNextRevealAt = Time.unscaledTime + .62f;
+        phoneScroll = new Vector2(0f, 99999f);
+        PlayReleaseSfx(releaseTickClip,
+            .94f + pillSellerResponseRevealCount * .018f, .30f);
+    }
+
     private int PillSellerChoice(int step)
     {
         if (step < 0 || step >= pillSellerDialogueChoices.Length) return 0;
@@ -336,6 +387,8 @@ public sealed partial class ShowMeTheRapDemo
         pillSellerPaymentRejected = false;
         pillSellerDialogueChoices[pillSellerDialogueStep] = Mathf.Clamp(choice, 0, 2);
         pillSellerDialogueStep++;
+        pillSellerResponseRevealCount = 0;
+        pillSellerNextRevealAt = Time.unscaledTime + .62f;
         phoneScroll = new Vector2(0f, 99999f);
         if (pillSellerDialogueStep == 2)
             status = SettingsText("联系人已解锁 · 可以单独购买和服用",

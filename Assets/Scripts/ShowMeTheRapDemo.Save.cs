@@ -102,6 +102,7 @@ public sealed partial class ShowMeTheRapDemo
         public bool pillSellerContactUnread;
         public int pillSellerDialogueStep;
         public int[] pillSellerDialogueChoices;
+        public int pillSellerResponseRevealCount;
 
         public bool[] completedTasks;
         public bool[] styleArchiveUnlocked;
@@ -802,6 +803,7 @@ public sealed partial class ShowMeTheRapDemo
             pillSellerContactUnread = pillSellerContactUnread,
             pillSellerDialogueStep = pillSellerDialogueStep,
             pillSellerDialogueChoices = (int[])pillSellerDialogueChoices.Clone(),
+            pillSellerResponseRevealCount = pillSellerResponseRevealCount,
             completedTasks = (bool[])completedTasks.Clone(),
             styleArchiveUnlocked = (bool[])styleArchiveUnlocked.Clone(),
             completedTaskScores = (int[])completedTaskScores.Clone(),
@@ -1224,6 +1226,8 @@ public sealed partial class ShowMeTheRapDemo
         pillSellerContactUnread = data.pillSellerContactUnread;
         pillSellerDialogueStep = Mathf.Clamp(data.pillSellerDialogueStep, 0, 2);
         CopySaveArray(data.pillSellerDialogueChoices, pillSellerDialogueChoices);
+        pillSellerResponseRevealCount = Mathf.Max(0,
+            data.pillSellerResponseRevealCount);
 
         CopySaveArray(data.completedTasks, completedTasks);
         recordStoreUnlocked = data.version >= 32 &&

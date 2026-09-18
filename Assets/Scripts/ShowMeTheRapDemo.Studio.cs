@@ -271,7 +271,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var microphone = new Rect(18, 205 + StudioBackgroundShiftY, 118, 292);
         var notebook = new Rect(970, 452 + StudioBackgroundShiftY, 205, 142);
         var blocked = phoneOpen || storeOpen || notebookOpen ||
-                      microphoneInspectOpen || cityMapOpen;
+                      microphoneInspectOpen || cityMapOpen ||
+                      feyaArrivalActive || internetEpilogueActive;
         HandleSfxSamplerStudioDeviceInput(blocked);
         HandleVoiceChangerStudioDeviceInput(blocked);
 
@@ -322,7 +323,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DrawRoomPlacementEditLauncher();
         var blocked = phoneOpen || storeOpen || notebookOpen ||
                       microphoneInspectOpen || cityMapOpen || settingsOpen ||
-                      feyaStudioVisitDialogueActive;
+                      feyaStudioVisitDialogueActive || feyaArrivalActive ||
+                      internetEpilogueActive;
         HandleRoomPlacementEditInput();
         var interactionBlocked = blocked || roomPlacementEditMode;
         // Normal clicks open the sampler. F8 placement mode blocks that
@@ -677,7 +679,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     }
 
     private void DrawStudioHomeHotspotGlow(Rect rect, Color accent,
-        bool hovered, float phase = 0f)
+        bool hovered, float phase = 0f, bool outlineOnHover = true)
     {
         var pulse = .5f + .5f * Mathf.Sin(Time.unscaledTime * 2.35f + phase);
         var alpha = hovered ? .34f : .075f + pulse * .045f;
@@ -693,7 +695,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Default state is only a soft aura. A hard rectangular interaction
         // frame would read as the large UI cards this room intentionally
         // removed, so the outline appears on hover only.
-        if (hovered)
+        if (hovered && outlineOnHover)
         {
             GUI.color = new Color(accent.r, accent.g, accent.b, .90f);
             DrawOutline(rect, 2f);
@@ -1785,9 +1787,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         GUI.color = new Color(.008f, .007f, .016f, .82f);
         GUI.DrawTexture(new Rect(shelf.x, shelf.y, shelf.width, 27f),
             whiteTexture);
-        GUI.color = accent;
-        GUI.DrawTexture(new Rect(shelf.x, shelf.y + 26f, shelf.width, 2f),
-            whiteTexture);
         GUI.color = Color.white;
 
         var style = new GUIStyle(phoneContactNameStyle)
@@ -1888,7 +1887,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             if (index >= items.Count) break;
             DrawStudioStoreShelfCard(
                 StudioCompactShelfCardRect(shelf, slot), items[index],
-                accent);
+                accent, false);
         }
     }
 
@@ -1899,9 +1898,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         page = Mathf.Clamp(page, 0, pageCount - 1);
         GUI.color = new Color(.008f, .007f, .016f, .91f);
         GUI.DrawTexture(new Rect(shelf.x, shelf.y, shelf.width, 27f),
-            whiteTexture);
-        GUI.color = accent;
-        GUI.DrawTexture(new Rect(shelf.x, shelf.y + 26f, shelf.width, 2f),
             whiteTexture);
         GUI.color = Color.white;
 
@@ -2277,7 +2273,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (modularRoomController != null)
             modularRoomController.UseInternetPlacementLayout = true;
         var blocked = phoneOpen || storeOpen || cityMapOpen || settingsOpen ||
-                      feyaStudioVisitDialogueActive;
+                      feyaStudioVisitDialogueActive || internetStudioIntroActive;
         HandleRoomPlacementEditInput();
         var interactionBlocked = blocked || roomPlacementEditMode;
         HandleSfxSamplerStudioDeviceInput(interactionBlocked, false);
@@ -3598,7 +3594,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (studioHomeRoomTexture != null && GUI.enabled)
             DrawStudioHomeHotspotGlow(rect,
                 iconRow == 0 ? beatRose : beatIce, hovered,
-                iconRow == 0 ? .25f : 1.35f);
+                iconRow == 0 ? .25f : 1.35f, false);
         var pressed = hovered && Input.GetMouseButton(0);
         var drawRect = rect;
         if (pressed)
@@ -3609,7 +3605,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         if (hubLauncherIcons != null)
         {
-            var frame = hovered ? 1 : 0;
+            // The second sheet column bakes a hard hover box around the icon;
+            // launchers stay frameless, so only the idle frame is used.
+            const int frame = 0;
             var rowY = iconRow == 0 ? .5f : 0f;
             GUI.color = GUI.enabled
                 ? (pressed ? new Color(.82f, .82f, .88f) : Color.white)
@@ -4850,21 +4848,6 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             GUI.DrawTexture(badge, whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(badge.x, badge.y - 1f, badge.width, badge.height), "1", tagStyle);
-        }
-
-        if (!phoneOpen && studioHomeRoomTexture != null)
-        {
-            var railStyle = new GUIStyle(phoneNavStyle)
-            {
-                alignment = TextAnchor.UpperCenter,
-                fontSize = 8,
-                fontStyle = FontStyle.Bold,
-                padding = new RectOffset(0, 0, 0, 0)
-            };
-            railStyle.normal.textColor = beatLavender;
-            GUI.Label(new Rect(launcher.x - 2f, launcher.yMax - 18f,
-                    launcher.width + 4f, 30f),
-                SettingsText("任务 · 联系人", "TASKS · CONTACTS"), railStyle);
         }
 
         if (!phoneOpen)
@@ -8613,6 +8596,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         selectedPublisher = -1;
         stage = Stage.Brief;
         freeSessionMode = false;
+        // TRACK 05 has no task-lyric mode. Drop any stale task-mode selection
+        // from a previous job so the lyric console re-picks and offers only
+        // free mode (this also avoids rebuilding the previous job's theme).
+        firstChapterLyricModeSelection = -1;
+        ResetLyricBuilderSession();
         studioTaskAccepted = true;
         chapterOneFlowDirectEntry = false;
         studioToast = SettingsText("任务已接入 · 已显示在主页任务栏",
@@ -16163,24 +16151,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         DrawHeartbreakVoiceFxStoreHint(launcher);
         if (notebookOpen || microphoneInspectOpen) return;
-        if (!storeOpen)
-        {
-            if (studioHomeRoomTexture != null)
-            {
-                var railStyle = new GUIStyle(phoneNavStyle)
-                {
-                    alignment = TextAnchor.UpperCenter,
-                    fontSize = 8,
-                    fontStyle = FontStyle.Bold,
-                    padding = new RectOffset(0, 0, 0, 0)
-                };
-                railStyle.normal.textColor = beatLavender;
-                GUI.Label(new Rect(launcher.x - 2f, launcher.yMax - 15f,
-                        launcher.width + 4f, 20f),
-                    SettingsText("商店", "STORE"), railStyle);
-            }
-            return;
-        }
+        if (!storeOpen) return;
 
         DrawStoreDesktop();
     }

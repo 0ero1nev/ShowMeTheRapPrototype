@@ -107,7 +107,7 @@ public sealed partial class ShowMeTheRapDemo
                 "UI/RapArchiveLauncher");
         var hovered = GUI.enabled && UseHandCursor(launcher);
         if (studioHomeRoomTexture != null && GUI.enabled)
-            DrawStudioHomeHotspotGlow(launcher, beatLavender, hovered, .8f);
+            DrawStudioHomeHotspotGlow(launcher, beatLavender, hovered, .8f, false);
 
         var pressed = hovered && Input.GetMouseButton(0);
         var drawn = launcher;
@@ -142,9 +142,6 @@ public sealed partial class ShowMeTheRapDemo
             clipping = TextClipping.Clip
         };
         GUI.color = hovered ? acid : Color.white;
-        GUI.Label(new Rect(drawn.x + 2f, drawn.yMax - 15f,
-                drawn.width - 4f, 16f),
-            SettingsText("图鉴", "ARCHIVE"), labelStyle);
         GUI.color = Color.white;
 
         if (UiButton(launcher, GUIContent.none, GUIStyle.none))

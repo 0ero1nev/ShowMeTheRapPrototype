@@ -334,6 +334,10 @@ public sealed partial class ShowMeTheRapDemo
             releaseDesktopHeading, new Color(.18f, .08f, .49f));
         ReleaseDesktopLabel(ReleaseDesktopRect(61, 718, 800, 38),
             ReleaseMasterAlreadyPublished(selectedMix) ? ReleaseAlreadyPublishedMessage()
+                : track05MissionAccepted && briefIndex == 4
+                    ? SettingsText(
+                        "TRACK 05 只要求成品包含 RARE 808 落点；无需歌词或录音。",
+                        "TRACK 05 ONLY REQUIRES THE RARE 808 PLACEMENT IN THE MASTER; LYRICS AND RECORDING ARE OPTIONAL.")
                 : producerCollabActive && IsTaskReleaseRoute()
                     ? SettingsText(
                         "FEAT 只要求成品包含指定 Beat；无需歌词或录音。",

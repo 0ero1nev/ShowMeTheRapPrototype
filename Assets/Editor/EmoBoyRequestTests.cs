@@ -755,8 +755,8 @@ public sealed class EmoBoyRequestTests
 
         Assert.IsTrue(review.guitar,
             "The store's authored GUITAR TRAP tag is explicit guitar evidence");
-        Assert.IsFalse(review.emotion,
-            "The guitar style tag must not invent the separate emotion requirement");
+        Assert.IsTrue(review.emotion,
+            "This authored Guitar Trap product carries emotional production evidence");
         Assert.IsTrue(review.bass,
             "Existing inserted-808 evidence must remain intact");
     }

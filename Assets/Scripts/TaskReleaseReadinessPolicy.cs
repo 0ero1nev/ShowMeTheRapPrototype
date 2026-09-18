@@ -3,7 +3,8 @@ public enum TaskReleaseReadiness
     Ready,
     MissingLyricsAndRecording,
     MissingLyrics,
-    MissingRecording
+    MissingRecording,
+    MissingEmoBoySources
 }
 
 public static class TaskReleaseReadinessPolicy

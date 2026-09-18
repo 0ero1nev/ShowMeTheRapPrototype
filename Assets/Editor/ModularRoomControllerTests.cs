@@ -86,7 +86,6 @@ public sealed class ModularRoomControllerTests
         {
             ModularRoomController.InternetEquipmentRackPlacementKey,
             ModularRoomController.InternetRugPlacementKey,
-            ModularRoomController.InternetRoadCasesPlacementKey,
             ModularRoomController.InternetMicrophonePlacementKey,
             ModularRoomController.InternetComputerPlacementKey,
             ModularRoomController.InternetMidiPlacementKey,

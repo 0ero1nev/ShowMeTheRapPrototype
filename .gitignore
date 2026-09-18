@@ -54,3 +54,5 @@ ReplacementEffectTests.log
 # Local Unity recovery and duplicate auditor settings
 Assets/_Recovery/
 ProjectSettings/ProjectAuditorSettings *.asset
+Assets/Scripts/New Material.mat
+Assets/Scripts/New Material.mat.meta

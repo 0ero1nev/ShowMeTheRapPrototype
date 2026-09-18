@@ -89,11 +89,26 @@ public sealed partial class ShowMeTheRapDemo
         var productionIndex = firstSongProductionGuideStep == 0 ? 0 :
             firstSongProductionGuideStep == 2 ? 1 :
             firstSongProductionGuideStep == 3 ? 2 : productionStepCount - 1;
-        var segmentWidth = (rack.width - 20f - (productionStepCount - 1) * 5f) /
-                           productionStepCount;
-        var target = pointsAtShop ? StudioStoreLauncherRect() : new Rect(
-            rack.x + 10f + productionIndex * (segmentWidth + 5f),
-            rack.y + 8f, segmentWidth, 48f);
+        EnsureBottomBarSkin();
+        Rect target;
+        if (pointsAtShop)
+        {
+            target = StudioStoreLauncherRect();
+        }
+        else if (bottomBarTexture5 != null)
+        {
+            // Highlight the skinned bar's own slot window for this step.
+            target = StudioProductionSlotRects()[productionIndex];
+        }
+        else
+        {
+            var fallbackWidth = (rack.width - 20f -
+                                 (productionStepCount - 1) * 5f) /
+                                productionStepCount;
+            target = new Rect(
+                rack.x + 10f + productionIndex * (fallbackWidth + 5f),
+                rack.y + 8f, fallbackWidth, 48f);
+        }
         var oldColor = GUI.color;
         var pulse = .7f + .3f * Mathf.Sin(Time.unscaledTime * 3.5f);
         GUI.color = new Color(acid.r, acid.g, acid.b, .75f + .25f * pulse);
