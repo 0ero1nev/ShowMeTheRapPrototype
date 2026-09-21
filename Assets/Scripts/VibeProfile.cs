@@ -558,6 +558,12 @@ public static class VibeProfileResolver
 /// </summary>
 public static class FinalVibeResolver
 {
+    // A one-shot effect inserted from the main mixing desk is intentionally
+    // audible in the song identity without competing with its Beat/Vocal
+    // backbone. Combined with the SFX type weight (.25), this gives one
+    // insert .18 effective weight beside Beat 1.15 and Vocal 1.0.
+    public const float MixInsertInfluence = .72f;
+
     public static VibeProfile Resolve(IReadOnlyList<MusicFileData> materials,
         IReadOnlyList<float> influences = null)
     {

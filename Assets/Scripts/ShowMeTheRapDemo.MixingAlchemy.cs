@@ -1505,7 +1505,7 @@ public sealed partial class ShowMeTheRapDemo
         if (insertEffectApplied && insertEffect != null)
         {
             vibeMaterials.Add(insertEffect);
-            vibeInfluences.Add(.72f);
+            vibeInfluences.Add(FinalVibeResolver.MixInsertInfluence);
         }
         mixAlchemyResult.vibeProfile = FinalVibeResolver.Resolve(vibeMaterials,
             vibeInfluences);

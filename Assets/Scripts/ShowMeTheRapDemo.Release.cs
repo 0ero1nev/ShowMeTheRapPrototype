@@ -1301,6 +1301,38 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         return ReleaseOverallGradeAvailable ? EnglishReleaseReviewPolicy.GradeForRating(rating) : "--";
     }
 
+    // Vibe release modifier: two judgments on the raw final vibe —
+    // Identity (does the song have a clear direction, −5…+10) and Genre
+    // Strength (how mature the identified genre's expression is, −5…+15),
+    // totaling −10…+25. It never mutates the vibe profile — the genre
+    // resolver and comment system keep reading the raw values — and it
+    // runs before Task DNA, the vocal ceiling and the chaos policy, so
+    // none of those gates can be bypassed by good vibes.
+    private float ApplyVibeQualityModifier(MusicFileData master)
+    {
+        if (master?.vibeProfile == null) return 0f;
+        var vibe = VibeQualityPolicy.EvaluateReleaseModifier(
+            master.vibeProfile, currentReleaseMixChaos);
+        if (VibeQualityPolicy.DebugLoggingEnabled)
+        {
+            var clarity = vibe.clarity;
+            Debug.Log("[VIBE IDENTITY]\n" +
+                $"TopStrength: {clarity.topStrength:0.0}\n" +
+                $"Top3 Average: {clarity.top3Average:0.0}\n" +
+                $"Bottom5 Average: {clarity.bottom5Average:0.0}\n" +
+                $"Separation: {clarity.separation:0.00}\n" +
+                $"Base Clarity: {clarity.baseClarity:0.0}\n" +
+                $"Chaos: {currentReleaseMixChaos:0}\n" +
+                $"Chaos Multiplier: {clarity.chaosMultiplier:0.00}\n" +
+                $"Final Clarity: {clarity.finalClarity:0.0}\n" +
+                $"Identity: {vibe.identityScore:+0;-0}\n" +
+                $"Genre: {vibe.genre} ({vibe.genreScore:0.0})\n" +
+                $"Genre Strength: {vibe.genreStrengthScore:+0;-0}\n" +
+                $"Vibe Modifier: {vibe.modifier:+0.0;-0.0}");
+        }
+        return vibe.modifier;
+    }
+
     private int ReleaseRecordingScore()
     {
         var kind = AnalyzeVocalTake(out _, out _);
@@ -7523,6 +7555,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             rating = Mathf.Clamp(Mathf.RoundToInt(
                 rating * .42f + alchemyMix.mixQuality * .58f), 20, 100);
 
+        // Vibe quality: did the material combination form a clear, directed
+        // whole? The raw final vibe still decides the genre; clarity only
+        // nudges the rating here — after MixQuality and before Task DNA — so
+        // the vocal ceiling and chaos policy below can always override it.
+        var ratingBeforeVibe = rating;
+        var vibeModifier = ApplyVibeQualityModifier(alchemyMix);
+        rating = Mathf.Clamp(Mathf.RoundToInt(ratingBeforeVibe + vibeModifier),
+            20, 100);
+        if (VibeQualityPolicy.DebugLoggingEnabled)
+            Debug.Log($"[VIBE QUALITY]\nRating before Vibe: {ratingBeforeVibe}" +
+                $"\nVibe Modifier: {vibeModifier:+0.0;-0.0}\nAfter Vibe: {rating}");
+
         // Contract fit comes from the rendered song's character, not a
         // checkbox saying that a prescribed source happened to be selected.
         var dnaTask = IsTaskReleaseRoute()
@@ -7580,6 +7624,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // the mix itself is not under control.
         rating = ReleaseChaosRatingPolicy.Apply(rating,
             currentReleaseMixChaos);
+        if (VibeQualityPolicy.DebugLoggingEnabled)
+            Debug.Log($"[RELEASE RATING]\nFINAL: {rating}\nGRADE: " +
+                $"{(ReleaseOverallGradeAvailable ? EnglishReleaseReviewPolicy.GradeForRating(rating) : "--")}" +
+                $"\nChaos: {currentReleaseMixChaos:0}");
 
         // All technical/mix scoring above uses the pre-Tape-Stop evidence.
         // Only now may a drug-task song permanently mutate its PCM/WAV.
