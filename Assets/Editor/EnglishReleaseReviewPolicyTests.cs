@@ -6,6 +6,8 @@ public sealed class EnglishReleaseReviewPolicyTests
     [TestCase(100, "S")]
     [TestCase(80, "S")]
     [TestCase(79, "A")]
+    [TestCase(76, "A")]
+    [TestCase(75, "A")]
     [TestCase(70, "A")]
     [TestCase(69, "B")]
     [TestCase(58, "B")]
@@ -17,6 +19,21 @@ public sealed class EnglishReleaseReviewPolicyTests
     {
         Assert.That(EnglishReleaseReviewPolicy.GradeForRating(rating),
             Is.EqualTo(grade));
+    }
+
+    [Test]
+    public void BorderlineSRequiresStrongMixQuality()
+    {
+        Assert.That(EnglishReleaseReviewPolicy.ApplyBorderlineSPromotion(
+            79, 54.9f), Is.EqualTo(79));
+        Assert.That(EnglishReleaseReviewPolicy.ApplyBorderlineSPromotion(
+            79, 55f), Is.EqualTo(80));
+        Assert.That(EnglishReleaseReviewPolicy.ApplyBorderlineSPromotion(
+            78, 54.9f), Is.EqualTo(78));
+        Assert.That(EnglishReleaseReviewPolicy.ApplyBorderlineSPromotion(
+            78, 55f), Is.EqualTo(80));
+        Assert.That(EnglishReleaseReviewPolicy.ApplyBorderlineSPromotion(
+            77, 100f), Is.EqualTo(77));
     }
 
     [TestCase("S")]

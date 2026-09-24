@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
@@ -380,38 +381,26 @@ public sealed class RecordStoreSalesTests
     }
 
     [Test]
-    public void SigningEventUnlocksOnceAtOneHundredFiftyFans()
+    public void SigningEventIsAvailableWithoutAFanRequirement()
     {
         SetLedger();
-        Set("fans", 149);
+        Set("fans", 0);
 
         Call("UpdateRecordStoreSigningEventUnlock");
-        Assert.IsFalse((bool)LedgerField("signingEventUnlocked").GetValue(
-            Get<object>("recordStoreAlbumLedger")));
-
-        Set("fans", 150);
-        Call("UpdateRecordStoreSigningEventUnlock");
-
         var ledger = Get<object>("recordStoreAlbumLedger");
+        Assert.IsTrue(Call<bool>("RecordStoreSigningEventUnlocked"));
         Assert.IsTrue((bool)LedgerField("signingEventUnlocked").GetValue(
             ledger));
-        Assert.IsTrue((bool)LedgerField(
-            "signingEventUnlockNoticePending").GetValue(ledger));
-
-        LedgerField("signingEventUnlockNoticePending").SetValue(
-            ledger, false);
-        Call("UpdateRecordStoreSigningEventUnlock");
         Assert.IsFalse((bool)LedgerField(
             "signingEventUnlockNoticePending").GetValue(ledger));
     }
 
     [Test]
-    public void SigningEventStaysLockedBelowFanRequirement()
+    public void SigningEventIgnoresLegacyLockedSaveState()
     {
         SetLedger(Album(20, 0, 0, 0, 0));
-        Set("fans", 149);
 
-        Assert.IsFalse(Call<bool>("RecordStoreSigningEventUnlocked"));
+        Assert.IsTrue(Call<bool>("RecordStoreSigningEventUnlocked"));
         Assert.IsFalse((bool)LedgerField("signingEventUnlocked").GetValue(
             Get<object>("recordStoreAlbumLedger")));
     }
@@ -428,7 +417,7 @@ public sealed class RecordStoreSalesTests
     }
 
     [Test]
-    public void SigningCooldownEndsAfterAWeekOrWhenANewAlbumArrives()
+    public void SigningHasNoCooldown()
     {
         var first = Album(20, 0, 0, 0, 0);
         Field(first, "id").SetValue(first, "album-a");
@@ -439,22 +428,13 @@ public sealed class RecordStoreSalesTests
         var clock = Get<EconomyGameClock>("economyGameClock");
 
         clock.Restore(10f);
-        Assert.IsFalse(Call<bool>("RecordStoreSigningCooldownReady"));
-        Assert.AreEqual(7,
+        Assert.IsTrue(Call<bool>("RecordStoreSigningCooldownReady"));
+        Assert.AreEqual(0,
             Call<int>("RecordStoreSigningCooldownDaysRemaining"));
-
-        clock.Restore(17f);
-        Assert.IsTrue(Call<bool>("RecordStoreSigningCooldownReady"));
-
-        clock.Restore(10f);
-        var second = Album(20, 0, 0, 0, 0);
-        Field(second, "id").SetValue(second, "album-b");
-        ((IList)LedgerField("albums").GetValue(ledger)).Add(second);
-        Assert.IsTrue(Call<bool>("RecordStoreSigningCooldownReady"));
     }
 
     [Test]
-    public void StartingASigningPersistsTheNextEligibleDayAndAlbum()
+    public void StartingASigningDoesNotCreateACooldown()
     {
         var album = Album(20, 0, 0, 0, 0);
         Field(album, "id").SetValue(album, "album-a");
@@ -467,7 +447,7 @@ public sealed class RecordStoreSalesTests
         Call("BeginRecordStoreSigningEvent");
 
         var ledger = Get<object>("recordStoreAlbumLedger");
-        Assert.AreEqual(19.5f,
+        Assert.AreEqual(0f,
             LedgerField("nextSigningEventGameDay").GetValue(ledger));
         Assert.AreEqual("album-a",
             LedgerField("lastSigningAlbumId").GetValue(ledger));
@@ -504,9 +484,9 @@ public sealed class RecordStoreSalesTests
             CollectionAssert.Contains(hard, SigningRoundRequest(third));
             Assert.AreNotEqual(SigningRoundRequest(second),
                 SigningRoundRequest(third));
-            Assert.That(SigningRoundCrowdCount(first), Is.InRange(0, 1));
-            Assert.That(SigningRoundCrowdCount(second), Is.InRange(1, 3));
-            Assert.That(SigningRoundCrowdCount(third), Is.InRange(3, 6));
+            Assert.That(SigningRoundCrowdCount(first), Is.InRange(2, 3));
+            Assert.That(SigningRoundCrowdCount(second), Is.InRange(4, 5));
+            Assert.That(SigningRoundCrowdCount(third), Is.InRange(6, 7));
             Assert.That(SigningRoundDisruptions(first).Count, Is.EqualTo(0));
             Assert.That(SigningRoundDisruptions(second).Count,
                 Is.InRange(0, 1));
@@ -966,6 +946,30 @@ public sealed class RecordStoreSalesTests
         var chosen = Call<int>("ChooseRecordStoreCustomerAlbum");
 
         Assert.AreEqual(0, chosen);
+    }
+
+    [Test]
+    public void ExactTracklistRepeatIsRejectedButSongReuseIsAllowed()
+    {
+        var pressed = Album(20, 0, 0, 0, 0);
+        Field(pressed, "songIds").SetValue(pressed,
+            new[] { "song_a", "song_b", "song_c" });
+        SetLedger(pressed);
+
+        Set("recordStoreSelectedSongIds",
+            new List<string> { "song_c", "song_a", "song_b" });
+        Assert.IsTrue(
+            Call<bool>("RecordStoreSelectionMatchesExistingAlbum"));
+
+        Set("recordStoreSelectedSongIds",
+            new List<string> { "song_a", "song_b", "song_d" });
+        Assert.IsFalse(
+            Call<bool>("RecordStoreSelectionMatchesExistingAlbum"));
+
+        Set("recordStoreSelectedSongIds",
+            new List<string> { "song_a", "song_b" });
+        Assert.IsFalse(
+            Call<bool>("RecordStoreSelectionMatchesExistingAlbum"));
     }
 
     private object Album(int pressed, int sold, int weeklySold,

@@ -260,11 +260,11 @@ public sealed partial class ShowMeTheRapDemo
         };
         titleStyleLocal.normal.textColor = definition.rare
             ? new Color(.68f, .78f, 1f) : beatLavender;
+        var visitTitle = $"{definition.id} // " + (UsesEnglishContent()
+            ? definition.titleEnglish : definition.titleChinese);
         GUI.Label(new Rect(panel.xMax - 420f, panel.y + 13f,
-                380f, 25f),
-            $"{definition.id} // " + (UsesEnglishContent()
-                ? definition.titleEnglish : definition.titleChinese),
-            titleStyleLocal);
+                380f, 25f), visitTitle,
+            FitSingleLineStyle(titleStyleLocal, visitTitle, 380f));
 
         var playerLine = line.speaker == FeyaStudioVisitSpeaker.Player;
         var actionLine = line.speaker == FeyaStudioVisitSpeaker.Action;
@@ -276,11 +276,11 @@ public sealed partial class ShowMeTheRapDemo
         };
         speakerStyle.normal.textColor = actionLine ? beatLavender :
             playerLine ? beatIce : beatRose;
+        var speakerName = actionLine ? SettingsText("现场", "SCENE") :
+            playerLine ? Loc("story.dialogue.me") : Loc("contact.feya.name");
         GUI.Label(new Rect(panel.x + 30f, panel.y + 13f,
-                300f, 25f),
-            actionLine ? SettingsText("现场", "SCENE") :
-            playerLine ? Loc("story.dialogue.me") : Loc("contact.feya.name"),
-            speakerStyle);
+                300f, 25f), speakerName,
+            FitSingleLineStyle(speakerStyle, speakerName, 300f));
 
         var dialogueStyle = new GUIStyle(bodyStyle)
         {

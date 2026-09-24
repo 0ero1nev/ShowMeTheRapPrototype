@@ -8,7 +8,7 @@ using UnityEngine;
 /// </summary>
 public static class BeatProductionScoringPolicy
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
     public const int RhythmMaximum = 30;
     public const int PatternStructureMaximum = 25;
     public const int ArrangementMaximum = 15;
@@ -345,8 +345,11 @@ public static class BeatProductionScoringPolicy
         }
         if (eventCount == 0)
         {
-            result = new PatternScore();
-            return true;
+            // Store loops and imported audio can carry an empty grid solely
+            // as serialization scaffolding.  It contains no authored rhythm
+            // evidence, so scoring it as a real pattern would replace 70-90%
+            // of the audible rhythm/structure analysis with zeroes.
+            return false;
         }
 
         var barSimilarity = MeanPatternBarSimilarity(occupied, tracks,

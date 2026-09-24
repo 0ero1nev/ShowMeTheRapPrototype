@@ -345,6 +345,55 @@ public sealed class PillCursorFX
 public sealed class PillFullscreenFX
 {
     private Material material;
+    private Material colaMaterial;
+    private Material chiliMaterial;
+    private Material sugarMaterial;
+    private readonly System.Random chiliRandom = new System.Random();
+    private readonly System.Random sugarRandom = new System.Random();
+    private bool chiliWasEnabled;
+    private float nextChiliBurstAt;
+    private float chiliBurstStartedAt;
+    private float chiliBurstEndsAt;
+    private float chiliBurstDuration;
+    private int chiliBurstSeed;
+    private Vector2 chiliBurstCenter = new Vector2(.5f, .5f);
+    private bool chiliStrongBurst;
+    private bool sugarWasEnabled;
+    private float nextSugarBurstAt;
+    private float sugarBurstStartedAt;
+    private float sugarBurstEndsAt;
+    private float sugarBurstDuration;
+    private int sugarBurstSeed;
+    private Vector2 sugarBurstCenter;
+
+    // Sugar Rush tuning. These values are independent of base pill dose.
+    public float SugarBurstIntervalMin = .45f;
+    public float SugarBurstIntervalMax = 1.2f;
+    public int SugarParticleCount = 64;
+    public float SugarParticleSpeed = 1.18f;
+    public float SugarParticleLifetime = .62f;
+    public float SugarBurstRadius = 205f;
+    public float SugarParticleSize = 4.2f;
+    public float SugarTrailLength = 16f;
+    public float SugarOpacity = .92f;
+    public float SugarDistortionPulseStrength = .012f;
+
+    // Chili tuning. The small idle ember layer remains active between bursts.
+    public float ChiliCentralSpawnRadius = 58f;
+    public int ChiliSparkCount = 44;
+    public int ChiliEmberCount = 18;
+    public float ChiliSparkSpeed = 1.35f;
+    public float ChiliUpwardDrift = 58f;
+    public float ChiliParticleLifetime = .76f;
+    public float ChiliTrailLength = 20f;
+    public float ChiliBurstIntervalMin = .4f;
+    public float ChiliBurstIntervalMax = 1.05f;
+    public float ChiliHeatDistortionStrength = .005f;
+    public float ChiliPulseStrength = .24f;
+    public int ChiliFlameCount = 7;
+    public float ChiliFlameHeight = 420f;
+    public float ChiliFlameWidth = 90f;
+    public float ChiliFlameOpacity = .46f;
 
     private Material EnsureMaterial()
     {
@@ -357,15 +406,203 @@ public sealed class PillFullscreenFX
         return material;
     }
 
-    public void Draw(Texture2D pixel, Rect screen, int level,
-        PillFXPreset preset, PillGlitchScheduler scheduler, float intensity)
+    private Material EnsureColaMaterial()
     {
-        var pulse = scheduler.Active == PillGlitchBurst.Warp ? 2f : 1f;
+        if (colaMaterial != null) return colaMaterial;
+        var shader = Resources.Load<Shader>("Shaders/ColaFizz") ??
+            Shader.Find("Hidden/ShowMeTheRap/ColaFizz");
+        if (shader != null && shader.isSupported)
+            colaMaterial = new Material(shader)
+                { hideFlags = HideFlags.HideAndDontSave };
+        return colaMaterial;
+    }
+
+    private Material EnsureSugarMaterial()
+    {
+        if (sugarMaterial != null) return sugarMaterial;
+        var shader = Resources.Load<Shader>("Shaders/SugarRushBurst") ??
+            Shader.Find("Hidden/ShowMeTheRap/SugarRushBurst");
+        if (shader != null && shader.isSupported)
+            sugarMaterial = new Material(shader)
+                { hideFlags = HideFlags.HideAndDontSave };
+        return sugarMaterial;
+    }
+
+    private Material EnsureChiliMaterial()
+    {
+        if (chiliMaterial != null) return chiliMaterial;
+        var shader = Resources.Load<Shader>("Shaders/ChiliEmbers") ??
+            Shader.Find("Hidden/ShowMeTheRap/ChiliEmbers");
+        if (shader != null && shader.isSupported)
+            chiliMaterial = new Material(shader)
+                { hideFlags = HideFlags.HideAndDontSave };
+        return chiliMaterial;
+    }
+
+    private float ChiliRandomRange(float minimum, float maximum)
+    {
+        return Mathf.Lerp(minimum, maximum,
+            (float)chiliRandom.NextDouble());
+    }
+
+    private void DrawChiliEmbers(Texture2D pixel, Rect screen, bool enabled)
+    {
+        if (!enabled)
+        {
+            chiliWasEnabled = false;
+            chiliBurstEndsAt = 0f;
+            return;
+        }
+
+        var now = Time.unscaledTime;
+        if (!chiliWasEnabled)
+        {
+            chiliWasEnabled = true;
+            chiliBurstCenter = new Vector2(
+                ChiliRandomRange(.46f, .54f),
+                ChiliRandomRange(.44f, .56f));
+            nextChiliBurstAt = now + ChiliRandomRange(.12f, .38f);
+        }
+        if (now >= nextChiliBurstAt && now >= chiliBurstEndsAt)
+        {
+            chiliBurstDuration = Mathf.Clamp(ChiliParticleLifetime *
+                ChiliRandomRange(.82f, 1.18f), .35f, .85f);
+            chiliBurstStartedAt = now;
+            chiliBurstEndsAt = now + chiliBurstDuration;
+            // Keep the seed in a range where mobile/Metal fragment precision
+            // still preserves per-particle hash differences.
+            chiliBurstSeed = chiliRandom.Next(1, 997);
+            chiliBurstCenter = new Vector2(
+                ChiliRandomRange(.455f, .545f),
+                ChiliRandomRange(.43f, .57f));
+            chiliStrongBurst = chiliRandom.NextDouble() < .34;
+            var intervalMin = Mathf.Max(.3f, ChiliBurstIntervalMin);
+            var intervalMax = Mathf.Max(intervalMin,
+                ChiliBurstIntervalMax);
+            nextChiliBurstAt = chiliBurstEndsAt + ChiliRandomRange(
+                intervalMin, intervalMax);
+        }
+
+        var emberMaterial = EnsureChiliMaterial();
+        if (emberMaterial == null) return;
+        var burstActive = now < chiliBurstEndsAt;
+        emberMaterial.SetFloat("_BurstActive", burstActive ? 1f : 0f);
+        emberMaterial.SetFloat("_BurstProgress", burstActive
+            ? Mathf.Clamp01((now - chiliBurstStartedAt) /
+                chiliBurstDuration) : 0f);
+        emberMaterial.SetVector("_BurstCenter", new Vector4(
+            chiliBurstCenter.x, chiliBurstCenter.y, 0f, 0f));
+        emberMaterial.SetFloat("_BurstSeed", chiliBurstSeed);
+        emberMaterial.SetFloat("_StrongBurst", chiliStrongBurst ? 1f : 0f);
+        emberMaterial.SetFloat("_CentralSpawnRadius", Mathf.Clamp(
+            ChiliCentralSpawnRadius, 5f, 120f));
+        emberMaterial.SetFloat("_SparkCount",
+            Mathf.Clamp(ChiliSparkCount, 1, 48));
+        emberMaterial.SetFloat("_EmberCount",
+            Mathf.Clamp(ChiliEmberCount, 0, 24));
+        emberMaterial.SetFloat("_SparkSpeed",
+            Mathf.Clamp(ChiliSparkSpeed, .25f, 2.5f));
+        emberMaterial.SetFloat("_UpwardDrift",
+            Mathf.Clamp(ChiliUpwardDrift, 0f, 120f));
+        emberMaterial.SetFloat("_TrailLength",
+            Mathf.Clamp(ChiliTrailLength, 0f, 35f));
+        emberMaterial.SetFloat("_Opacity", .92f);
+        emberMaterial.SetFloat("_HeatDistortionStrength", Mathf.Clamp(
+            ChiliHeatDistortionStrength, 0f, .015f));
+        emberMaterial.SetFloat("_PulseStrength", Mathf.Clamp(
+            ChiliPulseStrength, 0f, .5f));
+        emberMaterial.SetFloat("_FlameCount",
+            Mathf.Clamp(ChiliFlameCount, 0, 8));
+        emberMaterial.SetFloat("_FlameHeight",
+            Mathf.Clamp(ChiliFlameHeight, 20f, 560f));
+        emberMaterial.SetFloat("_FlameWidth",
+            Mathf.Clamp(ChiliFlameWidth, 8f, 140f));
+        emberMaterial.SetFloat("_FlameOpacity",
+            Mathf.Clamp01(ChiliFlameOpacity));
+        Graphics.DrawTexture(screen, pixel, emberMaterial);
+    }
+
+    private float SugarRandomRange(float minimum, float maximum)
+    {
+        return Mathf.Lerp(minimum, maximum,
+            (float)sugarRandom.NextDouble());
+    }
+
+    private void DrawSugarBurst(Texture2D pixel, Rect screen, bool enabled)
+    {
+        if (!enabled)
+        {
+            sugarWasEnabled = false;
+            sugarBurstEndsAt = 0f;
+            return;
+        }
+
+        var now = Time.unscaledTime;
+        if (!sugarWasEnabled)
+        {
+            sugarWasEnabled = true;
+            nextSugarBurstAt = now + SugarRandomRange(.10f, .32f);
+        }
+        if (now >= nextSugarBurstAt && now >= sugarBurstEndsAt)
+        {
+            sugarBurstDuration = Mathf.Clamp(SugarParticleLifetime *
+                SugarRandomRange(.72f, 1.28f), .3f, .7f);
+            sugarBurstStartedAt = now;
+            sugarBurstEndsAt = now + sugarBurstDuration;
+            // Large float seeds caused the GPU hash to collapse many particles
+            // onto the same path on Metal.
+            sugarBurstSeed = sugarRandom.Next(1, 997);
+            sugarBurstCenter = new Vector2(
+                SugarRandomRange(.14f, .86f),
+                SugarRandomRange(.16f, .84f));
+            var intervalMin = Mathf.Max(.2f, SugarBurstIntervalMin);
+            var intervalMax = Mathf.Max(intervalMin,
+                SugarBurstIntervalMax);
+            nextSugarBurstAt = sugarBurstEndsAt + SugarRandomRange(
+                intervalMin, intervalMax);
+        }
+        if (now >= sugarBurstEndsAt) return;
+
+        var burstMaterial = EnsureSugarMaterial();
+        if (burstMaterial == null) return;
+        burstMaterial.SetFloat("_BurstProgress", Mathf.Clamp01(
+            (now - sugarBurstStartedAt) / sugarBurstDuration));
+        burstMaterial.SetVector("_BurstCenter", new Vector4(
+            sugarBurstCenter.x, sugarBurstCenter.y, 0f, 0f));
+        burstMaterial.SetFloat("_BurstSeed", sugarBurstSeed);
+        burstMaterial.SetFloat("_ParticleCount",
+            Mathf.Clamp(SugarParticleCount, 1, 64));
+        burstMaterial.SetFloat("_ParticleSpeed",
+            Mathf.Clamp(SugarParticleSpeed, .25f, 2.5f));
+        burstMaterial.SetFloat("_BurstRadius",
+            Mathf.Clamp(SugarBurstRadius, 30f, 300f));
+        burstMaterial.SetFloat("_ParticleSize",
+            Mathf.Clamp(SugarParticleSize, .5f, 8f));
+        burstMaterial.SetFloat("_TrailLength",
+            Mathf.Clamp(SugarTrailLength, 0f, 30f));
+        burstMaterial.SetFloat("_Opacity", Mathf.Clamp01(SugarOpacity));
+        burstMaterial.SetFloat("_DistortionPulseStrength", Mathf.Clamp(
+            SugarDistortionPulseStrength, 0f, .025f));
+        Graphics.DrawTexture(screen, pixel, burstMaterial);
+    }
+
+    public void Draw(Texture2D pixel, Rect screen, int level,
+        PillFXPreset preset, PillGlitchScheduler scheduler, float intensity,
+        bool[] foodMix)
+    {
+        var pulse = level > 0 && scheduler.Active == PillGlitchBurst.Warp
+            ? 2f : 1f;
         var wave = Mathf.Sin(Time.unscaledTime * 1.8f) * preset.warp * pulse;
-        var effectMaterial = EnsureMaterial();
+        var colaEnabled = foodMix != null && foodMix[0];
+        var chiliEnabled = foodMix != null && foodMix[1];
+        var sugarEnabled = foodMix != null && foodMix[2];
+        var otherIngredientEnabled = foodMix != null &&
+            (foodMix[3] || foodMix[4]);
+        var effectMaterial = level > 0 || otherIngredientEnabled
+            ? EnsureMaterial() : null;
         if (effectMaterial != null)
         {
-            var active = scheduler.Active;
+            var active = level > 0 ? scheduler.Active : PillGlitchBurst.None;
             effectMaterial.SetFloat("_DistortionStrength", preset.warp * pulse * intensity);
             effectMaterial.SetFloat("_RGBSplitStrength", preset.rgbSplit * intensity *
                 (active == PillGlitchBurst.RGB ? 3.2f : 1f));
@@ -378,8 +615,20 @@ public sealed class PillFullscreenFX
             effectMaterial.SetFloat("_GlitchBandY", scheduler.BandY);
             effectMaterial.SetFloat("_GhostAmount",
                 active == PillGlitchBurst.Ghost && level >= 2 ? .16f * intensity : 0f);
+            // Each ingredient has its own fixed contribution. Dose intensity
+            // affects only the base pill parameters above.
+            effectMaterial.SetFloat("_Coffee", foodMix != null && foodMix[3] ? 1f : 0f);
+            effectMaterial.SetFloat("_Sedative", foodMix != null && foodMix[4] ? 1f : 0f);
             Graphics.DrawTexture(screen, pixel, effectMaterial);
         }
+        if (colaEnabled)
+        {
+            var fizzMaterial = EnsureColaMaterial();
+            if (fizzMaterial != null)
+                Graphics.DrawTexture(screen, pixel, fizzMaterial);
+        }
+        DrawChiliEmbers(pixel, screen, chiliEnabled);
+        DrawSugarBurst(pixel, screen, sugarEnabled);
         GUI.color = new Color(.15f, .72f, 1f, .06f * level * intensity);
         GUI.DrawTexture(new Rect(screen.x + wave * screen.width, screen.y,
             3f + level * 2f, screen.height), pixel);
@@ -399,8 +648,8 @@ public sealed class PillFullscreenFX
                 random.Next(0, (int)screen.height), random.Next(1, 8),
                 random.NextDouble() < .9 ? 1f : 2f), pixel);
         }
-        if (scheduler.Active == PillGlitchBurst.Bands ||
-            scheduler.Active == PillGlitchBurst.RGB)
+        if (level > 0 && (scheduler.Active == PillGlitchBurst.Bands ||
+            scheduler.Active == PillGlitchBurst.RGB))
         {
             var y = screen.y + scheduler.BandY * screen.height;
             var height = 7f + level * 6f;
@@ -419,6 +668,8 @@ public sealed class GlobalPillFXController
     private readonly PillGlitchScheduler scheduler = new PillGlitchScheduler();
     private readonly PillCursorFX cursor = new PillCursorFX();
     private readonly PillFullscreenFX fullscreen = new PillFullscreenFX();
+    private readonly bool[] foodMix = new bool[5];
+    private bool foodMixActive;
     private int level;
     private float intensity;
     private bool recovering;
@@ -430,6 +681,14 @@ public sealed class GlobalPillFXController
     private bool debugCursorOverride;
     private PillCursorSettings debugCursorSettings;
     public int Level => level;
+
+    public void SetFoodMix(bool[] ingredients, bool active)
+    {
+        foodMixActive = active;
+        for (var i = 0; i < foodMix.Length; i++)
+            foodMix[i] = active && ingredients != null &&
+                         i < ingredients.Length && ingredients[i];
+    }
 
     public void TriggerBurst(PillGlitchBurst burst)
     {
@@ -486,7 +745,7 @@ public sealed class GlobalPillFXController
         intensity = active ? Mathf.Clamp01(targetIntensity) : 0f;
         cursorIntensity = intensity;
         var targetLevel = !active ? 0 : intensity >= .90f ? 4 :
-            intensity >= .64f ? 3 : intensity >= .37f ? 2 : 1;
+            intensity >= .60f ? 3 : intensity >= .30f ? 2 : 1;
         SetPillLevel(targetLevel);
         SetSystemCursorEffectActive(active);
     }
@@ -509,16 +768,17 @@ public sealed class GlobalPillFXController
     public void Draw(Texture2D pixel, Rect screen, Vector2 realMouse,
         bool precisionInteraction)
     {
-        if (level <= 0 || Event.current.type != EventType.Repaint) return;
+        if (level <= 0 && !foodMixActive ||
+            Event.current.type != EventType.Repaint) return;
         var preset = PillFXPreset.Levels[level];
-        scheduler.Tick(level, preset);
+        if (level > 0) scheduler.Tick(level, preset);
         fullscreen.Draw(pixel, screen, level, preset, scheduler,
-            Mathf.Max(.05f, intensity));
+            level > 0 ? Mathf.Max(.05f, intensity) : 0f, foodMix);
         var releaseProgress = recovering
             ? Mathf.InverseLerp(recoveryStartedAt, cursorReleaseEndsAt,
                 Time.unscaledTime)
             : 0f;
-        if (!recovering || releaseProgress < 1f)
+        if (level > 0 && (!recovering || releaseProgress < 1f))
         {
             var cursorSettings = debugCursorOverride
                 ? debugCursorSettings

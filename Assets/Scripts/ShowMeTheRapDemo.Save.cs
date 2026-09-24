@@ -5,7 +5,7 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int CareerSaveVersion = 54;
+    private const int CareerSaveVersion = 59;
     private const float CareerAutosaveSeconds = 5f;
     private float nextCareerAutosaveAt;
     private bool resumeFreestyleAfterCareerLoad;
@@ -62,6 +62,10 @@ public sealed partial class ShowMeTheRapDemo
         public EmoBoyRequestState emoBoyRequest;
         public NovaRadioStoryState novaRadioStory;
         public LivehouseData livehouseData;
+        public bool livehouseInviteUnlocked;
+        public bool livehouseInviteUnread;
+        public bool livehouseFirstExitDialoguePending;
+        public bool livehouseFirstExitDialogueSeen;
 
         public int cash;
         public int oddOneCurrentRound = 1;
@@ -96,6 +100,10 @@ public sealed partial class ShowMeTheRapDemo
         public bool pillEffectActive;
         public long pillEffectActivatedUtcTicks;
         public DrugInventory drugInventory;
+        public int[] storeFoodInventory;
+        public bool[] activeFoodMix;
+        public float foodMixRemainingDays;
+        public float foodMixLastGameDay;
         public AlteredStateData alteredState;
         public string[] unlockedAlteredExclusiveSfxIds;
         public bool pillSellerContactUnlocked;
@@ -251,6 +259,9 @@ public sealed partial class ShowMeTheRapDemo
         public bool listenerContactNew;
         public bool dissRewardClaimed;
         public bool dissStoryComplete;
+        public bool windowBroken;
+        public bool threatRockEventPlayed;
+        public bool threatRockEventPending;
 
         public bool[] careerEventSeen;
         public bool careerEventPending;
@@ -316,6 +327,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void OnDisable()
     {
+        StopRecordStoreSigningPenLoop();
 #if UNITY_EDITOR
         if (Application.isPlaying && UnityEditor.EditorApplication.isCompiling)
         {
@@ -443,7 +455,7 @@ public sealed partial class ShowMeTheRapDemo
             CaptureCurrentBeatMusicFile();
         if (vocalClip != null && !isRecording && !isArmingRecording &&
             !isPreparingRecordedTake)
-            CaptureCurrentVocalMusicFile();
+            CaptureCurrentVocalMusicFilePreservingTake();
     }
 
     private void RestoreLiveWorkspaceAfterHotReload(CareerSaveData data)
@@ -762,6 +774,11 @@ public sealed partial class ShowMeTheRapDemo
                 : viralChallengeRecord.Clone(),
             livehouseData = livehouseData == null
                 ? new LivehouseData() : livehouseData.Clone(),
+            livehouseInviteUnlocked = livehouseInviteUnlocked,
+            livehouseInviteUnread = livehouseInviteUnread,
+            livehouseFirstExitDialoguePending =
+                livehouseFirstExitDialoguePending,
+            livehouseFirstExitDialogueSeen = livehouseFirstExitDialogueSeen,
             cash = cash,
             oddOneCurrentRound = oddOneCurrentRound,
             oddOneHighestUnlockedRound = oddOneHighestUnlockedRound,
@@ -796,6 +813,10 @@ public sealed partial class ShowMeTheRapDemo
             pillEffectActivatedUtcTicks = pillEffectActivatedUtcTicks,
             drugInventory = drugInventory == null
                 ? new DrugInventory() : drugInventory.Clone(),
+            storeFoodInventory = (int[])storeFoodInventory.Clone(),
+            activeFoodMix = (bool[])activeFoodMix.Clone(),
+            foodMixRemainingDays = foodMixRemainingDays,
+            foodMixLastGameDay = foodMixLastGameDay,
             alteredState = playerAlteredState.Snapshot(),
             unlockedAlteredExclusiveSfxIds =
                 unlockedAlteredExclusiveSfxIds.ToArray(),
@@ -965,6 +986,9 @@ public sealed partial class ShowMeTheRapDemo
             listenerContactNew = listenerContactNew,
             dissRewardClaimed = dissRewardClaimed,
             dissStoryComplete = dissStoryComplete,
+            windowBroken = windowBroken,
+            threatRockEventPlayed = threatRockEventPlayed,
+            threatRockEventPending = threatRockEventPending,
             careerEventSeen = (bool[])careerEventSeen.Clone(),
             careerEventPending = careerEventPending,
             careerEventResolved = careerEventResolved,
@@ -1125,6 +1149,17 @@ public sealed partial class ShowMeTheRapDemo
             : new NovaRadioStoryState();
         livehouseData = data.version >= 54 && data.livehouseData != null
             ? data.livehouseData.Clone() : new LivehouseData();
+        livehouseInviteUnlocked = data.version >= 58 &&
+                                  data.livehouseInviteUnlocked;
+        livehouseInviteUnread = livehouseInviteUnlocked &&
+                                data.livehouseInviteUnread;
+        livehouseFirstExitDialogueSeen = data.version >= 59 &&
+                                         data.livehouseFirstExitDialogueSeen;
+        livehouseFirstExitDialoguePending = data.version >= 59 &&
+            data.livehouseFirstExitDialoguePending &&
+            !livehouseFirstExitDialogueSeen;
+        livehouseFirstExitDialogueLine = 0;
+        livehouseFirstExitDialogueRevealLine = -1;
         RestoreNovaRadioStoryAfterLoad(hadSavedNovaRadioStory);
         freeSessionMode = false;
         beatWorkspaceNeedsFreshStart = true;
@@ -1217,6 +1252,20 @@ public sealed partial class ShowMeTheRapDemo
             ? data.pillEffectActivatedUtcTicks : DateTime.UtcNow.Ticks;
         drugInventory = data.version >= 39 && data.drugInventory != null
             ? data.drugInventory.Clone() : new DrugInventory();
+        Array.Clear(storeFoodInventory, 0, storeFoodInventory.Length);
+        if (data.storeFoodInventory != null)
+            for (var foodIndex = 0; foodIndex < Mathf.Min(
+                     storeFoodInventory.Length, data.storeFoodInventory.Length);
+                 foodIndex++)
+                storeFoodInventory[foodIndex] = Mathf.Max(0,
+                    data.storeFoodInventory[foodIndex]);
+        Array.Clear(activeFoodMix, 0, activeFoodMix.Length);
+        if (data.activeFoodMix != null)
+            Array.Copy(data.activeFoodMix, activeFoodMix,
+                Mathf.Min(data.activeFoodMix.Length, activeFoodMix.Length));
+        foodMixRemainingDays = Mathf.Max(0f, data.foodMixRemainingDays);
+        foodMixLastGameDay = Mathf.Max(0f, data.foodMixLastGameDay);
+        foodMixDialogOpen = false;
         selectedPillUseCount = Mathf.Clamp(selectedPillUseCount, 1,
             Mathf.Max(1, drugInventory.ownedCount));
         // Legacy three-mix saves migrate into one active session.
@@ -1276,7 +1325,7 @@ public sealed partial class ShowMeTheRapDemo
         if (data.version >= 40 &&
             data.unlockedAlteredExclusiveSfxIds != null)
             foreach (var id in data.unlockedAlteredExclusiveSfxIds)
-                if (AlteredExclusiveSfxCatalog.Find(id) != null &&
+                if (FindDiscoverableSfxDefinition(id) != null &&
                     !unlockedAlteredExclusiveSfxIds.Contains(id))
                     unlockedAlteredExclusiveSfxIds.Add(id);
         if (firstChapterMusicLibraryLoaded)
@@ -1719,6 +1768,13 @@ public sealed partial class ShowMeTheRapDemo
         feyaStudioVisitWasInChapterTwoStudio = false;
         dissStoryComplete = data.dissStoryComplete;
         dissRewardClaimed = data.dissRewardClaimed && dissStoryComplete;
+        windowBroken = data.version >= 55 && data.windowBroken;
+        threatRockEventPlayed = data.version >= 56 &&
+                                data.threatRockEventPlayed;
+        threatRockEventPending = data.version >= 57 &&
+                                 data.threatRockEventPending &&
+                                 !threatRockEventPlayed;
+        threatRockCanInteract = threatRockEventPlayed;
         dissContactNew = data.dissContactNew ||
                          completedTasks.Length > 2 && completedTasks[2] &&
                          !dissStoryComplete;
@@ -2315,6 +2371,20 @@ public sealed partial class ShowMeTheRapDemo
 
         if (existing.producerFeatStoryComplete)
             current.producerFeatStoryComplete = true;
+        if (!current.livehouseInviteUnlocked &&
+            existing.livehouseInviteUnlocked)
+        {
+            current.livehouseInviteUnlocked = true;
+            current.livehouseInviteUnread = existing.livehouseInviteUnread;
+        }
+        if (existing.livehouseFirstExitDialogueSeen)
+        {
+            current.livehouseFirstExitDialogueSeen = true;
+            current.livehouseFirstExitDialoguePending = false;
+        }
+        else if (!current.livehouseFirstExitDialogueSeen &&
+                 existing.livehouseFirstExitDialoguePending)
+            current.livehouseFirstExitDialoguePending = true;
         if (existing.sfxSamplerUnlocked)
             current.sfxSamplerUnlocked = true;
         if (existing.producerCollabUsedSfx)

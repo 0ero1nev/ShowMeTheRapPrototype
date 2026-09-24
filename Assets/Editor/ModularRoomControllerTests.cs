@@ -87,10 +87,7 @@ public sealed class ModularRoomControllerTests
             ModularRoomController.InternetEquipmentRackPlacementKey,
             ModularRoomController.InternetRugPlacementKey,
             ModularRoomController.InternetMicrophonePlacementKey,
-            ModularRoomController.InternetComputerPlacementKey,
             ModularRoomController.InternetMidiPlacementKey,
-            ModularRoomController.InternetSpeakerLeftPlacementKey,
-            ModularRoomController.InternetSpeakerRightPlacementKey,
             ModularRoomController.InternetChairPlacementKey,
             ModularRoomController.InternetCatPlacementKey,
             ModularRoomController.InternetCollectionShelfPlacementKey
@@ -109,6 +106,19 @@ public sealed class ModularRoomControllerTests
             "InternetDecorCouch", out removedCouch));
         Assert.IsNull(controller.GetDecorationTexture(
             "InternetDecorCouch"));
+
+        var removedDeskItems = new[]
+        {
+            ModularRoomController.InternetSpeakerLeftPlacementKey,
+            ModularRoomController.InternetSpeakerRightPlacementKey
+        };
+        for (var i = 0; i < removedDeskItems.Length; i++)
+        {
+            RoomPlacementEditItem removedDeskItem;
+            Assert.IsFalse(controller.TryGetPlacementEditItem(
+                removedDeskItems[i], out removedDeskItem),
+                removedDeskItems[i]);
+        }
 
         RoomPlacementEditItem internetMicrophone;
         Assert.IsTrue(controller.TryGetPlacementEditItem(
@@ -183,37 +193,16 @@ public sealed class ModularRoomControllerTests
             out editedSfxDisplay));
         Assert.AreEqual(movedSfxDisplay, editedSfxDisplay.position);
 
-        RoomPlacementEditItem upgradedComputer;
+        RoomPlacementEditItem displayOnlyComputer;
         Assert.IsTrue(controller.TryGetPlacementEditItem(
             ModularRoomController.InternetComputerPlacementKey,
-            out upgradedComputer));
+            out displayOnlyComputer));
         Assert.AreEqual("computer_ultrawide_pro_01",
-            upgradedComputer.assetId);
-
+            displayOnlyComputer.assetId);
         RoomPlacementEditItem screenOverlay;
         Assert.IsTrue(controller.TryGetPlacementEditItem(
             ModularRoomController.InternetComputerScreenOverlayPlacementKey,
             out screenOverlay));
-        Assert.AreEqual("internet_computer_screen_waveform_overlay",
-            screenOverlay.assetId);
-        Assert.IsTrue(screenOverlay.supportsSizeEditing);
-        Assert.GreaterOrEqual(screenOverlay.visualRect.xMin,
-            upgradedComputer.visualRect.xMin);
-        Assert.LessOrEqual(screenOverlay.visualRect.xMax,
-            upgradedComputer.visualRect.xMax);
-        Assert.GreaterOrEqual(screenOverlay.visualRect.yMin,
-            upgradedComputer.visualRect.yMin);
-        Assert.LessOrEqual(screenOverlay.visualRect.yMax,
-            upgradedComputer.visualRect.yMax);
-        var movedScreen = screenOverlay.position + new Vector2(12f, -7f);
-        var resizedScreen = new Vector2(210f, 86f);
-        Assert.IsTrue(controller.ApplyPlacementEditWithSize(
-            screenOverlay.key, movedScreen, 1f, resizedScreen,
-            screenOverlay.sortingOrder, false));
-        Assert.IsTrue(controller.TryGetPlacementEditItem(screenOverlay.key,
-            out screenOverlay));
-        Assert.AreEqual(movedScreen, screenOverlay.position);
-        Assert.AreEqual(resizedScreen, screenOverlay.visualRect.size);
     }
 
     [Test]

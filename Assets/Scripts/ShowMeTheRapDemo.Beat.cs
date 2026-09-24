@@ -152,10 +152,13 @@ public sealed partial class ShowMeTheRapDemo
         DrawBeatLocalizedHardwareCaption(
             BeatPlateRect(1039f, 774f, 78f, 27f),
             Loc("beat.control.kit"), Color.white, 12);
+        var timbre = ActiveMelodyTimbreAttributes();
         var melodyTooltip = SettingsText(
-            $"MELODY // 旋律音色\n当前：{melodyInstrumentNames[melodyInstrument]}\n" +
+            $"MELODY // 旋律音色\n当前：{melodyInstrumentNames[melodyInstrument]} · " +
+            $"{MelodyTimbreGradeLabel(timbre.grade)}\n" +
             "点击只更换演奏旋律的乐器，不会改变你已经放好的音符。",
-            $"MELODY // Instrument sound\nCurrent: {MelodyInstrumentPanelName()}\n" +
+            $"MELODY // Instrument sound\nCurrent: {MelodyInstrumentPanelName()} · " +
+            $"{MelodyTimbreGradeLabel(timbre.grade)}\n" +
             "Click to change the instrument playing your melody. Your placed notes stay where they are.");
         GUI.enabled = controlsWereEnabled && !arrangementLocked;
         if (DrawPlateKnobControl(BeatMelodySoundControlRect(),
@@ -375,12 +378,12 @@ public sealed partial class ShowMeTheRapDemo
             clipping = TextClipping.Clip
         };
         GUI.color = beatIce;
-        GUI.Label(new Rect(rect.x + 11f, rect.y + 6f,
-                rect.width - 22f, 15f),
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 4f,
+                rect.width - 22f, 13f),
             Loc("beat.melody_dna.title"), headerStyle);
         GUI.color = beatLavender;
-        GUI.Label(new Rect(rect.x + 11f, rect.y + 20f,
-                rect.width - 22f, 14f),
+        GUI.Label(new Rect(rect.x + 11f, rect.y + 17f,
+                rect.width - 22f, 11f),
             MelodyDirectionHeader(), directionStyle);
         GUI.color = Color.white;
 
@@ -390,8 +393,69 @@ public sealed partial class ShowMeTheRapDemo
             melodyEmotionDelta, beatRose);
         DrawMelodyDnaRow(rect, 2, Loc("beat.melody_dna.catchy"), melodyCatchyScore,
             melodyCatchyDelta, acid);
-        GUI.Label(rect, new GUIContent("", Loc("beat.melody_dna.tooltip")),
-            GUIStyle.none);
+        // Light divider: rows 0-2 describe the DIRECTION, the craft row
+        // below describes how complete the attempt is. Same visual language,
+        // one quiet gap so the two ideas do not blur together.
+        GUI.color = new Color(.55f, .58f, .68f, .28f);
+        GUI.DrawTexture(new Rect(rect.x + 11f,
+            rect.y + 30f + 3f * 19f - 2f, rect.width - 22f, 1f), whiteTexture);
+        GUI.color = Color.white;
+        DrawMelodyDnaRow(rect, 3, Loc("beat.melody_dna.craft"), melodyCraftScore,
+            0, new Color(.72f, .62f, .90f),
+            melodyCraftScore < 0 ? "--" : null);
+        var craftHint = MelodyCraftHintText();
+        var tooltip = Loc("beat.melody_dna.tooltip");
+        if (!string.IsNullOrEmpty(craftHint))
+            tooltip += "\n" + craftHint;
+        GUI.Label(rect, new GUIContent("", tooltip), GUIStyle.none);
+    }
+
+    // One short, producer-voiced note under the craft row. Priority: an
+    // explicit problem flag first, then the weakest component, then plain
+    // positive feedback at high craft. No hype wording.
+    private string MelodyCraftHintText()
+    {
+        if (melodyCraftScore < 0)
+            return SettingsText("正在形成…", "Taking shape...");
+        var r = melodyCraftResult;
+        if (!r.evaluated) return "";
+        if (r.overRepeated)
+            return SettingsText("重复有点太机械，试着改几个音",
+                "A bit too mechanical. Try changing a few notes.");
+        if (r.tooDense)
+            return SettingsText("旋律有点挤，试着留一点空间",
+                "A bit cramped. Try leaving some space.");
+        if (r.tooSparse)
+            return SettingsText("旋律有点空，可以再补几个音",
+                "A little empty. Try adding a few more notes.");
+        if (r.poorAlignment)
+            return SettingsText("节奏有点散，试着让几个音靠近鼓点",
+                "Rhythm feels loose. Move a few notes closer to the drums.");
+        if (r.noDevelopment)
+            return SettingsText("后半段完全照抄前半段，试着改几个音",
+                "The second half copies the first. Vary a few notes.");
+        if (melodyCraftScore >= 85)
+            return SettingsText("这条旋律已经很完整了",
+                "This one is fully worked out.");
+        if (melodyCraftScore >= 70)
+            return SettingsText("结构已经比较完整",
+                "Fairly complete already.");
+        var lowest = Mathf.Min(r.structure,
+            Mathf.Min(r.rhythmControl,
+                Mathf.Min(r.development, r.spaceControl)));
+        if (r.development == lowest)
+            return SettingsText("前后变化有点少，试着改一下后半段",
+                "Not much development. Vary the second half.");
+        if (r.structure == lowest)
+            return SettingsText("主题还不明显，试着重复一个短句",
+                "The theme isn't clear yet. Try repeating a short phrase.");
+        if (r.rhythmControl == lowest)
+            return SettingsText("节奏有点散，试着让几个音靠近鼓点",
+                "Rhythm feels loose. Move a few notes closer to the drums.");
+        if (r.spaceControl == lowest)
+            return SettingsText("旋律有点空，可以再补几个音",
+                "A little empty. Try adding a few more notes.");
+        return "";
     }
 
     private string MelodyDirectionHeader()
@@ -418,9 +482,9 @@ public sealed partial class ShowMeTheRapDemo
     }
 
     private void DrawMelodyDnaRow(Rect panel, int row, string label,
-        int score, int delta, Color accentColor)
+        int score, int delta, Color accentColor, string scoreOverride = null)
     {
-        var y = panel.y + 37f + row * 23f;
+        var y = panel.y + 30f + row * 19f + (row >= 3 ? 2f : 0f);
         var flashing = Time.unscaledTime < melodyAttributeFeedbackUntil &&
                        delta != 0;
         var labelStyle = new GUIStyle(beatHardwareSmallLabelStyle)
@@ -465,9 +529,9 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = flashing
             ? (delta > 0 ? acid : beatRose)
             : Color.white;
-        var value = flashing
+        var value = scoreOverride ?? (flashing
             ? $"{score:00}  {SignedMelodyDelta(delta)}"
-            : $"{score:00}";
+            : $"{score:00}");
         GUI.Label(new Rect(bar.xMax + 7f, y, valueWidth, 18f), value,
             scoreStyle);
         GUI.color = Color.white;
@@ -1258,11 +1322,25 @@ public sealed partial class ShowMeTheRapDemo
 
     private string TimbreSummary(SoundTimbreAttributes attributes)
     {
+        var grade = MelodyTimbreGradeLabel(attributes.grade);
         return SettingsText(
-            $"律动 {attributes.rhythm} · 情绪 {attributes.emotion} · " +
+            $"{grade} · 律动 {attributes.rhythm} · 情绪 {attributes.emotion} · " +
             $"记忆 {attributes.memorability} · MEME {attributes.meme}",
-            $"RHYTHM {attributes.rhythm} · EMOTION {attributes.emotion} · " +
+            $"{grade} · RHYTHM {attributes.rhythm} · EMOTION {attributes.emotion} · " +
             $"MEMORY {attributes.memorability} · MEME {attributes.meme}");
+    }
+
+    private string MelodyTimbreGradeLabel(MelodyTimbreGrade value)
+    {
+        switch (value)
+        {
+            case MelodyTimbreGrade.Premium:
+                return SettingsText("高级", "PREMIUM");
+            case MelodyTimbreGrade.Quality:
+                return SettingsText("不错", "QUALITY");
+            default:
+                return SettingsText("普通", "STANDARD");
+        }
     }
 
     private static string CustomMelodySamplePath(int slot)
@@ -2013,8 +2091,22 @@ public sealed partial class ShowMeTheRapDemo
                     tutorialBeatKickRect = TutorialContentRect(cell);
                 if (!DrawPlateStepButton(cell, pattern[track, step],
                         step == currentBeatStep, accent,
-                        $"{trackNames[track]} · 第 {step / 4 + 1} 拍第 {step % 4 + 1} 格"))
+                        $"{trackNames[track]} · 第 {step + 1} 格"))
+                {
+                    // Drum coach: pulse-ring the cell the boss is pointing
+                    // at so suggestions are immediately locatable.
+                    if (track == drumCoachTrack && step == drumCoachStep &&
+                        Time.unscaledTime < drumCoachHintUntil)
+                    {
+                        var pulse = .55f + .45f * Mathf.Abs(
+                            Mathf.Sin(Time.unscaledTime * 4.5f));
+                        GUI.color = new Color(acid.r, acid.g, acid.b, pulse);
+                        DrawOutline(new Rect(cell.x - 2f, cell.y - 2f,
+                            cell.width + 4f, cell.height + 4f), 2f);
+                        GUI.color = Color.white;
+                    }
                     continue;
+                }
                 pattern[track, step] = !pattern[track, step];
                 if (tutorialRunActive)
                     tutorialBeatEdited = true;
@@ -2025,8 +2117,8 @@ public sealed partial class ShowMeTheRapDemo
                 RebuildBeat(step);
                 OnBeatPatternEdited(track, step, pattern[track, step]);
                 status = SettingsText(
-                    $"{trackNames[track]} {editAction}：第 {step / 4 + 1} 拍的第 {step % 4 + 1} 小格",
-                    $"{trackNames[track]} {editAction}: BEAT {step / 4 + 1}, STEP {step % 4 + 1}");
+                    $"{trackNames[track]} {editAction}：第 {step + 1} 格",
+                    $"{trackNames[track]} {editAction}: STEP {step + 1}");
             }
             DrawPlateVolumeControl(shownRow, track);
         }
@@ -2738,10 +2830,10 @@ public sealed partial class ShowMeTheRapDemo
             GUI.backgroundColor = step == currentBeatStep
                 ? beatColors[beatIndex]
                 : (step % 4 == 0 ? new Color(.38f, .30f, .48f) : new Color(.13f, .12f, .17f));
-            var marker = step % 4 == 0 ? LocFormat("beat.timeline.beat", step / 4 + 1) :
+            var marker = step % 4 == 0 ? LocFormat("beat.timeline.beat", step + 1) :
                 step % 4 == 2 ? "&" : "·";
             GUILayout.Label(new GUIContent(step == currentBeatStep ? "▼" : marker,
-                    LocFormat("beat.timeline.marker", step / 4 + 1, step % 4 + 1)),
+                    LocFormat("beat.timeline.marker", step + 1)),
                 tagStyle, GUILayout.Width(42), GUILayout.Height(24));
             GUI.backgroundColor = old;
         }
@@ -2763,8 +2855,98 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
-    private void DrawMelodyRoll(Rect panel)
+    // Coach overlay: marks the ONE grid target the boss is talking about.
+    // Visual only — the player still makes the edit themselves. Cleared on
+    // any melody edit or when the hint times out.
+    private void DrawMelodyCoachOverlay(Rect grid, float cellWidth,
+        float rowHeight)
     {
+        var hint = melodyCoachHint;
+        if (hint == null || Time.unscaledTime >= melodyCoachHintUntil) return;
+
+        Rect NoteRect(int pitch, int step, int length) => new Rect(
+            grid.x + step * cellWidth + 2f,
+            grid.y + (4 - pitch) * rowHeight + rowHeight * .34f,
+            Mathf.Max(5f, Mathf.Min(length, 16 - step) * cellWidth - 4f),
+            Mathf.Max(7f, rowHeight * .32f));
+
+        var centerStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
+        };
+        var pulse = .55f + .45f * Mathf.Abs(
+            Mathf.Sin(Time.unscaledTime * 4.5f));
+
+        switch (hint.action)
+        {
+            case MelodyCoachAction.Remove:
+            {
+                var target = NoteRect(hint.pitch, hint.step, hint.length);
+                GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b,
+                    pulse);
+                DrawOutline(target, 2f);
+                GUI.Label(target, "×", centerStyle);
+                break;
+            }
+            case MelodyCoachAction.Add:
+            {
+                var ghost = NoteRect(hint.pitch, hint.step, hint.length);
+                GUI.color = new Color(acid.r, acid.g, acid.b,
+                    .22f + .12f * pulse);
+                GUI.DrawTexture(ghost, whiteTexture);
+                GUI.color = new Color(acid.r, acid.g, acid.b, .75f);
+                DrawOutline(ghost, 1f);
+                GUI.Label(ghost, "+", centerStyle);
+                break;
+            }
+            case MelodyCoachAction.MovePitch:
+            {
+                var fromLength = Mathf.Max(1,
+                    melodyLaneLengths[hint.fromPitch, hint.step]);
+                var source = NoteRect(hint.fromPitch, hint.step, fromLength);
+                GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, pulse);
+                DrawOutline(source, 2f);
+                var ghost = NoteRect(hint.pitch, hint.step, fromLength);
+                GUI.color = new Color(acid.r, acid.g, acid.b,
+                    .20f + .12f * pulse);
+                GUI.DrawTexture(ghost, whiteTexture);
+                GUI.color = new Color(acid.r, acid.g, acid.b, .75f);
+                DrawOutline(ghost, 1f);
+                GUI.Label(ghost, hint.pitch > hint.fromPitch ? "↑" : "↓",
+                    centerStyle);
+                break;
+            }
+            case MelodyCoachAction.Shorten:
+            {
+                var full = NoteRect(hint.pitch, hint.step,
+                    melodyLaneLengths[hint.pitch, hint.step]);
+                GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b,
+                    pulse);
+                DrawOutline(full, 2f);
+                var edge = new Rect(full.xMax - 2f, full.y - 13f, 44f, 13f);
+                GUI.Label(edge, $"← {melodyLaneLengths[hint.pitch, hint.step] - hint.length}",
+                    centerStyle);
+                break;
+            }
+            case MelodyCoachAction.Extend:
+            {
+                var full = NoteRect(hint.pitch, hint.step,
+                    melodyLaneLengths[hint.pitch, hint.step]);
+                GUI.color = new Color(acid.r, acid.g, acid.b, pulse);
+                DrawOutline(full, 2f);
+                var edge = new Rect(full.xMax - 2f, full.y - 13f, 26f, 13f);
+                GUI.Label(edge, "→", centerStyle);
+                break;
+            }
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawMelodyRoll(Rect panel)    {
         var grid = BeatPlateRect(1128f, 343f, 499f, 367f);
         if (tutorialRunActive)
             tutorialMelodyGridRect = TutorialContentRect(grid);
@@ -2877,6 +3059,8 @@ public sealed partial class ShowMeTheRapDemo
             }
         }
 
+        DrawMelodyCoachOverlay(grid, cellWidth, rowHeight);
+
         if (currentBeatStep >= 0)
         {
             var playheadX = grid.x + currentBeatStep * cellWidth;
@@ -2910,8 +3094,8 @@ public sealed partial class ShowMeTheRapDemo
                     RefreshPrimaryMelodyNote(existing);
                     RebuildBeat(existing);
                     OnMelodyPatternEdited(existing, pointedPitch, true);
-                    status = SettingsText($"已删除第 {existing / 4 + 1} 拍的旋律音符",
-                        $"REMOVED MELODY NOTE ON BEAT {existing / 4 + 1}");
+                    status = SettingsText($"已删除第 {existing + 1} 格的旋律音符",
+                        $"REMOVED MELODY NOTE ON STEP {existing + 1}");
                 }
                 currentEvent.Use();
             }
@@ -2999,11 +3183,11 @@ public sealed partial class ShowMeTheRapDemo
                 Mathf.Clamp(completedPitch, 0, 4), completedStep];
             status = SettingsText(
                 movedExisting
-                    ? $"旋律音符已移动：第 {completedStep / 4 + 1} 拍 · {BeatMelodyPitchName(completedPitch)}"
-                    : $"旋律音符已保存：第 {completedStep / 4 + 1} 拍开始，长度 {savedLength} 格",
+                    ? $"旋律音符已移动：第 {completedStep + 1} 格 · {BeatMelodyPitchName(completedPitch)}"
+                    : $"旋律音符已保存：第 {completedStep + 1} 格开始，长度 {savedLength} 格",
                 movedExisting
-                    ? $"MELODY NOTE MOVED: BEAT {completedStep / 4 + 1} · {BeatMelodyPitchName(completedPitch)}"
-                    : $"MELODY NOTE SAVED: STARTS ON BEAT {completedStep / 4 + 1}, LENGTH {savedLength} STEPS");
+                    ? $"MELODY NOTE MOVED: STEP {completedStep + 1} · {BeatMelodyPitchName(completedPitch)}"
+                    : $"MELODY NOTE SAVED: STARTS ON STEP {completedStep + 1}, LENGTH {savedLength} STEPS");
             currentEvent.Use();
         }
     }

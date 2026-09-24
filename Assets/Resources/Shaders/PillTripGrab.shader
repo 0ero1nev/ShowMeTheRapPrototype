@@ -10,6 +10,8 @@ Shader "Hidden/ShowMeTheRap/PillTripGrab"
         _GlitchOffset ("Glitch Offset", Float) = 0
         _GlitchBandY ("Glitch Band Y", Float) = 0.5
         _GhostAmount ("Ghost", Float) = 0
+        _Coffee ("Coffee", Float) = 0
+        _Sedative ("Sedative", Float) = 0
     }
     SubShader
     {
@@ -34,6 +36,8 @@ Shader "Hidden/ShowMeTheRap/PillTripGrab"
             float _GlitchOffset;
             float _GlitchBandY;
             float _GhostAmount;
+            float _Coffee;
+            float _Sedative;
 
             struct appdata { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
             struct v2f { float4 vertex : SV_POSITION; float4 grab : TEXCOORD0; float2 uv : TEXCOORD1; };
@@ -56,6 +60,13 @@ Shader "Hidden/ShowMeTheRap/PillTripGrab"
             {
                 float2 uv = input.grab.xy / input.grab.w;
                 float2 warped = uv;
+                float2 centered = uv - 0.5;
+                float radius = dot(centered, centered);
+                warped += float2(sin(_Time.y * 37.0), cos(_Time.y * 43.0)) *
+                    (0.0008 * _Coffee);
+                warped = (warped - 0.5) *
+                    (1.0 - 0.008 * _Coffee * sin(_Time.y * 7.0)) + 0.5;
+                warped.y += 0.0025 * _Sedative * sin(_Time.y * 0.8);
                 warped.x += sin(uv.y * 35.0 + _Time.y * 1.6) * _DistortionStrength;
                 warped.y += cos(uv.x * 27.0 + _Time.y * 1.25) * _DistortionStrength * 0.55;
                 float bandDistance = abs(uv.y - _GlitchBandY);
@@ -71,6 +82,41 @@ Shader "Hidden/ShowMeTheRap/PillTripGrab"
                 fixed3 ghost = tex2D(_PillScreenTexture,
                     warped + float2(_PillScreenTexture_TexelSize.x * 3.0, 0)).rgb;
                 color = lerp(color, ghost, _GhostAmount);
+                float2 texel = _PillScreenTexture_TexelSize.xy;
+                fixed3 nearby = (
+                    tex2D(_PillScreenTexture, warped + float2(texel.x * 2.0, 0)).rgb +
+                    tex2D(_PillScreenTexture, warped - float2(texel.x * 2.0, 0)).rgb +
+                    tex2D(_PillScreenTexture, warped + float2(0, texel.y * 2.0)).rgb +
+                    tex2D(_PillScreenTexture, warped - float2(0, texel.y * 2.0)).rgb) * 0.25;
+                color = lerp(color, nearby, _Sedative * 0.42);
+                color = lerp(color,
+                    tex2D(_PillScreenTexture, warped + float2(0.005, 0.003)).rgb,
+                    _Sedative * 0.22);
+                color += (color - nearby) * (_Coffee * 0.28);
+
+                float edge = smoothstep(0.10, 0.49, radius);
+                color *= 1.0 - edge * _Sedative * 0.34;
+
+                // A short, occasional full blink. Both lids move toward the
+                // middle of the screen, overlap briefly, then reopen. The
+                // curved boundary keeps it feeling like eyelids rather than
+                // two flat black UI panels.
+                float blinkPhase = frac(_Time.y * 0.12);
+                float blinkClose = smoothstep(0.76, 0.83, blinkPhase);
+                float blinkOpen = 1.0 - smoothstep(0.90, 0.98, blinkPhase);
+                float blinkAmount = blinkClose * blinkOpen * _Sedative;
+                float lidCurve = pow(abs(uv.x - 0.5) * 2.0, 2.0) * 0.10;
+                float topBoundary = lerp(-0.06,
+                    0.53 + lidCurve, blinkAmount);
+                float bottomBoundary = lerp(1.06,
+                    0.47 - lidCurve, blinkAmount);
+                float topLid = 1.0 - smoothstep(topBoundary - 0.025,
+                    topBoundary + 0.025, uv.y);
+                float bottomLid = smoothstep(bottomBoundary - 0.025,
+                    bottomBoundary + 0.025, uv.y);
+                float eyelid = max(topLid, bottomLid);
+                color *= 1.0 - eyelid * 0.96;
+
                 float grain = hash(floor(uv * _ScreenParams.xy) + floor(_Time.y * 23.0));
                 color += (grain - 0.5) * _NoiseAmount;
                 return fixed4(saturate(color), 1.0);

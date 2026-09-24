@@ -14,7 +14,9 @@ public enum SfxRarity
 {
     Common,
     Uncommon,
-    Rare
+    Rare,
+    // Kept after Rare so existing serialized enum values remain stable.
+    Advanced
 }
 
 [Serializable]

@@ -10,6 +10,10 @@ public sealed class LyricsDNAAnalysis
     public MusicDNA dna = new MusicDNA();
     public List<string> evidence = new List<string>();
     public string analyzer = "semantic-rules-v1";
+    // 0-100: how clearly the text actually says something. High confidence
+    // lets lyrics drive the vocal's vibe; low confidence falls back to
+    // performance-based scoring and caps the semantic dimensions.
+    public float meaningConfidence;
 }
 
 /// <summary>
@@ -30,7 +34,7 @@ public static class LyricsDNAAnalyzer
     private static readonly Concept[] Concepts =
     {
         new Concept("sad", new[]{"lost","left","gone","broken","empty","alone","emo","sad"},
-            new[]{"失去","离开","破碎","空荡","孤独","没人","悲伤","难过"}),
+            new[]{"失去","离开","破碎","空荡","孤独","没人","悲伤","难过","落泪","流泪","眼泪","哭泣","哭"}),
         new Concept("loneliness", new[]{"alone","lonely","nobody","empty room"},
             new[]{"孤独","一个人","无人","空房间"}),
         new Concept("happy", new[]{"happy","smile","laugh","celebrate","sunshine"},
@@ -83,8 +87,10 @@ public static class LyricsDNAAnalyzer
         var causalMovement = CountAny(normalized, "but", "because", "so ", "still",
             "但是", "因为", "所以", "却", "仍然");
         var concreteDetails = ConcreteDetailScore(normalized);
+        var questions = Regex.Matches(text ?? "", "[?？]").Count;
         var narrative = Mathf.Clamp(lines.Length * 8f + timeMovement * 14f +
-            causalMovement * 10f + concreteDetails * .35f, 0f, 100f);
+            causalMovement * 10f + questions * 8f + concreteDetails * .35f,
+            0f, 100f);
         var introspection = Mathf.Clamp(firstPerson * 11f + causalMovement * 12f +
             result.dna.Get("sad") * .22f + result.dna.Get("dream") * .18f, 0f, 100f);
         var confidence = Mathf.Clamp(25f + CountAny(normalized, "will", "can", "king", "prove",
@@ -108,6 +114,56 @@ public static class LyricsDNAAnalyzer
             authenticity * .30f + introspection * .20f + streetCredibility * .15f, 0f, 100f));
         result.dna.Set("modern_rap", Mathf.Clamp(result.dna.Get("commercial") * .55f +
             confidence * .30f + result.dna.Get("self_expression") * .15f, 0f, 100f));
+
+        // Meaning confidence: real words, sentences, first person and
+        // emotional/narrative concepts raise it; gibberish repetition and
+        // too few words sink it. Chinese text has no spaces, so word count
+        // mixes latin tokens with a character-based CJK estimate (~1.7
+        // characters per word) — otherwise every Chinese lyric reads as
+        // "four words" and sinks below the scarcity penalty.
+        var cjkChars = Regex.Matches(normalized,
+            @"[\u4e00-\u9fff]").Count;
+        var latinTokens = 0;
+        foreach (var token in normalized.Split(' ',
+            StringSplitOptions.RemoveEmptyEntries))
+            if (Regex.IsMatch(token, "[a-z0-9]"))
+                latinTokens++;
+        var wordCount = latinTokens +
+            Mathf.RoundToInt(cjkChars / 1.6f);
+        var meaningfulWords = Mathf.Clamp01(wordCount / 24f) * 30f;
+        // Whisper transcripts arrive as one unpunctuated CJK run, so count
+        // sentence shape by CJK volume too (~7 characters per spoken line).
+        var sentenceShape = Mathf.Clamp01(Mathf.Max(lines.Length / 4f,
+            cjkChars / 28f)) * 15f;
+        var personalVoice = Mathf.Clamp01(firstPerson / 2f) * 12f;
+        var semanticHits = 0;
+        foreach (var id in new[] { "sad", "loneliness", "love", "struggle",
+                     "dream", "failure", "hopeful", "angry", "street",
+                     "nostalgic", "self_expression", "commercial" })
+            if (result.dna.Get(id) > 0f) semanticHits++;
+        var semanticDepth = Mathf.Clamp01(semanticHits / 4f) * 23f;
+        var structuralCraft = Mathf.Clamp(narrative * .20f, 0f, 20f);
+        // Gibberish penalty: lines made of the same tiny word repeated
+        // (yeah yeah robot banana style) have almost no unique vocabulary.
+        // Chinese is character-syllabic and repeats function characters
+        // constantly, so the ratio compares distinct characters against
+        // the estimated CJK word count, not the raw character count.
+        var letters = Regex.Matches(normalized,
+            "[a-zA-Z\u4e00-\u9fff]").Cast<Match>()
+            .Select(match => match.Value).ToArray();
+        var latinLetters = letters.Length - cjkChars;
+        var uniqueUnits = Mathf.Max(1f, latinLetters + cjkChars / 1.6f);
+        var uniqueRatio = letters.Length > 0
+            ? letters.Distinct().Count() / uniqueUnits
+            : 0f;
+        var repetitionPenalty = wordCount >= 6 && uniqueRatio < .45f
+            ? 30f * (1f - uniqueRatio / .45f)
+            : 0f;
+        var scarcityPenalty = wordCount < 6 ? 25f : 0f;
+        result.meaningConfidence = Mathf.Clamp(
+            meaningfulWords + sentenceShape + personalVoice +
+            semanticDepth + structuralCraft - repetitionPenalty -
+            scarcityPenalty, 0f, 100f);
         return result;
     }
 
@@ -124,8 +180,50 @@ public static class LyricsDNAAnalyzer
         return dna;
     }
 
-    private static string Normalize(string value) => " " + Regex.Replace(
-        (value ?? "").ToLowerInvariant(), @"[^\p{L}\p{N}\u4e00-\u9fff]+", " ") + " ";
+    // Local whisper transcription emits traditional/mixed Chinese ("我覺得
+    // 特別愛你"), while every concept table and phrase list below is
+    // simplified. Map the common differing characters before matching so a
+    // sung take's transcript reads as the same words the player wrote.
+    private static readonly System.Collections.Generic.Dictionary<char, char>
+        TraditionalToSimplified = new()
+        {
+            ['愛'] = '爱', ['別'] = '别', ['覺'] = '觉', ['會'] = '会',
+            ['淚'] = '泪', ['為'] = '为', ['麼'] = '么', ['聽'] = '听',
+            ['說'] = '说', ['話'] = '话', ['語'] = '语', ['夢'] = '梦',
+            ['風'] = '风', ['飛'] = '飞', ['車'] = '车', ['雲'] = '云',
+            ['開'] = '开', ['關'] = '关', ['門'] = '门', ['問'] = '问',
+            ['間'] = '间', ['時'] = '时', ['過'] = '过', ['還'] = '还',
+            ['沒'] = '没', ['見'] = '见', ['給'] = '给', ['們'] = '们',
+            ['個'] = '个', ['來'] = '来', ['對'] = '对', ['難'] = '难',
+            ['樂'] = '乐', ['戀'] = '恋', ['離'] = '离', ['棄'] = '弃',
+            ['傷'] = '伤', ['靈'] = '灵', ['陽'] = '阳', ['燈'] = '灯',
+            ['聲'] = '声', ['響'] = '响', ['舊'] = '旧', ['書'] = '书',
+            ['學'] = '学', ['體'] = '体', ['點'] = '点', ['錢'] = '钱',
+            ['買'] = '买', ['賣'] = '卖', ['親'] = '亲', ['媽'] = '妈',
+            ['誰'] = '谁', ['該'] = '该', ['讓'] = '让', ['認'] = '认',
+            ['識'] = '识', ['記'] = '记', ['憶'] = '忆', ['與'] = '与',
+            ['從'] = '从', ['兩'] = '两', ['幾'] = '几', ['處'] = '处',
+            ['邊'] = '边', ['內'] = '内', ['東'] = '东', ['轉'] = '转',
+            ['臉'] = '脸', ['應'] = '应', ['亂'] = '乱', ['壞'] = '坏',
+            ['滿'] = '满', ['錯'] = '错', ['動'] = '动', ['場'] = '场',
+            ['歲'] = '岁', ['發'] = '发', ['頭'] = '头', ['腦'] = '脑',
+            ['夠'] = '够', ['謝'] = '谢', ['談'] = '谈', ['請'] = '请',
+            ['讀'] = '读', ['寫'] = '写', ['遠'] = '远', ['運'] = '运',
+            ['連'] = '连', ['週'] = '周', ['選'] = '选', ['機'] = '机',
+            ['橋'] = '桥', ['畫'] = '画', ['銀'] = '银', ['鐘'] = '钟',
+            ['鑽'] = '钻', ['礙'] = '碍', ['礦'] = '矿', ['廳'] = '厅'
+        };
+
+    private static string Normalize(string value)
+    {
+        var source = (value ?? "").ToLowerInvariant().ToCharArray();
+        for (var index = 0; index < source.Length; index++)
+            if (TraditionalToSimplified.TryGetValue(source[index],
+                    out var simplified))
+                source[index] = simplified;
+        return " " + Regex.Replace(new string(source),
+            @"[^\p{L}\p{N}\u4e00-\u9fff]+", " ") + " ";
+    }
     private static string[] SplitLines(string value) => (value ?? "")
         .Split(new[] {'\n','\r','.','!','?','。','！','？'}, StringSplitOptions.RemoveEmptyEntries)
         .Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();

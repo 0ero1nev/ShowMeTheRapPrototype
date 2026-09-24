@@ -4,7 +4,6 @@ using UnityEngine;
 
 public sealed partial class ShowMeTheRapDemo
 {
-    private const int RecordStoreSigningEventFanRequirement = 150;
     private const int RecordStoreSigningEventCost = 1000;
     private const int RecordStoreSigningRoundCount = 3;
     private const float RecordStoreSigningPlayAreaSize = 520f;
@@ -20,6 +19,10 @@ public sealed partial class ShowMeTheRapDemo
     private const float RecordStoreSigningFirstCameraFlashAt = 1.25f;
     private const float RecordStoreSigningCameraFlashInterval = 2.4f;
     private const float RecordStoreSigningReferenceHiddenDuration = .5f;
+    private const string RecordStoreSigningBackdropResource =
+        "UI/RecordStoreSigning/SigningTableBackground";
+    private const string RecordStoreSigningHandsResource =
+        "UI/RecordStoreSigning/SigningHandsOverlay";
     private static readonly bool RecordStoreSigningFixedGameplayTest = false;
     private const int RecordStoreSignatureGridSize = 16;
     private const int RecordStoreSignatureResampleCount = 64;
@@ -139,6 +142,7 @@ public sealed partial class ShowMeTheRapDemo
     private AudioClip recordStoreSigningGirlsScreamClip;
     private AudioClip recordStoreSigningMuffledLaughClip;
     private AudioSource recordStoreSigningCrowdLoopSource;
+    private AudioSource recordStoreSigningPenLoopSource;
     private float recordStoreSigningAmbientVoiceAt;
     private float recordStoreSigningCheerAt;
     private float recordStoreSigningGirlScreamAt;
@@ -147,6 +151,9 @@ public sealed partial class ShowMeTheRapDemo
     private AudioClip recordStoreSigningCashClip;
     private AudioClip recordStoreSigningSlideClip;
     private AudioClip recordStoreSigningBumpClip;
+    private AudioClip recordStoreSigningPenClip;
+    private Texture2D recordStoreSigningBackdropTexture;
+    private Texture2D recordStoreSigningHandsTexture;
     private int recordStoreSigningResultSold;
     private int recordStoreSigningResultRevenue;
     private int recordStoreSigningResultFans;
@@ -163,29 +170,22 @@ public sealed partial class ShowMeTheRapDemo
 
     private bool RecordStoreSigningEventUnlocked()
     {
-        return recordStoreAlbumLedger != null &&
-               recordStoreAlbumLedger.signingEventUnlocked;
+        return true;
     }
 
     private bool RecordStoreSigningUnlockNoticePending()
     {
-        return recordStoreAlbumLedger != null &&
-               recordStoreAlbumLedger.signingEventUnlockNoticePending;
+        return false;
     }
 
     private void UpdateRecordStoreSigningEventUnlock()
     {
-        if (fans < RecordStoreSigningEventFanRequirement) return;
-        if (recordStoreAlbumLedger == null)
-            recordStoreAlbumLedger = new RecordStoreAlbumLedger();
-        if (recordStoreAlbumLedger.signingEventUnlocked) return;
+        // Signing is available as soon as the record store is available.
+        // Keep the legacy save fields for compatibility, but do not gate the
+        // activity or show the old fan-count unlock notice.
+        if (recordStoreAlbumLedger == null) return;
         recordStoreAlbumLedger.signingEventUnlocked = true;
-        recordStoreAlbumLedger.signingEventUnlockNoticePending = true;
-        status = SettingsText(
-            "新营销活动已解锁：店内签售",
-            "NEW PROMO UNLOCKED: IN-STORE SIGNING");
-        PlayReleaseSfx(releaseRevealClip, 1.02f, .62f);
-        SaveCareerProgress();
+        recordStoreAlbumLedger.signingEventUnlockNoticePending = false;
     }
 
     private void DrawRecordStoreSigningUnlockNotice()
@@ -258,31 +258,14 @@ public sealed partial class ShowMeTheRapDemo
         return Mathf.Max(0, total);
     }
 
-    private bool RecordStoreSigningHasNewAlbumSinceLastEvent()
-    {
-        if (recordStoreAlbumLedger == null) return false;
-        var latest = LatestRecordStoreAlbum();
-        return latest != null && !string.IsNullOrWhiteSpace(latest.id) &&
-               !string.Equals(latest.id,
-                   recordStoreAlbumLedger.lastSigningAlbumId,
-                   StringComparison.Ordinal);
-    }
-
     private bool RecordStoreSigningCooldownReady()
     {
-        if (recordStoreAlbumLedger == null) return true;
-        return economyGameClock.CurrentGameDay + .0001f >=
-               Mathf.Max(0f,
-                   recordStoreAlbumLedger.nextSigningEventGameDay) ||
-               RecordStoreSigningHasNewAlbumSinceLastEvent();
+        return true;
     }
 
     private int RecordStoreSigningCooldownDaysRemaining()
     {
-        if (RecordStoreSigningCooldownReady()) return 0;
-        return Mathf.Max(1, Mathf.CeilToInt(
-            recordStoreAlbumLedger.nextSigningEventGameDay -
-            economyGameClock.CurrentGameDay));
+        return 0;
     }
 
     private void OpenRecordStoreSigningConfirmation()
@@ -290,8 +273,7 @@ public sealed partial class ShowMeTheRapDemo
         UpdateRecordStoreSales();
         if (!RecordStoreSigningEventUnlocked() ||
             RecordStoreSigningEventInventory() <= 0 ||
-            cash < RecordStoreSigningEventCost ||
-            !RecordStoreSigningCooldownReady()) return;
+            cash < RecordStoreSigningEventCost) return;
         recordStoreSigningConfirmationOpen = true;
         PlayReleaseSfx(releaseTickClip, 1.06f, .24f);
     }
@@ -352,13 +334,10 @@ public sealed partial class ShowMeTheRapDemo
         UpdateRecordStoreSales();
         if (!RecordStoreSigningEventUnlocked() ||
             RecordStoreSigningEventInventory() <= 0 ||
-            cash < RecordStoreSigningEventCost ||
-            !RecordStoreSigningCooldownReady()) return;
+            cash < RecordStoreSigningEventCost) return;
 
         recordStoreSigningConfirmationOpen = false;
         cash -= RecordStoreSigningEventCost;
-        recordStoreAlbumLedger.nextSigningEventGameDay =
-            economyGameClock.CurrentGameDay + RecordStoreWeekLengthDays;
         var latestSigningAlbum = LatestRecordStoreAlbum();
         recordStoreAlbumLedger.lastSigningAlbumId =
             latestSigningAlbum == null ? "" : latestSigningAlbum.id ?? "";
@@ -415,7 +394,7 @@ public sealed partial class ShowMeTheRapDemo
 
         var title = RecordStoreSigningTitleStyle(34, Color.white,
             TextAnchor.MiddleLeft);
-        GUI.Label(new Rect(698f, 142f, 380f, 55f),
+        GUI.Label(new Rect(698f, 142f, 380f, 80f),
             SettingsText("设计本场签名", "NEW EVENT SIGNATURE"),
             title);
         var body = new GUIStyle(bodyStyle)
@@ -573,10 +552,10 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (config == null) return;
         config.crowdTextCount = round <= 0
-            ? UnityEngine.Random.Range(0, 2)
+            ? UnityEngine.Random.Range(2, 4)
             : round == 1
-                ? UnityEngine.Random.Range(1, 4)
-                : UnityEngine.Random.Range(3, 7);
+                ? UnityEngine.Random.Range(4, 6)
+                : UnityEngine.Random.Range(6, 8);
         config.crowdTextSeed = UnityEngine.Random.Range(1, 1000000);
     }
 
@@ -738,6 +717,9 @@ public sealed partial class ShowMeTheRapDemo
         if (recordStoreSigningMuffledLaughClip == null)
             recordStoreSigningMuffledLaughClip = LoadBundledAudioClip(
                 "Audio/AlteredExclusiveSfx/laugh_behind_you");
+        if (recordStoreSigningPenClip == null)
+            recordStoreSigningPenClip = LoadBundledAudioClip(
+                "Audio/RecordStoreSigning/pen_writing_stable_loop");
     }
 
     private AudioSource EnsureRecordStoreSigningCrowdLoopSource()
@@ -784,6 +766,63 @@ public sealed partial class ShowMeTheRapDemo
         if (recordStoreSigningCrowdLoopSource == null) return;
         recordStoreSigningCrowdLoopSource.Stop();
         recordStoreSigningCrowdLoopSource.time = 0f;
+    }
+
+    private AudioSource EnsureRecordStoreSigningPenLoopSource()
+    {
+        if (recordStoreSigningPenLoopSource != null)
+            return recordStoreSigningPenLoopSource;
+        const string sourceName = "Record Store Signing Pen Loop";
+        var sourceTransform = transform.Find(sourceName);
+        if (sourceTransform == null)
+        {
+            var sourceObject = new GameObject(sourceName);
+            sourceTransform = sourceObject.transform;
+            sourceTransform.SetParent(transform, false);
+        }
+        recordStoreSigningPenLoopSource =
+            sourceTransform.GetComponent<AudioSource>();
+        if (recordStoreSigningPenLoopSource == null)
+            recordStoreSigningPenLoopSource =
+                sourceTransform.gameObject.AddComponent<AudioSource>();
+        recordStoreSigningPenLoopSource.playOnAwake = false;
+        recordStoreSigningPenLoopSource.loop = true;
+        recordStoreSigningPenLoopSource.spatialBlend = 0f;
+        recordStoreSigningPenLoopSource.ignoreListenerPause = true;
+        recordStoreSigningPenLoopSource.priority = 8;
+        recordStoreSigningPenLoopSource.volume = .28f;
+        recordStoreSigningPenLoopSource.pitch = 1f;
+        return recordStoreSigningPenLoopSource;
+    }
+
+    private void StartRecordStoreSigningPenLoop()
+    {
+        EnsureRecordStoreSigningAudioLoaded();
+        if (recordStoreSigningPenClip == null) return;
+        var source = EnsureRecordStoreSigningPenLoopSource();
+        if (source.clip == recordStoreSigningPenClip && source.isPlaying)
+            return;
+        source.Stop();
+        source.clip = recordStoreSigningPenClip;
+        source.time = 0f;
+        source.Play();
+    }
+
+    private void StopRecordStoreSigningPenLoop()
+    {
+        if (recordStoreSigningPenLoopSource == null) return;
+        recordStoreSigningPenLoopSource.Stop();
+        recordStoreSigningPenLoopSource.time = 0f;
+    }
+
+    private void UpdateRecordStoreSigningPenLoop()
+    {
+        if (recordStoreSigningPenLoopSource == null ||
+            !recordStoreSigningPenLoopSource.isPlaying) return;
+        if (recordStoreSigningImGuiDrawing && Input.GetMouseButton(0) &&
+            (recordStorePage == RecordStorePageSignatureCreate ||
+             recordStorePage == RecordStorePageSigningEvent)) return;
+        StopRecordStoreSigningPenLoop();
     }
 
     private void DrawRecordStoreSigningEvent()
@@ -857,8 +896,10 @@ public sealed partial class ShowMeTheRapDemo
             !memoryPreviewing);
         DrawRecordStoreLiveSignatureStrokes(cover,
             recordStoreSignatureAttempt, Color.white, 4f);
+        DrawRecordStoreSigningHands(
+            RecordStoreSigningAlbumOffset(config, elapsed));
 
-        var side = new Rect(886f, 212f, 232f, 410f);
+        var side = new Rect(892f, 396f, 250f, 296f);
         GUI.color = new Color(.015f, .008f, .03f, .92f);
         GUI.DrawTexture(side, whiteTexture);
         GUI.color = new Color(.40f, .26f, .50f);
@@ -871,15 +912,15 @@ public sealed partial class ShowMeTheRapDemo
             wordWrap = true
         };
         hint.normal.textColor = beatLavender;
-        GUI.Label(new Rect(side.x + 18f, side.y + 22f,
-            side.width - 36f, 128f),
+        GUI.Label(new Rect(side.x + 18f, side.y + 18f,
+            side.width - 36f, 92f),
             RecordStoreSigningRoundInstruction(config), hint);
 
         DrawRecordStoreSigningDisruptionStatus(new Rect(side.x + 18f,
-            side.y + 159f, side.width - 36f, 74f), config, elapsed);
+            side.y + 116f, side.width - 36f, 52f), config, elapsed);
 
-        var clear = new Rect(side.x + 18f, side.yMax - 126f,
-            side.width - 36f, 44f);
+        var clear = new Rect(side.x + 18f, side.yMax - 104f,
+            side.width - 36f, 40f);
         var enabled = GUI.enabled;
         GUI.enabled = enabled && !recordStoreSigningRoundScoreShown &&
                       !timedRoundPreparing && !memoryPreviewing &&
@@ -888,8 +929,8 @@ public sealed partial class ShowMeTheRapDemo
         if (UiButton(clear, SettingsText("清除", "CLEAR"), buttonStyle))
             ClearRecordStoreSignatureAttempt();
         GUI.enabled = enabled;
-        var done = new Rect(side.x + 18f, side.yMax - 68f,
-            side.width - 36f, 44f);
+        var done = new Rect(side.x + 18f, side.yMax - 52f,
+            side.width - 36f, 40f);
         GUI.enabled = enabled && !recordStoreSigningRoundScoreShown &&
                       !timedRoundPreparing && !memoryPreviewing &&
                       RecordStoreSignaturePointCount(
@@ -923,6 +964,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (recordStoreSigningRoundScoreShown ||
             !RecordStorePlayerSignatureIsValid()) return;
+        StopRecordStoreSigningPenLoop();
         var config = CurrentRecordStoreSigningRound();
         var normalizedAttempt =
             ConvertRecordStoreLocalSignatureToNormalized(
@@ -1135,6 +1177,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void CompleteRecordStoreSigningEvent()
     {
+        StopRecordStoreSigningPenLoop();
         HideRecordStoreSigningDrawingLayer();
         StopRecordStoreSigningCrowdLoop();
         var scoreTotal = 0;
@@ -1199,18 +1242,24 @@ public sealed partial class ShowMeTheRapDemo
             fontStyle = FontStyle.Bold
         };
         kicker.normal.textColor = beatLavender;
-        GUI.Label(new Rect(card.x + 30f, card.y + 24f,
-            card.width - 60f, 25f), SettingsText(
-            "店内签售", "IN-STORE SIGNING"), kicker);
+        var kickerText = SettingsText("店内签售", "IN-STORE SIGNING");
+        var kickerRect = new Rect(card.x + 30f, card.y + 20f,
+            card.width - 60f, 32f);
+        GUI.Label(kickerRect, kickerText,
+            FitSingleLineStyle(kicker, kickerText, kickerRect.width));
         var reveal = Mathf.Clamp01((Time.unscaledTime -
                                     recordStoreSigningResultStartedAt) /
                                    1.8f);
         var soldOut = RecordStoreSigningTitleStyle(54,
             new Color(1f, .12f, .16f), TextAnchor.MiddleCenter);
-        GUI.Label(new Rect(card.x + 35f, card.y + 52f,
-            card.width - 70f, 72f), reveal >= 1f
+        var resultHeadline = reveal >= 1f
             ? SettingsText("售罄", "SOLD OUT")
-            : SettingsText("正在清空货架……", "CLEARING SHELVES..."), soldOut);
+            : SettingsText("正在清空货架……", "CLEARING SHELVES...");
+        var headlineRect = new Rect(card.x + 35f, card.y + 48f,
+            card.width - 70f, 82f);
+        GUI.Label(headlineRect, resultHeadline,
+            FitSingleLineStyle(soldOut, resultHeadline,
+                headlineRect.width - 12f));
 
         var displayedSold = Mathf.RoundToInt(
             recordStoreSigningResultSold * reveal);
@@ -1317,18 +1366,74 @@ public sealed partial class ShowMeTheRapDemo
             var x = left ? 22f : card.xMax + 16f;
             var y = 196f + index % 3 * 112f - local * 18f;
             style.normal.textColor = new Color(.70f, 1f, .38f, alpha);
+            var salePrice = RecordStoreSigningResultUnitPrice();
             GUI.Label(new Rect(x, y, 220f, 36f), SettingsText(
-                "+¥" + RecordStoreAlbumSalePrice,
-                "+$" + RecordStoreAlbumSalePrice), style);
+                "+¥" + salePrice,
+                "+$" + salePrice), style);
         }
+    }
+
+    private int RecordStoreSigningResultUnitPrice()
+    {
+        // The pop effect mirrors what the store actually pays per copy for
+        // the album being signed, including cohesion-tier pricing.
+        var ledger = recordStoreAlbumLedger;
+        var album = string.IsNullOrEmpty(ledger?.lastSigningAlbumId)
+            ? null
+            : ledger.albums?.Find(item => item != null &&
+                item.id == ledger.lastSigningAlbumId);
+        var price = RecordStoreAlbumUnitPrice(album);
+        return price > 0 ? price : RecordStoreAlbumSalePrice;
     }
 
     private void DrawRecordStoreSigningBackdrop()
     {
-        GUI.color = new Color(.005f, .003f, .014f, .94f);
-        GUI.DrawTexture(new Rect(0f, 60f, 1180f, 700f), whiteTexture);
+        EnsureRecordStoreSigningVisualsLoaded();
+        var backdrop = new Rect(0f, 60f, 1180f, 700f);
+        GUI.color = Color.white;
+        if (recordStoreSigningBackdropTexture != null)
+            GUI.DrawTexture(backdrop, recordStoreSigningBackdropTexture,
+                ScaleMode.StretchToFill, true);
+        else
+        {
+            GUI.color = new Color(.025f, .008f, .03f, .98f);
+            GUI.DrawTexture(backdrop, whiteTexture);
+        }
         GUI.color = new Color(1f, .34f, .62f, .95f);
         GUI.DrawTexture(new Rect(0f, 60f, 1180f, 3f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void EnsureRecordStoreSigningVisualsLoaded()
+    {
+        if (recordStoreSigningBackdropTexture == null)
+        {
+            recordStoreSigningBackdropTexture =
+                Resources.Load<Texture2D>(RecordStoreSigningBackdropResource);
+            if (recordStoreSigningBackdropTexture != null)
+            {
+                recordStoreSigningBackdropTexture.filterMode = FilterMode.Point;
+                recordStoreSigningBackdropTexture.wrapMode =
+                    TextureWrapMode.Clamp;
+            }
+        }
+        if (recordStoreSigningHandsTexture != null) return;
+        recordStoreSigningHandsTexture =
+            Resources.Load<Texture2D>(RecordStoreSigningHandsResource);
+        if (recordStoreSigningHandsTexture == null) return;
+        recordStoreSigningHandsTexture.filterMode = FilterMode.Point;
+        recordStoreSigningHandsTexture.wrapMode = TextureWrapMode.Clamp;
+    }
+
+    private void DrawRecordStoreSigningHands(Vector2 albumOffset)
+    {
+        EnsureRecordStoreSigningVisualsLoaded();
+        if (recordStoreSigningHandsTexture == null) return;
+        var hands = new Rect(albumOffset.x, 60f + albumOffset.y,
+            1180f, 700f);
+        GUI.color = Color.white;
+        GUI.DrawTexture(hands, recordStoreSigningHandsTexture,
+            ScaleMode.StretchToFill, true);
         GUI.color = Color.white;
     }
 
@@ -1339,10 +1444,10 @@ public sealed partial class ShowMeTheRapDemo
         GUI.DrawTexture(rect, whiteTexture);
         GUI.color = Color.white;
         if (album != null) DrawRecordStoreAlbumCover(rect, album);
-        GUI.color = new Color(.02f, .008f, .035f, .34f);
+        GUI.color = new Color(.02f, .008f, .035f, .16f);
         GUI.DrawTexture(rect, whiteTexture);
-        GUI.color = new Color(.72f, .42f, .70f);
-        DrawOutline(rect, 3f);
+        GUI.color = new Color(.78f, .58f, .50f, .92f);
+        DrawOutline(rect, 2f);
         GUI.color = Color.white;
     }
 
@@ -1475,100 +1580,124 @@ public sealed partial class ShowMeTheRapDemo
         float elapsed)
     {
         var count = config == null ? 0 : config.crowdTextCount;
-        var chatter = new[]
+        var crowdShake = RecordStoreSigningHasDisruption(config,
+            SigningDisruptionType.CrowdShake);
+        DrawRecordStoreSigningCrowdBurst(config, elapsed, count,
+            crowdShake);
+    }
+
+    private void DrawRecordStoreSigningCrowdBurst(
+        SigningRoundConfig config, float elapsed, int count, bool rush)
+    {
+        if (config == null || count <= 0) return;
+        var messages = new[]
         {
+            SettingsText("我等好久了！", "I'VE BEEN WAITING!"),
+            SettingsText("可以签我名字吗？", "CAN YOU SIGN MY NAME?"),
             SettingsText("签我的！", "SIGN MINE!"),
             SettingsText("下一个到我！", "ME NEXT!"),
             SettingsText("看这边！", "OVER HERE!"),
-            SettingsText("嘿！", "YO!!"),
-            SettingsText("快一点！", "HURRY UP!"),
-            SettingsText("我等好久了！", "I'VE BEEN WAITING!"),
-            SettingsText("这个也要签！", "THIS ONE TOO!"),
-            SettingsText("能给我签一个吗？！", "CAN YOU SIGN MINE?!")
+            SettingsText("最棒的！", "THE BEST!"),
+            SettingsText("太帅了！！", "SO COOL!!")
         };
-        var crowdShake = RecordStoreSigningHasDisruption(config,
-            SigningDisruptionType.CrowdShake);
-        if (crowdShake)
+        var anchors = new[]
         {
-            DrawRecordStoreSigningCrowdRushText(config, elapsed,
-                Mathf.Max(3, count));
-            return;
-        }
+            new Rect(24f, 156f, 270f, 54f),
+            new Rect(884f, 150f, 270f, 54f),
+            new Rect(44f, 282f, 244f, 54f),
+            new Rect(898f, 272f, 252f, 54f),
+            new Rect(36f, 418f, 252f, 54f),
+            new Rect(904f, 340f, 244f, 54f),
+            new Rect(64f, 552f, 232f, 54f)
+        };
+        count = Mathf.Min(count, anchors.Length);
         for (var index = 0; index < count; index++)
         {
             var phaseOffset = RecordStoreSigningHash01(
-                config.crowdTextSeed, index * 5) * 3f;
-            var speed = (crowdShake ? 3.5f : 2.05f) +
-                        RecordStoreSigningHash01(
-                            config.crowdTextSeed, index * 5 + 1) * .55f;
-            var phase = elapsed * speed + phaseOffset;
-            var alpha = Mathf.SmoothStep(.55f, .96f,
-                Mathf.PingPong(phase, 1f));
-            // The album and instruction panel occupy the center/right. Keep
-            // ambient crowd captions inside the unobstructed left column.
-            var x = 18f + index % 2 * 10f;
-            var baseY = recordStoreSigningRoundIndex == 2
-                ? index == 0 ? 88f : index == 1 ? 140f : 208f +
-                    (index - 2) * 82f
-                : 88f + index * 92f;
-            var shake = crowdShake ? 5f : 2.5f;
-            var y = baseY + Mathf.Sin(phase * 2.2f) * shake;
+                config.crowdTextSeed, index * 7) * Mathf.PI * 2f;
+            var speed = rush ? 7.5f : 2.1f;
+            var wobble = Mathf.Sin(elapsed * speed + phaseOffset) *
+                         (rush ? 5f : 2f);
+            var rect = anchors[index];
+            rect.y += wobble;
+            var alpha = rush
+                ? .72f + Mathf.PingPong(elapsed * 2.8f + index * .17f,
+                    .25f)
+                : .72f + Mathf.PingPong(elapsed * .7f + index * .11f,
+                    .20f);
+            var right = rect.center.x > 590f;
             var style = new GUIStyle(smallStyle)
             {
-                alignment = TextAnchor.MiddleLeft,
-                fontSize = 22 + index % 3 * 2,
-                fontStyle = FontStyle.Bold
-            };
-            style.normal.textColor = new Color(1f, .64f, .82f, alpha);
-            var message = recordStoreSigningRoundIndex == 2 && index == 0
-                ? SettingsText("下一个到我！", "ME NEXT!")
-                : recordStoreSigningRoundIndex == 2 && index == 1
-                    ? SettingsText("看这边！", "OVER HERE!")
-                    : chatter[Mathf.FloorToInt(RecordStoreSigningHash01(
-                        config.crowdTextSeed, index * 5 + 4) *
-                        chatter.Length) % chatter.Length];
-            GUI.Label(new Rect(x, y, 280f, 48f), message, style);
-        }
-    }
-
-    private void DrawRecordStoreSigningCrowdRushText(
-        SigningRoundConfig config, float elapsed, int count)
-    {
-        var messages = new[]
-        {
-            SettingsText("快点！", "HURRY!"),
-            SettingsText("下一个到我！", "ME NEXT!"),
-            SettingsText("看这边！", "OVER HERE!")
-        };
-        for (var index = 0; index < count; index++)
-        {
-            var phaseOffset = RecordStoreSigningHash01(
-                config.crowdTextSeed, index * 7) * 2f;
-            var phase = elapsed * (1.05f + index % 3 * .12f) +
-                        phaseOffset;
-            var pulse = Mathf.Repeat(phase, 1f);
-            var alpha = Mathf.Sin(pulse * Mathf.PI) * .96f;
-            var baseX = 24f + RecordStoreSigningHash01(
-                config.crowdTextSeed, index * 7 + 1) * 1010f;
-            var swing = Mathf.Sin(elapsed * (2.25f + index % 3 * .18f) +
-                                   phaseOffset * 2.1f);
-            var x = baseX + swing * 160f;
-            var y = 55f + index % 2 * 54f +
-                    Mathf.Cos(elapsed * (3.8f + index * .17f) +
-                              phaseOffset) * 28f;
-            var style = new GUIStyle(titleStyle)
-            {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 22 + index % 3 * 4,
+                alignment = right
+                    ? TextAnchor.MiddleRight
+                    : TextAnchor.MiddleLeft,
+                fontSize = 21 + index % 3 * 2,
                 fontStyle = FontStyle.Bold,
                 clipping = TextClipping.Clip
             };
-            style.normal.textColor = new Color(1f, .56f, .78f, alpha);
-            var messageIndex = (Mathf.FloorToInt(phase) + index) %
-                               messages.Length;
-            GUI.Label(new Rect(x, y, 230f, 50f),
-                messages[messageIndex], style);
+            style.normal.textColor = new Color(1f, .78f, .90f, alpha);
+            var oldMatrix = GUI.matrix;
+            var rotation = (right ? -1f : 1f) *
+                (3f + index % 3 * 1.5f) + (rush ? wobble * .45f : 0f);
+            GUIUtility.RotateAroundPivot(rotation, rect.center);
+            GUI.Label(rect, messages[index % messages.Length], style);
+            GUI.matrix = oldMatrix;
+            DrawRecordStoreSigningCrowdAccent(rect, right, index, alpha,
+                rush);
         }
+    }
+
+    private void DrawRecordStoreSigningCrowdAccent(Rect rect, bool right,
+        int index, float alpha, bool rush)
+    {
+        var color = new Color(1f, .22f, .58f,
+            alpha * (rush ? 1f : .88f));
+        var underlineY = rect.yMax - 5f;
+        var underlineStart = right
+            ? new Vector2(rect.xMax - 142f, underlineY)
+            : new Vector2(rect.x + 20f, underlineY);
+        var underlineEnd = right
+            ? new Vector2(rect.xMax - 24f, underlineY - 4f)
+            : new Vector2(rect.x + 138f, underlineY - 4f);
+        DrawRecordStoreSigningAccentLine(underlineStart, underlineEnd,
+            rush ? 4f : 3f, color);
+
+        var inner = right
+            ? new Vector2(rect.x - 6f, rect.center.y + 5f)
+            : new Vector2(rect.xMax + 6f, rect.center.y + 5f);
+        var direction = right ? -1f : 1f;
+        DrawRecordStoreSigningAccentLine(inner,
+            inner + new Vector2(direction * (24f + index % 2 * 8f), -14f),
+            3f, color);
+        DrawRecordStoreSigningAccentLine(inner + new Vector2(0f, 15f),
+            inner + new Vector2(direction * (18f + index % 3 * 6f), 27f),
+            3f, color);
+
+        var doodle = new GUIStyle(titleStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 20 + index % 2 * 3,
+            fontStyle = FontStyle.Bold
+        };
+        doodle.normal.textColor = color;
+        var doodleX = right ? rect.x - 52f : rect.xMax + 18f;
+        GUI.Label(new Rect(doodleX, rect.y + 4f, 36f, 36f),
+            index % 2 == 0 ? "♡" : "✦", doodle);
+    }
+
+    private void DrawRecordStoreSigningAccentLine(Vector2 start,
+        Vector2 end, float width, Color color)
+    {
+        var delta = end - start;
+        if (delta.sqrMagnitude <= .01f) return;
+        var oldMatrix = GUI.matrix;
+        GUI.color = color;
+        GUIUtility.RotateAroundPivot(
+            Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, start);
+        GUI.DrawTexture(new Rect(start.x, start.y - width * .5f,
+            delta.magnitude, width), whiteTexture);
+        GUI.matrix = oldMatrix;
+        GUI.color = Color.white;
     }
 
     private static float RecordStoreSigningHash01(int seed, int channel)
@@ -1909,6 +2038,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ClearRecordStoreSignatureAttempt()
     {
+        StopRecordStoreSigningPenLoop();
         if (recordStoreSigningDrawingLayer != null)
             recordStoreSigningDrawingLayer.Clear();
         recordStoreSigningActiveImGuiStroke = null;
@@ -1924,6 +2054,7 @@ public sealed partial class ShowMeTheRapDemo
         if (current == null) return;
         if (!inputEnabled)
         {
+            StopRecordStoreSigningPenLoop();
             recordStoreSigningActiveImGuiStroke = null;
             recordStoreSigningImGuiDrawing = false;
             return;
@@ -1945,6 +2076,7 @@ public sealed partial class ShowMeTheRapDemo
             recordStoreSigningImGuiDrawing = true;
             if (recordStoreSigningFirstStrokeAt <= 0f)
                 recordStoreSigningFirstStrokeAt = Time.unscaledTime;
+            StartRecordStoreSigningPenLoop();
             current.Use();
             GUI.changed = true;
             return;
@@ -1964,6 +2096,7 @@ public sealed partial class ShowMeTheRapDemo
             !recordStoreSigningImGuiDrawing) return;
         if (albumRect.Contains(mouse))
             AddRecordStoreSigningImGuiPoint(albumRect, mouse);
+        StopRecordStoreSigningPenLoop();
         recordStoreSigningActiveImGuiStroke = null;
         recordStoreSigningImGuiDrawing = false;
         current.Use();

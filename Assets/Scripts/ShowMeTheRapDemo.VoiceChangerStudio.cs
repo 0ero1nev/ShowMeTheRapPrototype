@@ -72,11 +72,15 @@ public sealed partial class ShowMeTheRapDemo
 
         if (voiceChangerStudioDeviceTexture != null)
         {
-            GUI.color = blocked && !roomPlacementEditMode
-                ? new Color(.46f, .44f, .50f, .82f)
-                : Color.white;
-            GUI.DrawTexture(rect, voiceChangerStudioDeviceTexture,
-                ScaleMode.ScaleToFit, true);
+            DrawStudioEnvironmentIntegratedSprite(rect,
+                voiceChangerStudioDeviceTexture,
+                ModularRoomController.VoiceChangerPlacementKey);
+            if (blocked && !roomPlacementEditMode)
+            {
+                GUI.color = new Color(.08f, .045f, .13f, .18f);
+                GUI.DrawTexture(rect, voiceChangerStudioDeviceTexture,
+                    ScaleMode.ScaleToFit, true);
+            }
         }
         else
         {

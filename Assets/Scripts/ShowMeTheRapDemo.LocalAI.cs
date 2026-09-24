@@ -129,7 +129,7 @@ public sealed partial class ShowMeTheRapDemo
         string prompt;
         switch (WhisperLanguageCode())
         {
-            case "zh": prompt = "这是一段中文说唱录音，可能夹杂英文。"; break;
+            case "zh": prompt = "这是一段中文说唱录音，可能夹杂英文。中文请只使用简体中文汉字输出。"; break;
             case "en": prompt = "This is an English rap vocal recording and may contain other languages."; break;
             case "ja": prompt = "これは日本語のラップ録音で、ほかの言語が混ざる場合があります。"; break;
             case "ko": prompt = "이것은 한국어 랩 보컬 녹음이며 다른 언어가 섞일 수 있습니다."; break;
@@ -637,8 +637,6 @@ public sealed partial class ShowMeTheRapDemo
 
     private string QwenLanguageName()
     {
-        if (!transcriptionUsesLyricGuide)
-            return "auto";
         switch (WhisperLanguageCode())
         {
             case "zh": return "Chinese";
@@ -647,6 +645,17 @@ public sealed partial class ShowMeTheRapDemo
             case "ko": return "Korean";
             default: return "auto";
         }
+    }
+
+    private string BuildQwenPrompt()
+    {
+        if (QwenLanguageName() == "Chinese")
+        {
+            if (transcriptionUsesLyricGuide)
+                return BuildWhisperPrompt();
+            return "中文请只使用简体中文汉字输出。";
+        }
+        return transcriptionUsesLyricGuide ? BuildWhisperPrompt() : "";
     }
 
 }

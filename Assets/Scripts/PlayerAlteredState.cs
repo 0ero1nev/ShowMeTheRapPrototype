@@ -147,9 +147,9 @@ public sealed class PlayerAlteredState
     {
         switch (Mathf.Clamp(dose, 0, 4))
         {
-            case 1: return .24f;
-            case 2: return .50f;
-            case 3: return .76f;
+            case 1: return .15f;
+            case 2: return .35f;
+            case 3: return .65f;
             case 4: return 1f;
             default: return 0f;
         }

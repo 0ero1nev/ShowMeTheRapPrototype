@@ -14,7 +14,7 @@ public sealed partial class ShowMeTheRapDemo
     private void PrepareChaosReactionRelease(MusicFileData master)
     {
         if (master == null || master.type != MusicFileType.FullMix ||
-            !ChaosReactionManager.ShouldUseSpecializedReaction(master.chaos))
+            !ShouldUseSpecializedChaosReaction(master))
             return;
         try
         {
@@ -192,11 +192,30 @@ public sealed partial class ShowMeTheRapDemo
         return Mathf.Clamp(4 + Mathf.RoundToInt(heat * 2f), 4, 12);
     }
 
+    private bool ShouldUseSpecializedChaosReaction(MusicFileData master)
+    {
+        if (master == null ||
+            !ChaosReactionManager.ShouldUseSpecializedReaction(master.chaos))
+            return false;
+        var directSourceCount = master.parentIds?.Count ?? 0;
+        var insertedSfx = master.tags != null &&
+                          master.tags.Contains("inserted-sfx");
+        var voiceFxChaos = master.voiceFx?.enabled == true
+            ? HyperVocalEffect.ChaosContribution(
+                master.voiceFx.textureMacro, hyperVocalChaosWeight)
+            : 0f;
+        var intentionalExperimentalScore = ExperimentalScoringPolicy.ScoreRelease(
+            master.chaos, SongAlteredStateLevel(master), directSourceCount,
+            insertedSfx, voiceFxChaos);
+        var specializedThreshold = ExperimentalScoringPolicy.Score(
+            ChaosReactionManager.MinimumSpecializedReactionChaos);
+        return intentionalExperimentalScore >= specializedThreshold;
+    }
+
     private bool TryPopulateChaosReactionComments()
     {
         var selected = SelectedReleaseMusicFile();
-        if (selected == null ||
-            !ChaosReactionManager.ShouldUseSpecializedReaction(selected.chaos))
+        if (!ShouldUseSpecializedChaosReaction(selected))
             return false;
         var profile = selected.reactionProfile;
         if (profile?.comments == null || profile.comments.Count == 0)
@@ -212,8 +231,6 @@ public sealed partial class ShowMeTheRapDemo
         if (!suppressCareerSaveForTitleReload)
             ChaosReactionManager.Instance.Memory.Save(
                 ChaosReactionMemoryPath());
-        releaseCommentTarget = validComments.Count;
-        TraceReleaseCommentHeader();
         foreach (var entry in validComments)
         {
             liveCommentAuthors.Add(string.IsNullOrWhiteSpace(entry.username)
@@ -238,7 +255,10 @@ public sealed partial class ShowMeTheRapDemo
         aiCommentStatus = SettingsText(
             $"评论区已加载 {liveComments.Count} 条",
             $"{liveComments.Count} COMMENTS LOADED");
-        return true;
+        // An "Ignored" chaos outcome may intentionally create a very small
+        // immutable snapshot. Preserve those reactions, then let the ordinary
+        // grade-aware pipeline fill the feed up to its existing target.
+        return liveComments.Count >= releaseCommentTarget;
     }
 
     private static CommentPersona ChaosCommentPersona(

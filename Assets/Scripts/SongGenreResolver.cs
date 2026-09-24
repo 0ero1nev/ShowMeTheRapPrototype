@@ -200,7 +200,12 @@ public static class SongGenreResolver
         result.qualityTier = TierForScore(result.genreScore);
 
         var influence = runnerUp ?? FindInfluence(primary, values, order);
-        if (influence != null)
+        // Hyperpop and Rage deliberately grade the same three axes in a
+        // different order. Showing one as the other's secondary genre adds no
+        // new musical information ("HYPERPOP + RAGE" from the same Top 3), so
+        // keep only the stronger identity. Distinct signatures can still
+        // surface as real influences such as EMO RAP + HYPERPOP.
+        if (influence != null && !SameVibeSet(primary, influence))
         {
             result.secondaryGenre = influence.genre;
             result.secondaryGenreScore = influence.Quality(values);
@@ -208,6 +213,19 @@ public static class SongGenreResolver
 
         if (DebugLoggingEnabled) Debug.Log(result.ToDebugString());
         return result;
+    }
+
+    private static bool SameVibeSet(GenreProfile left, GenreProfile right)
+    {
+        if (left == null || right == null) return false;
+        var leftVibes = new[]
+            { left.primaryA, left.primaryB, left.secondary };
+        var rightVibes = new[]
+            { right.primaryA, right.primaryB, right.secondary };
+        for (var index = 0; index < leftVibes.Length; index++)
+            if (Array.IndexOf(rightVibes, leftVibes[index]) < 0)
+                return false;
+        return true;
     }
 
     /// <summary>No second genre matched its full combo: a leftover Top 3

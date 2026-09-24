@@ -18,6 +18,8 @@ public sealed partial class ShowMeTheRapDemo
     private GUIStyle mixDesktopTextStyle;
     private GUIStyle mixDesktopSmallStyle;
     private GUIStyle mixDesktopControlHintStyle;
+    private GUIStyle mixDesktopVoiceLabelStyle;
+    private GUIStyle mixDesktopVoiceHintStyle;
     private GUIStyle mixDesktopHeadingStyle;
     private GUIStyle mixDesktopWhiteStyle;
     private static readonly Color MixDesktopInk = new Color(.145f, .09f, .19f);
@@ -126,31 +128,31 @@ public sealed partial class ShowMeTheRapDemo
     private static Rect MixDesktopVoiceLabelRect(int index)
     {
         return MixDesktopRect(564f, 623f + Mathf.Clamp(index, 0, 3) * 22f,
-            62f, 21f);
+            92f, 21f);
     }
 
     private static Rect MixDesktopVoiceLowHintRect(int index)
     {
-        return MixDesktopRect(628f, 623f + Mathf.Clamp(index, 0, 3) * 22f,
-            54f, 21f);
+        return MixDesktopRect(663f, 623f + Mathf.Clamp(index, 0, 3) * 22f,
+            64f, 21f);
     }
 
     private static Rect MixDesktopVoiceSliderRect(int index)
     {
-        return MixDesktopRect(686f, 626f + Mathf.Clamp(index, 0, 3) * 22f,
-            125f, 15f);
+        return MixDesktopRect(735f, 626f + Mathf.Clamp(index, 0, 3) * 22f,
+            80f, 15f);
     }
 
     private static Rect MixDesktopVoiceHighHintRect(int index)
     {
-        return MixDesktopRect(815f, 623f + Mathf.Clamp(index, 0, 3) * 22f,
-            48f, 21f);
+        return MixDesktopRect(825f, 623f + Mathf.Clamp(index, 0, 3) * 22f,
+            42f, 21f);
     }
 
     private static Rect MixDesktopVoiceValueRect(int index)
     {
-        return MixDesktopRect(867f, 623f + Mathf.Clamp(index, 0, 3) * 22f,
-            49f, 21f);
+        return MixDesktopRect(875f, 623f + Mathf.Clamp(index, 0, 3) * 22f,
+            41f, 21f);
     }
 
     private static Rect MixDesktopStartMixingButtonRect()
@@ -198,9 +200,15 @@ public sealed partial class ShowMeTheRapDemo
 
     private static int MixDesktopFileIcon(MusicFileType type)
     {
-        // Replacement effects reuse the vocal glyph until a dedicated bitmap
-        // joins the desktop icon pack. Filtering still has its own category.
         return type == MusicFileType.SFX ? 1 : MixDesktopFileCategory(type);
+    }
+
+    private static int MixDesktopFileIconForFile(MusicFileData file)
+    {
+        // Replacement vocalizers are stored as SFX for audio processing, but
+        // visually they are effect pedals rather than vocal recordings.
+        return IsReplacementVocalizerFile(file) ? 6 :
+            MixDesktopFileIcon(file == null ? MusicFileType.FullMix : file.type);
     }
 
     private static int MixDesktopFileCategoryForFile(MusicFileData file)
@@ -232,9 +240,26 @@ public sealed partial class ShowMeTheRapDemo
             {
                 fontSize = 9, alignment = TextAnchor.MiddleCenter
             };
+        if (mixDesktopVoiceLabelStyle == null)
+            mixDesktopVoiceLabelStyle = new GUIStyle(mixDesktopSmallStyle)
+            {
+                fontSize = 8, alignment = TextAnchor.MiddleLeft
+            };
+        if (mixDesktopVoiceHintStyle == null)
+            mixDesktopVoiceHintStyle = new GUIStyle(mixDesktopControlHintStyle)
+            {
+                fontSize = 7, alignment = TextAnchor.MiddleCenter
+            };
+        // Hot reload can retain earlier GUIStyle instances, so apply the
+        // compact row typography on every draw as well as on creation.
+        mixDesktopVoiceLabelStyle.fontSize = 8;
+        mixDesktopVoiceLabelStyle.alignment = TextAnchor.MiddleLeft;
+        mixDesktopVoiceHintStyle.fontSize = 7;
         mixDesktopTextStyle.normal.textColor = MixDesktopInk;
         mixDesktopSmallStyle.normal.textColor = new Color(.31f, .25f, .37f);
         mixDesktopControlHintStyle.normal.textColor = new Color(.31f, .25f, .37f);
+        mixDesktopVoiceLabelStyle.normal.textColor = mixDesktopSmallStyle.normal.textColor;
+        mixDesktopVoiceHintStyle.normal.textColor = mixDesktopControlHintStyle.normal.textColor;
         mixDesktopHeadingStyle.normal.textColor = MixDesktopInk;
         mixDesktopWhiteStyle.normal.textColor = new Color(.96f, .92f, 1f);
         var paths = new[]
@@ -812,7 +837,9 @@ public sealed partial class ShowMeTheRapDemo
         var profile = file.vibeProfile;
         if (profile == null) return;
 
-        var popupSize = MixDesktopRect(0f, 0f, 342f, 145f).size;
+        var showSongGenre = file.type == MusicFileType.FullMix;
+        var popupSize = MixDesktopRect(0f, 0f, 342f,
+            showSongGenre ? 182f : 145f).size;
         var pointer = Event.current.mousePosition;
         var popup = new Rect(pointer.x + 12f, pointer.y + 12f,
             popupSize.x, popupSize.y);
@@ -835,13 +862,38 @@ public sealed partial class ShowMeTheRapDemo
         };
         headerStyle.normal.textColor = Color.white;
         var insetX = MixDesktopRect(0f, 0f, 11f, 0f).width;
+        // A released single's hover header is just its rating — no genre,
+        // no maturity tier. Unreleased mixes keep the genre header.
+        var releasedGrade = file.releasedRating > 0
+            ? EnglishReleaseReviewPolicy.GradeForRating(file.releasedRating)
+            : "";
+        var header = showSongGenre && releasedGrade == ""
+            ? SongGenreResolver.HeaderLabel(
+                SongGenreResolver.Resolve(profile), UsesEnglishContent())
+            : showSongGenre
+                ? SettingsText("评级 ", "RATED ") + releasedGrade
+                : SettingsText("素材 VIBE · 最高三项",
+                    "MATERIAL VIBE · TOP 3");
         MixDesktopLabel(new Rect(popup.x + insetX, popup.y,
                 popup.width - insetX * 2f, headerHeight),
-            SettingsText("素材 VIBE · 最高三项", "MATERIAL VIBE · TOP 3"),
-            headerStyle);
+            header, headerStyle);
+
+        if (showSongGenre)
+        {
+            var vibeCaptionStyle = new GUIStyle(mixDesktopSmallStyle)
+            {
+                alignment = TextAnchor.MiddleLeft
+            };
+            vibeCaptionStyle.normal.textColor = new Color(.70f, .60f, .84f);
+            MixDesktopLabel(new Rect(popup.x + insetX,
+                    popup.y + headerHeight, popup.width - insetX * 2f,
+                    MixDesktopRect(0f, 0f, 0f, 20f).height),
+                "VIBE", vibeCaptionStyle);
+        }
 
         var top = StoreDesktopTopVibeIndices(profile);
-        var rowTop = MixDesktopRect(0f, 0f, 0f, 38f).height;
+        var rowTop = MixDesktopRect(0f, 0f, 0f,
+            showSongGenre ? 54f : 38f).height;
         var rowStride = MixDesktopRect(0f, 0f, 0f, 34f).height;
         var rowHeight = MixDesktopRect(0f, 0f, 0f, 28f).height;
         var rightInset = MixDesktopRect(0f, 0f, 12f, 0f).width;
@@ -1247,14 +1299,12 @@ public sealed partial class ShowMeTheRapDemo
         ref float value, bool canEdit)
     {
         var row = MixDesktopVoiceControlRect(index);
-        var oldAlignment = mixDesktopSmallStyle.alignment;
-        mixDesktopSmallStyle.alignment = TextAnchor.MiddleCenter;
         MixDesktopLabel(MixDesktopVoiceLabelRect(index),
             SettingsText(chineseLabel, englishLabel),
-            mixDesktopSmallStyle, tooltip);
+            mixDesktopVoiceLabelStyle, tooltip);
         var low = MixDesktopVoiceLowHintRect(index);
         MixDesktopLabel(low, SettingsText(chineseLow, englishLow),
-            mixDesktopControlHintStyle, tooltip);
+            mixDesktopVoiceHintStyle, tooltip);
         var oldValue = value;
         var oldEnabled = GUI.enabled;
         GUI.enabled = canEdit;
@@ -1264,13 +1314,15 @@ public sealed partial class ShowMeTheRapDemo
         GUI.enabled = oldEnabled;
         var high = MixDesktopVoiceHighHintRect(index);
         MixDesktopLabel(high, SettingsText(chineseHigh, englishHigh),
-            mixDesktopControlHintStyle, tooltip);
+            mixDesktopVoiceHintStyle, tooltip);
         var valueRect = MixDesktopVoiceValueRect(index);
         MixDesktopFill(valueRect, new Color(.72f, .68f, .79f));
+        var oldAlignment = mixDesktopVoiceLabelStyle.alignment;
+        mixDesktopVoiceLabelStyle.alignment = TextAnchor.MiddleCenter;
         MixDesktopLabel(valueRect, $"{Mathf.RoundToInt(value * 100f)}",
-            mixDesktopSmallStyle, tooltip);
+            mixDesktopVoiceLabelStyle, tooltip);
+        mixDesktopVoiceLabelStyle.alignment = oldAlignment;
         MixDesktopLabel(row, "", GUIStyle.none, tooltip);
-        mixDesktopSmallStyle.alignment = oldAlignment;
         if (!Mathf.Approximately(oldValue, value)) mixAlchemyResult = null;
     }
 

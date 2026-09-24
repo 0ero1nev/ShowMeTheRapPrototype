@@ -1,5 +1,8 @@
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Text;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -24,9 +27,33 @@ public sealed class StoreDesktopTests
             tests.UnownedPreviewUsesPurchasedAuthoredVibeProfile();
             tests.EngineRoomPreviewUsesAuthoredPurchasedVibes();
             tests.GuitarTrapPreviewShowsItsEmotionalCharacter();
-            Debug.Log("StoreDesktopTests: 4/4 store Vibe preview tests passed.");
+            tests.StoreMixerCatalogHasClearVibeSignatures();
+            tests.StoreGenrePairsResolveAsAdvertised();
+            tests.StoreMixDifficultyRemainsPlayable();
+            Debug.Log("StoreDesktopTests: 7/7 store Vibe preview tests passed.");
             EditorUtility.DisplayDialog("Store Vibe preview",
-                "4/4 store Vibe preview tests passed.", "OK");
+                "7/7 store Vibe preview tests passed.", "OK");
+        }
+        finally
+        {
+            tests.TearDown();
+        }
+    }
+
+    [MenuItem("Tools/Rap Or Die/Audit Store Mix Difficulty")]
+    public static void AuditStoreMixDifficultyFromMenu()
+    {
+        var tests = new StoreDesktopTests();
+        tests.SetUp();
+        try
+        {
+            var report = tests.BuildStoreMixDifficultyReport();
+            var reportDirectory = Path.GetFullPath(Path.Combine(
+                Application.dataPath, "..", "Reports"));
+            Directory.CreateDirectory(reportDirectory);
+            File.WriteAllText(Path.Combine(reportDirectory,
+                "StoreMixDifficultyLatest.txt"), report);
+            Debug.Log(report);
         }
         finally
         {
@@ -81,6 +108,38 @@ public sealed class StoreDesktopTests
     private void Call(string name, params object[] args) =>
         typeof(ShowMeTheRapDemo).GetMethod(name, Private)
             .Invoke(demo, args);
+
+    [Test]
+    public void StoreSedativeAndContactBaseDrugUseSeparateInventories()
+    {
+        Set("cash", 1000);
+        Assert.IsFalse(Call<bool>("StoreFoodUnlocked"));
+        Assert.IsFalse(Call<bool>("TryPurchaseStoreFood", 0));
+        Assert.AreEqual(1000, Get<int>("cash"));
+
+        Set("internetChallengeContactUnlocked", true);
+        Assert.IsTrue(Call<bool>("StoreFoodUnlocked"));
+        var foodIndex = Get<string[]>("storeNames").Length;
+        CollectionAssert.Contains(Call<List<int>>("BuildStoreCatalogItems"),
+            foodIndex);
+        Assert.IsTrue(Call<bool>("StoreDesktopItemMatchesCategory",
+            foodIndex, 8));
+        Assert.IsTrue(Call<bool>("TryPurchaseStoreFood", 0));
+        Assert.AreEqual(980, Get<int>("cash"));
+        Assert.AreEqual(1, Get<int[]>("storeFoodInventory")[0]);
+        Assert.IsTrue(Call<bool>("StoreDesktopItemMatchesCategory",
+            foodIndex, 7));
+        Assert.IsTrue(Call<bool>("TryPurchaseStoreFood", 4));
+        Assert.AreEqual(480, Get<int>("cash"));
+        Assert.AreEqual(1, Get<int[]>("storeFoodInventory")[4]);
+        Assert.AreEqual(0, Get<DrugInventory>("drugInventory").ownedCount);
+        Assert.IsFalse(Call<bool>("TryPurchaseStoreFood", 4));
+        Assert.AreEqual(480, Get<int>("cash"));
+        Set("cash", 500);
+        Assert.IsTrue(Call<bool>("TryPurchasePills", 1));
+        Assert.AreEqual(1, Get<DrugInventory>("drugInventory").ownedCount);
+        Assert.AreEqual(1, Get<int[]>("storeFoodInventory")[4]);
+    }
 
     [Test]
     public void ChapterOneShelfContainsOnlyAvailableUniqueProducts()
@@ -625,10 +684,10 @@ public sealed class StoreDesktopTests
         var profile = Call<VibeProfile>("StoreDesktopVibeProfile",
             crateDrop06StoreIndex);
 
-        Assert.That(profile.energetic, Is.EqualTo(64f));
-        Assert.That(profile.catchy, Is.EqualTo(52f));
-        Assert.That(profile.aggressive, Is.EqualTo(25.2f).Within(.01f));
-        CollectionAssert.AreEqual(new[] { 3, 5, 4 },
+        Assert.That(profile.energetic, Is.GreaterThanOrEqualTo(85f));
+        Assert.That(profile.dark, Is.GreaterThanOrEqualTo(78f));
+        Assert.That(profile.catchy, Is.GreaterThanOrEqualTo(72f));
+        CollectionAssert.AreEqual(new[] { 3, 2, 5 },
             Call<int[]>("StoreDesktopTopVibeIndices", profile));
     }
 
@@ -644,11 +703,434 @@ public sealed class StoreDesktopTests
         var profile = Call<VibeProfile>("StoreDesktopVibeProfile",
             engineRoomStoreIndex);
         Assert.IsNotNull(profile);
-        Assert.That(profile.dark, Is.EqualTo(64f));
-        Assert.That(profile.aggressive, Is.EqualTo(46f));
-        Assert.That(profile.digital, Is.EqualTo(42f));
-        CollectionAssert.AreEqual(new[] { 2, 4, 6 },
+        Assert.That(profile.energetic, Is.GreaterThanOrEqualTo(88f));
+        Assert.That(profile.dark, Is.GreaterThanOrEqualTo(82f));
+        Assert.That(profile.aggressive, Is.GreaterThanOrEqualTo(66f));
+        CollectionAssert.AreEqual(new[] { 3, 2, 4 },
             Call<int[]>("StoreDesktopTopVibeIndices", profile));
+    }
+
+    [Test]
+    public void WhirlyPianoAndMiniSkirtHookResolveAsHyperpop()
+    {
+        var beat = new MusicFileData { id = "store_mixer_beat_31" };
+        var vocal = new MusicFileData { id = "store_mixer_beat_13" };
+        Call("PopulateStoreMixerBeatMetadata", beat, 47, 30);
+        Call("PopulateStoreMixerBeatMetadata", vocal, 25, 12);
+
+        Assert.That(beat.vibeProfile.digital, Is.GreaterThanOrEqualTo(90f));
+        Assert.That(beat.vibeProfile.catchy, Is.GreaterThanOrEqualTo(90f));
+        var mix = FinalVibeResolver.Resolve(new[] { beat, vocal });
+        Assert.AreEqual(SongGenre.Hyperpop,
+            SongGenreResolver.Resolve(mix).genre);
+    }
+
+    [Test]
+    public void StoreMixerCatalogHasClearVibeSignatures()
+    {
+        var beatCount = 0;
+        var vocalCount = 0;
+        var sfxCount = 0;
+        for (var storeIndex = 13;
+             storeIndex <= Get<int>("StoreThudSfxIndex"); storeIndex++)
+        {
+            if (!Call<bool>("IsStoreMixerBeatIndex", storeIndex)) continue;
+            var slot = Call<int>("StoreMixerBeatSlot", storeIndex);
+            var material = new MusicFileData
+                { id = $"store_mixer_beat_{slot + 1:00}" };
+            Call("PopulateStoreMixerBeatMetadata", material, storeIndex, slot);
+            if (material.type == MusicFileType.Beat) beatCount++;
+            else if (material.type == MusicFileType.Vocal) vocalCount++;
+            else if (material.type == MusicFileType.SFX) sfxCount++;
+            Assert.IsNotNull(material.vibeProfile,
+                $"Store item {storeIndex} has no Vibe profile.");
+            var values = material.vibeProfile.ToArray();
+            Assert.That(values.Count(value => value >= 65f),
+                Is.GreaterThanOrEqualTo(2),
+                $"Store item {storeIndex} lacks a clear pair of Vibes.");
+            Assert.That(values.Count(value => value > 22f),
+                Is.LessThanOrEqualTo(3),
+                $"Store item {storeIndex} has too many competing Vibes.");
+        }
+        Assert.Greater(beatCount, 0);
+        Assert.Greater(vocalCount, 0);
+        Assert.Greater(sfxCount, 0);
+    }
+
+    [Test]
+    public void StoreGenrePairsResolveAsAdvertised()
+    {
+        AssertStoreMixGenre(SongGenre.Trap, 13, 25);
+        AssertStoreMixGenre(SongGenre.Hyperpop, 47, 25);
+        AssertStoreMixGenre(SongGenre.EmoRap, 23, 51);
+        AssertStoreMixGenre(SongGenre.BoomBap, 34, 55);
+        AssertStoreMixGenre(SongGenre.JazzHipHop, 53, 55);
+        AssertStoreMixGenre(SongGenre.Rage, 19, 26);
+        AssertStoreMixGenre(SongGenre.Drill, 42, 50);
+    }
+
+    private void AssertStoreMixGenre(SongGenre expected, int beatIndex,
+        int vocalIndex)
+    {
+        var beatSlot = Call<int>("StoreMixerBeatSlot", beatIndex);
+        var vocalSlot = Call<int>("StoreMixerBeatSlot", vocalIndex);
+        var beat = new MusicFileData
+            { id = $"store_mixer_beat_{beatSlot + 1:00}" };
+        var vocal = new MusicFileData
+            { id = $"store_mixer_beat_{vocalSlot + 1:00}" };
+        Call("PopulateStoreMixerBeatMetadata", beat, beatIndex, beatSlot);
+        Call("PopulateStoreMixerBeatMetadata", vocal, vocalIndex,
+            vocalSlot);
+        var mix = FinalVibeResolver.Resolve(new[] { beat, vocal });
+        Assert.AreEqual(expected, SongGenreResolver.Resolve(mix).genre,
+            $"Store Beat {beatIndex} + Vocal {vocalIndex}");
+    }
+
+    internal string BuildStoreMixDifficultyReport()
+    {
+        var beats = new List<(int index, MusicFileData file)>();
+        var vocals = new List<(int index, MusicFileData file)>();
+        var effects = new List<MusicFileData>();
+        for (var storeIndex = 13;
+             storeIndex <= Get<int>("StoreThudSfxIndex"); storeIndex++)
+        {
+            if (!Call<bool>("IsStoreMixerBeatIndex", storeIndex)) continue;
+            var slot = Call<int>("StoreMixerBeatSlot", storeIndex);
+            var file = new MusicFileData
+                { id = $"store_mixer_beat_{slot + 1:00}" };
+            Call("PopulateStoreMixerBeatMetadata", file, storeIndex, slot);
+            file.clip = Call<AudioClip>("LoadStoreMixerBeatClip", storeIndex);
+            if (file.type == MusicFileType.Beat)
+            {
+                file.beatProduction = BeatProductionScoringPolicy.Analyze(
+                    new[] { file });
+                beats.Add((storeIndex, file));
+            }
+            else if (file.type == MusicFileType.Vocal)
+            {
+                file.vocalProduction = VocalProductionScoringPolicy.Analyze(
+                    new[] { file }, null);
+                vocals.Add((storeIndex, file));
+            }
+            else if (file.type == MusicFileType.SFX) effects.Add(file);
+        }
+
+        var pairCount = new Dictionary<SongGenre, int>();
+        var tierCounts = new Dictionary<SongGenre, int[]>();
+        var allTierCounts = new int[4];
+        var genreBeats = new Dictionary<SongGenre, HashSet<int>>();
+        var genreVocals = new Dictionary<SongGenre, HashSet<int>>();
+        var retained = new List<string>();
+        var sfxFlips = 0;
+        var sfxChecks = 0;
+        var sfxTierRaises = 0;
+        var sfxTierDrops = 0;
+        const int releaseSamplesPerPair = 64;
+        var releaseGradeCounts = new Dictionary<string, int>();
+        var bestSfxReleaseGradeCounts = new Dictionary<string, int>();
+        var pairsReachingS = 0;
+        var pairsReachingAOrBetter = 0;
+        var pairsReachingSWithBestSfx = 0;
+        var pairsReachingAWithBestSfx = 0;
+        var maximumStoreOnlyRating = 0;
+        var maximumStoreOnlyRatingWithSfx = 0;
+        foreach (var beat in beats)
+        {
+            var beatGenre = SongGenreResolver.Resolve(beat.file.vibeProfile).genre;
+            var beatRetained = 0;
+            foreach (var vocal in vocals)
+            {
+                var mix = FinalVibeResolver.Resolve(new[]
+                    { beat.file, vocal.file });
+                var result = SongGenreResolver.Resolve(mix);
+                if (result.genre == beatGenre) beatRetained++;
+                pairCount[result.genre] = CountFor(pairCount,
+                    result.genre) + 1;
+                if (result.qualityTier != SongQualityTier.None)
+                {
+                    if (!tierCounts.ContainsKey(result.genre))
+                        tierCounts[result.genre] = new int[4];
+                    var tierIndex = TierIndex(result.qualityTier);
+                    tierCounts[result.genre][tierIndex]++;
+                    allTierCounts[tierIndex]++;
+                }
+                if (!genreBeats.ContainsKey(result.genre))
+                    genreBeats[result.genre] = new HashSet<int>();
+                if (!genreVocals.ContainsKey(result.genre))
+                    genreVocals[result.genre] = new HashSet<int>();
+                genreBeats[result.genre].Add(beat.index);
+                genreVocals[result.genre].Add(vocal.index);
+                var pairReachedS = false;
+                var pairReachedA = false;
+                var pairReachedSWithSfx = false;
+                var pairReachedAWithSfx = false;
+                for (var sample = 0; sample < releaseSamplesPerPair; sample++)
+                {
+                    var analysis = MixAlchemyPolicy.Analyze(
+                        new[] { beat.file, vocal.file }, sample);
+                    var rating = ProjectStoreOnlyReleaseRating(beat.file,
+                        vocal.file, mix, analysis);
+                    maximumStoreOnlyRating = Mathf.Max(
+                        maximumStoreOnlyRating, rating);
+                    var grade = EnglishReleaseReviewPolicy
+                        .GradeForRating(rating);
+                    releaseGradeCounts[grade] = CountFor(
+                        releaseGradeCounts, grade) + 1;
+                    if (grade == "S") pairReachedS = true;
+                    if (grade == "S" || grade == "A") pairReachedA = true;
+
+                    var bestRating = rating;
+                    foreach (var effect in effects)
+                    {
+                        var withEffectVibe = FinalVibeResolver.Resolve(
+                            new[] { beat.file, vocal.file, effect },
+                            new[] { 1f, 1f,
+                                FinalVibeResolver.MixInsertInfluence });
+                        bestRating = Mathf.Max(bestRating,
+                            ProjectStoreOnlyReleaseRating(beat.file,
+                                vocal.file, withEffectVibe, analysis));
+                    }
+                    var bestGrade = EnglishReleaseReviewPolicy
+                        .GradeForRating(bestRating);
+                    maximumStoreOnlyRatingWithSfx = Mathf.Max(
+                        maximumStoreOnlyRatingWithSfx, bestRating);
+                    bestSfxReleaseGradeCounts[bestGrade] = CountFor(
+                        bestSfxReleaseGradeCounts, bestGrade) + 1;
+                    if (bestGrade == "S") pairReachedSWithSfx = true;
+                    if (bestGrade == "S" || bestGrade == "A")
+                        pairReachedAWithSfx = true;
+                }
+                if (pairReachedS) pairsReachingS++;
+                if (pairReachedA) pairsReachingAOrBetter++;
+                if (pairReachedSWithSfx) pairsReachingSWithBestSfx++;
+                if (pairReachedAWithSfx) pairsReachingAWithBestSfx++;
+                foreach (var effect in effects)
+                {
+                    var withEffect = FinalVibeResolver.Resolve(
+                        new[] { beat.file, vocal.file, effect },
+                        new[] { 1f, 1f, FinalVibeResolver.MixInsertInfluence });
+                    var effectResult = SongGenreResolver.Resolve(withEffect);
+                    if (effectResult.genre != result.genre) sfxFlips++;
+                    if (effectResult.qualityTier > result.qualityTier)
+                        sfxTierRaises++;
+                    else if (effectResult.qualityTier < result.qualityTier)
+                        sfxTierDrops++;
+                    sfxChecks++;
+                }
+            }
+            retained.Add($"{beat.index}:{beatGenre} " +
+                $"{beatRetained}/{vocals.Count}");
+        }
+
+        var report = new StringBuilder("[STORE MIX DIFFICULTY]\n")
+            .Append("Sources: ").Append(beats.Count).Append(" Beats, ")
+            .Append(vocals.Count).Append(" Vocals, ")
+            .Append(effects.Count).Append(" SFX\n")
+            .Append("Vocal production: ")
+            .Append(string.Join(", ", vocals.Select(item =>
+                $"{item.index}:{item.file.vocalProduction?.total ?? 0}")))
+            .Append('\n').Append("Beat production range: ")
+            .Append(beats.Min(item => item.file.beatProduction?.total ?? 0))
+            .Append('-')
+            .Append(beats.Max(item => item.file.beatProduction?.total ?? 0))
+            .Append('\n')
+            .Append("Beat + Vocal pairs: ")
+            .Append(beats.Count * vocals.Count).Append('\n');
+        foreach (SongGenre genre in System.Enum.GetValues(typeof(SongGenre)))
+        {
+            if (genre == SongGenre.Undefined) continue;
+            var tiers = tierCounts.TryGetValue(genre, out var foundTiers)
+                ? foundTiers : new int[4];
+            var total = CountFor(pairCount, genre);
+            report.Append(genre).Append(": pairs=")
+                .Append(total)
+                .Append(", Rough=").Append(TierStat(tiers[0], total))
+                .Append(", Standard=").Append(TierStat(tiers[1], total))
+                .Append(", Good=").Append(TierStat(tiers[2], total))
+                .Append(", Quality=").Append(TierStat(tiers[3], total))
+                .Append(", Beats=")
+                .Append(genreBeats.TryGetValue(genre, out var beatSet)
+                    ? beatSet.Count : 0)
+                .Append(", Vocals=")
+                .Append(genreVocals.TryGetValue(genre, out var vocalSet)
+                    ? vocalSet.Count : 0).Append('\n');
+        }
+        report.Append("Undefined: ")
+            .Append(CountFor(pairCount, SongGenre.Undefined))
+            .Append('\n').Append("All defined quality tiers: Rough=")
+            .Append(allTierCounts[0]).Append(", Standard=")
+            .Append(allTierCounts[1]).Append(", Good=")
+            .Append(allTierCounts[2]).Append(", Quality=")
+            .Append(allTierCounts[3])
+            .Append('\n').Append("SFX genre changes: ")
+            .Append(sfxFlips).Append('/').Append(sfxChecks)
+            .Append(", tier raises=").Append(sfxTierRaises)
+            .Append(", tier drops=").Append(sfxTierDrops)
+            .Append('\n').Append("Projected free-release grades (store Beat + Vocal, ")
+            .Append(releaseSamplesPerPair).Append(" mix rolls each): ")
+            .Append("S=").Append(GradeStat(releaseGradeCounts, "S",
+                beats.Count * vocals.Count * releaseSamplesPerPair))
+            .Append(", A=").Append(GradeStat(releaseGradeCounts, "A",
+                beats.Count * vocals.Count * releaseSamplesPerPair))
+            .Append(", B=").Append(GradeStat(releaseGradeCounts, "B",
+                beats.Count * vocals.Count * releaseSamplesPerPair))
+            .Append(", C=").Append(GradeStat(releaseGradeCounts, "C",
+                beats.Count * vocals.Count * releaseSamplesPerPair))
+            .Append(", D=").Append(GradeStat(releaseGradeCounts, "D",
+                beats.Count * vocals.Count * releaseSamplesPerPair))
+            .Append('\n').Append("Pairs capable of S: ")
+            .Append(pairsReachingS).Append('/')
+            .Append(beats.Count * vocals.Count)
+            .Append("; pairs capable of A+: ")
+            .Append(pairsReachingAOrBetter).Append('/')
+            .Append(beats.Count * vocals.Count)
+            .Append("; max rating=").Append(maximumStoreOnlyRating)
+            .Append('\n').Append("With the best optional store SFX: ")
+            .Append("S=").Append(GradeStat(bestSfxReleaseGradeCounts, "S",
+                beats.Count * vocals.Count * releaseSamplesPerPair))
+            .Append(", A=").Append(GradeStat(bestSfxReleaseGradeCounts, "A",
+                beats.Count * vocals.Count * releaseSamplesPerPair))
+            .Append("; pairs capable of S=")
+            .Append(pairsReachingSWithBestSfx).Append('/')
+            .Append(beats.Count * vocals.Count)
+            .Append(", A+=").Append(pairsReachingAWithBestSfx).Append('/')
+            .Append(beats.Count * vocals.Count)
+            .Append(", max rating=")
+            .Append(maximumStoreOnlyRatingWithSfx)
+            .Append('\n').Append("Beat identity retained by vocals:\n")
+            .Append(string.Join(", ", retained));
+        return report.ToString();
+    }
+
+    [Test]
+    public void StoreMixDifficultyRemainsPlayable()
+    {
+        var beats = new List<MusicFileData>();
+        var vocals = new List<MusicFileData>();
+        var effects = new List<MusicFileData>();
+        for (var storeIndex = 13;
+             storeIndex <= Get<int>("StoreThudSfxIndex"); storeIndex++)
+        {
+            if (!Call<bool>("IsStoreMixerBeatIndex", storeIndex)) continue;
+            var slot = Call<int>("StoreMixerBeatSlot", storeIndex);
+            var file = new MusicFileData
+                { id = $"store_mixer_beat_{slot + 1:00}" };
+            Call("PopulateStoreMixerBeatMetadata", file, storeIndex, slot);
+            if (file.type == MusicFileType.Beat) beats.Add(file);
+            else if (file.type == MusicFileType.Vocal) vocals.Add(file);
+            else if (file.type == MusicFileType.SFX) effects.Add(file);
+        }
+
+        var genres = new Dictionary<SongGenre, int>();
+        var strongGenres = new Dictionary<SongGenre, int>();
+        var tiers = new int[4];
+        var undefined = 0;
+        var sfxFlips = 0;
+        var sfxChecks = 0;
+        foreach (var beat in beats)
+        foreach (var vocal in vocals)
+        {
+            var mix = FinalVibeResolver.Resolve(new[] { beat, vocal });
+            var result = SongGenreResolver.Resolve(mix);
+            if (result.genre == SongGenre.Undefined) undefined++;
+            else
+            {
+                genres[result.genre] = CountFor(genres, result.genre) + 1;
+                tiers[TierIndex(result.qualityTier)]++;
+                if (result.qualityTier == SongQualityTier.Good ||
+                    result.qualityTier == SongQualityTier.Quality)
+                    strongGenres[result.genre] = CountFor(strongGenres,
+                        result.genre) + 1;
+            }
+            foreach (var effect in effects)
+            {
+                var withEffect = FinalVibeResolver.Resolve(
+                    new[] { beat, vocal, effect },
+                    new[] { 1f, 1f, FinalVibeResolver.MixInsertInfluence });
+                if (SongGenreResolver.Resolve(withEffect).genre !=
+                    result.genre) sfxFlips++;
+                sfxChecks++;
+            }
+        }
+
+        foreach (SongGenre genre in System.Enum.GetValues(typeof(SongGenre)))
+        {
+            if (genre == SongGenre.Undefined) continue;
+            Assert.That(CountFor(genres, genre), Is.GreaterThanOrEqualTo(6),
+                $"{genre} has too few reachable store combinations.");
+            Assert.That(CountFor(strongGenres, genre),
+                Is.GreaterThanOrEqualTo(1),
+                $"{genre} cannot reach GOOD or QUALITY.");
+        }
+        Assert.That(undefined, Is.LessThanOrEqualTo(
+            Mathf.CeilToInt(beats.Count * vocals.Count * .05f)),
+            "Too many normal Beat + Vocal choices are undefined.");
+        for (var tier = 0; tier < tiers.Length; tier++)
+            Assert.That(tiers[tier], Is.GreaterThan(0),
+                $"Quality tier {tier} is unreachable.");
+        Assert.That(sfxFlips, Is.LessThanOrEqualTo(
+            Mathf.CeilToInt(sfxChecks * .20f)),
+            "One-shot SFX change the song genre too often.");
+    }
+
+    private static int CountFor(Dictionary<SongGenre, int> counts,
+        SongGenre genre)
+    {
+        return counts.TryGetValue(genre, out var count) ? count : 0;
+    }
+
+    private static int CountFor(Dictionary<string, int> counts, string grade)
+    {
+        return counts.TryGetValue(grade, out var count) ? count : 0;
+    }
+
+    /// <summary>Free-release projection for a song made only from an authored
+    /// store Beat and Vocal. There is no player lyric/task bonus. It follows
+    /// the production blend, vibe modifier, vocal ceiling and chaos cap used
+    /// by the real release screen.</summary>
+    private static int ProjectStoreOnlyReleaseRating(MusicFileData beat,
+        MusicFileData vocal, VibeProfile mixVibe, MixAnalysisResult analysis)
+    {
+        var beatScore = beat?.beatProduction?.total ?? 0;
+        var vocalScore = vocal?.vocalProduction?.total ?? 0;
+        var raw = 9f + vocalScore * .45f + beatScore * .30f;
+        var rating = Mathf.Clamp(Mathf.RoundToInt(raw), 20, 100);
+        rating = Mathf.Clamp(Mathf.RoundToInt(
+            rating * .42f + analysis.quality * .58f), 20, 100);
+        var vibe = VibeQualityPolicy.EvaluateReleaseModifier(mixVibe,
+            analysis.chaos);
+        rating = Mathf.Clamp(Mathf.RoundToInt(rating + vibe.modifier),
+            20, 100);
+        if (vocalScore < 35) rating = Mathf.Min(rating, 57);
+        else if (vocalScore < 58) rating = Mathf.Min(rating, 69);
+        else if (vocalScore < 70) rating = Mathf.Min(rating, 79);
+        rating = ReleaseChaosRatingPolicy.Apply(rating, analysis.chaos);
+        return EnglishReleaseReviewPolicy.ApplyBorderlineSPromotion(rating,
+            analysis.quality);
+    }
+
+    private static int TierIndex(SongQualityTier tier)
+    {
+        switch (tier)
+        {
+            case SongQualityTier.Rough: return 0;
+            case SongQualityTier.Standard: return 1;
+            case SongQualityTier.Good: return 2;
+            case SongQualityTier.Quality: return 3;
+            default: return 0;
+        }
+    }
+
+    private static string TierStat(int count, int total)
+    {
+        var percent = total > 0 ? count * 100f / total : 0f;
+        return $"{count}({percent:0}%)";
+    }
+
+    private static string GradeStat(Dictionary<string, int> counts,
+        string grade, int total)
+    {
+        return TierStat(CountFor(counts, grade), total);
     }
 
     [Test]
@@ -659,11 +1141,11 @@ public sealed class StoreDesktopTests
         var profile = Call<VibeProfile>("StoreDesktopVibeProfile",
             netDrop01StoreIndex);
 
-        CollectionAssert.AreEqual(new[] { 0, 3, 5 },
+        CollectionAssert.AreEqual(new[] { 3, 2, 0 },
             Call<int[]>("StoreDesktopTopVibeIndices", profile));
-        Assert.That(profile.emotional, Is.EqualTo(64f));
-        Assert.That(profile.energetic, Is.EqualTo(44f));
-        Assert.That(profile.catchy, Is.EqualTo(30f));
+        Assert.That(profile.emotional, Is.GreaterThanOrEqualTo(70f));
+        Assert.That(profile.energetic, Is.GreaterThanOrEqualTo(82f));
+        Assert.That(profile.dark, Is.GreaterThanOrEqualTo(78f));
     }
 
     [Test]

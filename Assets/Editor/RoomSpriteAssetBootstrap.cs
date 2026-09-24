@@ -44,7 +44,9 @@ public static class RoomSpriteAssetBootstrap
             RoomRoot + "/Equipment/speaker_monitor_01.png", false);
         CreateEquipment("studio_collection_shelf_01", "三层收藏架",
             RoomEquipmentSlotType.Shelf,
-            RoomRoot + "/Furniture/studio_collection_shelf_01.png", false);
+            RoomRoot +
+            "/Furniture/Chapter1/studio_collection_shelf_chapter1_right_01.png",
+            false);
 
         CreateCatPrefab();
         CreateLampPrefab();

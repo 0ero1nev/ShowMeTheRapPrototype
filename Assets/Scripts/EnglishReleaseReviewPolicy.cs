@@ -12,7 +12,14 @@ public enum ReleaseVocalEvidence
 
 public static class EnglishReleaseReviewPolicy
 {
+    // Vibe now has enough weight to move a release by one or two bands.
+    // Keep S exceptional by reserving it for the top of the vocal ceiling;
+    // a 79-point master crosses only when its measured mix is also polished.
     public const int SMinimum = 80;
+    public const int SBorderlineRating = 79;
+    public const float SBorderlineMixQualityMinimum = 55f;
+    public const int SSecondaryBorderlineRating = 78;
+    public const float SSecondaryMixQualityMinimum = 55f;
     public const int AMinimum = 70;
     public const int BMinimum = 58;
     public const int CMinimum = 35;
@@ -24,6 +31,15 @@ public static class EnglishReleaseReviewPolicy
         if (rating >= BMinimum) return "B";
         if (rating >= CMinimum) return "C";
         return "D";
+    }
+
+    public static int ApplyBorderlineSPromotion(int rating, float mixQuality)
+    {
+        return (rating == SBorderlineRating &&
+                mixQuality >= SBorderlineMixQualityMinimum) ||
+               (rating == SSecondaryBorderlineRating &&
+                mixQuality >= SSecondaryMixQualityMinimum)
+            ? SMinimum : rating;
     }
 
     public static string IncompleteVocalReview(ReleaseVocalEvidence evidence)

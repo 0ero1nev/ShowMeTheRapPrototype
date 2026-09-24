@@ -639,7 +639,8 @@ public sealed partial class ShowMeTheRapDemo
         speakerStyle.normal.textColor =
             line.speaker == HallucinationSpeaker.Player ? beatIce : acid;
         GUI.Label(new Rect(panel.x + 28f, panel.y + 7f,
-            panel.width - 56f, 30f), speaker, speakerStyle);
+            panel.width - 56f, 30f), speaker,
+            FitSingleLineStyle(speakerStyle, speaker, panel.width - 56f));
         var dialogueStyle = new GUIStyle(bodyStyle)
         {
             fontSize = 23,
@@ -763,8 +764,10 @@ public sealed partial class ShowMeTheRapDemo
 
         if (recordStoreOwnerIdleTexture == null)
         {
-            recordStoreOwnerIdleTexture =
-                LoadBundledTexture(RecordStoreOwnerIdleResource);
+            var source = LoadBundledTexture(RecordStoreOwnerIdleResource);
+            if (source != null)
+                recordStoreOwnerIdleTexture =
+                    BuildRecordStoreFixtureCutout(source);
             if (recordStoreOwnerIdleTexture != null)
             {
                 recordStoreOwnerIdleTexture.filterMode = FilterMode.Point;

@@ -57,6 +57,31 @@ public static class LivehouseAudienceReactionSystem
         return 6.8f;
     }
 
+    public static float CommentInterval(int fame, float hype)
+    {
+        var intensity = Mathf.Abs(Mathf.Clamp(hype, 0f, 100f) - 50f) /
+                        50f;
+        return CommentInterval(fame) * Mathf.Lerp(1f, .72f, intensity);
+    }
+
+    public static LivehouseAudienceMix MixForFameAndHype(int fame,
+        float hype)
+    {
+        var baseMix = MixForFame(fame);
+        var shift = Mathf.RoundToInt((Mathf.Clamp(hype, 0f, 100f) - 50f) *
+                                     .8f);
+        var support = Mathf.Clamp(baseMix.support + shift, 5, 90);
+        var hater = Mathf.Clamp(baseMix.hater - shift, 5, 90);
+        var neutral = Mathf.Max(5, 100 - support - hater);
+        var overflow = support + neutral + hater - 100;
+        if (overflow > 0)
+        {
+            if (support >= hater) support -= overflow;
+            else hater -= overflow;
+        }
+        return new LivehouseAudienceMix(support, neutral, hater);
+    }
+
     public static bool IsPoorPerformance(int perfectCount, int goodCount,
         int missCount)
     {
@@ -127,13 +152,14 @@ public sealed class LivehouseData
 
 public static class LivehouseUpgradeManager
 {
+    public const int CurrentMaxLevel = 1;
     private static readonly int[] StageCosts = { 500, 2000, 10000 };
     private static readonly int[] LightingCosts = { 300, 1500, 5000 };
     private static readonly int[] PosterCosts = { 200, 1000, 5000 };
 
     public static int Cost(LivehouseUpgradeType type, int currentLevel)
     {
-        if (currentLevel < 0 || currentLevel >= 3) return 0;
+        if (currentLevel < 0 || currentLevel >= CurrentMaxLevel) return 0;
         switch (type)
         {
             case LivehouseUpgradeType.Stage: return StageCosts[currentLevel];
@@ -170,7 +196,7 @@ public static class LivehouseUpgradeManager
             return false;
         }
         var level = data.Level(type);
-        if (level >= 3 || Cost(type, level) <= 0)
+        if (level >= CurrentMaxLevel || Cost(type, level) <= 0)
         {
             failure = LivehouseUpgradeFailure.MaxLevel;
             return false;
@@ -222,17 +248,26 @@ public sealed partial class ShowMeTheRapDemo
     private sealed class LivehouseCrowdComment
     {
         public string text;
+        public int audienceIndex;
+        public Vector2 offset;
     }
 
     private static bool LivehouseEnabled => true;
-    // Keep the feature available for development without exposing the
-    // unfinished venue in the normal studio launcher rail.
-    private static bool LivehouseLauncherVisible => false;
+#if UNITY_EDITOR
+    private bool LivehouseLauncherVisible => true;
+#else
+    private bool LivehouseLauncherVisible => livehouseInviteUnlocked &&
+                                             !livehouseInviteUnread;
+#endif
 
     private const string LivehouseBackgroundResource =
         "UI/LivehouseBackground";
     private const string LivehouseLauncherIconResource =
         "UI/LivehouseLauncherIcon";
+    private const string LivehouseSongPickerForegroundResource =
+        "UI/RecordStoreFeaturedShelf";
+    private const string LivehousePerformButtonPaperResource =
+        "UI/LivehousePerformButtonPaper";
     private const string LivehouseAudienceResource =
         "UI/LivehouseAudienceSpritesV2";
     private const string LivehousePerformerResource =
@@ -241,17 +276,36 @@ public sealed partial class ShowMeTheRapDemo
         "ShowMeTheRap.Livehouse.PerformerX";
     private const string LivehousePerformerYKey =
         "ShowMeTheRap.Livehouse.PerformerY";
-    private const string LivehouseAudience1XKey =
-        "ShowMeTheRap.Livehouse.Audience1X";
-    private const string LivehouseAudience1YKey =
-        "ShowMeTheRap.Livehouse.Audience1Y";
-    private const string LivehouseAudience2XKey =
-        "ShowMeTheRap.Livehouse.Audience2X";
-    private const string LivehouseAudience2YKey =
-        "ShowMeTheRap.Livehouse.Audience2Y";
     private const string LivehouseChartResource = "Livehouse/SongChart";
     private const float LivehouseCountdownDuration = 5f;
+    private const float LivehouseMinimumPerformanceDuration = 30f;
     private const float LivehouseRhythmPanelX = 22f;
+    private static readonly int[] LivehouseAudienceVariantOrder =
+        { 2, 3, 0, 1, 4, 5, 6, 7 };
+    private static readonly Vector2[] LivehouseAudienceLayout =
+    {
+        new Vector2(427f, 337f),
+        new Vector2(638f, 277f),
+        new Vector2(785f, 334f),
+        new Vector2(500f, 248f),
+        new Vector2(846f, 251f),
+        new Vector2(707f, 374f),
+        new Vector2(548f, 386f),
+        new Vector2(914f, 350f),
+        new Vector2(408f, 260f),
+        new Vector2(605f, 225f),
+        new Vector2(735f, 220f),
+        new Vector2(965f, 245f),
+        new Vector2(445f, 410f),
+        new Vector2(820f, 405f),
+        new Vector2(1018f, 340f),
+        new Vector2(996f, 414f)
+    };
+    private static readonly float[] LivehouseAudienceScales =
+    {
+        1f, .90f, .90f, .78f, .78f, .90f, .90f, .86f,
+        .72f, .68f, .68f, .68f, .82f, .82f, .76f, .78f
+    };
     private static readonly string[] LivehousePosterResources =
     {
         "Room/Decoration/UserDecor/poster-01-rap-or-die",
@@ -264,8 +318,11 @@ public sealed partial class ShowMeTheRapDemo
     };
     private static readonly int[] LivehousePosterUnlockLevels =
     {
-        1, 2, 3, 1, 2, 3, 2
+        1, 1, 1, 1, 2, 3, 2
     };
+    private const string LivehousePosterLayoutVersionKey =
+        "ShowMeTheRap.Livehouse.PosterLayoutVersion";
+    private const int LivehousePosterLayoutVersion = 2;
     private static readonly string[] LivehousePosterXKeys =
     {
         "ShowMeTheRap.Livehouse.Poster1X",
@@ -286,8 +343,26 @@ public sealed partial class ShowMeTheRapDemo
         "ShowMeTheRap.Livehouse.Poster6Y",
         "ShowMeTheRap.Livehouse.Poster7Y"
     };
+    private static readonly string[] LivehousePosterScaleKeys =
+    {
+        "ShowMeTheRap.Livehouse.Poster1Scale",
+        "ShowMeTheRap.Livehouse.Poster2Scale",
+        "ShowMeTheRap.Livehouse.Poster3Scale",
+        "ShowMeTheRap.Livehouse.Poster4Scale",
+        "ShowMeTheRap.Livehouse.Poster5Scale",
+        "ShowMeTheRap.Livehouse.Poster6Scale",
+        "ShowMeTheRap.Livehouse.Poster7Scale"
+    };
 
     private bool livehouseSongPickerOpen;
+    private bool livehouseInviteUnlocked;
+    private bool livehouseInviteUnread;
+    private bool livehouseFirstExitDialoguePending;
+    private bool livehouseFirstExitDialogueSeen;
+    private int livehouseFirstExitDialogueLine;
+    private int livehouseFirstExitDialogueRevealLine = -1;
+    private float livehouseFirstExitDialogueLineStartedAt;
+    private int livehouseFirstExitDialogueLastVisibleCount;
     private bool livehouseActive;
     private bool livehousePerformanceStarted;
     private bool livehousePerformancePaused;
@@ -295,23 +370,24 @@ public sealed partial class ShowMeTheRapDemo
     private bool livehouseCountdownActive;
     private float livehouseCountdownEndsAt;
     private string livehouseSelectedSongId = "";
+    private string livehouseSongPickerSelectedSongId = "";
     private Vector2 livehouseSongPickerScroll;
     private Texture2D livehouseBackgroundTexture;
     private Texture2D livehouseLauncherIconTexture;
+    private Texture2D livehouseSongPickerForegroundTexture;
+    private Texture2D livehouseSongPickerVinylTexture;
+    private Texture2D livehouseNowStickerTexture;
+    private Texture2D livehousePerformButtonTexture;
+    private bool livehousePerformButtonTextureOwned;
     private Texture2D livehouseAudienceTexture;
     private Texture2D livehousePerformerTexture;
     private Vector2 livehousePerformerPosition;
-    private Vector2 livehousePerformerDragStartPointer;
-    private Vector2 livehousePerformerDragStartPosition;
     private bool livehousePerformerPositionLoaded;
-    private bool livehousePerformerDragging;
     private readonly Vector2[] livehouseAudiencePositions =
-        new Vector2[2];
-    private Vector2 livehouseAudienceDragStartPointer;
-    private Vector2 livehouseAudienceDragStartPosition;
-    private bool livehouseAudiencePositionsLoaded;
-    private int livehouseAudienceDraggingIndex = -1;
+        new Vector2[16];
     private LivehouseData livehouseData = new LivehouseData();
+    private readonly LivehouseLightingController livehouseLightingController =
+        new LivehouseLightingController();
     private bool livehouseUpgradeOpen;
     private bool livehouseUpgradeResumeAfterClose;
     private bool livehousePerformanceRewardGranted;
@@ -322,21 +398,34 @@ public sealed partial class ShowMeTheRapDemo
         new Texture2D[7];
     private readonly Vector2[] livehousePosterPositions =
         new Vector2[7];
+    private readonly float[] livehousePosterScales = new float[7];
     private Vector2 livehousePosterDragStartPointer;
     private Vector2 livehousePosterDragStartPosition;
+    private float livehousePosterResizeStartScale;
     private bool livehousePosterPositionsLoaded;
+    private bool livehousePosterScalesLoaded;
     private int livehousePosterDraggingIndex = -1;
+    private int livehousePosterResizingIndex = -1;
     private AudioSource livehouseAudioSource;
     private AudioSource livehouseFeedbackAudioSource;
+    private AudioSource livehouseCrowdAmbienceSource;
+    private AudioSource livehouseCrowdCheerSource;
     private AudioClip livehouseHitSfxClip;
     private AudioClip livehouseMissSfxClip;
+    private AudioClip livehouseCrowdAmbienceClip;
+    private AudioClip livehouseCrowdCheerClip;
     private LivePerformanceManager livehouseGameplay;
     private LivehouseSongChart livehouseChart;
-    private float livehousePlaybackStartedAt;
+    private float livehousePerformanceElapsed;
+    private float livehousePerformanceDuration;
     private float livehouseFeedbackStartedAt = -10f;
     private LivehouseJudgement livehouseFeedbackJudgement;
     private LivehouseDirection livehouseFeedbackDirection;
     private int livehouseFeedbackDirectionMask;
+    private float livehouseHype;
+    private float livehouseLastHypeDelta;
+    private string livehouseHypeMessage = "";
+    private float livehouseHypeMessageUntil;
     private readonly List<LivehouseCrowdComment> livehouseCrowdComments =
         new List<LivehouseCrowdComment>();
     private float livehouseNextCrowdCommentAt;
@@ -367,9 +456,8 @@ public sealed partial class ShowMeTheRapDemo
                       livehouseSongPickerOpen;
         // Keep the venue permanently visible on the right launcher rail. It
         // sits below the record store instead of sharing its hit area.
-        var button = new Rect(1098f, 204f, 72f, 78f);
+        var button = new Rect(1098f, 204f, 72f, 76f);
         var hovered = !blocked && button.Contains(Event.current.mousePosition);
-        var accent = hovered ? new Color(1f, .72f, .25f) : beatRose;
 
         if (livehouseLauncherIconTexture == null)
         {
@@ -382,60 +470,30 @@ public sealed partial class ShowMeTheRapDemo
             }
         }
 
-        if (studioHomeRoomTexture != null)
-            DrawStudioHomeHotspotGlow(button, accent, hovered, 2.4f);
+        if (!blocked)
+            DrawStudioHomeHotspotGlow(button, beatRose, hovered, .55f, false);
 
-        GUI.color = new Color(0f, 0f, 0f, .70f);
-        GUI.DrawTexture(new Rect(button.x + 3f, button.y + 4f,
-            button.width, button.height), whiteTexture);
-        GUI.color = new Color(.018f, .013f, .032f, .97f);
-        GUI.DrawTexture(button, whiteTexture);
-        var iconRect = new Rect(button.x + 11f, button.y + 1f, 50f, 50f);
+        var iconRect = new Rect(button.x + 8f, button.y, 56f, 56f);
         if (livehouseLauncherIconTexture != null)
         {
-            GUI.color = hovered
-                ? Color.white
-                : new Color(1f, 1f, 1f, .92f);
+            GUI.color = Color.white;
             GUI.DrawTexture(iconRect, livehouseLauncherIconTexture,
                 ScaleMode.ScaleToFit, true);
         }
         else
         {
-            DrawLivehouseMicrophoneIcon(new Rect(button.x + 23f,
-                button.y + 8f, 26f, 31f), accent);
+            DrawLivehouseMicrophoneIcon(iconRect, beatRose);
         }
 
-        var liveBadge = new Rect(button.x + 4f, button.y + 4f, 23f, 13f);
-        GUI.color = new Color(1f, .18f, .30f, .96f);
-        GUI.DrawTexture(liveBadge, whiteTexture);
-        var badgeStyle = new GUIStyle(phoneNavStyle)
+        if (hovered && studioLampGlowTexture != null)
         {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 7,
-            fontStyle = FontStyle.Bold,
-            padding = new RectOffset(0, 0, 0, 0)
-        };
-        badgeStyle.normal.textColor = Color.white;
+            GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .24f);
+            GUI.DrawTexture(new Rect(button.center.x - button.width * .85f,
+                    button.center.y - button.height * .85f,
+                    button.width * 1.7f, button.height * 1.7f),
+                studioLampGlowTexture, ScaleMode.StretchToFill, true);
+        }
         GUI.color = Color.white;
-        GUI.Label(liveBadge, "LIVE", badgeStyle);
-
-        var labelStyle = new GUIStyle(phoneNavStyle)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 8,
-            fontStyle = FontStyle.Bold,
-            padding = new RectOffset(0, 0, 0, 0)
-        };
-        labelStyle.normal.textColor = accent;
-        GUI.color = Color.white;
-        GUI.Label(new Rect(button.x + 2f, button.y + 48f,
-            button.width - 4f, 19f), "LIVE HOUSE", labelStyle);
-        var hintStyle = new GUIStyle(labelStyle) { fontSize = 7 };
-        hintStyle.normal.textColor = new Color(accent.r, accent.g, accent.b,
-            hovered ? 1f : .72f);
-        GUI.Label(new Rect(button.x + 2f, button.y + 63f,
-            button.width - 4f, 12f), SettingsText("登台", "ENTER"),
-            hintStyle);
 
         var wasEnabled = GUI.enabled;
         GUI.enabled = wasEnabled && !blocked;
@@ -450,6 +508,102 @@ public sealed partial class ShowMeTheRapDemo
             StopLobbyBgm();
         }
         GUI.enabled = wasEnabled;
+        GUI.color = Color.white;
+    }
+
+    private void ReadLivehouseInvite()
+    {
+        if (!livehouseInviteUnread) return;
+        livehouseInviteUnread = false;
+        taskUnread = AnyPhoneMessageUnread();
+        contactsUnread = taskUnread;
+        phoneNotificationWasPending = false;
+        SaveCareerProgress();
+    }
+
+    private void DrawLivehouseInviteContactChat(Rect phone)
+    {
+        var contentX = phone.x + 30f;
+        var contentWidth = phone.width - 60f;
+        if (DrawPhoneActionButton(new Rect(contentX, phone.y + 106f,
+                92f, 34f), Loc("phone.contact.back")))
+        {
+            phoneAppPage = 1;
+            phoneScroll = Vector2.zero;
+            return;
+        }
+
+        DrawContactAvatar(new Rect(contentX + 102f, phone.y + 104f,
+            54f, 54f), LivehouseContactIndex, true);
+        GUI.Label(new Rect(contentX + 166f, phone.y + 103f,
+            contentWidth - 166f, 30f),
+            PublisherName(LivehouseContactIndex), phoneContactNameStyle);
+        GUI.Label(new Rect(contentX + 166f, phone.y + 134f,
+            contentWidth - 166f, 24f),
+            PublisherRole(LivehouseContactIndex), smallStyle);
+
+        var messagePanel = new Rect(contentX, phone.y + 187f,
+            contentWidth, 270f);
+        DrawPhoneInsetPanel(messagePanel, new Color(.042f, .026f, .058f),
+            false, false);
+        var headerStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 12,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        GUI.color = beatRose;
+        GUI.Label(new Rect(messagePanel.x + 18f, messagePanel.y + 11f,
+            messagePanel.width - 36f, 24f),
+            SettingsText("新消息", "NEW MESSAGE"), headerStyle);
+        var messageStyle = new GUIStyle(smallStyle)
+        {
+            fontSize = 15,
+            alignment = TextAnchor.UpperLeft,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        GUI.color = Color.white;
+        GUI.Label(new Rect(messagePanel.x + 18f, messagePanel.y + 44f,
+            messagePanel.width - 36f, messagePanel.height - 54f),
+            SettingsText(
+                "哟。\n\n我看了你的对战。\n\n你有点东西。\n\n今晚有个小舞台。\n\n别给自己丢脸。",
+                "Yo.\n\nI saw your battle.\n\nYou got something.\n\nThere's a small stage tonight.\n\nDon't embarrass yourself."),
+            messageStyle);
+
+        var unlock = new Rect(contentX, phone.y + 474f,
+            contentWidth, 82f);
+        DrawPhoneInsetPanel(unlock, new Color(.060f, .035f, .070f),
+            false, false);
+        if (livehouseLauncherIconTexture == null)
+        {
+            livehouseLauncherIconTexture =
+                LoadBundledTexture(LivehouseLauncherIconResource);
+            ConfigureBundledTexture(livehouseLauncherIconTexture);
+        }
+        var icon = new Rect(unlock.x + 11f, unlock.y + 11f, 60f, 60f);
+        if (livehouseLauncherIconTexture != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(icon, livehouseLauncherIconTexture,
+                ScaleMode.ScaleToFit, true);
+        }
+        else
+            DrawLivehouseMicrophoneIcon(icon, beatRose);
+        var unlockStyle = new GUIStyle(phoneNavStyle)
+        {
+            fontSize = 15,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = true
+        };
+        GUI.color = acid;
+        GUI.Label(new Rect(unlock.x + 82f, unlock.y + 11f,
+            unlock.width - 94f, 60f),
+            SettingsText("已获得地下演出权",
+                "UNDERGROUND PERFORMANCE ACCESS UNLOCKED"),
+            unlockStyle);
         GUI.color = Color.white;
     }
 
@@ -470,56 +624,54 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawLivehouseSongPicker()
     {
         GUI.enabled = true;
-        GUI.color = new Color(.002f, .001f, .007f, .84f);
+        if (livehouseBackgroundTexture == null)
+        {
+            livehouseBackgroundTexture =
+                LoadBundledTexture(LivehouseBackgroundResource);
+            ConfigureBundledTexture(livehouseBackgroundTexture);
+        }
+        GUI.color = Color.white;
+        if (livehouseBackgroundTexture != null)
+            GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f),
+                livehouseBackgroundTexture, ScaleMode.ScaleAndCrop);
+        else
+            GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+        GUI.color = new Color(.002f, .001f, .007f, .58f);
         GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
-
-        var panel = new Rect(225f, 94f, 730f, 572f);
-        GUI.color = new Color(0f, 0f, 0f, .60f);
-        GUI.DrawTexture(new Rect(panel.x + 10f, panel.y + 12f,
-            panel.width, panel.height), whiteTexture);
-        GUI.color = new Color(.012f, .009f, .025f, .995f);
-        GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = beatRose;
-        DrawLivehousePixelFrame(panel, 3f);
-        GUI.DrawTexture(new Rect(panel.x, panel.y + 70f,
-            panel.width, 2f), whiteTexture);
+        GUI.color = new Color(.08f, .01f, .07f, .18f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 165f), whiteTexture);
+        GUI.color = new Color(0f, 0f, 0f, .20f);
+        GUI.DrawTexture(new Rect(0f, 610f, 1180f, 150f), whiteTexture);
+        DrawLivehouseSongPickerDecor();
         GUI.color = Color.white;
 
-        var title = new GUIStyle(phoneHeaderStyle)
-        {
-            alignment = TextAnchor.MiddleLeft,
-            fontSize = 25,
-            clipping = TextClipping.Clip
-        };
-        title.normal.textColor = Color.white;
-        GUI.Label(new Rect(panel.x + 28f, panel.y + 13f,
-            panel.width - 100f, 34f),
-            SettingsText("LIVEHOUSE // 选择表演歌曲",
-                "LIVEHOUSE // CHOOSE YOUR SET"), title);
-        var subtitle = new GUIStyle(smallStyle)
-        {
-            alignment = TextAnchor.MiddleLeft,
-            fontSize = 11
-        };
-        subtitle.normal.textColor = new Color(.72f, .67f, .78f);
-        GUI.Label(new Rect(panel.x + 29f, panel.y + 45f,
-            panel.width - 110f, 20f), SettingsText(
-            "只显示已经发布的完整作品",
-            "ONLY RELEASED MASTERS CAN BE PERFORMED"), subtitle);
+        DrawLivehouseSongPickerTitle();
+        DrawLivehouseOutlineCrown(new Rect(675f, 35f, 62f, 58f));
 
-        var close = new Rect(panel.xMax - 57f, panel.y + 16f, 38f, 38f);
-        DrawLivehouseButtonFace(close, "×", warning,
-            close.Contains(Event.current.mousePosition));
-        UseHandCursor(close);
-        if (UiButton(close, GUIContent.none, GUIStyle.none))
+        var pickerSubtitle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold
+        };
+        pickerSubtitle.normal.textColor = new Color(.72f, .68f, .78f);
+        GUI.Label(new Rect(118f, 94f, 560f, 22f),
+            "P I C K  A  T R A C K .   M A K E  T H E M  " +
+            "R E M E M B E R .", pickerSubtitle);
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .72f);
+        GUI.DrawTexture(new Rect(116f, 121f, 560f, 2f), whiteTexture);
+
+        var back = new Rect(42f, 684f, 178f, 50f);
+        DrawLivehouseSongPickerBackButton(back);
+        UseHandCursor(back);
+        if (UiButton(back, GUIContent.none, GUIStyle.none))
         {
             livehouseSongPickerOpen = false;
             return;
         }
 
         var songs = LivehouseSongs();
-        var viewport = new Rect(panel.x + 22f, panel.y + 84f,
-            panel.width - 44f, panel.height - 108f);
+        var viewport = new Rect(142f, 146f, 902f, 505f);
         if (songs.Count == 0)
         {
             var emptyStyle = new GUIStyle(bodyStyle)
@@ -529,7 +681,7 @@ public sealed partial class ShowMeTheRapDemo
                 wordWrap = true
             };
             emptyStyle.normal.textColor = new Color(.72f, .67f, .78f);
-            GUI.Label(new Rect(viewport.x + 80f, viewport.y + 105f,
+            GUI.Label(new Rect(viewport.x + 80f, viewport.y + 125f,
                 viewport.width - 160f, 120f), SettingsText(
                 "还没有可以登台的作品。\n先在发布页面发行一首完整歌曲。",
                 "NO SONGS ARE READY FOR THE STAGE YET.\nRELEASE A FULL MIX FIRST."),
@@ -537,53 +689,375 @@ public sealed partial class ShowMeTheRapDemo
             return;
         }
 
-        const float rowHeight = 92f;
+        var pickerSelectionExists = false;
+        for (var index = 0; index < songs.Count; index++)
+        {
+            if (songs[index] == null ||
+                songs[index].id != livehouseSongPickerSelectedSongId)
+                continue;
+            pickerSelectionExists = true;
+            break;
+        }
+        if (!pickerSelectionExists)
+            livehouseSongPickerSelectedSongId = songs[0].id;
+
+        const float rowHeight = 154f;
         var contentHeight = Mathf.Max(viewport.height,
-            songs.Count * rowHeight + 4f);
+            songs.Count * rowHeight + 8f);
         livehouseSongPickerScroll = GUI.BeginScrollView(viewport,
             livehouseSongPickerScroll,
-            new Rect(0f, 0f, viewport.width - 18f, contentHeight));
+            new Rect(0f, 0f, viewport.width - 20f, contentHeight),
+            GUIStyle.none, GUI.skin.verticalScrollbar);
         for (var index = 0; index < songs.Count; index++)
-            DrawLivehouseSongRow(new Rect(2f, index * rowHeight,
-                viewport.width - 28f, rowHeight - 8f), songs[index], index);
+            DrawLivehouseSongRow(new Rect(4f, index * rowHeight,
+                viewport.width - 34f, rowHeight - 10f), songs[index]);
         GUI.EndScrollView();
+        GUI.color = Color.white;
     }
 
-    private void DrawLivehouseSongRow(Rect row, MusicFileData song,
-        int index)
+    private void DrawLivehouseSongPickerDecor()
     {
+        if (livehouseSongPickerForegroundTexture == null)
+        {
+            livehouseSongPickerForegroundTexture = LoadBundledTexture(
+                LivehouseSongPickerForegroundResource);
+            ConfigureBundledTexture(livehouseSongPickerForegroundTexture);
+        }
+        if (livehouseSongPickerForegroundTexture != null)
+        {
+            GUI.color = new Color(.42f, .27f, .48f, .74f);
+            GUI.DrawTexture(new Rect(472f, 646f, 770f, 308f),
+                livehouseSongPickerForegroundTexture,
+                ScaleMode.StretchToFill, true);
+        }
+
+        var graffiti = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 17,
+            fontStyle = FontStyle.BoldAndItalic,
+            wordWrap = true
+        };
+        graffiti.normal.textColor = new Color(1f, .20f, .58f, .58f);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(1033f, 48f, 128f, 98f),
+            "GOOD\nMUSIC\nFINDS\nPEOPLE.", graffiti);
+        graffiti.fontSize = 16;
+        graffiti.normal.textColor = new Color(.52f, .34f, .64f, .44f);
+        GUI.Label(new Rect(5f, 205f, 104f, 120f),
+            "BEATS\nPEOPLE\nSTORIES", graffiti);
+    }
+
+    private void DrawLivehouseSongPickerTitle()
+    {
+        var englishStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 36,
+            fontStyle = FontStyle.BoldAndItalic,
+            clipping = TextClipping.Overflow
+        };
+        englishStyle.normal.textColor = Color.white;
+        DrawLivehouseRoughTitleText(new Rect(116f, 36f, 276f, 58f),
+            "LIVEHOUSE", englishStyle, 1.35f);
+
+        var slashStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 29,
+            fontStyle = FontStyle.BoldAndItalic
+        };
+        slashStyle.normal.textColor = new Color(.86f, .84f, .89f);
+        DrawLivehouseRoughTitleText(new Rect(384f, 42f, 48f, 48f),
+            "//", slashStyle, .75f);
+
+        var subjectStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = UsesEnglishContent() ? 29 : 31,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Overflow
+        };
+        subjectStyle.normal.textColor = Color.white;
+        DrawLivehouseRoughTitleText(new Rect(438f, 38f, 245f, 55f),
+            UsesEnglishContent() ? "PICK A TRACK" : "选择表演歌曲",
+            subjectStyle, 1.15f);
+
+        GUI.color = new Color(1f, 1f, 1f, .65f);
+        GUI.DrawTexture(new Rect(118f, 87f, 246f, 2f), whiteTexture);
+        GUI.DrawTexture(new Rect(128f, 91f, 205f, 1f), whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private void DrawLivehouseRoughTitleText(Rect rect, string text,
+        GUIStyle style, float spread)
+    {
+        var offsets = new[]
+        {
+            new Vector2(-spread, 0f), new Vector2(spread, 0f),
+            new Vector2(0f, -spread), new Vector2(0f, spread),
+            Vector2.zero
+        };
+        GUI.color = Color.white;
+        for (var index = 0; index < offsets.Length; index++)
+        {
+            var offset = offsets[index];
+            GUI.Label(new Rect(rect.x + offset.x, rect.y + offset.y,
+                rect.width, rect.height), text, style);
+        }
+    }
+
+    private void DrawLivehouseOutlineCrown(Rect rect)
+    {
+        var color = new Color(1f, .16f, .52f, .96f);
+        var points = new[]
+        {
+            new Vector2(rect.x + 7f, rect.y + 43f),
+            new Vector2(rect.x + 5f, rect.y + 16f),
+            new Vector2(rect.x + 20f, rect.y + 31f),
+            new Vector2(rect.x + 30f, rect.y + 7f),
+            new Vector2(rect.x + 41f, rect.y + 31f),
+            new Vector2(rect.x + 56f, rect.y + 14f),
+            new Vector2(rect.x + 53f, rect.y + 43f),
+            new Vector2(rect.x + 7f, rect.y + 43f)
+        };
+        for (var index = 0; index < points.Length - 1; index++)
+            DrawLivehouseUiLine(points[index], points[index + 1],
+                2.5f, color);
+        DrawLivehouseUiLine(new Vector2(rect.x + 9f, rect.y + 49f),
+            new Vector2(rect.x + 51f, rect.y + 49f), 2.5f, color);
+        DrawLivehouseUiLine(new Vector2(rect.x + 13f, rect.y + 53f),
+            new Vector2(rect.x + 47f, rect.y + 53f), 1.5f, color);
+        var tips = new[] { points[1], points[3], points[5] };
+        for (var index = 0; index < tips.Length; index++)
+        {
+            GUI.color = color;
+            GUI.DrawTexture(new Rect(tips[index].x - 3f,
+                tips[index].y - 3f, 6f, 6f), whiteTexture);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawLivehouseUiLine(Vector2 from, Vector2 to,
+        float thickness, Color color)
+    {
+        var matrix = GUI.matrix;
+        var direction = to - from;
+        var length = direction.magnitude;
+        var angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+        GUIUtility.RotateAroundPivot(angle, from);
+        GUI.color = color;
+        GUI.DrawTexture(new Rect(from.x, from.y - thickness * .5f,
+            length, thickness), whiteTexture);
+        GUI.matrix = matrix;
+        GUI.color = Color.white;
+    }
+
+    private Texture2D LivehouseSongPickerVinylTexture()
+    {
+        if (livehouseSongPickerVinylTexture != null)
+            return livehouseSongPickerVinylTexture;
+        const int size = 128;
+        livehouseSongPickerVinylTexture = new Texture2D(size, size,
+            TextureFormat.RGBA32, false)
+        {
+            name = "Livehouse Song Picker Vinyl",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        var pixels = new Color32[size * size];
+        var center = (size - 1) * .5f;
+        for (var y = 0; y < size; y++)
+        for (var x = 0; x < size; x++)
+        {
+            var dx = (x - center) / center;
+            var dy = (y - center) / center;
+            var radius = Mathf.Sqrt(dx * dx + dy * dy);
+            if (radius > 1f)
+            {
+                pixels[y * size + x] = new Color32(0, 0, 0, 0);
+                continue;
+            }
+            var groove = .5f + .5f * Mathf.Sin(radius * 190f);
+            var highlight = Mathf.Clamp01((-.55f * dx - .83f * dy) *
+                                           .5f + .5f);
+            var value = Mathf.RoundToInt(10f + groove * 12f +
+                                         highlight * 13f);
+            Color32 color;
+            if (radius < .17f)
+                color = new Color32(118, 28, 74, 255);
+            else if (radius < .23f)
+                color = new Color32(38, 24, 42, 255);
+            else
+                color = new Color32((byte)value, (byte)value,
+                    (byte)(value + 5), 255);
+            pixels[y * size + x] = color;
+        }
+        livehouseSongPickerVinylTexture.SetPixels32(pixels);
+        livehouseSongPickerVinylTexture.Apply(false, true);
+        return livehouseSongPickerVinylTexture;
+    }
+
+    private void DrawLivehouseNowSticker(Rect rect)
+    {
+        var texture = LivehouseNowStickerTexture();
+        if (texture == null) return;
+        var matrix = GUI.matrix;
+        GUIUtility.RotateAroundPivot(-5.5f, rect.center);
+        GUI.color = new Color(0f, 0f, 0f, .42f);
+        GUI.DrawTexture(new Rect(rect.x + 3f, rect.y + 4f,
+            rect.width, rect.height), texture, ScaleMode.StretchToFill, true);
+        GUI.color = Color.white;
+        GUI.DrawTexture(rect, texture, ScaleMode.StretchToFill, true);
+
+        var style = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 17,
+            fontStyle = FontStyle.BoldAndItalic
+        };
+        style.normal.textColor = new Color(.035f, .008f, .030f);
+        GUI.Label(new Rect(rect.x + 1f, rect.y + 1f,
+            rect.width, rect.height), "NOW", style);
+        GUI.Label(rect, "NOW", style);
+        GUI.matrix = matrix;
+        GUI.color = Color.white;
+    }
+
+    private Texture2D LivehouseNowStickerTexture()
+    {
+        if (livehouseNowStickerTexture != null)
+            return livehouseNowStickerTexture;
+        const int width = 192;
+        const int height = 64;
+        livehouseNowStickerTexture = new Texture2D(width, height,
+            TextureFormat.RGBA32, false)
+        {
+            name = "Livehouse NOW Torn Sticker",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        var pixels = new Color32[width * height];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var top = 3 + Mathf.RoundToInt(Mathf.Sin(x * .19f) * 1.4f) +
+                      LivehouseStickerHash(x, 5) % 3;
+            var bottom = height - 4 +
+                         Mathf.RoundToInt(Mathf.Sin(x * .15f + 1.3f) * 1.5f) -
+                         LivehouseStickerHash(x, 9) % 3;
+            var left = 3 + LivehouseStickerHash(y, 13) % 4;
+            var right = width - 4 - LivehouseStickerHash(y, 21) % 4;
+            if (y < top || y > bottom || x < left || x > right)
+            {
+                pixels[y * width + x] = new Color32(0, 0, 0, 0);
+                continue;
+            }
+
+            var noise = LivehouseStickerHash(x, y) % 25;
+            var red = 236 + noise / 3;
+            var green = 31 + noise / 4;
+            var blue = 105 + noise / 2;
+            var scratch = LivehouseStickerHash(x * 7, y * 11) % 113 < 3 ||
+                          y % 17 == 0 &&
+                          LivehouseStickerHash(x, y) % 9 < 2;
+            if (scratch)
+            {
+                red -= 48;
+                green -= 13;
+                blue -= 22;
+            }
+            var edgeDistance = Mathf.Min(Mathf.Min(y - top, bottom - y),
+                Mathf.Min(x - left, right - x));
+            var alpha = edgeDistance <= 0
+                ? 165 + LivehouseStickerHash(x, y) % 70 : 255;
+            pixels[y * width + x] = new Color32((byte)red,
+                (byte)green, (byte)blue, (byte)alpha);
+        }
+        livehouseNowStickerTexture.SetPixels32(pixels);
+        livehouseNowStickerTexture.Apply(false, true);
+        return livehouseNowStickerTexture;
+    }
+
+    private static int LivehouseStickerHash(int x, int y)
+    {
+        unchecked
+        {
+            var value = x * 73856093 ^ y * 19349663 ^ 83492791;
+            value ^= value >> 13;
+            value *= 1274126177;
+            return value & 0x7fffffff;
+        }
+    }
+
+    private void DrawLivehouseSongRow(Rect row, MusicFileData song)
+    {
+        var choose = new Rect(row.xMax - 205f, row.y + 39f, 176f, 67f);
+        if (song != null && Event.current.type == EventType.MouseDown &&
+            Event.current.button == 0 && row.Contains(Event.current.mousePosition) &&
+            !choose.Contains(Event.current.mousePosition))
+        {
+            livehouseSongPickerSelectedSongId = song.id;
+            Event.current.Use();
+        }
+
         var hovered = row.Contains(Event.current.mousePosition);
-        var accent = index % 2 == 0 ? beatRose : beatIce;
+        var featured = song != null &&
+                       song.id == livehouseSongPickerSelectedSongId;
+        var accent = featured ? beatRose : beatIce;
         GUI.color = hovered
-            ? new Color(.075f, .047f, .09f, .99f)
-            : new Color(.025f, .019f, .039f, .98f);
+            ? new Color(.075f, .025f, .065f, .96f)
+            : new Color(.010f, .008f, .018f, .91f);
         GUI.DrawTexture(row, whiteTexture);
         GUI.color = new Color(accent.r, accent.g, accent.b,
-            hovered ? 1f : .62f);
-        GUI.DrawTexture(new Rect(row.x, row.y, 4f, row.height), whiteTexture);
-        if (hovered) DrawLivehousePixelFrame(row, 2f);
+            hovered || featured ? .86f : .34f);
+        if (featured || hovered)
+            DrawLivehousePixelFrame(row, featured ? 2f : 1f);
+        else
+            GUI.DrawTexture(new Rect(row.x + 4f, row.yMax - 2f,
+                row.width - 8f, 2f), whiteTexture);
 
-        var cover = new Rect(row.x + 13f, row.y + 8f, 68f, 68f);
+        GUI.color = Color.white;
+        GUI.DrawTexture(new Rect(row.x + 63f, row.y + 14f,
+            116f, 116f), LivehouseSongPickerVinylTexture(),
+            ScaleMode.ScaleToFit, true);
+        var cover = new Rect(row.x + 24f, row.y + 14f, 116f, 116f);
         if (!DrawMusicFileAlbumCover(cover, song))
         {
             GUI.color = new Color(.18f, .06f, .24f, .96f);
             GUI.DrawTexture(cover, whiteTexture);
-            GUI.color = accent;
-            GUI.Label(cover, "♪", subtitleStyle);
+            var missingStyle = new GUIStyle(phoneHeaderStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 34,
+                fontStyle = FontStyle.Bold
+            };
+            missingStyle.normal.textColor = accent;
+            GUI.color = Color.white;
+            GUI.Label(cover, "♪", missingStyle);
         }
+        GUI.color = new Color(.68f, .64f, .72f, .60f);
+        DrawLivehousePixelFrame(cover, 1f);
         GUI.color = Color.white;
+
+        // The NOW sticker is pasted over the sleeve, so draw it after the
+        // record and cover instead of letting those layers hide it.
+        if (featured)
+            DrawLivehouseNowSticker(new Rect(row.x - 5f,
+                row.y + 4f, 92f, 34f));
 
         var nameStyle = new GUIStyle(phoneContactNameStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 16,
+            fontSize = 19,
+            fontStyle = FontStyle.Bold,
             clipping = TextClipping.Clip
         };
         nameStyle.normal.textColor = Color.white;
         var displayName = string.IsNullOrWhiteSpace(song.displayName)
             ? SettingsText("未命名作品", "UNTITLED") : song.displayName;
-        var nameRect = new Rect(row.x + 98f, row.y + 10f,
-            row.width - 250f, 30f);
+        var nameRect = new Rect(row.x + 190f, row.y + 42f,
+            row.width - 460f, 34f);
         var nameContent = new GUIContent(displayName, displayName);
         const int minimumNameFontSize = 10;
         while (nameStyle.fontSize > minimumNameFontSize &&
@@ -598,19 +1072,209 @@ public sealed partial class ShowMeTheRapDemo
         var tempo = song.bpm > 0f
             ? $"{Mathf.RoundToInt(song.bpm)} BPM"
             : "-- BPM";
-        GUI.Label(new Rect(row.x + 99f, row.y + 42f,
-            row.width - 250f, 22f),
-            $"{tempo}  ·  {duration}", smallStyle);
+        var metaStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 9,
+            fontStyle = FontStyle.Bold
+        };
+        metaStyle.normal.textColor = new Color(.54f, .52f, .62f);
+        GUI.Label(new Rect(row.x + 191f, row.y + 82f,
+            row.width - 460f, 22f),
+            $"{tempo}  ·  {duration}", metaStyle);
 
-        var choose = new Rect(row.xMax - 132f, row.y + 22f, 112f, 40f);
-        DrawLivehouseButtonFace(choose,
-            SettingsText("登台", "PERFORM"), accent,
-            hovered || choose.Contains(Event.current.mousePosition));
-        UseHandCursor(row);
-        if (UiButton(row, new GUIContent("", SettingsText(
+        DrawLivehousePerformButton(choose, accent,
+            featured || choose.Contains(Event.current.mousePosition));
+        UseHandCursor(choose);
+        if (UiButton(choose, new GUIContent("", SettingsText(
                 $"选择《{displayName}》并进入 LIVEHOUSE",
                 $"PERFORM {displayName} AT THE LIVEHOUSE")), GUIStyle.none))
             EnterLivehouse(song);
+        GUI.color = Color.white;
+    }
+
+    private void DrawLivehousePerformButton(Rect rect, Color accent,
+        bool highlighted)
+    {
+        if (highlighted && studioLampGlowTexture != null)
+        {
+            GUI.color = new Color(accent.r, accent.g, accent.b, .24f);
+            GUI.DrawTexture(new Rect(rect.x - 22f, rect.y - 18f,
+                rect.width + 44f, rect.height + 36f), studioLampGlowTexture,
+                ScaleMode.StretchToFill, true);
+        }
+        var buttonTexture = LivehousePerformButtonTexture();
+        if (!highlighted)
+        {
+            GUI.color = new Color(accent.r, accent.g, accent.b, .20f);
+            GUI.DrawTexture(new Rect(rect.x - 2f, rect.y - 2f,
+                rect.width + 4f, rect.height + 4f), buttonTexture,
+                ScaleMode.StretchToFill, true);
+        }
+        GUI.color = new Color(0f, 0f, 0f, .40f);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 5f,
+            rect.width, rect.height), buttonTexture,
+            ScaleMode.StretchToFill, true);
+        // Keep the generated paper's original white/grey grain visible.
+        // The previous full accent multiply flattened it into a solid colour.
+        GUI.color = highlighted
+            ? new Color(1f, .98f, .99f, 1f)
+            : new Color(.76f, .75f, .79f, .94f);
+        GUI.DrawTexture(rect, buttonTexture, ScaleMode.StretchToFill, true);
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            highlighted ? .18f : .08f);
+        GUI.DrawTexture(rect, buttonTexture, ScaleMode.StretchToFill, true);
+        GUI.color = new Color(accent.r, accent.g, accent.b,
+            highlighted ? 1f : .76f);
+
+        var playStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 25,
+            fontStyle = FontStyle.Bold
+        };
+        playStyle.normal.textColor = highlighted
+            ? new Color(.055f, .018f, .050f)
+            : new Color(.045f, .070f, .090f);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + 13f, rect.y + 3f, 42f,
+            rect.height - 6f), "▶", playStyle);
+
+        var english = UsesEnglishContent();
+        var labelStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = english ? TextAnchor.MiddleCenter :
+                TextAnchor.UpperLeft,
+            fontSize = english ? 16 : 21,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip
+        };
+        labelStyle.normal.textColor = playStyle.normal.textColor;
+        var labelRect = english
+            ? new Rect(rect.x + 55f, rect.y + 5f,
+                rect.width - 65f, rect.height - 10f)
+            : new Rect(rect.x + 67f, rect.y + 10f,
+                rect.width - 75f, 30f);
+        var labelText = SettingsText("登台", "PERFORM");
+        var labelContent = new GUIContent(labelText);
+        while (labelStyle.fontSize > 12 &&
+               labelStyle.CalcSize(labelContent).x > labelRect.width)
+            labelStyle.fontSize--;
+        GUI.Label(labelRect, labelContent, labelStyle);
+        if (!english)
+        {
+            var englishStyle = new GUIStyle(phoneNavStyle)
+            {
+                alignment = TextAnchor.UpperLeft,
+                fontSize = 8,
+                fontStyle = FontStyle.Bold
+            };
+            englishStyle.normal.textColor = playStyle.normal.textColor;
+            GUI.Label(new Rect(rect.x + 68f, rect.y + 40f,
+                rect.width - 76f, 17f), "PERFORM", englishStyle);
+        }
+        GUI.color = Color.white;
+    }
+
+    private Texture2D LivehousePerformButtonTexture()
+    {
+        if (livehousePerformButtonTexture != null)
+            return livehousePerformButtonTexture;
+        livehousePerformButtonTexture = LoadBundledTexture(
+            LivehousePerformButtonPaperResource);
+        if (livehousePerformButtonTexture != null)
+        {
+            ConfigureBundledTexture(livehousePerformButtonTexture);
+            livehousePerformButtonTexture.filterMode = FilterMode.Bilinear;
+            livehousePerformButtonTextureOwned = false;
+            return livehousePerformButtonTexture;
+        }
+
+        const int width = 256;
+        const int height = 96;
+        livehousePerformButtonTexture = new Texture2D(width, height,
+            TextureFormat.RGBA32, false)
+        {
+            name = "Livehouse Torn Perform Button",
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        livehousePerformButtonTextureOwned = true;
+        var pixels = new Color32[width * height];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var top = 4 + LivehouseStickerHash(x, 101) % 4 +
+                      Mathf.RoundToInt(Mathf.Sin(x * .11f) * 1.6f);
+            var bottom = height - 5 - LivehouseStickerHash(x, 109) % 4 +
+                         Mathf.RoundToInt(Mathf.Sin(x * .09f + .8f) * 1.5f);
+            var left = 5 + LivehouseStickerHash(y, 127) % 5;
+            var right = width - 6 - LivehouseStickerHash(y, 139) % 5;
+            if (x < left || x > right || y < top || y > bottom)
+            {
+                pixels[y * width + x] = new Color32(0, 0, 0, 0);
+                continue;
+            }
+
+            var grain = LivehouseStickerHash(x * 3, y * 5) % 38;
+            var value = 218 + grain;
+            var chipped = LivehouseStickerHash(x * 13, y * 17) % 251 < 3;
+            if (chipped) value = 118 + grain;
+            var edgeDistance = Mathf.Min(Mathf.Min(x - left, right - x),
+                Mathf.Min(y - top, bottom - y));
+            var alpha = edgeDistance == 0
+                ? 145 + LivehouseStickerHash(x, y) % 90
+                : chipped ? 145 : 255;
+            pixels[y * width + x] = new Color32((byte)value,
+                (byte)value, (byte)value, (byte)alpha);
+        }
+        livehousePerformButtonTexture.SetPixels32(pixels);
+        livehousePerformButtonTexture.Apply(false, true);
+        return livehousePerformButtonTexture;
+    }
+
+    private void DrawLivehouseSongPickerBackButton(Rect rect)
+    {
+        var hovered = rect.Contains(Event.current.mousePosition);
+        GUI.color = hovered
+            ? new Color(.055f, .027f, .070f, .98f)
+            : new Color(.008f, .006f, .016f, .92f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(beatLavender.r, beatLavender.g,
+            beatLavender.b, hovered ? .92f : .48f);
+        DrawLivehousePixelFrame(rect, hovered ? 2f : 1f);
+        var arrowStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 25,
+            fontStyle = FontStyle.Bold
+        };
+        arrowStyle.normal.textColor = beatLavender;
+        var labelStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 17,
+            fontStyle = FontStyle.Bold
+        };
+        labelStyle.normal.textColor = beatLavender;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + 10f, rect.y, 46f, rect.height),
+            "←", arrowStyle);
+        GUI.Label(new Rect(rect.x + 62f, rect.y + 7f,
+            rect.width - 68f, 25f), SettingsText("返回", "BACK"),
+            labelStyle);
+        if (!UsesEnglishContent())
+        {
+            var englishStyle = new GUIStyle(phoneNavStyle)
+            {
+                alignment = TextAnchor.UpperLeft,
+                fontSize = 8,
+                fontStyle = FontStyle.Bold
+            };
+            englishStyle.normal.textColor = new Color(.50f, .43f, .62f);
+            GUI.Label(new Rect(rect.x + 63f, rect.y + 31f,
+                rect.width - 70f, 15f), "BACK", englishStyle);
+        }
         GUI.color = Color.white;
     }
 
@@ -669,9 +1333,21 @@ public sealed partial class ShowMeTheRapDemo
         livehouseAudioSource.volume = .94f;
         livehouseAudioSource.pitch = 1f;
         livehouseAudioSource.time = 0f;
-        EnsureLivehouseGameplay(song.clip.length);
+        livehousePerformanceElapsed = 0f;
+        livehousePerformanceDuration = Mathf.Max(song.clip.length,
+            LivehouseMinimumPerformanceDuration);
+        livehouseAudioSource.loop = song.clip.length + .05f <
+                                    livehousePerformanceDuration;
+        EnsureLivehouseGameplay(livehousePerformanceDuration);
         livehouseFeedbackStartedAt = -10f;
         livehouseFeedbackJudgement = LivehouseJudgement.None;
+        livehouseHype = 0f;
+        livehouseLastHypeDelta = 0f;
+        livehouseHypeMessage = SettingsText("人群正在等待",
+            "THE CROWD IS WAITING");
+        livehouseHypeMessageUntil = 0f;
+        EnsureLivehouseCrowdAudio();
+        StopLivehouseCrowdAudio();
         livehousePerformanceStarted = true;
         livehousePerformancePaused = false;
         livehousePerformanceFinished = false;
@@ -701,20 +1377,34 @@ public sealed partial class ShowMeTheRapDemo
             livehouseCountdownActive = false;
             livehouseAudioSource.time = 0f;
             livehouseAudioSource.Play();
-            livehousePlaybackStartedAt = Time.unscaledTime;
             var song = FindMusicFile(livehouseSelectedSongId);
             var songName = song == null ? "" : song.displayName;
             status = SettingsText($"LIVEHOUSE 演出中 · {songName}",
                 $"LIVE AT THE LIVEHOUSE · {songName}");
         }
 
-        var songTime = livehouseAudioSource.time;
+        if (livehousePerformanceDuration <= 0f)
+        {
+            livehousePerformanceDuration = Mathf.Max(
+                livehouseAudioSource.clip.length,
+                LivehouseMinimumPerformanceDuration);
+            livehousePerformanceElapsed = Mathf.Clamp(
+                livehouseAudioSource.time, 0f,
+                livehousePerformanceDuration);
+            livehouseAudioSource.loop =
+                livehouseAudioSource.clip.length + .05f <
+                livehousePerformanceDuration;
+        }
+        livehousePerformanceElapsed = Mathf.Min(
+            livehousePerformanceElapsed + Time.unscaledDeltaTime,
+            livehousePerformanceDuration);
+        var songTime = livehousePerformanceElapsed;
         // Hot-reloading while Play Mode is already running can preserve the
         // previously cached empty chart. Recover in place so the player does
         // not have to stop Play Mode and re-enter the venue.
         if (livehouseGameplay == null ||
             livehouseGameplay.Spawner.Notes.Count == 0)
-            EnsureLivehouseGameplay(livehouseAudioSource.clip.length);
+            EnsureLivehouseGameplay(livehousePerformanceDuration);
         if (livehouseGameplay != null)
         {
             var missesBefore = livehouseGameplay.MissCount;
@@ -725,18 +1415,36 @@ public sealed partial class ShowMeTheRapDemo
                     livehouseGameplay.LastDirectionMask);
             HandleLivehouseRhythmInput(songTime);
         }
+        UpdateLivehouseCrowdAudio();
         UpdateLivehouseCrowdComments();
-        if (livehouseAudioSource.isPlaying) return;
-        if (songTime < livehouseAudioSource.clip.length - .05f &&
-            Time.unscaledTime - livehousePlaybackStartedAt < .5f)
-            return;
+        if (songTime < livehousePerformanceDuration) return;
 
+        livehouseAudioSource.Stop();
+        livehouseAudioSource.loop = false;
+        StopLivehouseCrowdAudio();
         livehouseGameplay?.Complete(songTime);
         GrantLivehousePerformanceRewards();
         livehousePerformanceFinished = true;
         status = SettingsText(
             $"LIVEHOUSE 演出结束 · 收入 ¥{livehouseLastPerformanceIncome} · 粉丝 +{livehouseLastPerformanceFans}",
             $"LIVEHOUSE SET COMPLETE · ¥{livehouseLastPerformanceIncome} · +{livehouseLastPerformanceFans} FANS");
+        BeginLivehouseAttackDebugSequence();
+    }
+
+    private void BeginLivehouseAttackDebugSequence()
+    {
+        // Debug flow: every completed set immediately replays the back-door
+        // confrontation, even if the one-time story flag was already saved.
+        livehouseFirstExitDialogueSeen = false;
+        livehouseFirstExitDialoguePending = true;
+        livehouseFirstExitDialogueLine = 0;
+        livehouseFirstExitDialogueRevealLine = -1;
+        livehousePerformanceStarted = false;
+        livehousePerformancePaused = false;
+        livehouseCountdownActive = false;
+        livehouseActive = false;
+        livehouseSelectedSongId = "";
+        SaveCareerProgress();
     }
 
     private void GrantLivehousePerformanceRewards()
@@ -770,6 +1478,9 @@ public sealed partial class ShowMeTheRapDemo
             !livehouseAudioSource.isPlaying) return;
 
         var now = Time.unscaledTime;
+        if (livehouseHype >= 50f &&
+            livehousePendingCrowdReplyVoice == LivehouseCrowdVoice.Hater)
+            livehousePendingCrowdReply = "";
         var poorPerformance = livehouseGameplay != null &&
             LivehouseAudienceReactionSystem.IsPoorPerformance(
                 livehouseGameplay.PerfectCount, livehouseGameplay.GoodCount,
@@ -790,7 +1501,8 @@ public sealed partial class ShowMeTheRapDemo
             AddLivehouseCrowdComment(livehousePendingCrowdReply);
             livehousePendingCrowdReply = "";
             livehouseNextCrowdCommentAt = now +
-                LivehouseAudienceReactionSystem.CommentInterval(fans) * .72f;
+                LivehouseAudienceReactionSystem.CommentInterval(
+                    fans, livehouseHype) * .72f;
             return;
         }
         if (now < livehouseNextCrowdCommentAt) return;
@@ -800,33 +1512,39 @@ public sealed partial class ShowMeTheRapDemo
         AddLivehouseCrowdComment(line);
         ScheduleLivehouseCrowdDebate(voice);
         livehouseNextCrowdCommentAt = now +
-            LivehouseAudienceReactionSystem.CommentInterval(fans) *
+            LivehouseAudienceReactionSystem.CommentInterval(
+                fans, livehouseHype) *
             UnityEngine.Random.Range(.86f, 1.14f);
     }
 
     private LivehouseCrowdVoice PickLivehouseCrowdVoice()
     {
-        if (livehouseGameplay != null &&
+        var negativeCommentsUnlocked = livehouseHype < 50f;
+        if (negativeCommentsUnlocked && livehouseGameplay != null &&
             LivehouseAudienceReactionSystem.IsPoorPerformance(
                 livehouseGameplay.PerfectCount, livehouseGameplay.GoodCount,
                 livehouseGameplay.MissCount))
             return LivehouseCrowdVoice.Hater;
 
-        var mix = LivehouseAudienceReactionSystem.MixForFame(fans);
+        var mix = LivehouseAudienceReactionSystem.MixForFameAndHype(
+            fans, livehouseHype);
         if (livehouseGameplay != null &&
             livehouseGameplay.Audience.State == AudienceReactionState.Cheer &&
             UnityEngine.Random.value < .30f)
             return LivehouseCrowdVoice.Support;
-        if (livehouseGameplay != null &&
+        if (negativeCommentsUnlocked && livehouseGameplay != null &&
             livehouseGameplay.Audience.State == AudienceReactionState.Bored &&
             UnityEngine.Random.value < .38f)
             return LivehouseCrowdVoice.Hater;
 
         var roll = UnityEngine.Random.Range(0, 100);
         if (roll < mix.support) return LivehouseCrowdVoice.Support;
-        return roll < mix.support + mix.neutral
+        var voice = roll < mix.support + mix.neutral
             ? LivehouseCrowdVoice.Neutral
             : LivehouseCrowdVoice.Hater;
+        return voice == LivehouseCrowdVoice.Hater &&
+               !negativeCommentsUnlocked
+            ? LivehouseCrowdVoice.Neutral : voice;
     }
 
     private void AddLivehouseCrowdComment(string text)
@@ -834,11 +1552,28 @@ public sealed partial class ShowMeTheRapDemo
         if (string.IsNullOrWhiteSpace(text)) return;
         livehouseCrowdComments.Add(new LivehouseCrowdComment
         {
-            text = text.Replace("[NAME]", LivehousePlayerName())
+            text = text.Replace("[NAME]", LivehousePlayerName()),
+            audienceIndex = livehouseCrowdCommentSequence %
+                            LivehouseVisibleAudienceCount(),
+            offset = LivehouseCrowdCommentOffset(
+                livehouseCrowdCommentSequence)
         });
         livehouseCrowdCommentSequence++;
         while (livehouseCrowdComments.Count > 3)
             livehouseCrowdComments.RemoveAt(0);
+    }
+
+    private static Vector2 LivehouseCrowdCommentOffset(int sequence)
+    {
+        switch (sequence % 6)
+        {
+            case 1: return new Vector2(24f, -14f);
+            case 2: return new Vector2(-30f, 8f);
+            case 3: return new Vector2(34f, 3f);
+            case 4: return new Vector2(-18f, -18f);
+            case 5: return new Vector2(12f, 13f);
+            default: return new Vector2(-8f, 0f);
+        }
     }
 
     private string LivehousePlayerName()
@@ -846,6 +1581,14 @@ public sealed partial class ShowMeTheRapDemo
         return string.IsNullOrWhiteSpace(playerId)
             ? DisplayPlayerId()
             : playerId.Trim();
+    }
+
+    private int LivehouseVisibleAudienceCount()
+    {
+        var fanTurnout = Mathf.FloorToInt(Mathf.Sqrt(
+            Mathf.Max(0, fans) / 20f));
+        return Mathf.Clamp(2 + fanTurnout, 2,
+            livehouseAudiencePositions.Length);
     }
 
     private void ScheduleLivehouseCrowdDebate(LivehouseCrowdVoice voice)
@@ -866,6 +1609,9 @@ public sealed partial class ShowMeTheRapDemo
             voice == LivehouseCrowdVoice.Hater
                 ? LivehouseCrowdVoice.Support
                 : LivehouseCrowdVoice.Hater;
+        if (livehousePendingCrowdReplyVoice == LivehouseCrowdVoice.Hater &&
+            livehouseHype >= 50f)
+            return;
         livehousePendingCrowdReply = PickLivehouseDebateReply(
             livehousePendingCrowdReplyVoice);
         livehousePendingCrowdReplyAt = Time.unscaledTime + 1.15f;
@@ -1036,7 +1782,7 @@ public sealed partial class ShowMeTheRapDemo
     private void EnsureLivehouseGameplay(float songLength)
     {
         if (livehouseGameplay == null)
-            livehouseGameplay = new LivePerformanceManager(2f);
+            livehouseGameplay = new LivePerformanceManager(1.45f);
         if (livehouseChart == null || livehouseChart.notes == null ||
             livehouseChart.notes.Length == 0)
         {
@@ -1111,7 +1857,67 @@ public sealed partial class ShowMeTheRapDemo
         livehouseFeedbackJudgement = judgement;
         livehouseFeedbackDirection = direction;
         livehouseFeedbackDirectionMask = directionMask;
+        ApplyLivehouseHype(judgement);
         PlayLivehouseFeedbackSfx(judgement);
+    }
+
+    private void ApplyLivehouseHype(LivehouseJudgement judgement)
+    {
+        var combo = livehouseGameplay == null ? 0 : livehouseGameplay.Combo;
+        var gainMultiplier = combo >= 10 ? 1.20f :
+            combo >= 5 ? 1.10f : 1f;
+        var delta = judgement == LivehouseJudgement.Perfect
+            ? 5f * gainMultiplier
+            : judgement == LivehouseJudgement.Good
+                ? 2f * gainMultiplier
+                : judgement == LivehouseJudgement.Miss ? -8f : 0f;
+        if (Mathf.Approximately(delta, 0f)) return;
+
+        var previousHypeBand = LivehouseHypeBand(livehouseHype);
+        livehouseHype = Mathf.Clamp(livehouseHype + delta, 0f, 100f);
+        livehouseLastHypeDelta = delta;
+        var judgementName = judgement == LivehouseJudgement.Perfect
+            ? "PERFECT" : judgement == LivehouseJudgement.Good
+                ? "GOOD" : "MISS";
+        livehouseHypeMessage = string.Format("{0} {1}{2:0.#} HYPE",
+            judgementName, delta > 0f ? "+" : "", delta);
+        livehouseHypeMessageUntil = Time.unscaledTime + 1.25f;
+        if (LivehouseHypeBand(livehouseHype) != previousHypeBand)
+            livehouseNextCrowdCommentAt = Mathf.Min(
+                livehouseNextCrowdCommentAt, Time.unscaledTime + .28f);
+
+        if (judgement == LivehouseJudgement.Miss)
+        {
+            if (livehouseHype < 50f)
+            {
+                AddLivehouseCrowdComment(SettingsText("就这？", "That's it?"));
+                livehouseNextCrowdCommentAt = Mathf.Max(
+                    livehouseNextCrowdCommentAt, Time.unscaledTime + 1.1f);
+            }
+            return;
+        }
+
+        if (combo == 20)
+            livehouseHypeMessage = SettingsText(
+                "FLOW STATE · 全场都在震动",
+                "FLOW STATE · THE WHOLE ROOM IS SHAKING");
+        else if (combo == 10)
+            livehouseHypeMessage = SettingsText(
+                "COMBO x10 · 所有人都跳起来了",
+                "COMBO x10 · PEOPLE ARE JUMPING");
+        else if (combo == 5)
+            livehouseHypeMessage = SettingsText(
+                "COMBO x5 · 人群开始热起来了",
+                "COMBO x5 · CROWD WARMING UP");
+    }
+
+    private static int LivehouseHypeBand(float hype)
+    {
+        if (hype < 20f) return 0;
+        if (hype < 40f) return 1;
+        if (hype < 60f) return 2;
+        if (hype < 80f) return 3;
+        return 4;
     }
 
     private void PlayLivehouseFeedbackSfx(LivehouseJudgement judgement)
@@ -1155,6 +1961,98 @@ public sealed partial class ShowMeTheRapDemo
                 "Audio/Livehouse/Miss");
     }
 
+    private void EnsureLivehouseCrowdAudio()
+    {
+        if (livehouseCrowdAmbienceClip == null)
+            livehouseCrowdAmbienceClip = Resources.Load<AudioClip>(
+                "Audio/Ambience/" +
+                "BRS_Crowd_Ext_Club_The_Boat_Happy_Drunks_Far_3");
+        if (livehouseCrowdCheerClip == null)
+            livehouseCrowdCheerClip = Resources.Load<AudioClip>(
+                "Audio/Ambience/" +
+                "BRS_Crowd_Teens_Cheer_Claps-Whistles_Sustained");
+        ConfigureLivehouseCrowdSource(ref livehouseCrowdAmbienceSource,
+            livehouseCrowdAmbienceClip, 34);
+        ConfigureLivehouseCrowdSource(ref livehouseCrowdCheerSource,
+            livehouseCrowdCheerClip, 30);
+    }
+
+    private void ConfigureLivehouseCrowdSource(ref AudioSource source,
+        AudioClip clip, int priority)
+    {
+        if (source != null)
+        {
+            if (source.clip == null) source.clip = clip;
+            return;
+        }
+        source = gameObject.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.loop = true;
+        source.spatialBlend = 0f;
+        source.priority = priority;
+        source.clip = clip;
+        source.pitch = 1f;
+        source.bypassEffects = false;
+        source.bypassListenerEffects = false;
+        source.bypassReverbZones = false;
+    }
+
+    private void UpdateLivehouseCrowdAudio()
+    {
+        EnsureLivehouseCrowdAudio();
+        var ambienceTarget = livehouseHype <= 60f ? 0f :
+            Mathf.InverseLerp(60f, 100f, livehouseHype) * .18f;
+        var cheerTarget = livehouseHype <= 75f ? 0f :
+            Mathf.InverseLerp(75f, 100f, livehouseHype) * .30f;
+        UpdateLivehouseCrowdSource(livehouseCrowdAmbienceSource,
+            ambienceTarget, .18f);
+        UpdateLivehouseCrowdSource(livehouseCrowdCheerSource,
+            cheerTarget, .30f);
+    }
+
+    private static void UpdateLivehouseCrowdSource(AudioSource source,
+        float targetVolume, float fadeSpeed)
+    {
+        if (source == null || source.clip == null) return;
+        if (targetVolume > .001f && !source.isPlaying)
+            source.Play();
+        source.volume = Mathf.MoveTowards(source.volume, targetVolume,
+            Time.unscaledDeltaTime * fadeSpeed);
+        if (targetVolume <= .001f && source.volume <= .001f &&
+            source.isPlaying)
+            source.Stop();
+    }
+
+    private void PauseLivehouseCrowdAudio(bool paused)
+    {
+        var sources = new[]
+        {
+            livehouseCrowdAmbienceSource, livehouseCrowdCheerSource
+        };
+        for (var index = 0; index < sources.Length; index++)
+        {
+            var source = sources[index];
+            if (source == null) continue;
+            if (paused) source.Pause();
+            else if (source.volume > .001f) source.UnPause();
+        }
+    }
+
+    private void StopLivehouseCrowdAudio()
+    {
+        var sources = new[]
+        {
+            livehouseCrowdAmbienceSource, livehouseCrowdCheerSource
+        };
+        for (var index = 0; index < sources.Length; index++)
+        {
+            var source = sources[index];
+            if (source == null) continue;
+            source.Stop();
+            source.volume = 0f;
+        }
+    }
+
     private void ToggleLivehousePerformance()
     {
         if (livehouseCountdownActive) return;
@@ -1170,6 +2068,7 @@ public sealed partial class ShowMeTheRapDemo
         if (livehousePerformancePaused)
         {
             livehouseAudioSource.UnPause();
+            PauseLivehouseCrowdAudio(false);
             livehousePerformancePaused = false;
             status = SettingsText($"继续表演 · {song.displayName}",
                 $"PERFORMANCE RESUMED · {song.displayName}");
@@ -1177,6 +2076,7 @@ public sealed partial class ShowMeTheRapDemo
         else
         {
             livehouseAudioSource.Pause();
+            PauseLivehouseCrowdAudio(true);
             livehousePerformancePaused = true;
             status = SettingsText("演出已暂停", "PERFORMANCE PAUSED");
         }
@@ -1185,26 +2085,184 @@ public sealed partial class ShowMeTheRapDemo
     private void StopLivehousePerformance()
     {
         if (livehouseAudioSource != null)
+        {
             livehouseAudioSource.Stop();
+            livehouseAudioSource.loop = false;
+        }
+        StopLivehouseCrowdAudio();
         livehousePerformanceStarted = false;
         livehousePerformancePaused = false;
         livehousePerformanceFinished = false;
         livehouseCountdownActive = false;
-        livehousePerformerDragging = false;
-        livehouseAudienceDraggingIndex = -1;
         livehousePosterDraggingIndex = -1;
+        livehousePosterResizingIndex = -1;
         livehouseUpgradeOpen = false;
         livehouseUpgradeResumeAfterClose = false;
+        livehousePerformanceElapsed = 0f;
+        livehousePerformanceDuration = 0f;
         ResetLivehouseCrowdComments();
     }
 
     private void ExitLivehouse()
     {
+        var showFirstExitDialogue = livehousePerformanceFinished &&
+                                    !livehouseFirstExitDialogueSeen &&
+                                    !livehouseFirstExitDialoguePending;
         StopLivehousePerformance();
         livehouseActive = false;
         livehouseSelectedSongId = "";
+        if (showFirstExitDialogue)
+        {
+            livehouseFirstExitDialoguePending = true;
+            livehouseFirstExitDialogueLine = 0;
+            livehouseFirstExitDialogueRevealLine = -1;
+            SaveCareerProgress();
+            return;
+        }
         status = SettingsText("已返回地下录音室",
             "BACK AT THE UNDERGROUND STUDIO");
+    }
+
+    private void DrawLivehouseFirstExitDialogue()
+    {
+        if (livehouseBackgroundTexture == null)
+        {
+            livehouseBackgroundTexture =
+                LoadBundledTexture(LivehouseBackgroundResource);
+            ConfigureBundledTexture(livehouseBackgroundTexture);
+        }
+        GUI.color = new Color(.008f, .006f, .013f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+        if (livehouseBackgroundTexture != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f),
+                livehouseBackgroundTexture, ScaleMode.ScaleAndCrop);
+        }
+        GUI.color = new Color(0f, 0f, 0f, .82f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+        var rivalSpeaking = livehouseFirstExitDialogueLine >= 3;
+        if (rivalSpeaking)
+            DrawLivehouseFirstExitRival();
+
+        var panel = new Rect(48f, 542f, 1084f, 182f);
+        DrawFeyaDialogueFrame(panel);
+        var lines = new[]
+        {
+            SettingsText("演出结束。夜已经很深了。",
+                "The show is over. It's late into the night."),
+            SettingsText("散场的人群逐渐离开。",
+                "The crowd gradually drifts away."),
+            SettingsText("你推开后门。一个身影挡在你面前。",
+                "You push open the back door. A figure blocks your way."),
+            SettingsText("挺开心啊？\n\n第一次上台，就觉得自己火了？",
+                "Feeling good?\n\nOne night onstage and you think you're famous?"),
+            SettingsText("你在battle里赢我一次，不代表你就是谁。\n\n别忘了，这个圈子不是你想进就能进的。",
+                "You beat me once in a battle. That doesn't make you anybody.\n\nDon't forget: you don't get into this scene just because you want to."),
+            SettingsText("今晚，我让你记住一件事。\n\n不是会写几句词 就能在这个圈子里混的",
+                "Tonight, I'll make sure you remember one thing.\n\nA few bars won't earn you a place in this scene.")
+        };
+        var lineIndex = Mathf.Clamp(livehouseFirstExitDialogueLine, 0,
+            lines.Length - 1);
+        if (livehouseFirstExitDialogueRevealLine != lineIndex)
+        {
+            livehouseFirstExitDialogueRevealLine = lineIndex;
+            livehouseFirstExitDialogueLineStartedAt = Time.unscaledTime;
+            livehouseFirstExitDialogueLastVisibleCount = 0;
+        }
+        var text = lines[lineIndex];
+        const float charactersPerSecond = 20f;
+        var visibleCount = Mathf.Clamp(Mathf.FloorToInt(
+            (Time.unscaledTime - livehouseFirstExitDialogueLineStartedAt) *
+            charactersPerSecond), 0, text.Length);
+        var complete = visibleCount >= text.Length;
+        if (Event.current.type == EventType.Repaint)
+            UpdatePixelDialogueBlip(text, visibleCount,
+                ref livehouseFirstExitDialogueLastVisibleCount,
+                rivalSpeaking ? .91f : .78f, .020f, .70f);
+        if (rivalSpeaking)
+        {
+            var speakerStyle = new GUIStyle(phoneNavStyle)
+            {
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            speakerStyle.normal.textColor = warning;
+            GUI.color = Color.white;
+            GUI.Label(new Rect(panel.x + 43f, panel.y + 9f,
+                panel.width - 86f, 25f),
+                DissOpponentNames[FirstStoryDissOpponentProfileIndex],
+                speakerStyle);
+        }
+        var textStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            fontSize = rivalSpeaking ? 24 : 27,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = true,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        textStyle.normal.textColor = Color.white;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 43f,
+            panel.y + (rivalSpeaking ? 34f : 29f),
+            panel.width - 110f, rivalSpeaking ? 123f : 105f),
+            text.Substring(0, visibleCount), textStyle);
+        if (complete)
+            GUI.Label(new Rect(panel.xMax - 70f, panel.yMax - 52f,
+                40f, 32f), "›", ContinueArrowStyle());
+
+        if (Event.current.type == EventType.KeyDown &&
+            (Event.current.keyCode == KeyCode.Space ||
+             Event.current.keyCode == KeyCode.Return))
+        {
+            AdvanceLivehouseFirstExitDialogue(lines.Length, text.Length,
+                complete, charactersPerSecond);
+            Event.current.Use();
+        }
+        else if (UiButton(new Rect(0f, 0f, 1180f, 760f),
+                     GUIContent.none, GUIStyle.none))
+            AdvanceLivehouseFirstExitDialogue(lines.Length, text.Length,
+                complete, charactersPerSecond);
+        GUI.color = Color.white;
+    }
+
+    private void DrawLivehouseFirstExitRival()
+    {
+        EnsureBpmRhythmCombatVisuals();
+        var rival = bpmRhythmOpponentTexture;
+        if (rival == null) return;
+        var fighter = new Rect(480f, 92f, 220f, 440f);
+        var frame = new Rect(
+            BpmRhythmEnemyCombatFrameEdges[0] / (float)rival.width, 0f,
+            (BpmRhythmEnemyCombatFrameEdges[1] -
+             BpmRhythmEnemyCombatFrameEdges[0]) / (float)rival.width, 1f);
+        GUI.color = new Color(.9f, .12f, .28f, .25f);
+        GUI.DrawTextureWithTexCoords(new Rect(fighter.x - 10f,
+            fighter.y - 5f, fighter.width + 20f,
+            fighter.height + 10f), rival, frame, true);
+        GUI.color = new Color(.72f, .66f, .72f, .98f);
+        GUI.DrawTextureWithTexCoords(fighter, rival, frame, true);
+        GUI.color = Color.white;
+    }
+
+    private void AdvanceLivehouseFirstExitDialogue(int lineCount,
+        int textLength, bool complete, float charactersPerSecond)
+    {
+        if (!complete)
+        {
+            livehouseFirstExitDialogueLineStartedAt = Time.unscaledTime -
+                textLength / charactersPerSecond;
+            livehouseFirstExitDialogueLastVisibleCount = textLength;
+            return;
+        }
+        livehouseFirstExitDialogueLine++;
+        livehouseFirstExitDialogueRevealLine = -1;
+        if (livehouseFirstExitDialogueLine < lineCount) return;
+        StartBpmRhythmPrototype();
+        livehouseFirstExitDialoguePending = false;
+        livehouseFirstExitDialogueSeen = true;
+        SaveCareerProgress();
     }
 
     private void DrawLivehouseView()
@@ -1214,8 +2272,8 @@ public sealed partial class ShowMeTheRapDemo
              livehouseGameplay.Spawner.Notes.Count == 0) &&
             livehouseAudioSource != null && livehouseAudioSource.clip != null)
         {
-            EnsureLivehouseGameplay(livehouseAudioSource.clip.length);
-            livehouseGameplay.Update(livehouseAudioSource.time);
+            EnsureLivehouseGameplay(livehousePerformanceDuration);
+            livehouseGameplay.Update(livehousePerformanceElapsed);
         }
 
         if (livehouseBackgroundTexture == null)
@@ -1242,14 +2300,20 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = new Color(0f, 0f, 0f, .09f);
         for (var y = 1; y < 760; y += 4)
             GUI.DrawTexture(new Rect(0f, y, 1180f, 1f), whiteTexture);
+        var stageMatrix = GUI.matrix;
+        var sceneImpact = LivehouseSceneImpactOffset();
+        GUI.matrix = stageMatrix * Matrix4x4.Translate(
+            new Vector3(sceneImpact.x, sceneImpact.y, 0f));
         DrawLivehouseEvolutionDecor();
-        DrawLivehouseLightPulse();
-        DrawLivehouseAudience();
         DrawLivehousePerformer();
+        DrawLivehouseAudience();
+        DrawLivehouseLightingOverlay();
+        GUI.matrix = stageMatrix;
         GUI.color = Color.white;
 
         var song = FindMusicFile(livehouseSelectedSongId);
         DrawLivehouseNowPlaying(song);
+        DrawLivehouseHypeHud();
         DrawLivehouseScoreHud();
         DrawLivehouseRhythmTrack();
         DrawLivehouseCrowdComments();
@@ -1314,41 +2378,154 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawLivehouseScoreHud()
     {
-        if (livehouseGameplay == null) return;
-        var panel = new Rect(789f, 18f, 369f, 91f);
-        GUI.color = new Color(.005f, .004f, .012f, .88f);
-        GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = beatIce;
-        GUI.DrawTexture(new Rect(panel.xMax - 5f, panel.y, 5f,
-            panel.height), whiteTexture);
+        var scorePanel = new Rect(780f, 18f, 170f, 92f);
+        var comboPanel = new Rect(960f, 18f, 200f, 92f);
+        DrawLivehouseHudPanel(scorePanel, beatIce);
+        DrawLivehouseHudPanel(comboPanel, beatRose);
 
         var label = new GUIStyle(phoneNavStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 9,
+            fontSize = 10,
             fontStyle = FontStyle.Bold
         };
-        label.normal.textColor = new Color(.67f, .72f, .82f);
+        label.normal.textColor = new Color(.77f, .79f, .86f);
         GUI.color = Color.white;
-        GUI.Label(new Rect(panel.x + 18f, panel.y + 7f, 130f, 18f),
+        GUI.Label(new Rect(scorePanel.x + 14f, scorePanel.y + 8f,
+            scorePanel.width - 28f, 18f),
             "LIVE SCORE", label);
-        GUI.Label(new Rect(panel.x + 190f, panel.y + 7f, 150f, 18f),
+        GUI.Label(new Rect(comboPanel.x + 14f, comboPanel.y + 8f,
+            comboPanel.width - 28f, 18f),
             SettingsText("节奏连击", "FLOW COMBO"), label);
 
         var value = new GUIStyle(phoneHeaderStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 28,
+            fontSize = 27,
             fontStyle = FontStyle.Bold
         };
         value.normal.textColor = Color.white;
-        GUI.Label(new Rect(panel.x + 18f, panel.y + 29f, 160f, 40f),
-            livehouseGameplay.Score.ToString("000000"), value);
-        value.normal.textColor = livehouseGameplay.Combo >= 5
+        var score = livehouseGameplay == null ? 0 : livehouseGameplay.Score;
+        var combo = livehouseGameplay == null ? 0 : livehouseGameplay.Combo;
+        GUI.Label(new Rect(scorePanel.x + 14f, scorePanel.y + 27f,
+            scorePanel.width - 28f, 36f), score.ToString("000000"), value);
+        value.fontSize = 25;
+        value.normal.textColor = combo >= 5
             ? new Color(1f, .72f, .25f) : beatRose;
-        GUI.Label(new Rect(panel.x + 190f, panel.y + 29f, 160f, 40f),
-            $"FLOW x{livehouseGameplay.Combo}", value);
+        GUI.Label(new Rect(comboPanel.x + 14f, comboPanel.y + 27f,
+            comboPanel.width - 28f, 36f), $"FLOW x{combo}", value);
+
+        GUI.color = new Color(.33f, .32f, .40f, .75f);
+        GUI.DrawTexture(new Rect(scorePanel.x + 14f, scorePanel.y + 66f,
+            scorePanel.width - 28f, 1f), whiteTexture);
+        GUI.DrawTexture(new Rect(comboPanel.x + 14f, comboPanel.y + 66f,
+            comboPanel.width - 28f, 1f), whiteTexture);
+        var footer = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 7,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip
+        };
+        footer.normal.textColor = new Color(.48f, .48f, .58f);
         GUI.color = Color.white;
+        GUI.Label(new Rect(scorePanel.x + 14f, scorePanel.y + 69f,
+            scorePanel.width - 28f, 15f), "BEAT · FLOW · IMPACT", footer);
+        GUI.Label(new Rect(comboPanel.x + 14f, comboPanel.y + 69f,
+            comboPanel.width - 28f, 15f),
+            SettingsText("保持节奏，别失误。", "NO MISTAKE. KEEP GOING."),
+            footer);
+        GUI.color = Color.white;
+    }
+
+    private void DrawLivehouseHypeHud()
+    {
+        var panel = new Rect(550f, 18f, 220f, 92f);
+        var flowActive = livehouseGameplay != null &&
+                         livehouseGameplay.Combo >= 20;
+        var pulse = flowActive
+            ? .78f + Mathf.Sin(Time.unscaledTime * 8f) * .22f : 1f;
+        var accent = flowActive
+            ? new Color(1f, .72f, .18f, pulse)
+            : Color.Lerp(beatIce, beatRose, livehouseHype / 100f);
+
+        DrawLivehouseHudPanel(panel, accent);
+
+        var header = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            fontStyle = FontStyle.Bold
+        };
+        header.normal.textColor = accent;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 14f, panel.y + 7f,
+            panel.width - 28f, 20f), flowActive ? "🔥 FLOW STATE" :
+            "🔥 CROWD HYPE", header);
+
+        var value = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleRight,
+            fontSize = 20,
+            fontStyle = FontStyle.Bold
+        };
+        value.normal.textColor = Color.white;
+        GUI.Label(new Rect(panel.x + 143f, panel.y + 5f, 61f, 23f),
+            $"{Mathf.RoundToInt(livehouseHype)}%", value);
+
+        var track = new Rect(panel.x + 14f, panel.y + 35f,
+            panel.width - 28f, 20f);
+        const float segmentGap = 2f;
+        var segmentWidth = (track.width - segmentGap * 9f) / 10f;
+        for (var segment = 0; segment < 10; segment++)
+        {
+            var segmentRect = new Rect(track.x +
+                segment * (segmentWidth + segmentGap), track.y,
+                segmentWidth, track.height);
+            GUI.color = new Color(.12f, .11f, .17f, .96f);
+            GUI.DrawTexture(segmentRect, whiteTexture);
+            var fill = Mathf.Clamp01(livehouseHype / 10f - segment);
+            if (fill <= 0f) continue;
+            GUI.color = accent;
+            GUI.DrawTexture(new Rect(segmentRect.x, segmentRect.y,
+                segmentRect.width * fill, segmentRect.height), whiteTexture);
+        }
+
+        GUI.color = new Color(.33f, .32f, .40f, .75f);
+        GUI.DrawTexture(new Rect(panel.x + 14f, panel.y + 63f,
+            panel.width - 28f, 1f), whiteTexture);
+
+        var message = Time.unscaledTime <= livehouseHypeMessageUntil
+            ? livehouseHypeMessage
+            : LivehouseHypeStatusText();
+        var messageStyle = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 7,
+            fontStyle = FontStyle.Bold,
+            clipping = TextClipping.Clip
+        };
+        messageStyle.normal.textColor = livehouseLastHypeDelta < 0f &&
+                                        Time.unscaledTime <=
+                                        livehouseHypeMessageUntil
+            ? warning : new Color(.82f, .80f, .88f);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 14f, panel.y + 67f,
+            panel.width - 28f, 16f), message, messageStyle);
+        GUI.color = Color.white;
+    }
+
+    private string LivehouseHypeStatusText()
+    {
+        if (livehouseGameplay != null && livehouseGameplay.Combo >= 20)
+            return SettingsText("全场正在震动", "THE ROOM IS SHAKING");
+        if (livehouseHype >= 75f)
+            return SettingsText("所有人都跳起来了", "PEOPLE ARE JUMPING");
+        if (livehouseHype >= 50f)
+            return SettingsText("人群开始热起来了", "CROWD WARMING UP");
+        if (livehouseHype <= 20f)
+            return SettingsText("人群正在失去兴趣", "CROWD LOSING INTEREST");
+        return SettingsText("抓住现场节奏", "WIN THE ROOM");
     }
 
     private void DrawLivehouseRhythmTrack()
@@ -1358,18 +2535,43 @@ public sealed partial class ShowMeTheRapDemo
             return;
 
         var impactOffset = LivehouseTrackImpactOffset();
-        var panel = new Rect(LivehouseRhythmPanelX + impactOffset.x,
-            127f + impactOffset.y, 384f, 532f);
-        GUI.color = new Color(.004f, .003f, .011f, .76f);
+        var panel = new Rect(42f + impactOffset.x,
+            130f + impactOffset.y, 370f, 530f);
+        GUI.color = new Color(.004f, .003f, .011f, .86f);
         GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .72f);
-        DrawLivehousePixelFrame(panel, 2f);
+        GUI.color = new Color(.35f, .28f, .39f, .78f);
+        DrawLivehousePixelFrame(panel, 1f);
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .88f);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 2f),
+            whiteTexture);
 
-        var laneTop = 174f + impactOffset.y;
-        var judgeY = 575f + impactOffset.y;
-        const float laneWidth = 74f;
+        var titleStyle = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 20,
+            fontStyle = FontStyle.Bold
+        };
+        titleStyle.normal.textColor = beatRose;
+        GUI.color = Color.white;
+        GUI.Label(new Rect(panel.x + 12f, panel.y + 9f,
+            panel.width - 24f, 28f), "//  DOUBLE HIT  //", titleStyle);
+        var subtitleStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 9,
+            fontStyle = FontStyle.Bold
+        };
+        subtitleStyle.normal.textColor = new Color(.82f, .80f, .87f);
+        GUI.Label(new Rect(panel.x + 12f, panel.y + 37f,
+            panel.width - 24f, 18f),
+            SettingsText("双键需要同时按下", "HIT BOTH KEYS TOGETHER"),
+            subtitleStyle);
+
+        var laneTop = panel.y + 66f;
+        var judgeY = panel.y + 376f;
+        const float laneWidth = 67f;
         const float laneGap = 14f;
-        var laneStart = panel.x + 18f;
+        var laneStart = panel.x + 23f;
         var directions = new[]
         {
             LivehouseDirection.Left, LivehouseDirection.Down,
@@ -1378,24 +2580,26 @@ public sealed partial class ShowMeTheRapDemo
         for (var lane = 0; lane < directions.Length; lane++)
         {
             var x = laneStart + lane * (laneWidth + laneGap);
-            GUI.color = lane % 2 == 0
-                ? new Color(.08f, .055f, .10f, .72f)
-                : new Color(.045f, .05f, .095f, .72f);
+            var laneAccent = lane == 0 || lane == 3 ? beatRose : beatIce;
+            GUI.color = lane == 0 || lane == 3
+                ? new Color(.075f, .025f, .064f, .62f)
+                : new Color(.018f, .055f, .070f, .62f);
             GUI.DrawTexture(new Rect(x, laneTop, laneWidth,
-                judgeY - laneTop + 49f), whiteTexture);
-            DrawLivehouseArrow(new Rect(x + 8f, judgeY, 58f, 42f),
-                directions[lane], new Color(1f, 1f, 1f, .35f), false);
+                judgeY - laneTop), whiteTexture);
+            GUI.color = new Color(laneAccent.r, laneAccent.g,
+                laneAccent.b, .20f);
+            DrawLivehousePixelFrame(new Rect(x, laneTop, laneWidth,
+                judgeY - laneTop), 1f);
         }
 
         GUI.color = new Color(1f, .25f, .55f, .92f);
-        GUI.DrawTexture(new Rect(laneStart - 7f, judgeY - 4f,
-            346f, 4f), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, judgeY - 3f,
+            panel.width, 4f), whiteTexture);
         GUI.color = new Color(1f, .25f, .55f, .18f);
-        GUI.DrawTexture(new Rect(laneStart - 7f, judgeY - 10f,
-            346f, 16f), whiteTexture);
+        GUI.DrawTexture(new Rect(panel.x, judgeY - 9f,
+            panel.width, 16f), whiteTexture);
 
-        var songTime = livehouseAudioSource == null
-            ? 0f : livehouseAudioSource.time;
+        var songTime = livehousePerformanceElapsed;
         var notes = livehouseGameplay.Spawner.Notes;
         for (var index = 0; index < notes.Count; index++)
         {
@@ -1409,39 +2613,82 @@ public sealed partial class ShowMeTheRapDemo
                 y += Mathf.Clamp01(-delta / LivePerformanceManager.GoodWindow) *
                      32f;
             var lane = LivehouseLane(note.Direction);
-            var x = laneStart + lane * (laneWidth + laneGap) + 8f;
+            var x = laneStart + lane * (laneWidth + laneGap);
             var close = Mathf.Abs(delta) <=
                         LivePerformanceManager.PerfectWindow;
-            DrawLivehouseArrow(new Rect(x, y, 58f, 42f), note.Direction,
-                close ? new Color(1f, .73f, .25f) : beatIce, true);
+            var noteColor = lane == 0 || lane == 3 ? beatRose : beatIce;
+            DrawLivehouseTrackNote(new Rect(x, y - 5f,
+                laneWidth, 48f), note.Direction, noteColor, close);
         }
 
         DrawLivehouseImpactFx(laneStart, laneTop, judgeY, laneWidth,
             laneGap);
 
-        var guide = new GUIStyle(smallStyle)
+        for (var lane = 0; lane < directions.Length; lane++)
         {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 10,
-            fontStyle = FontStyle.Bold
-        };
-        guide.normal.textColor = new Color(.72f, .68f, .80f);
-        GUI.color = Color.white;
-        var progress = livehouseAudioSource == null ||
-                       livehouseAudioSource.clip == null ||
-                       livehouseAudioSource.clip.length <= 0f
-            ? 0f : livehouseAudioSource.time /
-                   livehouseAudioSource.clip.length;
-        var guideText = progress >= .20f
-            ? SettingsText("双键需要同时按下", "HIT DOUBLE ARROWS TOGETHER")
-            : progress >= .35f
-                ? SettingsText("节奏正在加速", "THE FLOW IS SPEEDING UP")
-                : SettingsText("方向键踩准判定线",
-                    "HIT ARROWS ON THE BEAT LINE");
-        GUI.Label(new Rect(panel.x + 8f, panel.y + 7f,
-            panel.width - 16f, 28f), guideText, guide);
+            var direction = directions[lane];
+            var pressed = LivehouseDirectionPressed(direction);
+            var idleColor = new Color(.50f, .48f, .57f, .72f);
+            var pressedColor = lane == 0 || lane == 3
+                ? beatRose : beatIce;
+            var button = new Rect(laneStart + lane * (laneWidth + laneGap),
+                judgeY + 17f, laneWidth, 49f);
+            if (pressed && studioLampGlowTexture != null)
+            {
+                GUI.color = new Color(pressedColor.r, pressedColor.g,
+                    pressedColor.b, .35f);
+                GUI.DrawTexture(new Rect(button.x - 12f, button.y - 10f,
+                    button.width + 24f, button.height + 20f),
+                    studioLampGlowTexture, ScaleMode.StretchToFill, true);
+            }
+            DrawLivehouseArrow(button, direction,
+                pressed ? pressedColor : idleColor, false);
+        }
+
         DrawLivehouseJudgement(impactOffset);
         GUI.color = Color.white;
+    }
+
+    private void DrawLivehouseTrackNote(Rect rect,
+        LivehouseDirection direction, Color color, bool close)
+    {
+        if (studioLampGlowTexture != null)
+        {
+            GUI.color = new Color(color.r, color.g, color.b,
+                close ? .54f : .28f);
+            GUI.DrawTexture(new Rect(rect.x - 13f, rect.y - 10f,
+                rect.width + 26f, rect.height + 20f),
+                studioLampGlowTexture, ScaleMode.StretchToFill, true);
+        }
+        var shadow = new GUIStyle(phoneHeaderStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = close ? 39 : 35,
+            fontStyle = FontStyle.Bold
+        };
+        shadow.normal.textColor = new Color(0f, 0f, 0f, .90f);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(rect.x + 2f, rect.y + 3f,
+            rect.width, rect.height), LivehouseArrowGlyph(direction), shadow);
+        var style = new GUIStyle(shadow);
+        style.normal.textColor = close ? Color.white : color;
+        GUI.Label(rect, LivehouseArrowGlyph(direction), style);
+    }
+
+    private static bool LivehouseDirectionPressed(
+        LivehouseDirection direction)
+    {
+        switch (direction)
+        {
+            case LivehouseDirection.Left:
+                return Input.GetKey(KeyCode.LeftArrow);
+            case LivehouseDirection.Down:
+                return Input.GetKey(KeyCode.DownArrow);
+            case LivehouseDirection.Up:
+                return Input.GetKey(KeyCode.UpArrow);
+            default:
+                return Input.GetKey(KeyCode.RightArrow);
+        }
     }
 
     private Vector2 LivehouseTrackImpactOffset()
@@ -1455,6 +2702,24 @@ public sealed partial class ShowMeTheRapDemo
             4f;
         return new Vector2(Mathf.Sin(age * 192f) * strength * fade,
             Mathf.Sin(age * 147f + .7f) * strength * .42f * fade);
+    }
+
+    private Vector2 LivehouseSceneImpactOffset()
+    {
+        var offset = Vector2.zero;
+        var age = Time.unscaledTime - livehouseFeedbackStartedAt;
+        if (livehouseFeedbackJudgement == LivehouseJudgement.Perfect &&
+            age >= 0f && age <= .20f)
+        {
+            var fade = 1f - age / .20f;
+            offset += new Vector2(Mathf.Sin(age * 175f) * 2.6f * fade,
+                Mathf.Sin(age * 139f + .8f) * 1.4f * fade);
+        }
+        if (livehouseGameplay != null && livehouseGameplay.Combo >= 20)
+            offset += new Vector2(
+                Mathf.Sin(Time.unscaledTime * 31f) * 1.2f,
+                Mathf.Sin(Time.unscaledTime * 27f + .4f) * .7f);
+        return offset;
     }
 
     private void DrawLivehouseImpactFx(float laneStart, float laneTop,
@@ -1474,12 +2739,16 @@ public sealed partial class ShowMeTheRapDemo
                 ? beatIce : warning;
 
         GUI.color = new Color(color.r, color.g, color.b, fade * .92f);
-        GUI.DrawTexture(new Rect(laneStart - 10f, judgeY - 7f,
-            352f, 10f), whiteTexture);
+        var trackWidth = laneWidth * 4f + laneGap * 3f;
+        GUI.DrawTexture(new Rect(laneStart - 8f, judgeY - 7f,
+            trackWidth + 16f, 10f), whiteTexture);
 
         var directionMask = livehouseFeedbackDirectionMask == 0
             ? 1 << (int)livehouseFeedbackDirection
             : livehouseFeedbackDirectionMask;
+        const float buttonTopOffset = 17f;
+        const float buttonHeight = 49f;
+        var buttonCenterY = judgeY + buttonTopOffset + buttonHeight * .5f;
         var directions = new[]
         {
             LivehouseDirection.Left, LivehouseDirection.Down,
@@ -1496,12 +2765,13 @@ public sealed partial class ShowMeTheRapDemo
                 fade * (livehouseFeedbackJudgement ==
                         LivehouseJudgement.Perfect ? .28f : .18f));
             GUI.DrawTexture(new Rect(laneX, laneTop, laneWidth,
-                judgeY - laneTop + 49f), whiteTexture);
+                judgeY - laneTop), whiteTexture);
 
-            var expansion = progress * 80f;
-            var burst = new Rect(laneX + 37f - (64f + expansion) * .5f,
-                judgeY + 21f - (50f + expansion) * .5f,
-                64f + expansion, 50f + expansion);
+            var expansion = progress * 72f;
+            var burst = new Rect(laneX + laneWidth * .5f -
+                (laneWidth + expansion) * .5f,
+                buttonCenterY - (buttonHeight + expansion) * .5f,
+                laneWidth + expansion, buttonHeight + expansion);
             GUI.color = new Color(color.r, color.g, color.b, fade);
             DrawLivehousePixelFrame(burst, progress < .34f ? 4f : 2f);
 
@@ -1521,7 +2791,7 @@ public sealed partial class ShowMeTheRapDemo
                         fade * (.42f + strip * .09f));
                     GUI.DrawTexture(new Rect(laneX + stripDirection *
                         (8f + progress * 24f),
-                        judgeY - 30f + strip * 19f,
+                        buttonCenterY - 30f + strip * 19f,
                         laneWidth, 4f), whiteTexture);
                 }
             }
@@ -1582,11 +2852,11 @@ public sealed partial class ShowMeTheRapDemo
         switch (livehouseFeedbackJudgement)
         {
             case LivehouseJudgement.Perfect:
-                text = "ON BEAT!";
-                color = new Color(1f, .75f, .25f);
+                text = "//  PERFECT!  //";
+                color = beatIce;
                 break;
             case LivehouseJudgement.Good:
-                text = "KEEP FLOW";
+                text = "//  GOOD  //";
                 color = beatIce;
                 break;
             default:
@@ -1597,14 +2867,14 @@ public sealed partial class ShowMeTheRapDemo
         var style = new GUIStyle(phoneHeaderStyle)
         {
             alignment = TextAnchor.MiddleCenter,
-            fontSize = 22,
+            fontSize = 21,
             fontStyle = FontStyle.Bold
         };
         style.normal.textColor = color;
         GUI.color = Color.white;
         var rise = Mathf.Clamp01(age / .72f) * 13f;
-        GUI.Label(new Rect(LivehouseRhythmPanelX + 11f + impactOffset.x,
-            129f + impactOffset.y - rise, 360f, 52f), text, style);
+        GUI.Label(new Rect(54f + impactOffset.x,
+            588f + impactOffset.y - rise, 346f, 42f), text, style);
     }
 
     private void DrawLivehouseAudience()
@@ -1612,17 +2882,20 @@ public sealed partial class ShowMeTheRapDemo
         var state = livehouseGameplay == null
             ? AudienceReactionState.Idle
             : livehouseGameplay.Audience.State;
-        EnsureLivehouseAudiencePositions();
-
-        var firstBody = new Rect(livehouseAudiencePositions[0].x,
-            livehouseAudiencePositions[0].y, 126f, 256f);
-        var secondBody = new Rect(livehouseAudiencePositions[1].x,
-            livehouseAudiencePositions[1].y, 136f, 272f);
-        HandleLivehouseAudienceDrag(0, firstBody);
-        HandleLivehouseAudienceDrag(1, secondBody);
-        firstBody.position = livehouseAudiencePositions[0];
-        secondBody.position = livehouseAudiencePositions[1];
-
+        var feedbackAge = Time.unscaledTime - livehouseFeedbackStartedAt;
+        if (feedbackAge >= 0f && feedbackAge <= .70f)
+        {
+            if (livehouseFeedbackJudgement == LivehouseJudgement.Perfect)
+                state = AudienceReactionState.Cheer;
+            else if (livehouseFeedbackJudgement == LivehouseJudgement.Miss)
+                state = AudienceReactionState.Bored;
+        }
+        else if (livehouseHype <= 20f)
+            state = AudienceReactionState.Bored;
+        else if (livehouseGameplay != null &&
+                 (livehouseGameplay.Combo >= 10 || livehouseHype >= 75f))
+            state = AudienceReactionState.Cheer;
+        SetLivehouseAudiencePositions();
         if (livehouseAudienceTexture == null)
         {
             livehouseAudienceTexture =
@@ -1630,115 +2903,69 @@ public sealed partial class ShowMeTheRapDemo
             ConfigureBundledTexture(livehouseAudienceTexture);
         }
 
-        if (livehouseAudienceTexture != null)
+        var count = LivehouseVisibleAudienceCount();
+        for (var drawOrder = 0; drawOrder < count; drawOrder++)
         {
-            DrawLivehouseAudienceSprite(firstBody,
-                LivehouseAudienceFrameUv(0, state, 0f), 0f, state);
-            DrawLivehouseAudienceSprite(secondBody,
-                LivehouseAudienceFrameUv(1, state, 1.7f), 1.7f, state);
-            DrawLivehouseAudienceDragHint(0, firstBody);
-            DrawLivehouseAudienceDragHint(1, secondBody);
-            return;
-        }
+            var slot = LivehouseAudienceDrawSlot(drawOrder, count);
+            var variant = LivehouseAudienceVariantOrder[
+                slot % LivehouseAudienceVariantOrder.Length];
+            var body = LivehouseAudienceBody(slot, variant);
+            var phase = slot * 1.37f;
+            if (livehouseAudienceTexture != null)
+            {
+                DrawLivehouseAudienceSprite(body,
+                    LivehouseAudienceFrameUv(variant, state, phase),
+                    phase, state);
+                continue;
+            }
 
-        DrawLivehouseAudienceMember(firstBody.x + 50f,
-            firstBody.y + 89f, 0f, state, false);
-        DrawLivehouseAudienceMember(secondBody.x + 56f,
-            secondBody.y + 71f, 1.7f, state, true);
-        DrawLivehouseAudienceDragHint(0, firstBody);
-        DrawLivehouseAudienceDragHint(1, secondBody);
+            DrawLivehouseAudienceMember(body.x + body.width * .42f,
+                body.y + body.height * .31f, phase, state,
+                variant % 2 == 1);
+        }
     }
 
-    private void EnsureLivehouseAudiencePositions()
+    private Rect LivehouseAudienceBody(int slot, int variant)
     {
-        if (livehouseAudiencePositionsLoaded) return;
-        livehouseAudiencePositions[0] = ClampLivehouseAudiencePosition(0,
-            new Vector2(PlayerPrefs.GetFloat(LivehouseAudience1XKey, 820f),
-                PlayerPrefs.GetFloat(LivehouseAudience1YKey, 426f)));
-        livehouseAudiencePositions[1] = ClampLivehouseAudiencePosition(1,
-            new Vector2(PlayerPrefs.GetFloat(LivehouseAudience2XKey, 1004f),
-                PlayerPrefs.GetFloat(LivehouseAudience2YKey, 404f)));
-        livehouseAudiencePositionsLoaded = true;
+        var wide = variant % 2 == 1;
+        var scale = LivehouseAudienceScales[slot];
+        var position = livehouseAudiencePositions[slot];
+        // The wide atlas frames are 120x256, not 136x272. Preserve each
+        // character's original floor contact while correcting that stretch.
+        var previousScale = slot == 1 ? 1f : scale;
+        var previousHeight = (wide ? 272f : 256f) * previousScale;
+        var height = 256f * scale;
+        return new Rect(position.x, position.y + previousHeight - height,
+            (wide ? 120f : 128f) * scale, height);
     }
 
-    private void HandleLivehouseAudienceDrag(int index, Rect body)
+    private void SetLivehouseAudiencePositions()
     {
-        if (livehousePerformanceFinished || livehouseUpgradeOpen ||
-            Event.current == null) return;
-        var current = Event.current;
-        var hitRect = new Rect(body.x + 10f, body.y + 18f,
-            body.width - 20f, body.height - 24f);
-        if (hitRect.Contains(current.mousePosition)) UseHandCursor(hitRect);
-
-        if (current.type == EventType.MouseDown && current.button == 0 &&
-            hitRect.Contains(current.mousePosition))
-        {
-            livehouseAudienceDraggingIndex = index;
-            livehouseAudienceDragStartPointer = current.mousePosition;
-            livehouseAudienceDragStartPosition =
-                livehouseAudiencePositions[index];
-            current.Use();
-            return;
-        }
-
-        if (current.type == EventType.MouseDrag && current.button == 0 &&
-            livehouseAudienceDraggingIndex == index)
-        {
+        for (var index = 0; index < livehouseAudiencePositions.Length;
+             index++)
             livehouseAudiencePositions[index] =
-                ClampLivehouseAudiencePosition(index,
-                    livehouseAudienceDragStartPosition +
-                    current.mousePosition -
-                    livehouseAudienceDragStartPointer);
-            current.Use();
-            return;
-        }
-
-        if (current.type == EventType.MouseUp && current.button == 0 &&
-            livehouseAudienceDraggingIndex == index)
-        {
-            livehouseAudienceDraggingIndex = -1;
-            var xKey = index == 0 ? LivehouseAudience1XKey :
-                LivehouseAudience2XKey;
-            var yKey = index == 0 ? LivehouseAudience1YKey :
-                LivehouseAudience2YKey;
-            PlayerPrefs.SetFloat(xKey, livehouseAudiencePositions[index].x);
-            PlayerPrefs.SetFloat(yKey, livehouseAudiencePositions[index].y);
-            PlayerPrefs.Save();
-            status = SettingsText("观众位置已保存",
-                "AUDIENCE POSITION SAVED");
-            current.Use();
-        }
+                LivehouseAudienceLayout[index];
     }
 
-    private static Vector2 ClampLivehouseAudiencePosition(int index,
-        Vector2 position)
+    private int LivehouseAudienceDrawSlot(int drawOrder, int count)
     {
-        var width = index == 0 ? 126f : 136f;
-        var height = index == 0 ? 256f : 272f;
-        return new Vector2(Mathf.Clamp(position.x, 0f, 1180f - width),
-            Mathf.Clamp(position.y, 110f, 684f - height));
-    }
-
-    private void DrawLivehouseAudienceDragHint(int index, Rect body)
-    {
-        var hovered = !livehousePerformanceFinished &&
-                      body.Contains(Event.current.mousePosition);
-        if (!hovered && livehouseAudienceDraggingIndex != index) return;
-
-        var hintRect = new Rect(body.x - 8f, body.y - 23f,
-            body.width + 16f, 21f);
-        GUI.color = new Color(0f, 0f, 0f, .76f);
-        GUI.DrawTexture(hintRect, whiteTexture);
-        var hintStyle = new GUIStyle(phoneNavStyle)
+        var selectedSlot = -1;
+        var selectedY = float.MaxValue;
+        for (var slot = 0; slot < count; slot++)
         {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 8,
-            fontStyle = FontStyle.Bold
-        };
-        hintStyle.normal.textColor = beatIce;
-        GUI.color = Color.white;
-        GUI.Label(hintRect,
-            SettingsText("拖动观众", "DRAG AUDIENCE"), hintStyle);
+            var alreadyDrawn = 0;
+            for (var candidate = 0; candidate < count; candidate++)
+            {
+                if (livehouseAudiencePositions[candidate].y <
+                    livehouseAudiencePositions[slot].y)
+                    alreadyDrawn++;
+            }
+            if (alreadyDrawn != drawOrder) continue;
+            if (livehouseAudiencePositions[slot].y >= selectedY) continue;
+            selectedSlot = slot;
+            selectedY = livehouseAudiencePositions[slot].y;
+        }
+        return selectedSlot >= 0 ? selectedSlot : drawOrder;
     }
 
     private void DrawLivehouseAudienceSprite(Rect body, Rect sourceUv,
@@ -1767,44 +2994,96 @@ public sealed partial class ShowMeTheRapDemo
         GUI.color = Color.white;
     }
 
-    private static Rect LivehouseAudienceFrameUv(int audienceIndex,
+    private static Rect LivehouseAudienceFrameUv(int audienceVariant,
         AudienceReactionState state, float phase)
     {
         var time = Time.unscaledTime + phase;
+        var row = audienceVariant / 2;
+        var secondCharacter = audienceVariant % 2 == 1;
+        int frame;
         float x;
         float width;
-        if (audienceIndex == 0)
+        if (row < 2)
         {
-            width = 118f;
-            if (state == AudienceReactionState.Bored)
-                x = 258f; // Phone pose.
-            else if (state == AudienceReactionState.Cheer)
-                x = Mathf.FloorToInt(time * 4.5f) % 2 == 0
-                    ? 380f : 494f;
+            if (secondCharacter)
+            {
+                frame = state == AudienceReactionState.Bored ? 4 :
+                    state == AudienceReactionState.Cheer
+                        ? 2 + Mathf.FloorToInt(time * 4.5f) % 2
+                        : Mathf.FloorToInt(time * 1.25f) % 2;
+                LivehouseTopRowSecondCharacterCrop(row, frame,
+                    out x, out width);
+            }
             else
-                x = Mathf.FloorToInt(time * 1.25f) % 2 == 0
-                    ? 22f : 145f;
+            {
+                frame = state == AudienceReactionState.Bored ? 2 :
+                    state == AudienceReactionState.Cheer
+                        ? 3 + Mathf.FloorToInt(time * 4.5f) % 2
+                        : Mathf.FloorToInt(time * 1.25f) % 2;
+                x = frame * 128f;
+                width = 128f;
+            }
         }
         else
         {
-            width = 128f;
-            if (state == AudienceReactionState.Bored)
-                x = 1382f; // Phone pose.
-            else if (state == AudienceReactionState.Cheer)
-                x = Mathf.FloorToInt(time * 4.5f) % 2 == 0
-                    ? 1137f : 1255f;
+            frame = state == AudienceReactionState.Bored ? 5 :
+                state == AudienceReactionState.Cheer
+                    ? 2 + Mathf.FloorToInt(time * 4.5f) % 2
+                    : Mathf.FloorToInt(time * 1.25f) % 2;
+            if (secondCharacter)
+            {
+                width = 120f;
+                x = 816f + frame * width;
+            }
             else
-                x = Mathf.FloorToInt(time * 1.25f) % 2 == 0
-                    ? 886f : 1010f;
+            {
+                width = 128f;
+                x = frame * width;
+            }
         }
 
         const float atlasWidth = 1536f;
         const float atlasHeight = 1024f;
-        const float sourceY = 256f;
+        var sourceY = row * 256f;
         const float sourceHeight = 256f;
         return new Rect(x / atlasWidth,
             1f - (sourceY + sourceHeight) / atlasHeight,
             width / atlasWidth, sourceHeight / atlasHeight);
+    }
+
+    private static void LivehouseTopRowSecondCharacterCrop(int row,
+        int frame, out float x, out float width)
+    {
+        if (row == 0)
+        {
+            x = 896f + frame * 120f;
+            width = 120f;
+            return;
+        }
+
+        switch (frame)
+        {
+            case 0:
+                x = 896f;
+                width = 120f;
+                return;
+            case 1:
+                x = 1016f;
+                width = 126f;
+                return;
+            case 2:
+                x = 1143f;
+                width = 103f;
+                return;
+            case 3:
+                x = 1246f;
+                width = 144f;
+                return;
+            default:
+                x = 1394f;
+                width = 102f;
+                return;
+        }
     }
 
     private void DrawLivehousePerformer()
@@ -1833,36 +3112,11 @@ public sealed partial class ShowMeTheRapDemo
             Mathf.Sin(animationTime * 4.8f) * 1.8f;
         var body = new Rect(livehousePerformerPosition.x,
             livehousePerformerPosition.y + bob, 170f, 340f);
-        HandleLivehousePerformerDrag(body);
-        body.x = livehousePerformerPosition.x;
-        body.y = livehousePerformerPosition.y + bob;
         GUI.color = livehouseCountdownActive
             ? new Color(.86f, .88f, .96f, .94f)
             : Color.white;
         GUI.DrawTextureWithTexCoords(body, livehousePerformerTexture,
             new Rect(frame * .25f, 0f, .25f, 1f), true);
-
-        var hitRect = LivehousePerformerDragRect(body);
-        var hovered = !livehousePerformanceFinished &&
-                      hitRect.Contains(Event.current.mousePosition);
-        if (hovered || livehousePerformerDragging)
-        {
-            GUI.color = new Color(0f, 0f, 0f, .76f);
-            var hintRect = new Rect(body.x - 12f, body.y - 27f,
-                body.width + 24f, 24f);
-            GUI.DrawTexture(hintRect, whiteTexture);
-            var hintStyle = new GUIStyle(phoneNavStyle)
-            {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 9,
-                fontStyle = FontStyle.Bold
-            };
-            hintStyle.normal.textColor = beatIce;
-            GUI.color = Color.white;
-            GUI.Label(hintRect,
-                SettingsText("拖动调整位置", "DRAG TO POSITION"),
-                hintStyle);
-        }
         GUI.color = Color.white;
     }
 
@@ -1875,56 +3129,6 @@ public sealed partial class ShowMeTheRapDemo
         livehousePerformerPosition = ClampLivehousePerformerPosition(
             livehousePerformerPosition);
         livehousePerformerPositionLoaded = true;
-    }
-
-    private void HandleLivehousePerformerDrag(Rect body)
-    {
-        if (livehousePerformanceFinished || livehouseUpgradeOpen ||
-            Event.current == null) return;
-        var current = Event.current;
-        var hitRect = LivehousePerformerDragRect(body);
-        if (hitRect.Contains(current.mousePosition)) UseHandCursor(hitRect);
-
-        if (current.type == EventType.MouseDown && current.button == 0 &&
-            hitRect.Contains(current.mousePosition))
-        {
-            livehousePerformerDragging = true;
-            livehousePerformerDragStartPointer = current.mousePosition;
-            livehousePerformerDragStartPosition =
-                livehousePerformerPosition;
-            current.Use();
-            return;
-        }
-
-        if (current.type == EventType.MouseDrag && current.button == 0 &&
-            livehousePerformerDragging)
-        {
-            livehousePerformerPosition = ClampLivehousePerformerPosition(
-                livehousePerformerDragStartPosition +
-                current.mousePosition - livehousePerformerDragStartPointer);
-            current.Use();
-            return;
-        }
-
-        if (current.type == EventType.MouseUp && current.button == 0 &&
-            livehousePerformerDragging)
-        {
-            livehousePerformerDragging = false;
-            PlayerPrefs.SetFloat(LivehousePerformerXKey,
-                livehousePerformerPosition.x);
-            PlayerPrefs.SetFloat(LivehousePerformerYKey,
-                livehousePerformerPosition.y);
-            PlayerPrefs.Save();
-            status = SettingsText("主角位置已保存",
-                "PERFORMER POSITION SAVED");
-            current.Use();
-        }
-    }
-
-    private static Rect LivehousePerformerDragRect(Rect body)
-    {
-        return new Rect(body.x + 18f, body.y + 54f,
-            body.width - 36f, body.height - 78f);
     }
 
     private static Vector2 ClampLivehousePerformerPosition(
@@ -2017,17 +3221,17 @@ public sealed partial class ShowMeTheRapDemo
 
         var latest = livehouseCrowdComments[
             livehouseCrowdComments.Count - 1];
-        var left = Mathf.Min(livehouseAudiencePositions[0].x,
-            livehouseAudiencePositions[1].x);
-        var right = Mathf.Max(livehouseAudiencePositions[0].x + 126f,
-            livehouseAudiencePositions[1].x + 136f);
-        var crowdTop = Mathf.Min(livehouseAudiencePositions[0].y,
-            livehouseAudiencePositions[1].y);
-        var width = Mathf.Clamp(right - left + 140f, 300f, 620f);
-        var center = (left + right) * .5f;
+        var audienceIndex = Mathf.Clamp(latest.audienceIndex, 0,
+            livehouseAudiencePositions.Length - 1);
+        var audienceVariant = LivehouseAudienceVariantOrder[
+            audienceIndex % LivehouseAudienceVariantOrder.Length];
+        var audience = LivehouseAudienceBody(audienceIndex, audienceVariant);
+        const float width = 430f;
+        var center = audience.center.x + latest.offset.x;
         var line = new Rect(
             Mathf.Clamp(center - width * .5f, 8f, 1172f - width),
-            Mathf.Clamp(crowdTop - 38f, 112f, 642f), width, 32f);
+            Mathf.Clamp(audience.y - 48f + latest.offset.y,
+                112f, 642f), width, 32f);
         var style = new GUIStyle(phoneHeaderStyle)
         {
             alignment = TextAnchor.MiddleCenter,
@@ -2039,8 +3243,12 @@ public sealed partial class ShowMeTheRapDemo
         var content = new GUIContent(latest.text);
         while (style.fontSize > 10 && style.CalcSize(content).x > line.width)
             style.fontSize--;
-        style.normal.textColor = new Color(.015f, .01f, .018f, 1f);
         GUI.color = Color.white;
+        var shadowStyle = new GUIStyle(style);
+        shadowStyle.normal.textColor = new Color(0f, 0f, 0f, .9f);
+        GUI.Label(new Rect(line.x + 2f, line.y + 2f,
+            line.width, line.height), content, shadowStyle);
+        style.normal.textColor = Color.white;
         GUI.Label(line, content, style);
         GUI.color = Color.white;
     }
@@ -2210,138 +3418,110 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawLivehouseNowPlaying(MusicFileData song)
     {
-        var panel = new Rect(20f, 18f, 518f, 91f);
-        GUI.color = new Color(.005f, .004f, .012f, .88f);
-        GUI.DrawTexture(panel, whiteTexture);
-        GUI.color = beatRose;
-        GUI.DrawTexture(new Rect(panel.x, panel.y, 5f, panel.height),
-            whiteTexture);
+        var panel = new Rect(20f, 18f, 520f, 92f);
+        DrawLivehouseHudPanel(panel, beatRose);
+
+        var cover = new Rect(panel.x + 9f, panel.y + 8f, 76f, 76f);
+        GUI.color = new Color(.10f, .07f, .13f, 1f);
+        GUI.DrawTexture(cover, whiteTexture);
+        if (!DrawMusicFileAlbumCover(cover, song))
+        {
+            var fallback = new GUIStyle(phoneHeaderStyle)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 30,
+                fontStyle = FontStyle.Bold
+            };
+            fallback.normal.textColor = beatRose;
+            GUI.color = Color.white;
+            GUI.Label(cover, "M", fallback);
+        }
+        GUI.color = new Color(.72f, .70f, .78f, .80f);
+        DrawLivehousePixelFrame(cover, 1f);
         GUI.color = Color.white;
 
         var liveStyle = new GUIStyle(phoneNavStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 10,
+            fontSize = 11,
             fontStyle = FontStyle.Bold
         };
-        var pulse = .68f + Mathf.Sin(Time.unscaledTime * 5.2f) * .28f;
-        liveStyle.normal.textColor = new Color(1f, .30f, .38f, pulse);
+        liveStyle.normal.textColor = new Color(1f, .30f, .55f, 1f);
         var state = livehousePerformanceFinished
             ? SettingsText("演出结束", "SET COMPLETE")
             : livehousePerformancePaused
                 ? SettingsText("暂停", "PAUSED")
                 : SettingsText("现场演出", "LIVE NOW");
-        GUI.Label(new Rect(panel.x + 19f, panel.y + 7f,
-            panel.width - 38f, 18f), $"● LIVEHOUSE  //  {state}", liveStyle);
+        GUI.Label(new Rect(panel.x + 98f, panel.y + 7f,
+            panel.width - 112f, 18f), $"LIVEHOUSE  //  {state}", liveStyle);
 
         var songName = song == null || string.IsNullOrWhiteSpace(song.displayName)
             ? SettingsText("未知作品", "UNKNOWN TRACK") : song.displayName;
         var nameStyle = new GUIStyle(phoneHeaderStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 21,
+            fontSize = 20,
             clipping = TextClipping.Clip
         };
         nameStyle.normal.textColor = Color.white;
-        GUI.Label(new Rect(panel.x + 19f, panel.y + 27f,
-            panel.width - 38f, 34f), songName, nameStyle);
+        GUI.Label(new Rect(panel.x + 98f, panel.y + 27f,
+            panel.width - 112f, 30f), songName, nameStyle);
 
         var progress = LivehouseProgress();
-        var track = new Rect(panel.x + 19f, panel.y + 69f,
-            panel.width - 92f, 8f);
+        var track = new Rect(panel.x + 98f, panel.y + 67f,
+            panel.width - 196f, 10f);
         GUI.color = new Color(.20f, .16f, .23f, .96f);
         GUI.DrawTexture(track, whiteTexture);
         GUI.color = beatRose;
         GUI.DrawTexture(new Rect(track.x, track.y,
             track.width * progress, track.height), whiteTexture);
+        var timeStyle = new GUIStyle(phoneNavStyle)
+        {
+            alignment = TextAnchor.MiddleRight,
+            fontSize = 9,
+            fontStyle = FontStyle.Bold
+        };
+        timeStyle.normal.textColor = new Color(.70f, .71f, .78f);
         GUI.color = Color.white;
-        GUI.Label(new Rect(track.xMax + 8f, panel.y + 61f, 58f, 24f),
-            LivehouseTimeLabel(song), smallStyle);
+        GUI.Label(new Rect(track.xMax + 8f, panel.y + 59f, 82f, 24f),
+            LivehouseTimeLabel(song), timeStyle);
+    }
+
+    private void DrawLivehouseHudPanel(Rect panel, Color accent)
+    {
+        GUI.color = new Color(.005f, .004f, .012f, .91f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = new Color(.30f, .31f, .37f, .78f);
+        DrawLivehousePixelFrame(panel, 1f);
+        GUI.color = new Color(accent.r, accent.g, accent.b, .76f);
+        GUI.DrawTexture(new Rect(panel.x, panel.y, panel.width, 2f),
+            whiteTexture);
+        GUI.color = Color.white;
     }
 
     private float LivehouseProgress()
     {
         if (!livehousePerformanceStarted) return 0f;
-        if (livehouseAudioSource == null ||
-            livehouseAudioSource.clip == null ||
-            livehouseAudioSource.clip.length <= .01f)
+        if (livehousePerformanceDuration <= .01f)
             return livehousePerformanceFinished ? 1f : 0f;
-        return Mathf.Clamp01(livehouseAudioSource.time /
-                             livehouseAudioSource.clip.length);
+        return Mathf.Clamp01(livehousePerformanceElapsed /
+                             livehousePerformanceDuration);
     }
 
     private string LivehouseTimeLabel(MusicFileData song)
     {
         if (song == null || song.clip == null) return "--:--";
-        var seconds = !livehousePerformanceStarted ||
-                      livehouseAudioSource == null ? 0f :
-            livehouseAudioSource.time;
-        return TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss");
+        var seconds = !livehousePerformanceStarted
+            ? 0f : livehousePerformanceElapsed;
+        var duration = livehousePerformanceDuration > .01f
+            ? livehousePerformanceDuration : song.clip.length;
+        return $"{TimeSpan.FromSeconds(seconds):mm\\:ss} / " +
+               $"{TimeSpan.FromSeconds(duration):mm\\:ss}";
     }
 
     private void DrawLivehouseEvolutionDecor()
     {
         if (livehouseData == null) livehouseData = new LivehouseData();
-        var stageLevel = Mathf.Clamp(livehouseData.stageLevel, 0, 3);
-        if (stageLevel >= 1)
-        {
-            var backdrop = new Rect(430f, 138f, 480f, 318f);
-            GUI.color = new Color(.006f, .005f, .012f, .78f);
-            GUI.DrawTexture(backdrop, whiteTexture);
-            GUI.color = new Color(.32f, .30f, .38f, .92f);
-            GUI.DrawTexture(new Rect(410f, 126f, 520f, 8f), whiteTexture);
-            GUI.DrawTexture(new Rect(418f, 126f, 7f, 335f), whiteTexture);
-            GUI.DrawTexture(new Rect(915f, 126f, 7f, 335f), whiteTexture);
-            GUI.color = new Color(.035f, .028f, .048f, .98f);
-            GUI.DrawTexture(new Rect(444f, 343f, 54f, 126f), whiteTexture);
-            GUI.DrawTexture(new Rect(842f, 343f, 54f, 126f), whiteTexture);
-            GUI.color = beatRose;
-            DrawLivehousePixelFrame(new Rect(444f, 343f, 54f, 126f), 2f);
-            DrawLivehousePixelFrame(new Rect(842f, 343f, 54f, 126f), 2f);
-        }
-
-        if (stageLevel >= 2)
-        {
-            var screen = new Rect(512f, 164f, 316f, 142f);
-            GUI.color = new Color(.012f, .018f, .032f, .98f);
-            GUI.DrawTexture(screen, whiteTexture);
-            GUI.color = beatIce;
-            DrawLivehousePixelFrame(screen, 3f);
-            for (var bar = 0; bar < 12; bar++)
-            {
-                var height = 16f + Mathf.Abs(Mathf.Sin(
-                    Time.unscaledTime * 2.2f + bar * .71f)) * 76f;
-                GUI.color = bar % 2 == 0
-                    ? new Color(1f, .20f, .52f, .52f)
-                    : new Color(.20f, .86f, 1f, .48f);
-                GUI.DrawTexture(new Rect(screen.x + 15f + bar * 24f,
-                    screen.yMax - 15f - height, 11f, height), whiteTexture);
-            }
-            GUI.color = new Color(.72f, .70f, .85f, .10f);
-            GUI.DrawTexture(new Rect(382f, 420f, 220f, 48f), whiteTexture);
-            GUI.DrawTexture(new Rect(738f, 414f, 230f, 54f), whiteTexture);
-        }
-
-        if (stageLevel >= 3)
-        {
-            var logoStyle = new GUIStyle(phoneHeaderStyle)
-            {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 27,
-                fontStyle = FontStyle.Bold
-            };
-            logoStyle.normal.textColor = Color.white;
-            GUI.color = Color.white;
-            GUI.Label(new Rect(520f, 205f, 300f, 54f),
-                "RAP OR DIE", logoStyle);
-            GUI.color = new Color(.025f, .022f, .035f, .98f);
-            GUI.DrawTexture(new Rect(392f, 360f, 29f, 58f), whiteTexture);
-            GUI.DrawTexture(new Rect(920f, 360f, 29f, 58f), whiteTexture);
-            GUI.color = new Color(1f, .24f, .52f, .95f);
-            GUI.DrawTexture(new Rect(396f, 364f, 21f, 13f), whiteTexture);
-            GUI.DrawTexture(new Rect(924f, 364f, 21f, 13f), whiteTexture);
-        }
-
         DrawLivehousePosterWall();
         GUI.color = Color.white;
     }
@@ -2366,36 +3546,113 @@ public sealed partial class ShowMeTheRapDemo
             var size = LivehousePosterSize(index);
             var body = new Rect(livehousePosterPositions[index], size);
             HandleLivehousePosterDrag(index, body);
-            body.position = livehousePosterPositions[index];
-            GUI.color = Color.white;
-            GUI.DrawTexture(body, livehousePosterTextures[index],
-                ScaleMode.ScaleToFit, true);
+            body = new Rect(livehousePosterPositions[index],
+                LivehousePosterSize(index));
+            if (index <= 2)
+                DrawLivehousePosterWithAmbientLight(index, body,
+                    livehousePosterTextures[index]);
+            else
+            {
+                GUI.color = Color.white;
+                GUI.DrawTexture(body, livehousePosterTextures[index],
+                    ScaleMode.ScaleToFit, true);
+            }
             DrawLivehousePosterDragHint(index, body);
+        }
+        GUI.color = Color.white;
+    }
+
+    private void DrawLivehousePosterWithAmbientLight(int index, Rect body,
+        Texture2D texture)
+    {
+        // Let a little wall color through and shift bright paper toward the
+        // venue's violet ambience instead of leaving pure white highlights.
+        GUI.color = new Color(.86f, .78f, .94f, .94f);
+        GUI.DrawTexture(body, texture, ScaleMode.ScaleToFit, true);
+
+        // A low-opacity ambient wash lifts pure blacks and ties the print to
+        // the purple room light. Combined opacity stays in the 15-30% range.
+        GUI.color = new Color(.30f, .10f, .44f, .16f);
+        GUI.DrawTexture(body, whiteTexture);
+        GUI.color = new Color(.62f, .34f, .78f, .055f);
+        GUI.DrawTexture(new Rect(body.x + body.width * .08f,
+            body.y + body.height * .05f, body.width * .84f,
+            body.height * .90f), whiteTexture);
+
+        // Match the scene's fixed CRT scanlines without making the poster
+        // look like a separate animated screen.
+        GUI.color = new Color(.025f, .008f, .035f, .075f);
+        for (var y = body.y + 2f; y < body.yMax; y += 4f)
+            GUI.DrawTexture(new Rect(body.x, y, body.width, 1f),
+                whiteTexture);
+
+        // Stable one-pixel print grain keeps the treatment subtle and avoids
+        // flicker while the scene is running.
+        for (var grain = 0; grain < 18; grain++)
+        {
+            var seed = LivehouseStickerHash(index * 53 + grain, 181);
+            var x = body.x + 3f + seed % Mathf.Max(1,
+                Mathf.RoundToInt(body.width - 6f));
+            var y = body.y + 3f + seed / 17 % Mathf.Max(1,
+                Mathf.RoundToInt(body.height - 6f));
+            GUI.color = grain % 3 == 0
+                ? new Color(.70f, .40f, .86f, .10f)
+                : new Color(.015f, .006f, .025f, .12f);
+            GUI.DrawTexture(new Rect(x, y, grain % 4 == 0 ? 2f : 1f,
+                1f), whiteTexture);
         }
         GUI.color = Color.white;
     }
 
     private void EnsureLivehousePosterPositions()
     {
-        if (livehousePosterPositionsLoaded) return;
+        if (!livehousePosterScalesLoaded)
+        {
+            for (var index = 0;
+                 index < livehousePosterScales.Length; index++)
+                livehousePosterScales[index] = Mathf.Clamp(
+                    PlayerPrefs.GetFloat(LivehousePosterScaleKeys[index], 1f),
+                    .55f, 2.25f);
+            livehousePosterScalesLoaded = true;
+        }
+        if (livehousePosterPositionsLoaded && PlayerPrefs.GetInt(
+                LivehousePosterLayoutVersionKey, 0) >=
+            LivehousePosterLayoutVersion) return;
         var defaults = new[]
         {
-            new Vector2(900f, 148f),
-            new Vector2(1024f, 160f),
-            new Vector2(774f, 146f),
-            new Vector2(824f, 306f),
+            new Vector2(874f, 148f),
+            new Vector2(970f, 151f),
+            new Vector2(779f, 149f),
+            new Vector2(704f, 178f),
             new Vector2(1038f, 318f),
             new Vector2(920f, 326f),
             new Vector2(1080f, 160f)
         };
+        var useSavedLayout = PlayerPrefs.GetInt(
+            LivehousePosterLayoutVersionKey, 0) >=
+                             LivehousePosterLayoutVersion;
         for (var index = 0; index < livehousePosterPositions.Length; index++)
         {
             livehousePosterPositions[index] = ClampLivehousePosterPosition(
-                index, new Vector2(
+                index, useSavedLayout ? new Vector2(
                     PlayerPrefs.GetFloat(LivehousePosterXKeys[index],
                         defaults[index].x),
                     PlayerPrefs.GetFloat(LivehousePosterYKeys[index],
-                        defaults[index].y)));
+                        defaults[index].y)) : defaults[index]);
+        }
+        if (!useSavedLayout)
+        {
+            PlayerPrefs.SetInt(LivehousePosterLayoutVersionKey,
+                LivehousePosterLayoutVersion);
+            for (var index = 0;
+                 index < livehousePosterPositions.Length; index++)
+            {
+                PlayerPrefs.SetFloat(LivehousePosterXKeys[index],
+                    livehousePosterPositions[index].x);
+                PlayerPrefs.SetFloat(LivehousePosterYKeys[index],
+                    livehousePosterPositions[index].y);
+            }
+            PlayerPrefs.Save();
         }
         livehousePosterPositionsLoaded = true;
     }
@@ -2405,7 +3662,48 @@ public sealed partial class ShowMeTheRapDemo
         if (livehousePerformanceFinished || livehouseUpgradeOpen ||
             Event.current == null) return;
         var current = Event.current;
-        if (body.Contains(current.mousePosition)) UseHandCursor(body);
+        var resizeHandle = LivehousePosterResizeHandle(body);
+        if (body.Contains(current.mousePosition) ||
+            resizeHandle.Contains(current.mousePosition))
+            UseHandCursor(body);
+
+        if (current.type == EventType.MouseDown && current.button == 0 &&
+            resizeHandle.Contains(current.mousePosition))
+        {
+            livehousePosterResizingIndex = index;
+            livehousePosterDraggingIndex = -1;
+            livehousePosterDragStartPointer = current.mousePosition;
+            livehousePosterResizeStartScale = livehousePosterScales[index];
+            current.Use();
+            return;
+        }
+
+        if (current.type == EventType.MouseDrag && current.button == 0 &&
+            livehousePosterResizingIndex == index)
+        {
+            var baseSize = LivehousePosterBaseSize(index);
+            var pointerDelta = current.mousePosition -
+                               livehousePosterDragStartPointer;
+            var scaleDelta = (pointerDelta.x / baseSize.x +
+                              pointerDelta.y / baseSize.y) * .5f;
+            livehousePosterScales[index] = Mathf.Clamp(
+                livehousePosterResizeStartScale + scaleDelta, .55f, 2.25f);
+            livehousePosterPositions[index] = ClampLivehousePosterPosition(
+                index, livehousePosterPositions[index]);
+            current.Use();
+            return;
+        }
+
+        if (current.type == EventType.MouseUp && current.button == 0 &&
+            livehousePosterResizingIndex == index)
+        {
+            livehousePosterResizingIndex = -1;
+            SaveLivehousePosterTransform(index);
+            status = SettingsText("墙面装饰大小已保存",
+                "WALL DECOR SIZE SAVED");
+            current.Use();
+            return;
+        }
 
         if (current.type == EventType.MouseDown && current.button == 0 &&
             body.Contains(current.mousePosition))
@@ -2430,32 +3728,47 @@ public sealed partial class ShowMeTheRapDemo
             livehousePosterDraggingIndex == index)
         {
             livehousePosterDraggingIndex = -1;
-            PlayerPrefs.SetFloat(LivehousePosterXKeys[index],
-                livehousePosterPositions[index].x);
-            PlayerPrefs.SetFloat(LivehousePosterYKeys[index],
-                livehousePosterPositions[index].y);
-            PlayerPrefs.Save();
+            SaveLivehousePosterTransform(index);
             status = SettingsText("墙面装饰位置已保存",
                 "WALL DECOR POSITION SAVED");
             current.Use();
         }
     }
 
-    private static Vector2 LivehousePosterSize(int index)
+    private void SaveLivehousePosterTransform(int index)
+    {
+        PlayerPrefs.SetFloat(LivehousePosterXKeys[index],
+            livehousePosterPositions[index].x);
+        PlayerPrefs.SetFloat(LivehousePosterYKeys[index],
+            livehousePosterPositions[index].y);
+        PlayerPrefs.SetFloat(LivehousePosterScaleKeys[index],
+            livehousePosterScales[index]);
+        PlayerPrefs.Save();
+    }
+
+    private Vector2 LivehousePosterSize(int index)
+    {
+        var scale = livehousePosterScalesLoaded
+            ? livehousePosterScales[index] : 1f;
+        return LivehousePosterBaseSize(index) * scale;
+    }
+
+    private static Vector2 LivehousePosterBaseSize(int index)
     {
         switch (index)
         {
-            case 1: return new Vector2(98f, 144f);
-            case 2: return new Vector2(106f, 143f);
+            case 0: return new Vector2(80f, 104f);
+            case 1: return new Vector2(71f, 104f);
+            case 2: return new Vector2(77f, 104f);
             case 3: return new Vector2(72f, 81f);
             case 4: return new Vector2(76f, 81f);
             case 5: return new Vector2(72f, 82f);
             case 6: return new Vector2(78f, 88f);
-            default: return new Vector2(110f, 143f);
+            default: return new Vector2(80f, 104f);
         }
     }
 
-    private static Vector2 ClampLivehousePosterPosition(int index,
+    private Vector2 ClampLivehousePosterPosition(int index,
         Vector2 position)
     {
         var size = LivehousePosterSize(index);
@@ -2465,12 +3778,15 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawLivehousePosterDragHint(int index, Rect body)
     {
+        var handle = LivehousePosterResizeHandle(body);
         var hovered = !livehousePerformanceFinished &&
                       !livehouseUpgradeOpen &&
-                      body.Contains(Event.current.mousePosition);
-        if (!hovered && livehousePosterDraggingIndex != index) return;
+                      (body.Contains(Event.current.mousePosition) ||
+                       handle.Contains(Event.current.mousePosition));
+        if (!hovered && livehousePosterDraggingIndex != index &&
+            livehousePosterResizingIndex != index) return;
         var hint = new Rect(body.x - 7f, body.y - 21f,
-            body.width + 14f, 19f);
+            Mathf.Max(body.width + 14f, 142f), 19f);
         GUI.color = new Color(0f, 0f, 0f, .80f);
         GUI.DrawTexture(hint, whiteTexture);
         var style = new GUIStyle(phoneNavStyle)
@@ -2481,7 +3797,21 @@ public sealed partial class ShowMeTheRapDemo
         };
         style.normal.textColor = beatIce;
         GUI.color = Color.white;
-        GUI.Label(hint, SettingsText("拖动装饰", "DRAG DECOR"), style);
+        GUI.Label(hint, SettingsText("拖动移动 · 右下角缩放",
+            "DRAG · RESIZE AT CORNER"), style);
+
+        GUI.color = new Color(0f, 0f, 0f, .88f);
+        GUI.DrawTexture(new Rect(handle.x - 2f, handle.y - 2f,
+            handle.width + 4f, handle.height + 4f), whiteTexture);
+        GUI.color = livehousePosterResizingIndex == index
+            ? beatRose : beatIce;
+        GUI.DrawTexture(handle, whiteTexture);
+        GUI.color = Color.white;
+    }
+
+    private static Rect LivehousePosterResizeHandle(Rect body)
+    {
+        return new Rect(body.xMax - 7f, body.yMax - 7f, 14f, 14f);
     }
 
     private void OpenLivehouseUpgradePanel()
@@ -2492,6 +3822,7 @@ public sealed partial class ShowMeTheRapDemo
         if (livehouseUpgradeResumeAfterClose)
         {
             livehouseAudioSource.Pause();
+            PauseLivehouseCrowdAudio(true);
             livehousePerformancePaused = true;
         }
         livehouseUpgradeFeedback = "";
@@ -2505,6 +3836,7 @@ public sealed partial class ShowMeTheRapDemo
             livehousePerformanceStarted && !livehousePerformanceFinished)
         {
             livehouseAudioSource.UnPause();
+            PauseLivehouseCrowdAudio(false);
             livehousePerformancePaused = false;
         }
         livehouseUpgradeResumeAfterClose = false;
@@ -2594,8 +3926,9 @@ public sealed partial class ShowMeTheRapDemo
         LivehouseUpgradeType type)
     {
         var level = livehouseData.Level(type);
-        var maxed = level >= 3;
-        var targetLevel = Mathf.Min(3, level + 1);
+        var maxed = level >= LivehouseUpgradeManager.CurrentMaxLevel;
+        var targetLevel = Mathf.Min(
+            LivehouseUpgradeManager.CurrentMaxLevel, level + 1);
         var cost = LivehouseUpgradeManager.Cost(type, level);
         var fanRequirement = LivehouseUpgradeManager.FanRequirement(type,
             targetLevel);
@@ -2632,7 +3965,9 @@ public sealed partial class ShowMeTheRapDemo
             fontStyle = FontStyle.Bold
         };
         nextStyle.normal.textColor = accent;
+        var installed = type == LivehouseUpgradeType.Lighting && maxed;
         GUI.Label(new Rect(row.x + 20f, row.y + 42f, 410f, 22f),
+            installed ? SettingsText("✓ 已安装", "✓ INSTALLED") :
             maxed ? SettingsText("已完成最高级改造", "MAXIMUM UPGRADE") :
             SettingsText($"下一级：{LivehouseUpgradeName(type, targetLevel)}",
                 $"NEXT: {LivehouseUpgradeName(type, targetLevel)}"),
@@ -2649,7 +3984,9 @@ public sealed partial class ShowMeTheRapDemo
             LivehouseUpgradeDescription(type, maxed ? level : targetLevel),
             description);
 
-        var requirement = maxed ? "LV3 / MAX" :
+        var requirement = maxed
+            ? installed ? SettingsText("✓ 已安装", "✓ INSTALLED") :
+                $"LV{level} / MAX" :
             LivehouseUpgradeRequirementText(type, targetLevel, cost);
         var requirementStyle = new GUIStyle(smallStyle)
         {
@@ -2666,7 +4003,9 @@ public sealed partial class ShowMeTheRapDemo
         var buy = new Rect(row.xMax - 150f, row.y + 72f, 128f, 42f);
         var wasEnabled = GUI.enabled;
         GUI.enabled = wasEnabled && requirementsMet;
-        DrawLivehouseButtonFace(buy, maxed ? "MAX" : $"¥{cost:N0}",
+        DrawLivehouseButtonFace(buy, installed
+                ? SettingsText("✓ 已安装", "✓ INSTALLED")
+                : maxed ? "MAX" : $"¥{cost:N0}",
             accent, requirementsMet &&
             buy.Contains(Event.current.mousePosition));
         if (requirementsMet) UseHandCursor(buy);
@@ -2709,7 +4048,8 @@ public sealed partial class ShowMeTheRapDemo
         switch (type)
         {
             case LivehouseUpgradeType.Stage: return "STAGE / 舞台";
-            case LivehouseUpgradeType.Lighting: return "LIGHTING / 灯光";
+            case LivehouseUpgradeType.Lighting:
+                return "STAGE LIGHTS / 舞台灯光";
             default: return "POSTER WALL / 海报墙";
         }
     }
@@ -2741,8 +4081,8 @@ public sealed partial class ShowMeTheRapDemo
                         "GIANT LOGO, PRO STAGE GEAR AND CAMERAS.");
         if (type == LivehouseUpgradeType.Lighting)
             return level == 1
-                ? SettingsText("增加红、蓝、紫三色舞台灯。",
-                    "ADDS RED, BLUE AND PURPLE STAGE LIGHTS.")
+                ? SettingsText("解锁红、蓝、紫三色动态灯光，提升现场氛围。",
+                    "UNLOCKS DYNAMIC RED, BLUE AND PURPLE LIGHTS TO LIFT THE SHOW.")
                 : level == 2
                     ? SettingsText("灯光开始扫过舞台并跟随节奏。",
                         "MOVING LIGHTS SWEEP ACROSS THE STAGE.")
@@ -2772,51 +4112,22 @@ public sealed partial class ShowMeTheRapDemo
         return text;
     }
 
-    private void DrawLivehouseLightPulse()
+    private void DrawLivehouseLightingOverlay()
     {
-        if (studioLampGlowTexture == null) return;
         var level = livehouseData == null ? 0 :
-            Mathf.Clamp(livehouseData.lightingLevel, 0, 3);
-        var pulse = .65f + Mathf.Sin(Time.unscaledTime *
-            (level >= 2 ? 3.4f : 1.7f)) * .18f;
-        if (level == 0)
-        {
-            GUI.color = new Color(1f, .92f, .78f, .06f * pulse);
-            GUI.DrawTexture(new Rect(425f, -45f, 330f, 430f),
-                studioLampGlowTexture, ScaleMode.StretchToFill, true);
-        }
-        else
-        {
-            var sweep = level >= 2
-                ? Mathf.Sin(Time.unscaledTime * 1.45f) * 120f : 0f;
-            var colors = new[]
-            {
-                new Color(1f, .10f, .28f, .085f * pulse),
-                new Color(.14f, .50f, 1f, .078f * pulse),
-                new Color(.68f, .16f, 1f, .080f * pulse)
-            };
-            for (var index = 0; index < colors.Length; index++)
-            {
-                GUI.color = colors[index];
-                GUI.DrawTexture(new Rect(110f + index * 360f +
-                    (index - 1) * sweep, -60f, 340f, 470f),
-                    studioLampGlowTexture, ScaleMode.StretchToFill, true);
-            }
-            if (level >= 3)
-            {
-                for (var laser = 0; laser < 7; laser++)
-                {
-                    var alpha = .16f + Mathf.Sin(Time.unscaledTime * 6f +
-                        laser) * .07f;
-                    GUI.color = laser % 2 == 0
-                        ? new Color(.18f, 1f, .72f, alpha)
-                        : new Color(1f, .18f, .55f, alpha);
-                    GUI.DrawTexture(new Rect(90f, 165f + laser * 37f,
-                        1000f, 2f), whiteTexture);
-                }
-            }
-        }
-        GUI.color = Color.white;
+            livehouseData.lightingLevel;
+        livehouseLightingController.Configure(level);
+        var song = FindMusicFile(livehouseSelectedSongId);
+        var bpm = song == null ? 120f : song.bpm;
+        var combo = livehouseGameplay == null ? 0 :
+            livehouseGameplay.Combo;
+        var active = livehousePerformanceStarted &&
+                     !livehouseCountdownActive &&
+                     !livehousePerformanceFinished;
+        livehouseLightingController.DrawOverlay(
+            new Rect(0f, 0f, 1180f, 760f), whiteTexture,
+            studioLampGlowTexture, livehousePerformanceElapsed,
+            bpm, combo, livehouseHype, active);
     }
 
     private void DrawLivehouseButtonFace(Rect rect, string label,

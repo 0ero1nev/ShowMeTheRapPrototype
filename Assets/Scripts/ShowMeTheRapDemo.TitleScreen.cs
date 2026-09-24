@@ -50,6 +50,9 @@ public sealed partial class ShowMeTheRapDemo
             DrawTitleNewGameLoading();
         if (settingsOpen)
             DrawSettingsControl();
+        if (!settingsOpen && !titleNewGameConfirm &&
+            !freshCareerReloadPending)
+            DrawBpmRhythmDebugLauncher();
 
         GUI.matrix = oldMatrix;
     }

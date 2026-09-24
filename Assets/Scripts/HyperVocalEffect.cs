@@ -767,8 +767,16 @@ public sealed class HyperVocalEffect
             : 175f;
     }
 
+    // Clean and moderately textured vocals are production choices, not
+    // experimental chaos. Only the clearly BROKEN end of the Texture macro
+    // contributes, matching VoiceChangerVibePolicy's broken-texture band.
+    public const float BrokenTextureChaosThreshold = .65f;
+
     public static float ChaosContribution(float amount, float weight = 1f) =>
-        Mathf.Clamp01((Mathf.Clamp01(amount) - .4f) / .6f) * Mathf.Max(0f, weight);
+        Mathf.Clamp01((Mathf.Clamp01(amount) -
+                       BrokenTextureChaosThreshold) /
+                      (1f - BrokenTextureChaosThreshold)) *
+        Mathf.Max(0f, weight);
 
     public void Reset()
     {

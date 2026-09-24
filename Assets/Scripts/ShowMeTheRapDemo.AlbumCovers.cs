@@ -84,7 +84,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (DrawMusicFileAlbumCover(rect, file)) return;
         EnsureMixDesktopStyles();
-        DrawMixDesktopIcon(rect, file == null ? 2 : MixDesktopFileIcon(file.type));
+        DrawMixDesktopIcon(rect, MixDesktopFileIconForFile(file));
     }
 
     private void DisposeAlbumCovers()

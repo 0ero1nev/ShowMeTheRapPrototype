@@ -82,7 +82,10 @@ public sealed class AlbumCoverRenderer : IDisposable
         for (var y = 0; y < entry.height; y++)
             Array.Copy(all, (atlas.height - entry.y - entry.height + y) * atlas.width + entry.x,
                 pixels, y * entry.width, entry.width);
-        if (entry.cutout) RemoveExteriorMatte(pixels, entry.width, entry.height);
+        // New standalone stickers can carry authored transparency. Keep that
+        // alpha intact; matte removal is only for legacy opaque atlas cells.
+        if (entry.cutout && !pixels.Any(pixel => pixel.a < 250))
+            RemoveExteriorMatte(pixels, entry.width, entry.height);
         texture = new Texture2D(entry.width, entry.height, TextureFormat.RGBA32, false)
             { name = id, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
         texture.SetPixels32(pixels);

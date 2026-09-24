@@ -86,9 +86,39 @@ public sealed class MixCompletionAudioTests
                 Time.unscaledTime - 3f);
             type.GetMethod("UpdateMixAlchemyRenderProcess", flags).Invoke(demo, null);
             Assert.IsFalse((bool)type.GetField("mixAlchemyRendering", flags).GetValue(demo));
+            Assert.IsFalse((bool)type.GetField("mixAlchemyRenderFinalizing", flags).GetValue(demo));
             Assert.IsNull(type.GetField("mixAlchemyResult", flags).GetValue(demo));
             Assert.IsNull(type.GetField("mixAlchemyCompleteSfxClip", flags).GetValue(demo));
             Assert.IsNull(type.GetField("mixAlchemyCompleteSfxSource", flags).GetValue(demo));
+        }
+        finally { Object.DestroyImmediate(host); }
+    }
+
+    [Test]
+    public void SettledCompletionFrameDoesNotRestartOfflineRender()
+    {
+        var host = new GameObject("Mix settled-frame test");
+        host.SetActive(false);
+        var demo = host.AddComponent<ShowMeTheRapDemo>();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(ShowMeTheRapDemo);
+        try
+        {
+            type.GetField("mixAlchemyRendering", flags).SetValue(demo, true);
+            type.GetField("mixAlchemyRenderFinalizing", flags)
+                .SetValue(demo, true);
+            type.GetField("mixAlchemyRenderStartedAt", flags).SetValue(demo,
+                Time.unscaledTime - 3f);
+
+            type.GetMethod("UpdateMixAlchemyRenderProcess", flags)
+                .Invoke(demo, null);
+
+            Assert.IsTrue((bool)type.GetField("mixAlchemyRendering", flags)
+                .GetValue(demo));
+            Assert.IsTrue((bool)type.GetField("mixAlchemyRenderFinalizing", flags)
+                .GetValue(demo));
+            Assert.IsNull(type.GetField("mixAlchemyResult", flags)
+                .GetValue(demo));
         }
         finally { Object.DestroyImmediate(host); }
     }
@@ -101,12 +131,13 @@ public sealed class MixCompletionAudioTests
         tests.CompletionDoesNotRandomizeBetweenRenders();
         tests.StartCueKeepsItsOriginalDuration();
         tests.FailedRenderNeverPlaysSuccess();
+        tests.SettledCompletionFrameDoesNotRestartOfflineRender();
         var clip = Build(true);
         try
         {
             var path = Path.Combine(Path.GetTempPath(), "undergo-mix-completion.wav");
             WavAudioFile.Write(clip, path);
-            Debug.Log("[MixCompletionAudio] 4 checks passed. Preview: " + path);
+            Debug.Log("[MixCompletionAudio] 5 checks passed. Preview: " + path);
         }
         finally { Object.DestroyImmediate(clip); }
     }

@@ -206,26 +206,25 @@ public static class VibeClarityPolicy
 /// Converts the final vibe into a release-rating modifier through two
 /// separate judgments. This is NOT a second grade: vocal/beat/lyrics/mix
 /// stay the rating's backbone.
-/// 1. Vibe Identity (−5…+10): did the material combination form a clear,
+/// 1. Vibe Identity (−6…+12): did the material combination form a clear,
 ///    directed whole? Rewards a song with a personality, mildly discourages
 ///    muddy "a bit of everything" stacks.
-/// 2. Vibe Genre Strength (−5…+15): how pure and mature the identified
+/// 2. Vibe Genre Strength (−6…+18): how pure and mature the identified
 ///    genre's expression is (the SongGenreResolver quality score, banded).
 ///    A defined style released weak still names the genre — it just stops
 ///    earning the bonus.
-/// The negative side stays tame: ReleaseChaosRatingPolicy already punishes
-/// genuine chaos; identity's job is to stop stacked premium material from
-/// faking quality. Total spans −10…+25 and never mutates the vibe itself —
+/// A clearly readable, established style can now move a release by roughly
+/// one or two grade bands. Total spans −12…+30 and never mutates the vibe —
 /// SongGenreResolver and the comment system keep reading the raw values.
 /// </summary>
 public static class VibeQualityPolicy
 {
-    public const float IdentityMinimum = -5f;
-    public const float IdentityMaximum = 10f;
-    public const float GenreStrengthMinimum = -5f;
-    public const float GenreStrengthMaximum = 15f;
-    public const float ModifierMinimum = -10f;
-    public const float ModifierMaximum = 25f;
+    public const float IdentityMinimum = -6f;
+    public const float IdentityMaximum = 12f;
+    public const float GenreStrengthMinimum = -6f;
+    public const float GenreStrengthMaximum = 18f;
+    public const float ModifierMinimum = -12f;
+    public const float ModifierMaximum = 30f;
 
     public static bool DebugLoggingEnabled;
 
@@ -234,21 +233,21 @@ public static class VibeQualityPolicy
     private static readonly Vector2[] IdentityAnchors =
     {
         new Vector2(0f, IdentityMinimum), new Vector2(34f, IdentityMinimum),
-        new Vector2(37f, -2f), new Vector2(43f, -2f),
-        new Vector2(46f, 0f), new Vector2(58f, 0f),
-        new Vector2(61f, 3f), new Vector2(68f, 3f),
-        new Vector2(71f, 6f), new Vector2(78f, 6f),
-        new Vector2(81f, IdentityMaximum), new Vector2(100f, IdentityMaximum)
+        new Vector2(37f, -3f), new Vector2(43f, -3f),
+        new Vector2(46f, 0f), new Vector2(55f, 0f),
+        new Vector2(58f, 4f), new Vector2(63f, 4f),
+        new Vector2(66f, 8f), new Vector2(71f, 8f),
+        new Vector2(74f, 10f), new Vector2(79f, 10f),
+        new Vector2(82f, IdentityMaximum), new Vector2(100f, IdentityMaximum)
     };
 
-    // (genre quality, strength) bands from the release spec: 0-40 → −5,
-    // 40-60 → 0, 60-75 → +5, 75-90 → +10, 90+ → +15.
+    // Once a style clears Standard quality it materially changes the grade.
     public static int GenreStrengthForQuality(float quality)
     {
-        if (quality < 40f) return -5;
+        if (quality < 40f) return -6;
         if (quality < 60f) return 0;
-        if (quality < 75f) return 5;
-        return quality < 90f ? 10 : 15;
+        if (quality < 75f) return 10;
+        return quality < 90f ? 15 : 18;
     }
 
     public static float IdentityForClarity(float finalClarity)

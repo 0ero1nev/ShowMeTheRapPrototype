@@ -128,6 +128,8 @@ public sealed class MixSourcePagingTests
     {
         WithDemo(demo =>
         {
+            // This assertion targets the English waiting copy explicitly.
+            Set(demo, "uiLanguageIndex", 1);
             var file = new MusicFileData
             {
                 id = "vocal_wait_test",

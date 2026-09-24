@@ -55,4 +55,29 @@ public sealed class ExperimentalScoringPolicyTests
         Assert.AreEqual(100, ExperimentalScoringPolicy.Score(100f, 4));
         Assert.AreEqual(100, ExperimentalScoringPolicy.Score(75f, 4));
     }
+
+    [Test]
+    public void OrdinaryBeatAndVocalDoNotBecomeExperimentalFromInheritedChaos()
+    {
+        Assert.AreEqual(10, ExperimentalScoringPolicy.ScoreRelease(
+            69f, 0, 2, false, 0f));
+    }
+
+    [Test]
+    public void BrokenVoiceFxAddsOnlyItsExplicitChaosToAConventionalPair()
+    {
+        var score = ExperimentalScoringPolicy.ScoreRelease(
+            69f, 0, 2, false, 9.43f);
+
+        Assert.That(score, Is.InRange(21, 23));
+    }
+
+    [Test]
+    public void InsertedSfxAndMultiSourceMixesKeepFullExperimentalChaos()
+    {
+        Assert.AreEqual(60, ExperimentalScoringPolicy.ScoreRelease(
+            69f, 0, 3, false, 0f));
+        Assert.AreEqual(60, ExperimentalScoringPolicy.ScoreRelease(
+            69f, 0, 2, true, 0f));
+    }
 }

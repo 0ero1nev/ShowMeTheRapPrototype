@@ -22,6 +22,12 @@ public sealed partial class ShowMeTheRapDemo
     private const float RecordStorePosterStandHeight = 240f;
     private const string RecordStoreFeaturedShelfResource =
         "UI/RecordStoreFeaturedShelf";
+    private const string RecordStoreMarketingPosterSceneResource =
+        "UI/RecordStoreMarketing/CampaignPosterScene";
+    private const string RecordStoreMarketingMusicSceneResource =
+        "UI/RecordStoreMarketing/CampaignMusicScene";
+    private const string RecordStoreMarketingSigningSceneResource =
+        "UI/RecordStoreMarketing/CampaignSigningScene";
 
     private static readonly string[] RecordStorePosterStandResources =
     {
@@ -32,69 +38,100 @@ public sealed partial class ShowMeTheRapDemo
 
     private Texture2D[] recordStorePosterStandTextures;
     private Texture2D recordStoreFeaturedShelfTexture;
+    private Texture2D recordStoreMarketingPosterSceneTexture;
+    private Texture2D recordStoreMarketingMusicSceneTexture;
+    private Texture2D recordStoreMarketingSigningSceneTexture;
+    private Texture2D recordStoreMarketingStickerTexture;
+    private Texture2D recordStoreMarketingCrownTexture;
 
     private void DrawRecordStoreMarketingPanel()
     {
         var enabledBeforeConfirmation = GUI.enabled;
         if (recordStoreSigningConfirmationOpen)
             GUI.enabled = false;
-        var panel = new Rect(74f, 76f, 1032f, 654f);
-        DrawRecordStoreOverlayPanel(panel, beatRose);
+
+        EnsureRecordStoreMarketingSceneTextures();
+
+        // Full-screen campaign wall, rebuilt to the supplied composition.
+        // The store remains visible at the edges,
+        // but a strong plum grade gives the page the same poster-board
+        // silhouette as the reference instead of looking like a modal.
+        GUI.color = new Color(.012f, .004f, .024f, .73f);
+        GUI.DrawTexture(new Rect(0f, 0f, 1180f, 760f), whiteTexture);
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .72f);
+        DrawOutline(new Rect(1f, 16f, 1178f, 728f), 1f);
+        GUI.color = Color.white;
+
+        var header = new Rect(42f, 16f, 1096f, 102f);
+        GUI.color = new Color(.010f, .006f, .020f, .73f);
+        GUI.DrawTexture(header, whiteTexture);
+        GUI.color = new Color(beatRose.r, beatRose.g, beatRose.b, .70f);
+        GUI.DrawTexture(new Rect(header.x, header.yMax - 1f,
+            header.width, 1f), whiteTexture);
+        GUI.color = Color.white;
 
         var title = new GUIStyle(titleStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 27,
+            fontSize = 34,
             fontStyle = FontStyle.Bold
         };
         title.normal.textColor = Color.white;
-        GUI.Label(new Rect(panel.x + 28f, panel.y + 16f,
-            panel.width - 56f, 42f),
-            SettingsText("营销活动", "MARKETING CAMPAIGNS"), title);
+        var marketingTitle = SettingsText("营销活动", "MARKETING CAMPAIGNS");
+        var titleRect = new Rect(74f, 24f,
+            UsesEnglishContent() ? 500f : 190f, 44f);
+        GUI.Label(titleRect, marketingTitle,
+            FitSingleLineStyle(title, marketingTitle, titleRect.width));
+
+        DrawRecordStoreMarketingCrownSticker(new Rect(
+            UsesEnglishContent() ? 590f : 266f, 20f, 58f, 48f));
+
+        var overline = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 8,
+            fontStyle = FontStyle.Bold
+        };
+        overline.normal.textColor = new Color(.70f, .51f, .78f);
+        GUI.Label(new Rect(76f, 60f, 210f, 14f),
+            "PROMOTION", overline);
 
         var intro = new GUIStyle(bodyStyle)
         {
-            alignment = TextAnchor.UpperLeft,
-            fontSize = 15,
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 14,
             wordWrap = true
         };
         intro.normal.textColor = beatLavender;
-        GUI.Label(new Rect(panel.x + 30f, panel.y + 59f,
-            panel.width - 60f, 42f), SettingsText(
+        GUI.Label(new Rect(74f, 75f, 630f, 38f), SettingsText(
                 recordStoreMarketingTab == 0
-                    ? "海报和店内音乐持续 7 个游戏日；签售每周一次，发新专辑可提前再办。"
+                    ? "海报和店内音乐持续 7 个游戏日；签售可以随时举办。"
                     : "购买永久主推位，把最多 5 张专辑摆上专属货架。",
                 recordStoreMarketingTab == 0
-                    ? "POSTERS AND MUSIC LAST 7 DAYS. SIGNINGS ARE WEEKLY, OR RESET WITH A NEW ALBUM."
+                    ? "POSTERS + MUSIC: 7 DAYS · SIGNINGS: ANY TIME"
                     : "BUY A PERMANENT FEATURED DISPLAY FOR UP TO 5 ALBUMS."),
             intro);
 
-        DrawRecordStoreMarketingTabs(panel);
+        DrawRecordStoreMarketingTabs(header);
 
         if (recordStoreMarketingTab == 1)
         {
-            DrawRecordStoreFeaturedShelfPanel(new Rect(panel.x + 28f,
-                panel.y + 110f, panel.width - 56f,
-                panel.height - 138f));
+            DrawRecordStoreFeaturedShelfPanel(new Rect(74f, 142f,
+                1032f, 548f));
+            DrawRecordStoreMarketingBackButton();
             GUI.enabled = enabledBeforeConfirmation;
             if (recordStoreSigningConfirmationOpen)
                 DrawRecordStoreSigningConfirmation();
             return;
         }
 
-        const float campaignGap = 14f;
-        var campaignWidth = (panel.width - 56f - campaignGap * 2f) / 3f;
-        var campaignY = panel.y + 110f;
-        var campaignHeight = panel.height - 138f;
-        var posterCard = new Rect(panel.x + 28f, campaignY,
-            campaignWidth, campaignHeight);
-        var musicCard = new Rect(posterCard.xMax + campaignGap, campaignY,
-            campaignWidth, campaignHeight);
-        var signingCard = new Rect(musicCard.xMax + campaignGap, campaignY,
-            campaignWidth, campaignHeight);
+        var posterCard = new Rect(74f, 142f, 330f, 548f);
+        var musicCard = new Rect(421f, 142f, 330f, 548f);
+        var signingCard = new Rect(768f, 142f, 330f, 548f);
         DrawRecordStorePosterCampaignCard(posterCard);
         DrawRecordStoreMusicCampaignCard(musicCard);
         DrawRecordStoreSigningEventMarketingCard(signingCard);
+        DrawRecordStoreMarketingBackButton();
         GUI.enabled = enabledBeforeConfirmation;
         if (recordStoreSigningConfirmationOpen)
             DrawRecordStoreSigningConfirmation();
@@ -104,68 +141,87 @@ public sealed partial class ShowMeTheRapDemo
     {
         DrawRecordStoreMarketingCardBackground(card,
             new Color(.66f, .15f, .22f));
-        var unlocked = RecordStoreSigningEventUnlocked();
+        DrawRecordStoreMarketingCardTag(card, "SIGNING",
+            new Color(.72f, .18f, .43f));
         var inventory = RecordStoreSigningEventInventory();
-        var cooldownReady = RecordStoreSigningCooldownReady();
         DrawRecordStoreMarketingCardTitle(card,
             SettingsText("店内签售", "IN-STORE SIGNING"),
-            SettingsText("每周一次 · ¥1000", "WEEKLY · $1000"));
+            SettingsText("随时举办 · ¥1000", "ANY TIME · $1000"));
 
-        var signedAlbum = new Rect(card.center.x - 54f, card.y + 82f,
-            108f, 108f);
-        DrawRecordStoreSignedAlbumPreview(signedAlbum);
+        DrawRecordStoreMarketingScene(new Rect(card.x + 14f,
+            card.y + 94f, card.width - 28f, 158f),
+            recordStoreMarketingSigningSceneTexture,
+            new Color(.58f, .12f, .29f));
 
         var detail = RecordStoreMarketingBodyStyle();
-        detail.fontSize = 16;
-        GUI.Label(new Rect(card.x + 22f, card.y + 212f,
-            card.width - 44f, 76f),
-            unlocked
-                ? SettingsText(
-                    "有人开始专门跑来唱片店找你了。\n办一场店内签售，看看今天能来多少人。",
-                    "PEOPLE ARE ACTUALLY SHOWING UP JUST TO SEE YOU NOW.\nSET UP A SIGNING AND SEE HOW PACKED THE STORE GETS.")
-                : SettingsText(
-                    $"粉丝数首次达到 {RecordStoreSigningEventFanRequirement} 后解锁。",
-                    $"UNLOCKS AT {RecordStoreSigningEventFanRequirement} FANS."), detail);
+        detail.fontSize = 14;
+        DrawRecordStoreMarketingBody(new Rect(card.x + 22f, card.y + 270f,
+            card.width - 44f, 60f),
+            SettingsText(
+                "举办一场店内签售，看看今天能来多少人。\n有机会吸引大量新粉丝。",
+                "HOST AN IN-STORE SIGNING AND SEE HOW MANY PEOPLE SHOW UP. ATTRACT NEW FANS."),
+            detail);
 
-        var state = new GUIStyle(smallStyle)
+        var perks = new GUIStyle(smallStyle)
         {
-            alignment = TextAnchor.MiddleCenter,
+            alignment = TextAnchor.MiddleLeft,
             fontSize = 11,
             fontStyle = FontStyle.Bold,
             wordWrap = true
         };
-        state.normal.textColor = unlocked && cooldownReady && inventory > 0 &&
+        perks.normal.textColor = beatRose;
+        GUI.Label(new Rect(card.x + 22f, card.y + 338f,
+            card.width - 44f, 38f), SettingsText(
+                "♟  随机到访人数      ★  提升粉丝与口碑",
+                "CROWD SIZE VARIES    ★  GAIN FANS + BUZZ"), perks);
+
+        var state = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            wordWrap = true
+        };
+        state.normal.textColor = inventory > 0 &&
                                  cash >= RecordStoreSigningEventCost
             ? acid : beatLavender;
-        GUI.Label(new Rect(card.x + 22f, card.y + 312f,
-            card.width - 44f, 42f), unlocked
-                ? inventory <= 0
-                    ? SettingsText("货架都空了，先补点货。",
-                        "SHELVES ARE EMPTY. STOCK UP FIRST.")
-                    : !cooldownReady
-                        ? SettingsText(
-                            $"还要等 {RecordStoreSigningCooldownDaysRemaining()} 天，或发行新专辑。",
-                            $"WAIT {RecordStoreSigningCooldownDaysRemaining()} MORE DAYS, OR RELEASE A NEW ALBUM.")
-                    : cash < RecordStoreSigningEventCost
-                        ? SettingsText("你现在办不起。",
-                            "YOU CAN'T AFFORD THIS RIGHT NOW.")
-                        : SettingsText($"现有库存：{inventory} 张",
-                            $"STOCK: {inventory}")
-                : SettingsText(
-                    $"需要 {RecordStoreSigningEventFanRequirement} 粉丝",
-                    $"REQUIRES {RecordStoreSigningEventFanRequirement} FANS"), state);
+        GUI.Label(new Rect(card.x + 22f, card.y + 382f,
+            card.width - 44f, 28f), inventory <= 0
+                ? SettingsText("货架都空了，先补点货。",
+                    "SHELVES ARE EMPTY. STOCK UP FIRST.")
+                : cash < RecordStoreSigningEventCost
+                    ? SettingsText("你现在办不起。",
+                        "YOU CAN'T AFFORD THIS RIGHT NOW.")
+                    : SettingsText($"现有库存：{inventory} 张",
+                        $"STOCK: {inventory}"), state);
 
-        var action = new Rect(card.x + 22f, card.yMax - 76f,
-            card.width - 44f, 52f);
+        var quote = new Rect(card.x + 22f, card.y + 414f,
+            card.width - 44f, 54f);
+        GUI.color = new Color(.18f, .09f, .22f, .96f);
+        GUI.DrawTexture(quote, whiteTexture);
+        var quoteStyle = new GUIStyle(smallStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 10,
+            fontStyle = FontStyle.Bold,
+            wordWrap = true
+        };
+        quoteStyle.normal.textColor = new Color(1f, .45f, .70f);
+        GUI.color = Color.white;
+        GUI.Label(new Rect(quote.x + 10f, quote.y + 5f,
+            quote.width - 20f, quote.height - 10f),
+            SettingsText("“音乐不是产品，是见面的理由。”  — 店长",
+                "\"MUSIC ISN'T PRODUCT. IT'S A REASON TO MEET.\" — OWNER"),
+            quoteStyle);
+
+        var action = new Rect(card.x + 22f, card.yMax - 72f,
+            card.width - 44f, 54f);
         var enabled = GUI.enabled;
-        GUI.enabled = enabled && unlocked && cooldownReady && inventory > 0 &&
+        GUI.enabled = enabled && inventory > 0 &&
                       cash >= RecordStoreSigningEventCost;
-        var label = !unlocked
-            ? SettingsText("尚未解锁", "LOCKED")
-            : !cooldownReady
-                ? SettingsText("本周已举办", "ON COOLDOWN")
-            : SettingsText("举办签售", "HOST SIGNING");
-        if (DrawRecordStorePrimaryButton(action, label))
+        if (DrawRecordStoreMarketingActionButton(action,
+                SettingsText("举办签售\n¥1000", "HOST SIGNING\n¥1000"),
+                beatRose))
             OpenRecordStoreSigningConfirmation();
         GUI.enabled = enabled;
     }
@@ -179,14 +235,12 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawRecordStoreMarketingTabs(Rect panel)
     {
-        var campaign = new Rect(panel.xMax - 334f, panel.y + 16f,
-            142f, 34f);
-        var featured = new Rect(panel.xMax - 184f, panel.y + 16f,
-            156f, 34f);
+        var campaign = new Rect(748f, 40f, 190f, 52f);
+        var featured = new Rect(938f, 40f, 190f, 52f);
         DrawRecordStoreMarketingTab(campaign,
-            SettingsText("限时活动", "CAMPAIGNS"), 0);
+            SettingsText("限时活动\nLIMITED", "CAMPAIGNS\nLIMITED"), 0);
         DrawRecordStoreMarketingTab(featured,
-            SettingsText("主推货架", "FEATURED SHELF"), 1);
+            SettingsText("主推货架\nFEATURED", "FEATURED SHELF\nPERMANENT"), 1);
     }
 
     private void DrawRecordStoreMarketingTab(Rect rect, string label,
@@ -202,7 +256,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             alignment = TextAnchor.MiddleCenter,
             fontSize = 11,
-            fontStyle = FontStyle.Bold
+            fontStyle = FontStyle.Bold,
+            wordWrap = true
         };
         style.normal.textColor = selected
             ? new Color(.05f, .01f, .05f) : beatLavender;
@@ -218,6 +273,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         DrawRecordStoreMarketingCardBackground(card, new Color(.46f,
             .18f, .48f));
+        DrawRecordStoreMarketingCardTag(card, "POSTER",
+            new Color(.69f, .52f, .72f));
         DrawRecordStoreMarketingCardTitle(card,
             SettingsText("张贴海报", "PUT UP A POSTER"),
             SettingsText("¥ 500  ·  销量 +15%",
@@ -229,46 +286,44 @@ public sealed partial class ShowMeTheRapDemo
         var album = active == null
             ? LatestRecordStoreAlbum()
             : FindRecordStoreAlbum(active.albumId);
-        const float posterWidth = 60f;
-        const float posterGap = 14f;
-        var posterStart = card.center.x -
-                          (posterWidth * 3f + posterGap * 2f) * .5f;
-        for (var style = 0; style < RecordStorePosterStandResources.Length;
-             style++)
-            DrawRecordStorePosterFixture(new Rect(
-                posterStart + style * (posterWidth + posterGap),
-                card.y + 91f, posterWidth, 80f), album, style, 1f);
+        DrawRecordStoreMarketingScene(new Rect(card.x + 14f,
+            card.y + 94f, card.width - 28f, 158f),
+            recordStoreMarketingPosterSceneTexture,
+            new Color(.52f, .15f, .46f));
 
         var body = RecordStoreMarketingBodyStyle();
-        GUI.Label(new Rect(card.x + 22f, card.y + 210f,
-            card.width - 44f, 112f), SettingsText(
-                "购买后随机抽取一张已上架专辑封面，直接生成三款落地海报并摆进店内。\n\n持续：7 天\n加成：销量 +15%",
-                "AFTER PURCHASE, A RANDOM SHELVED ALBUM COVER IS USED TO CREATE ALL THREE IN-STORE POSTERS.\n\nDURATION: 7 DAYS\nBONUS: SALES +15%"), body);
-        var allThree = new GUIStyle(smallStyle)
+        DrawRecordStoreMarketingBody(new Rect(card.x + 22f,
+            card.y + 270f, card.width - 44f, 78f), SettingsText(
+                "购买后随机抽取一张已上架专辑封面，生成三款海报并张贴在店内各处，吸引更多顾客进店。",
+                "USE A RANDOM SHELVED ALBUM COVER TO CREATE THREE POSTERS AROUND THE STORE AND DRAW MORE CUSTOMERS."), body);
+        var stats = new GUIStyle(bodyStyle)
         {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 10,
-            fontStyle = FontStyle.Bold
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            wordWrap = true
         };
-        allThree.normal.textColor = beatLavender;
-        GUI.Label(new Rect(card.x + 22f, card.y + 176f,
-            card.width - 44f, 24f),
-            SettingsText("三款海报架同时摆出", "ALL 3 STANDS INCLUDED"),
-            allThree);
+        stats.normal.textColor = new Color(.84f, .72f, .88f);
+        GUI.Label(new Rect(card.x + 22f, card.y + 360f,
+            card.width - 44f, 54f), SettingsText(
+                "▣  持续：7 天\n▥  加成：销量 +15%",
+                "DURATION: 7 DAYS\nBONUS: SALES +15%"), stats);
 
-        DrawRecordStoreCampaignState(new Rect(card.x + 22f,
-            card.y + 336f, card.width - 44f, 44f), active);
+        var campaignReady = album != null &&
+                            cash >= RecordStorePosterCampaignCost;
+        if (active != null || campaignReady)
+            DrawRecordStoreCampaignState(new Rect(card.x + 22f,
+                card.y + 425f, card.width - 44f, 34f), active);
 
-        var buy = new Rect(card.x + 22f, card.yMax - 76f,
-            card.width - 44f, 52f);
+        var buy = new Rect(card.x + 22f, card.yMax - 72f,
+            card.width - 44f, 54f);
         var enabled = GUI.enabled;
-        GUI.enabled = enabled && active == null && album != null &&
-                      cash >= RecordStorePosterCampaignCost;
-        if (DrawRecordStorePrimaryButton(buy, active != null
+        GUI.enabled = enabled && active == null && campaignReady;
+        if (DrawRecordStoreMarketingActionButton(buy, active != null
                 ? SettingsText("海报活动进行中",
                     "POSTER CAMPAIGN ACTIVE")
-                : SettingsText("支付 ¥500 随机生成海报",
-                    "PAY ¥500 · GENERATE POSTERS")))
+                : SettingsText("支付 ¥500\n随机生成海报",
+                    "PAY ¥500\nGENERATE POSTERS"), beatRose))
             PurchaseRecordStorePosterCampaign();
         GUI.enabled = enabled;
         DrawRecordStoreMarketingRequirement(card, album != null,
@@ -279,6 +334,8 @@ public sealed partial class ShowMeTheRapDemo
     {
         DrawRecordStoreMarketingCardBackground(card, new Color(.13f,
             .29f, .48f));
+        DrawRecordStoreMarketingCardTag(card, "IN-STORE",
+            new Color(.27f, .55f, .76f));
         DrawRecordStoreMarketingCardTitle(card,
             SettingsText("店内播放音乐", "PLAY MUSIC IN STORE"),
             SettingsText("¥ 300  ·  销量 +10%",
@@ -287,51 +344,67 @@ public sealed partial class ShowMeTheRapDemo
         var active = RecordStoreActiveMarketingCampaign(
             RecordStoreMarketingMusicCampaign,
             economyGameClock.CurrentGameDay);
-        var iconStyle = new GUIStyle(titleStyle)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 82,
-            fontStyle = FontStyle.Bold
-        };
-        iconStyle.normal.textColor = beatIce;
-        GUI.Label(new Rect(card.x + 22f, card.y + 82f,
-            card.width - 44f, 88f),
-            "♫", iconStyle);
+        DrawRecordStoreMarketingScene(new Rect(card.x + 14f,
+            card.y + 94f, card.width - 28f, 158f),
+            recordStoreMarketingMusicSceneTexture,
+            new Color(.12f, .39f, .58f));
 
         var body = RecordStoreMarketingBodyStyle();
-        GUI.Label(new Rect(card.x + 22f, card.y + 184f,
-            card.width - 44f, 120f), SettingsText(
-                "从已上架专辑中随机选一首歌，在唱片店循环播放。\n\n持续：7 天\n加成：销量 +10%",
-                "RANDOMLY PICK ONE TRACK FROM THE ALBUMS ON THE SHELVES AND LOOP IT IN THE STORE.\n\nDURATION: 7 DAYS\nBONUS: SALES +10%"), body);
+        DrawRecordStoreMarketingBody(new Rect(card.x + 22f,
+            card.y + 270f, card.width - 44f, 78f), SettingsText(
+                "从已上架专辑中随机选择一首歌，在唱片店内循环播放，让更多路过的人被你的声音吸引。",
+                "PICK A RANDOM TRACK FROM A SHELVED ALBUM AND LOOP IT IN THE STORE TO PULL PEOPLE IN."), body);
+
+        var stats = new GUIStyle(bodyStyle)
+        {
+            alignment = TextAnchor.UpperLeft,
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            wordWrap = true
+        };
+        stats.normal.textColor = beatIce;
+        GUI.Label(new Rect(card.x + 22f, card.y + 360f,
+            card.width - 44f, 54f), SettingsText(
+                "▣  持续：7 天\n▥  加成：销量 +10%",
+                "DURATION: 7 DAYS\nBONUS: SALES +10%"), stats);
 
         var nowPlaying = active == null
             ? SettingsText("购买后随机选曲",
-                "A TRACK IS PICKED AFTER PURCHASE")
+                "TRACK PICKED AFTER PURCHASE")
             : SettingsText("正在播放：",
                 "NOW PLAYING: ") +
               RecordStoreMarketingSongName(active.songId);
         var trackStyle = new GUIStyle(body)
         {
             fontSize = 14,
-            fontStyle = FontStyle.Bold
+            fontStyle = FontStyle.Bold,
+            wordWrap = false,
+            clipping = TextClipping.Clip
         };
         trackStyle.normal.textColor = beatIce;
-        GUI.Label(new Rect(card.x + 22f, card.y + 312f,
-            card.width - 44f, 48f), nowPlaying, trackStyle);
-        DrawRecordStoreCampaignState(new Rect(card.x + 22f,
-            card.y + 364f, card.width - 44f, 36f), active);
+        var trackRect = new Rect(card.x + 22f, card.y + 414f,
+            card.width - 44f, 28f);
+        GUI.Label(trackRect, nowPlaying,
+            FitSingleLineStyle(trackStyle, nowPlaying, trackRect.width));
 
         var hasSongs = RecordStoreMarketingSongIds().Count > 0;
-        var buy = new Rect(card.x + 22f, card.yMax - 76f,
-            card.width - 44f, 52f);
+        var campaignReady = hasSongs &&
+                            cash >= RecordStoreMusicCampaignCost;
+        // "购买后随机选曲" already communicates the inactive state. Only
+        // reserve this bottom row for a live campaign; otherwise the extra
+        // "当前：未开启" line crowds the action button at smaller scales.
+        if (active != null)
+            DrawRecordStoreCampaignState(new Rect(card.x + 22f,
+                card.y + 446f, card.width - 44f, 24f), active);
+        var buy = new Rect(card.x + 22f, card.yMax - 62f,
+            card.width - 44f, 48f);
         var enabled = GUI.enabled;
-        GUI.enabled = enabled && active == null && hasSongs &&
-                      cash >= RecordStoreMusicCampaignCost;
-        if (DrawRecordStorePrimaryButton(buy, active != null
+        GUI.enabled = enabled && active == null && campaignReady;
+        if (DrawRecordStoreMarketingActionButton(buy, active != null
                 ? SettingsText("店内音乐进行中",
                     "IN-STORE MUSIC ACTIVE")
-                : SettingsText("支付 ¥300 播放音乐",
-                    "PAY ¥300 · PLAY MUSIC")))
+                : SettingsText("支付 ¥300\n播放音乐",
+                    "PAY ¥300\nPLAY MUSIC"), beatIce))
             PurchaseRecordStoreMusicCampaign();
         GUI.enabled = enabled;
         DrawRecordStoreMarketingRequirement(card, hasSongs,
@@ -355,8 +428,8 @@ public sealed partial class ShowMeTheRapDemo
             DrawRecordStoreFeaturedShelfFixture(preview, false);
             var body = RecordStoreMarketingBodyStyle();
             body.fontSize = 17;
-            GUI.Label(new Rect(card.x + 510f, card.y + 104f,
-                card.width - 550f, 188f), SettingsText(
+            DrawRecordStoreMarketingBody(new Rect(card.x + 510f,
+                card.y + 104f, card.width - 550f, 188f), SettingsText(
                 "一次性购买后，店内会永久出现一个 5 槽主推货架。你可以随时更换摆放的专辑，货架上的专辑销量按 1.8 倍结算。\n\n容量：5 张专辑\n效果：销量 ×1.8",
                 "BUY ONCE TO ADD A PERMANENT 5-SLOT DISPLAY TO THE STORE. SWAP ALBUMS AT ANY TIME; FEATURED ALBUMS SETTLE AT 1.8× SALES.\n\nCAPACITY: 5 ALBUMS\nEFFECT: SALES ×1.8"), body);
 
@@ -513,13 +586,315 @@ public sealed partial class ShowMeTheRapDemo
     private void DrawRecordStoreMarketingCardBackground(Rect card,
         Color accentColor)
     {
-        GUI.color = new Color(.008f, .006f, .018f, .94f);
+        GUI.color = Color.Lerp(new Color(.014f, .008f, .024f, .96f),
+            new Color(accentColor.r, accentColor.g, accentColor.b, .94f),
+            .055f);
         GUI.DrawTexture(card, whiteTexture);
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, .08f);
+        GUI.DrawTexture(new Rect(card.x, card.y, card.width, 94f),
+            whiteTexture);
         GUI.color = accentColor;
         DrawOutline(card, 2f);
         GUI.DrawTexture(new Rect(card.x, card.y, 5f, card.height),
             whiteTexture);
         GUI.color = Color.white;
+    }
+
+    private void EnsureRecordStoreMarketingSceneTextures()
+    {
+        if (recordStoreMarketingPosterSceneTexture == null)
+            recordStoreMarketingPosterSceneTexture = Resources.Load<Texture2D>(
+                RecordStoreMarketingPosterSceneResource);
+        if (recordStoreMarketingMusicSceneTexture == null)
+            recordStoreMarketingMusicSceneTexture = Resources.Load<Texture2D>(
+                RecordStoreMarketingMusicSceneResource);
+        if (recordStoreMarketingSigningSceneTexture == null)
+            recordStoreMarketingSigningSceneTexture = Resources.Load<Texture2D>(
+                RecordStoreMarketingSigningSceneResource);
+
+        if (recordStoreMarketingPosterSceneTexture != null)
+            recordStoreMarketingPosterSceneTexture.filterMode =
+                FilterMode.Bilinear;
+        if (recordStoreMarketingMusicSceneTexture != null)
+            recordStoreMarketingMusicSceneTexture.filterMode =
+                FilterMode.Bilinear;
+        if (recordStoreMarketingSigningSceneTexture != null)
+            recordStoreMarketingSigningSceneTexture.filterMode =
+                FilterMode.Bilinear;
+    }
+
+    private void DrawRecordStoreMarketingCardTag(Rect card, string label,
+        Color color)
+    {
+        if (recordStoreMarketingStickerTexture == null)
+            recordStoreMarketingStickerTexture =
+                BuildRecordStoreMarketingStickerTexture();
+
+        var width = Mathf.Max(104f, label.Length * 9f + 34f);
+        var tag = new Rect(card.x + 12f, card.y - 13f, width, 34f);
+        var angle = label == "POSTER" ? -2.2f :
+            label == "IN-STORE" ? 1.4f : -1.1f;
+        var oldMatrix = GUI.matrix;
+        GUIUtility.RotateAroundPivot(angle, tag.center);
+
+        GUI.color = new Color(.005f, .002f, .012f, .68f);
+        GUI.DrawTexture(new Rect(tag.x + 4f, tag.y + 5f,
+            tag.width, tag.height), recordStoreMarketingStickerTexture,
+            ScaleMode.StretchToFill, true);
+        GUI.color = color;
+        GUI.DrawTexture(tag, recordStoreMarketingStickerTexture,
+            ScaleMode.StretchToFill, true);
+
+        var style = new GUIStyle(titleStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(8, 8, 0, 1)
+        };
+        style.normal.textColor = new Color(.055f, .015f, .065f);
+        GUI.color = Color.white;
+        GUI.Label(tag, label, style);
+        GUI.matrix = oldMatrix;
+        GUI.color = Color.white;
+    }
+
+    private static Texture2D BuildRecordStoreMarketingStickerTexture()
+    {
+        const int width = 160;
+        const int height = 40;
+        var texture = new Texture2D(width, height,
+            TextureFormat.RGBA32, false)
+        {
+            name = "MarketingTornPaperSticker",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        var pixels = new Color32[width * height];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var topTear = 1 + Mathf.Abs((x * 17 + x / 9 * 13) % 4);
+            var bottomTear = 1 + Mathf.Abs((x * 11 + x / 7 * 19) % 4);
+            var leftTear = 2 + Mathf.Abs((y * 7 + y / 5 * 11) % 6);
+            var rightTear = 2 + Mathf.Abs((y * 13 + y / 4 * 7) % 6);
+            if (y < topTear || y >= height - bottomTear ||
+                x < leftTear || x >= width - rightTear)
+            {
+                pixels[y * width + x] = new Color32(0, 0, 0, 0);
+                continue;
+            }
+
+            var hash = Mathf.Abs(x * 47 + y * 97 + x * y * 3);
+            var grain = (byte)(220 + hash % 36);
+            if (y == 7 || y == height - 8) grain = (byte)(grain * .84f);
+            if (hash % 79 == 0) grain = (byte)(grain * .72f);
+            var alpha = (byte)(hash % 113 == 0 ? 190 : 255);
+            pixels[y * width + x] = new Color32(grain, grain, grain, alpha);
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        return texture;
+    }
+
+    private void DrawRecordStoreMarketingCrownSticker(Rect rect)
+    {
+        if (recordStoreMarketingStickerTexture == null)
+            recordStoreMarketingStickerTexture =
+                BuildRecordStoreMarketingStickerTexture();
+        if (recordStoreMarketingCrownTexture == null)
+            recordStoreMarketingCrownTexture =
+                BuildRecordStoreMarketingCrownTexture();
+
+        var oldMatrix = GUI.matrix;
+        GUIUtility.RotateAroundPivot(-3.4f, rect.center);
+        GUI.color = new Color(.002f, .001f, .008f, .72f);
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 5f,
+            rect.width, rect.height), recordStoreMarketingStickerTexture,
+            ScaleMode.StretchToFill, true);
+        GUI.color = new Color(.27f, .075f, .25f, .94f);
+        GUI.DrawTexture(rect, recordStoreMarketingStickerTexture,
+            ScaleMode.StretchToFill, true);
+        GUI.color = Color.white;
+        GUI.DrawTexture(new Rect(rect.x + 4f, rect.y + 1f,
+                rect.width - 8f, rect.height - 3f),
+            recordStoreMarketingCrownTexture, ScaleMode.ScaleToFit, true);
+        GUI.matrix = oldMatrix;
+        GUI.color = Color.white;
+    }
+
+    private static Texture2D BuildRecordStoreMarketingCrownTexture()
+    {
+        const int width = 64;
+        const int height = 52;
+        var texture = new Texture2D(width, height,
+            TextureFormat.RGBA32, false)
+        {
+            name = "MarketingHandDrawnCrown",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+        var pixels = new Color32[width * height];
+
+        void Put(int x, int y, Color32 color, int thickness)
+        {
+            for (var oy = -thickness; oy <= thickness; oy++)
+            for (var ox = -thickness; ox <= thickness; ox++)
+            {
+                var px = x + ox;
+                var py = y + oy;
+                if (px < 0 || px >= width || py < 0 || py >= height)
+                    continue;
+                // Tiny missing flecks keep the mark from reading as a clean
+                // font glyph while preserving its silhouette.
+                if (color.r > 200 &&
+                    Mathf.Abs(px * 31 + py * 17) % 43 == 0) continue;
+                pixels[py * width + px] = color;
+            }
+        }
+
+        void Line(int x0, int y0, int x1, int y1, Color32 color,
+            int thickness, int offsetX, int offsetY)
+        {
+            x0 += offsetX;
+            x1 += offsetX;
+            y0 += offsetY;
+            y1 += offsetY;
+            var dx = Mathf.Abs(x1 - x0);
+            var sx = x0 < x1 ? 1 : -1;
+            var dy = -Mathf.Abs(y1 - y0);
+            var sy = y0 < y1 ? 1 : -1;
+            var error = dx + dy;
+            while (true)
+            {
+                Put(x0, y0, color, thickness);
+                if (x0 == x1 && y0 == y1) break;
+                var twice = error * 2;
+                if (twice >= dy)
+                {
+                    error += dy;
+                    x0 += sx;
+                }
+                if (twice <= dx)
+                {
+                    error += dx;
+                    y0 += sy;
+                }
+            }
+        }
+
+        var shadow = new Color32(52, 5, 48, 210);
+        var pink = new Color32(255, 51, 137, 255);
+        var shine = new Color32(255, 154, 199, 220);
+        var segments = new[,]
+        {
+            { 10, 14, 8, 38 }, { 8, 38, 22, 27 },
+            { 22, 27, 31, 44 }, { 31, 44, 40, 27 },
+            { 40, 27, 56, 39 }, { 56, 39, 52, 14 },
+            { 52, 14, 10, 14 }, { 12, 8, 51, 8 },
+            { 12, 8, 10, 14 }, { 51, 8, 52, 14 }
+        };
+        for (var index = 0; index < segments.GetLength(0); index++)
+            Line(segments[index, 0], segments[index, 1],
+                segments[index, 2], segments[index, 3], shadow,
+                1, 2, -2);
+        for (var index = 0; index < segments.GetLength(0); index++)
+            Line(segments[index, 0], segments[index, 1],
+                segments[index, 2], segments[index, 3], pink,
+                1, 0, 0);
+        Line(14, 11, 49, 11, shine, 0, 0, 0);
+        Put(8, 40, pink, 2);
+        Put(31, 47, pink, 2);
+        Put(56, 41, pink, 2);
+        Put(19, 18, shine, 0);
+        Put(44, 18, shine, 0);
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        return texture;
+    }
+
+    private void DrawRecordStoreMarketingScene(Rect rect, Texture2D texture,
+        Color accentColor)
+    {
+        GUI.color = Color.white;
+        if (texture != null)
+            GUI.DrawTexture(rect, texture, ScaleMode.ScaleAndCrop, true);
+        else
+        {
+            GUI.color = new Color(.07f, .035f, .09f, 1f);
+            GUI.DrawTexture(rect, whiteTexture);
+        }
+        GUI.color = new Color(accentColor.r, accentColor.g,
+            accentColor.b, .28f);
+        DrawOutline(rect, 1f);
+        GUI.color = Color.white;
+    }
+
+    private bool DrawRecordStoreMarketingActionButton(Rect rect,
+        string label, Color accentColor)
+    {
+        var interactable = GUI.enabled;
+        var hovered = interactable &&
+                      rect.Contains(Event.current.mousePosition);
+        GUI.color = interactable
+            ? hovered ? Color.Lerp(accentColor, Color.white, .18f)
+                : accentColor
+            : new Color(.30f, .13f, .23f, .94f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(1f, 1f, 1f, interactable ? .20f : .11f);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 2f),
+            whiteTexture);
+        GUI.color = Color.white;
+        var style = new GUIStyle(titleStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 17,
+            fontStyle = FontStyle.Bold,
+            wordWrap = true,
+            padding = new RectOffset(6, 6, 2, 2)
+        };
+        style.normal.textColor = interactable
+            ? new Color(.04f, .012f, .04f)
+            : new Color(.78f, .48f, .66f);
+
+        // Unity dims button content a second time whenever GUI.enabled is
+        // false. Keep the hit target disabled, then paint the label in a
+        // separate enabled pass so disabled actions remain readable.
+        var clicked = false;
+        if (interactable)
+        {
+            UseHandCursor(rect);
+            clicked = UiButton(rect, GUIContent.none, GUIStyle.none);
+        }
+        var previousEnabled = GUI.enabled;
+        GUI.enabled = true;
+        GUI.Label(rect, label, style);
+        GUI.enabled = previousEnabled;
+        return clicked;
+    }
+
+    private void DrawRecordStoreMarketingBackButton()
+    {
+        if (recordStoreSigningConfirmationOpen) return;
+        var rect = new Rect(42f, 704f, 140f, 40f);
+        GUI.color = new Color(.018f, .010f, .030f, .94f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(.60f, .44f, .70f, .90f);
+        DrawOutline(rect, 1f);
+        GUI.color = Color.white;
+        var style = new GUIStyle(buttonStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 14,
+            fontStyle = FontStyle.Bold,
+            padding = new RectOffset(5, 5, 4, 4)
+        };
+        style.normal.textColor = beatLavender;
+        if (GUI.enabled) UseHandCursor(rect);
+        if (UiButton(rect, SettingsText("←  返回", "←  BACK"), style))
+            BackFromRecordStorePage();
     }
 
     private void DrawRecordStoreMarketingCardTitle(Rect card, string heading,
@@ -528,11 +903,11 @@ public sealed partial class ShowMeTheRapDemo
         var headingStyle = new GUIStyle(titleStyle)
         {
             alignment = TextAnchor.MiddleLeft,
-            fontSize = 21,
+            fontSize = 22,
             fontStyle = FontStyle.Bold
         };
         headingStyle.normal.textColor = Color.white;
-        GUI.Label(new Rect(card.x + 22f, card.y + 15f,
+        GUI.Label(new Rect(card.x + 28f, card.y + 28f,
             card.width - 44f, 34f), heading, headingStyle);
         var priceStyle = new GUIStyle(smallStyle)
         {
@@ -541,7 +916,7 @@ public sealed partial class ShowMeTheRapDemo
             fontStyle = FontStyle.Bold
         };
         priceStyle.normal.textColor = acid;
-        GUI.Label(new Rect(card.x + 23f, card.y + 51f,
+        GUI.Label(new Rect(card.x + 29f, card.y + 62f,
             card.width - 46f, 24f), price, priceStyle);
     }
 
@@ -555,6 +930,20 @@ public sealed partial class ShowMeTheRapDemo
         };
         body.normal.textColor = Color.white;
         return body;
+    }
+
+    // English copy wraps to more lines than the Chinese it localizes, so
+    // campaign card bodies shrink their font until the wrapped text fits the
+    // fixed card layout instead of clipping the last lines.
+    private void DrawRecordStoreMarketingBody(Rect rect, string text,
+        GUIStyle style)
+    {
+        var fitted = new GUIStyle(style);
+        var content = new GUIContent(text);
+        while (fitted.fontSize > 9 &&
+               fitted.CalcHeight(content, rect.width) > rect.height)
+            fitted.fontSize--;
+        GUI.Label(rect, content, fitted);
     }
 
     private void DrawRecordStoreCampaignState(Rect rect,

@@ -1344,6 +1344,30 @@ public sealed partial class ShowMeTheRapDemo
         GUI.Label(rect, text, style);
     }
 
+    /// <summary>
+    /// Speaker names and dialogue title chips live in one-line-high rects,
+    /// but the shared smallStyle inherits wordWrap from bodyStyle, and
+    /// dynamic-font advance widths drift by sub-pixel amounts between
+    /// GUI.matrix scales — so a borderline name wraps (and the wrapped line
+    /// is clipped) on some screen sizes. These labels must never wrap:
+    /// they render on one line and shrink their font to fit the rect.
+    /// </summary>
+    private static GUIStyle FitSingleLineStyle(
+        GUIStyle sourceStyle, string text, float width)
+    {
+        var style = new GUIStyle(sourceStyle)
+        {
+            wordWrap = false,
+            clipping = TextClipping.Clip
+        };
+        var content = new GUIContent(text ?? "");
+        const int minimumFontSize = 11;
+        while (style.fontSize > minimumFontSize &&
+               style.CalcSize(content).x > width)
+            style.fontSize--;
+        return style;
+    }
+
     private void DrawBackground()
     {
         GUI.color = new Color(0.018f, 0.018f, 0.022f);
@@ -1369,6 +1393,8 @@ public sealed partial class ShowMeTheRapDemo
             var roomRect = usesHomeRoom || usesWideInternetRoom
                 ? StudioHomeBackgroundCanvasRect()
                 : new Rect(0f, StudioBackgroundShiftY, 1180f, 760f);
+            if (usesHomeRoom)
+                roomRect.position += WindowBreakShakeOffset();
             GUI.DrawTexture(roomRect, hubTexture,
                 usesHomeRoom || usesWideInternetRoom
                 ? StudioHomeBackgroundScaleMode
@@ -2112,6 +2138,12 @@ public sealed partial class ShowMeTheRapDemo
         if (!startClicked) return;
 
         playerId = playerId.Trim().ToUpperInvariant();
+        OpeningSequence.GetOrCreate(gameObject).Play(
+            ContinueAfterOpeningSequence);
+    }
+
+    private void ContinueAfterOpeningSequence()
+    {
         showingPrologue = false;
         taskUnread = true;
         contactsUnread = true;
@@ -2154,7 +2186,7 @@ public sealed partial class ShowMeTheRapDemo
         var speechStyle = new GUIStyle(releaseCommentStyle)
         {
             alignment = TextAnchor.MiddleCenter,
-            fontSize = Mathf.Max(13, Mathf.RoundToInt(25f * panelRect.width / 1180f)),
+            fontSize = Mathf.Max(10, Mathf.RoundToInt(18f * panelRect.width / 1180f)),
             fontStyle = FontStyle.Bold,
             wordWrap = true
         };
@@ -2171,11 +2203,16 @@ public sealed partial class ShowMeTheRapDemo
         speechStyle.onHover.textColor = speechColor;
         speechStyle.onActive.textColor = speechColor;
         speechStyle.onFocused.textColor = speechColor;
-        GUI.Label(new Rect(
+        var speechRect = new Rect(
             panelRect.x + panelRect.width * (548f / 1180f),
             panelRect.y + panelRect.height * (72f / 664f),
             panelRect.width * (566f / 1180f),
-            panelRect.height * (270f / 664f)), visibleSpeech, speechStyle);
+            panelRect.height * (270f / 664f));
+        while (speechStyle.fontSize > 9 &&
+               speechStyle.CalcHeight(new GUIContent(speech), speechRect.width) >
+               speechRect.height)
+            speechStyle.fontSize--;
+        GUI.Label(speechRect, visibleSpeech, speechStyle);
     }
 
     private void DrawOpeningDoorAnimation(Rect rect, float elapsed)
@@ -2314,9 +2351,22 @@ public sealed partial class ShowMeTheRapDemo
     private const float BottomBarWidth = 922f;
     private const float BottomBarX = 129f;   // (1180 - 922) / 2 — centered
     private const float BottomBarBottom = 758f;
-    // Screen windows: the transparent core expanded to the baked inner
-    // bevel, so the runtime fill covers the full recessed area.
-    private static readonly Rect[] BottomBar5SlotRects =
+    private struct BottomBarButtonLayout
+    {
+        public Rect ButtonFrame;
+        public Rect ButtonContent;
+
+        public BottomBarButtonLayout(Rect buttonFrame, Rect buttonContent)
+        {
+            ButtonFrame = buttonFrame;
+            ButtonContent = buttonContent;
+        }
+    }
+
+    // ButtonFrame covers the recessed opening through the inner bevel. It is
+    // used for hit testing and tutorial highlight only; all visible content,
+    // including the screen fill, is clipped to ButtonContent.
+    private static readonly Rect[] BottomBar5ButtonFrameSourceRects =
     {
         new Rect(222f, 73f, 204f, 123f),
         new Rect(463f, 74f, 219f, 122f),
@@ -2324,14 +2374,32 @@ public sealed partial class ShowMeTheRapDemo
         new Rect(978f, 73f, 224f, 123f),
         new Rect(1245f, 74f, 227f, 122f)
     };
+    // ButtonContent is measured from the enclosed alpha-clear component in
+    // bottom_bar_5.png. These are the actual black-screen bounds, not the
+    // geometric centres of the source texture or the metal frame sprites.
+    private static readonly Rect[] BottomBar5ClearSourceRects =
+    {
+        new Rect(235f, 87f, 178f, 97f),
+        new Rect(476f, 86f, 193f, 98f),
+        new Rect(732f, 86f, 190f, 98f),
+        new Rect(991f, 86f, 198f, 98f),
+        new Rect(1258f, 86f, 201f, 98f)
+    };
     private static readonly Rect BottomBar5DisplayRect =
         new Rect(1556f, 83f, 333f, 108f);
-    private static readonly Rect[] BottomBar4SlotRects =
+    private static readonly Rect[] BottomBar4ButtonFrameSourceRects =
     {
         new Rect(222f, 73f, 204f, 123f),
         new Rect(463f, 74f, 219f, 122f),
         new Rect(719f, 74f, 216f, 122f),
         new Rect(978f, 73f, 224f, 123f)
+    };
+    private static readonly Rect[] BottomBar4ClearSourceRects =
+    {
+        new Rect(235f, 87f, 178f, 97f),
+        new Rect(476f, 86f, 193f, 98f),
+        new Rect(732f, 86f, 190f, 98f),
+        new Rect(991f, 86f, 198f, 98f)
     };
     private static readonly Rect BottomBar4DisplayRect =
         new Rect(1291f, 83f, 333f, 108f);
@@ -2342,7 +2410,28 @@ public sealed partial class ShowMeTheRapDemo
     private Texture2D bottomBarIconMix;
     private Texture2D bottomBarIconSfx;
     private Texture2D bottomBarIconRelease;
+    private readonly Dictionary<Texture2D, Rect> bottomBarIconVisibleUvCache =
+        new Dictionary<Texture2D, Rect>();
+    private readonly Vector2[] bottomBarContentOffsets = new Vector2[5];
+    private bool bottomBarContentOffsetsLoaded;
+    private bool bottomBarLayoutEditMode;
+    private bool bottomBarLayoutDragging;
+    private int bottomBarLayoutSelectedStep = -1;
+    private Vector2 bottomBarLayoutDragStartMouse;
+    private Vector2 bottomBarLayoutDragStartOffset;
     private float nextBottomBarSkinRetryAt;
+
+    private const string BottomBarOffsetKeyPrefix =
+        "rap_or_die.bottom_bar.frame_offset.v2.";
+    private static readonly bool BottomBarLayoutLocked = true;
+    private static readonly Vector2[] BottomBarLockedContentOffsets =
+    {
+        new Vector2(-.9305725f, 0f),
+        new Vector2(-5.583588f, 0f),
+        new Vector2(-8.375366f, 0f),
+        new Vector2(-14.88959f, 0f),
+        new Vector2(-10.23657f, -.9306641f)
+    };
 
     private bool EnsureBottomBarSkin()
     {
@@ -2386,14 +2475,58 @@ public sealed partial class ShowMeTheRapDemo
             source.height * scaleY);
     }
 
-    // Button hit boxes are the artwork's transparent slot windows.
-    private Rect[] StudioProductionSlotRects()
+    private static Rect BottomBarContentSourceRect(Rect clearSourceRect)
     {
-        var sources = sfxSamplerUnlocked
-            ? BottomBar5SlotRects : BottomBar4SlotRects;
-        var rects = new Rect[sources.Length];
-        for (var i = 0; i < sources.Length; i++)
-            rects[i] = MapBottomBarSource(sources[i]);
+        // Use the vertical intersection shared by every measured clear
+        // component. This gives all five buttons one content height and one
+        // centre Y while preserving each window's real horizontal bounds.
+        const float sharedContentTop = 87f;
+        const float sharedContentBottom = 184f;
+        return Rect.MinMaxRect(clearSourceRect.x,
+            Mathf.Max(clearSourceRect.y, sharedContentTop),
+            clearSourceRect.xMax,
+            Mathf.Min(clearSourceRect.yMax, sharedContentBottom));
+    }
+
+    private BottomBarButtonLayout[] StudioProductionButtonLayouts()
+    {
+        var frameSources = sfxSamplerUnlocked
+            ? BottomBar5ButtonFrameSourceRects
+            : BottomBar4ButtonFrameSourceRects;
+        var clearSources = sfxSamplerUnlocked
+            ? BottomBar5ClearSourceRects
+            : BottomBar4ClearSourceRects;
+        var steps = StudioProductionFlowSteps();
+        var layouts = new BottomBarButtonLayout[frameSources.Length];
+        for (var i = 0; i < layouts.Length; i++)
+        {
+            var content = MapBottomBarSource(
+                BottomBarContentSourceRect(clearSources[i]));
+            content.position += BottomBarContentOffset(steps[i]);
+            layouts[i] = new BottomBarButtonLayout(
+                MapBottomBarSource(frameSources[i]),
+                content);
+        }
+        return layouts;
+    }
+
+    private static BottomBarButtonLayout FallbackProductionButtonLayout(
+        Rect buttonFrame)
+    {
+        const float contentInset = 3f;
+        return new BottomBarButtonLayout(buttonFrame,
+            new Rect(buttonFrame.x + contentInset,
+                buttonFrame.y + contentInset,
+                buttonFrame.width - contentInset * 2f,
+                buttonFrame.height - contentInset * 2f));
+    }
+
+    private Rect[] StudioProductionButtonFrameRects()
+    {
+        var layouts = StudioProductionButtonLayouts();
+        var rects = new Rect[layouts.Length];
+        for (var i = 0; i < layouts.Length; i++)
+            rects[i] = layouts[i].ButtonFrame;
         return rects;
     }
 
@@ -2418,6 +2551,149 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
+    private Rect BottomBarIconVisibleUv(Texture2D texture)
+    {
+        if (texture == null) return new Rect(0f, 0f, 1f, 1f);
+        if (bottomBarIconVisibleUvCache.TryGetValue(texture, out var cached))
+            return cached;
+
+        var visibleUv = new Rect(0f, 0f, 1f, 1f);
+        try
+        {
+            var pixels = texture.GetPixels32();
+            var columnWeights = new float[texture.width];
+            var rowWeights = new float[texture.height];
+            var totalWeight = 0f;
+            var weightedX = 0f;
+            var weightedY = 0f;
+            for (var y = 0; y < texture.height; y++)
+            {
+                for (var x = 0; x < texture.width; x++)
+                {
+                    var pixel = pixels[y * texture.width + x];
+                    var intensity = Mathf.Max(pixel.r,
+                        Mathf.Max(pixel.g, pixel.b)) / 255f;
+                    var weight = pixel.a / 255f * intensity;
+                    if (weight <= 0f) continue;
+                    columnWeights[x] += weight;
+                    rowWeights[y] += weight;
+                    totalWeight += weight;
+                    weightedX += x * weight;
+                    weightedY += y * weight;
+                }
+            }
+
+            if (totalWeight > 0f)
+            {
+                // Ignore only the faintest one-percent glow at each edge,
+                // then make the sampled area symmetric around the actual
+                // visible-pixel centroid. This normalizes transparent and
+                // asymmetric padding without per-icon position offsets.
+                var tailWeight = totalWeight * .01f;
+                var left = WeightedTailIndex(columnWeights, tailWeight, false);
+                var right = WeightedTailIndex(columnWeights, tailWeight, true);
+                var bottom = WeightedTailIndex(rowWeights, tailWeight, false);
+                var top = WeightedTailIndex(rowWeights, tailWeight, true);
+                var centerX = weightedX / totalWeight;
+                var centerY = weightedY / totalWeight;
+                var halfWidth = Mathf.Max(centerX - left, right - centerX) + 1f;
+                var halfHeight = Mathf.Max(centerY - bottom, top - centerY) + 1f;
+                var xMin = Mathf.Max(0f, centerX - halfWidth);
+                var xMax = Mathf.Min(texture.width, centerX + halfWidth);
+                var yMin = Mathf.Max(0f, centerY - halfHeight);
+                var yMax = Mathf.Min(texture.height, centerY + halfHeight);
+                visibleUv = Rect.MinMaxRect(xMin / texture.width,
+                    yMin / texture.height, xMax / texture.width,
+                    yMax / texture.height);
+            }
+        }
+        catch (UnityException)
+        {
+            // A non-readable replacement texture still renders safely; the
+            // bundled icons are imported readable so their bounds are used.
+        }
+
+        bottomBarIconVisibleUvCache[texture] = visibleUv;
+        return visibleUv;
+    }
+
+    private static int WeightedTailIndex(float[] weights, float tailWeight,
+        bool fromEnd)
+    {
+        var accumulated = 0f;
+        if (fromEnd)
+        {
+            for (var i = weights.Length - 1; i >= 0; i--)
+            {
+                accumulated += weights[i];
+                if (accumulated >= tailWeight) return i;
+            }
+            return weights.Length - 1;
+        }
+
+        for (var i = 0; i < weights.Length; i++)
+        {
+            accumulated += weights[i];
+            if (accumulated >= tailWeight) return i;
+        }
+        return 0;
+    }
+
+    private Vector2 BottomBarContentOffset(int step)
+    {
+        if (BottomBarLayoutLocked)
+            return BottomBarLockedContentOffsets[
+                Mathf.Clamp(step, 0,
+                    BottomBarLockedContentOffsets.Length - 1)];
+        LoadBottomBarContentOffsets();
+        return bottomBarContentOffsets[Mathf.Clamp(step, 0, 4)];
+    }
+
+    private void LoadBottomBarContentOffsets()
+    {
+        if (bottomBarContentOffsetsLoaded) return;
+        bottomBarContentOffsetsLoaded = true;
+        for (var step = 0; step < bottomBarContentOffsets.Length; step++)
+        {
+            var key = BottomBarOffsetKeyPrefix + step;
+            bottomBarContentOffsets[step] = new Vector2(
+                PlayerPrefs.GetFloat(key + ".x", 0f),
+                PlayerPrefs.GetFloat(key + ".y", 0f));
+        }
+    }
+
+    private void SetBottomBarContentOffset(int step, Vector2 offset,
+        bool save)
+    {
+        if (BottomBarLayoutLocked) return;
+        LoadBottomBarContentOffsets();
+        step = Mathf.Clamp(step, 0, 4);
+        bottomBarContentOffsets[step] = offset;
+        if (!save) return;
+        var key = BottomBarOffsetKeyPrefix + step;
+        PlayerPrefs.SetFloat(key + ".x", offset.x);
+        PlayerPrefs.SetFloat(key + ".y", offset.y);
+        PlayerPrefs.Save();
+    }
+
+    private void ResetAllBottomBarContentOffsets()
+    {
+        for (var step = 0; step < bottomBarContentOffsets.Length; step++)
+            SetBottomBarContentOffset(step, Vector2.zero, true);
+    }
+
+    private static Vector2 ClampBottomBarContentOffset(Vector2 offset,
+        Rect content)
+    {
+        // Keep the group's centre inside its own black screen. The limit is
+        // derived from that screen, not from button-specific correction data.
+        return new Vector2(
+            Mathf.Clamp(offset.x, -content.width * .5f,
+                content.width * .5f),
+            Mathf.Clamp(offset.y, -content.height * .5f,
+                content.height * .5f));
+    }
+
     private void DrawStudioProductionFlow()
     {
         if (showingPrologue || stage != Stage.Brief || tutorialRunActive ||
@@ -2437,7 +2713,8 @@ public sealed partial class ShowMeTheRapDemo
         var labels = UsesEnglishContent() ? enLabels : cnLabels;
         EnsureBottomBarSkin();
         var skinReady = bottomBarTexture5 != null;
-        var slots = skinReady ? StudioProductionSlotRects() : null;
+        var buttonLayouts = skinReady
+            ? StudioProductionButtonLayouts() : null;
         var rack = StudioProductionRackRect();
         if (!skinReady) DrawBeatChassisPanel(rack, true);
         var firstSongGuide = ShouldShowFirstSongProductionGuide() &&
@@ -2451,34 +2728,69 @@ public sealed partial class ShowMeTheRapDemo
             alignment = TextAnchor.MiddleCenter,
             clipping = TextClipping.Clip,
             wordWrap = false,
-            padding = new RectOffset(0, 0, 0, 0)
+            padding = new RectOffset(0, 0, 0, 0),
+            contentOffset = Vector2.zero
         };
+        var minimumContentWidth = float.MaxValue;
+        if (skinReady)
+        {
+            for (var i = 0; i < buttonLayouts.Length; i++)
+                minimumContentWidth = Mathf.Min(minimumContentWidth,
+                    buttonLayouts[i].ButtonContent.width);
+        }
+        else
+        {
+            var fallbackWidth = (rack.width - 20f -
+                                 (labels.Length - 1) * 5f) / labels.Length;
+            minimumContentWidth = fallbackWidth - 6f;
+        }
+        // Choose one font size against the narrowest content rect and use it
+        // for every button. Per-label fitting would change font metrics and
+        // make the visual baselines diverge.
+        while (progressLabelStyle.fontSize > 8)
+        {
+            var allLabelsFit = true;
+            for (var i = 0; i < labels.Length; i++)
+            {
+                if (progressLabelStyle.CalcSize(
+                        new GUIContent(labels[i])).x <= minimumContentWidth)
+                    continue;
+                allLabelsFit = false;
+                break;
+            }
+            if (allLabelsFit) break;
+            progressLabelStyle.fontSize--;
+        }
 
         for (var i = 0; i < labels.Length; i++)
         {
-            Rect screen;
+            BottomBarButtonLayout buttonLayout;
             if (skinReady)
             {
-                screen = slots[i];
+                buttonLayout = buttonLayouts[i];
             }
             else
             {
                 var fallbackWidth = (rack.width - 20f -
                                      (labels.Length - 1) * 5f) / labels.Length;
-                screen = new Rect(
-                    rack.x + 10f + i * (fallbackWidth + 5f),
-                    rack.y + 8f, fallbackWidth, 48f);
+                buttonLayout = FallbackProductionButtonLayout(new Rect(
+                    rack.x + 10f + i * (fallbackWidth + 5f), rack.y + 8f,
+                    fallbackWidth, 48f));
+                var adjustedContent = buttonLayout.ButtonContent;
+                adjustedContent.position += BottomBarContentOffset(steps[i]);
+                buttonLayout.ButtonContent = adjustedContent;
             }
-            var hovered = screen.Contains(Event.current.mousePosition);
+            var buttonFrame = buttonLayout.ButtonFrame;
+            var buttonContent = buttonLayout.ButtonContent;
+            var hovered = buttonFrame.Contains(Event.current.mousePosition);
             var guided = firstSongGuide && i == guidedProductionIndex;
             var pressed = studioProductionFlowPressedStep == steps[i];
             var sink = pressed ? 2f : 0f;
-            // Inner drawable area: the full measured window, 1 px inside the
-            // baked bevel so the fill meets the frame with no bare strip.
-            Rect fill = screen;
-            if (skinReady)
-                fill = new Rect(screen.x + 1f, screen.y + 1f,
-                    screen.width - 2f, screen.height - 2f);
+            // The fill and the content now share the exact same measured
+            // black-screen rect. Drawing the fill from ButtonFrame used to
+            // paint over the asymmetric metal bevel and created a different
+            // apparent centre from the one used by the icon and label.
+            var fill = buttonContent;
             if (skinReady)
             {
                 // Lit screen fill inside the artwork's window. Hover only
@@ -2496,51 +2808,48 @@ public sealed partial class ShowMeTheRapDemo
                 // Recessed CRT window fallback when the bar artwork is
                 // unavailable, matching the original cassette-era module.
                 if (studioHomeRoomTexture != null)
-                    DrawStudioHomeHotspotGlow(screen,
+                    DrawStudioHomeHotspotGlow(buttonFrame,
                         guided ? acid : i % 2 == 0 ? beatRose : beatIce,
                         hovered || guided, i * .61f);
                 GUI.color = new Color(.006f, .009f, .018f, .97f);
-                GUI.DrawTexture(screen, whiteTexture);
+                GUI.DrawTexture(buttonFrame, whiteTexture);
                 GUI.color = new Color(.26f, .22f, .34f, .92f);
-                GUI.DrawTexture(new Rect(screen.x, screen.y, screen.width, 1f), whiteTexture);
-                GUI.DrawTexture(new Rect(screen.x, screen.y, 1f, screen.height), whiteTexture);
+                GUI.DrawTexture(new Rect(buttonFrame.x, buttonFrame.y,
+                    buttonFrame.width, 1f), whiteTexture);
+                GUI.DrawTexture(new Rect(buttonFrame.x, buttonFrame.y, 1f,
+                    buttonFrame.height), whiteTexture);
                 GUI.color = new Color(.008f, .006f, .014f, .96f);
-                GUI.DrawTexture(new Rect(screen.x + 3f, screen.y + 3f,
-                    screen.width - 6f, screen.height - 6f), whiteTexture);
+                GUI.DrawTexture(buttonContent, whiteTexture);
             }
 
-            // Icon and label form one group, vertically centered in the
-            // window; the label never slides to the frame's bottom edge.
+            // Every button uses this identical content-layout rule. The icon
+            // and label are one fixed-gap group centred in the measured black
+            // screen, never in the surrounding metal frame.
             var iconTex = ProductionFlowIconTexture(steps[i]);
-            var iconHeight = skinReady ? 17f : 20f;
+            var iconHeight = skinReady ? 14f : 20f;
             var labelHeight = skinReady ? 13f : 16f;
-            float iconY;
-            float labelY;
-            if (skinReady)
-            {
-                const float groupGap = 2f;
-                var groupHeight = iconHeight + groupGap + labelHeight;
-                var groupY = fill.y + (fill.height - groupHeight) * .5f
-                    + sink;
-                iconY = groupY;
-                labelY = groupY + iconHeight + groupGap;
-            }
-            else
-            {
-                iconY = screen.y + 5f + sink;
-                labelY = screen.y + 28f + sink;
-            }
+            const float groupGap = 2f;
+            var groupHeight = iconHeight + groupGap + labelHeight;
+            var groupY = buttonContent.y +
+                         (buttonContent.height - groupHeight) * .5f + sink;
+            var contentCenterX = buttonContent.center.x;
+            var iconY = groupY;
+            var labelY = groupY + iconHeight + groupGap;
             if (iconTex != null)
             {
+                var visibleUv = BottomBarIconVisibleUv(iconTex);
+                var visiblePixelWidth = visibleUv.width * iconTex.width;
+                var visiblePixelHeight = visibleUv.height * iconTex.height;
                 var iconWidth = Mathf.Min(
-                    iconHeight * iconTex.width / (float)iconTex.height,
-                    screen.width - 12f);
-                var iconRect = new Rect(screen.center.x - iconWidth * .5f,
+                    iconHeight * visiblePixelWidth / visiblePixelHeight,
+                    buttonContent.width);
+                var iconRect = new Rect(contentCenterX - iconWidth * .5f,
                     iconY, iconWidth, iconHeight);
                 GUI.color = hovered || guided || pressed
                     ? Color.white
                     : new Color(.60f, .57f, .70f, .92f);
-                GUI.DrawTexture(iconRect, iconTex, ScaleMode.ScaleToFit, true);
+                GUI.DrawTextureWithTexCoords(iconRect, iconTex, visibleUv,
+                    true);
                 GUI.color = Color.white;
             }
             else
@@ -2549,7 +2858,7 @@ public sealed partial class ShowMeTheRapDemo
                     ? beatIce : new Color(.29f, .25f, .36f);
                 GUI.color = new Color(stateColor.r, stateColor.g, stateColor.b,
                     hovered || guided ? 1f : .76f);
-                DrawProductionFlowIcon(new Rect(screen.center.x - 10f,
+                DrawProductionFlowIcon(new Rect(contentCenterX - 10f,
                     iconY, 20f, 20f), steps[i], stateColor);
                 GUI.color = Color.white;
             }
@@ -2559,22 +2868,28 @@ public sealed partial class ShowMeTheRapDemo
             GUI.color = Color.white;
             var labelColor = guided ? acid : hovered
                 ? new Color(.82f, .98f, 1f) : new Color(.66f, .61f, .75f);
-            var labelRect = new Rect(screen.x + 3f, labelY,
-                screen.width - 6f, labelHeight);
+            var labelRect = new Rect(buttonContent.x, labelY,
+                buttonContent.width, labelHeight);
             var labelText = labels[i];
-            var fittedLabelStyle = new GUIStyle(progressLabelStyle);
-            var labelContent = new GUIContent(labelText);
-            while (fittedLabelStyle.fontSize > 8 &&
-                   fittedLabelStyle.CalcSize(labelContent).x > labelRect.width)
-                fittedLabelStyle.fontSize--;
             DrawPinnedLabel(labelRect, labelText,
-                fittedLabelStyle, labelColor);
+                progressLabelStyle, labelColor);
 
-            UseHandCursor(screen);
+            if (bottomBarLayoutEditMode)
+            {
+                GUI.color = bottomBarLayoutSelectedStep == steps[i]
+                    ? acid : new Color(beatIce.r, beatIce.g, beatIce.b, .55f);
+                DrawOutline(buttonContent, 1f);
+                GUI.color = Color.white;
+                UseHandCursor(buttonFrame);
+                continue;
+            }
+
+            UseHandCursor(buttonFrame);
             var tooltip = UsesEnglishContent()
                 ? $"OPEN {labels[i]}"
                 : $"进入{labels[i]}页面";
-            if (UiButton(screen, new GUIContent("", tooltip), GUIStyle.none))
+            if (UiButton(buttonFrame, new GUIContent("", tooltip),
+                    GUIStyle.none))
             {
                 OpenStudioProductionStep(steps[i]);
                 GUI.color = Color.white;
@@ -2582,7 +2897,86 @@ public sealed partial class ShowMeTheRapDemo
             }
         }
         GUI.color = Color.white;
+        DrawBottomBarLayoutEntryButton();
+        DrawBottomBarLayoutEditor();
         DrawStudioCurrentTaskBar();
+    }
+
+    private void DrawBottomBarLayoutEntryButton()
+    {
+        if (BottomBarLayoutLocked || bottomBarLayoutEditMode) return;
+
+        var rect = new Rect(1034f, 626f, 118f, 27f);
+        GUI.color = new Color(.025f, .02f, .04f, .94f);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(beatIce.r, beatIce.g, beatIce.b, .75f);
+        DrawOutline(rect, 1f);
+        GUI.color = Color.white;
+        var style = new GUIStyle(buttonStyle)
+        {
+            fontSize = 10,
+            padding = new RectOffset(2, 2, 2, 2),
+            margin = new RectOffset(0, 0, 0, 0)
+        };
+        if (!UiButton(rect, SettingsText("调整底栏", "ADJUST BAR"), style))
+            return;
+        bottomBarLayoutEditMode = true;
+        bottomBarLayoutDragging = false;
+        bottomBarLayoutSelectedStep = -1;
+        studioProductionFlowPressedStep = -1;
+    }
+
+    private void DrawBottomBarLayoutEditor()
+    {
+        if (!bottomBarLayoutEditMode) return;
+
+        var panel = new Rect(300f, 615f, 580f, 36f);
+        GUI.color = new Color(.025f, .02f, .04f, .96f);
+        GUI.DrawTexture(panel, whiteTexture);
+        GUI.color = acid;
+        DrawOutline(panel, 1f);
+        GUI.color = Color.white;
+
+        var infoStyle = new GUIStyle(beatHardwareSmallLabelStyle)
+        {
+            fontSize = 10,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = false,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        var selectedOffset = bottomBarLayoutSelectedStep >= 0
+            ? BottomBarContentOffset(bottomBarLayoutSelectedStep)
+            : Vector2.zero;
+        var info = bottomBarLayoutSelectedStep >= 0
+            ? SettingsText(
+                $"拖动已选黑色内框　X {selectedOffset.x:0.0}　Y {selectedOffset.y:0.0}",
+                $"DRAG SELECTED INNER FRAME  X {selectedOffset.x:0.0}  Y {selectedOffset.y:0.0}")
+            : SettingsText("点击并拖动任意黑色内框",
+                "CLICK AND DRAG ANY INNER FRAME");
+        DrawPinnedLabel(new Rect(panel.x + 10f, panel.y + 5f, 290f, 26f),
+            info, infoStyle, Color.white);
+
+        var controlStyle = new GUIStyle(buttonStyle)
+        {
+            fontSize = 10,
+            padding = new RectOffset(2, 2, 2, 2),
+            margin = new RectOffset(0, 0, 0, 0)
+        };
+        if (UiButton(new Rect(panel.x + 306f, panel.y + 5f, 82f, 26f),
+                SettingsText("当前归零", "RESET ONE"), controlStyle) &&
+            bottomBarLayoutSelectedStep >= 0)
+            SetBottomBarContentOffset(bottomBarLayoutSelectedStep,
+                Vector2.zero, true);
+        if (UiButton(new Rect(panel.x + 394f, panel.y + 5f, 82f, 26f),
+                SettingsText("全部归零", "RESET ALL"), controlStyle))
+            ResetAllBottomBarContentOffsets();
+        if (UiButton(new Rect(panel.x + 482f, panel.y + 5f, 88f, 26f),
+                SettingsText("完成", "DONE"), controlStyle))
+        {
+            bottomBarLayoutEditMode = false;
+            bottomBarLayoutDragging = false;
+        }
     }
 
     private static Rect StudioCareerTimeRect() =>
@@ -2605,11 +2999,9 @@ public sealed partial class ShowMeTheRapDemo
             // Screens start off; the production flow lights them up. The
             // fill covers the measured window so no bare art shows inside.
             GUI.color = new Color(.043f, .038f, .066f, .96f);
-            var slots = StudioProductionSlotRects();
-            for (var i = 0; i < slots.Length; i++)
-                GUI.DrawTexture(new Rect(slots[i].x + 1f,
-                    slots[i].y + 1f, slots[i].width - 2f,
-                    slots[i].height - 2f), whiteTexture);
+            var buttonLayouts = StudioProductionButtonLayouts();
+            for (var i = 0; i < buttonLayouts.Length; i++)
+                GUI.DrawTexture(buttonLayouts[i].ButtonContent, whiteTexture);
             GUI.color = Color.white;
             screen = StudioCareerDisplayRect();
             timeOffsetY = 2f;
@@ -2691,6 +3083,7 @@ public sealed partial class ShowMeTheRapDemo
                           !internetStudioIntroActive;
         if (!canInteract)
         {
+            bottomBarLayoutDragging = false;
             if (input.type == EventType.MouseUp && input.button == 0)
                 studioProductionFlowPressedStep = -1;
             return false;
@@ -2701,7 +3094,7 @@ public sealed partial class ShowMeTheRapDemo
         Rect[] rects;
         if (bottomBarTexture5 != null)
         {
-            rects = StudioProductionSlotRects();
+            rects = StudioProductionButtonFrameRects();
         }
         else
         {
@@ -2717,6 +3110,117 @@ public sealed partial class ShowMeTheRapDemo
                     rack.y + 8f, segmentWidth, 48f);
         }
         var pointer = input.mousePosition;
+
+        if (!BottomBarLayoutLocked && input.type == EventType.KeyDown &&
+            input.keyCode == KeyCode.F6)
+        {
+            bottomBarLayoutEditMode = !bottomBarLayoutEditMode;
+            bottomBarLayoutDragging = false;
+            studioProductionFlowPressedStep = -1;
+            input.Use();
+            return true;
+        }
+
+        if (bottomBarLayoutEditMode)
+        {
+            if (input.type == EventType.KeyDown &&
+                input.keyCode == KeyCode.Escape)
+            {
+                bottomBarLayoutEditMode = false;
+                bottomBarLayoutDragging = false;
+                input.Use();
+                return true;
+            }
+
+            if (input.type == EventType.KeyDown &&
+                bottomBarLayoutSelectedStep >= 0)
+            {
+                var nudge = input.shift ? .25f : 1f;
+                var delta = Vector2.zero;
+                if (input.keyCode == KeyCode.LeftArrow)
+                    delta.x = -nudge;
+                else if (input.keyCode == KeyCode.RightArrow)
+                    delta.x = nudge;
+                else if (input.keyCode == KeyCode.UpArrow)
+                    delta.y = -nudge;
+                else if (input.keyCode == KeyCode.DownArrow)
+                    delta.y = nudge;
+                if (delta != Vector2.zero)
+                {
+                    var selectedIndex = Array.IndexOf(steps,
+                        bottomBarLayoutSelectedStep);
+                    if (selectedIndex >= 0)
+                    {
+                        var adjusted = ClampBottomBarContentOffset(
+                            BottomBarContentOffset(bottomBarLayoutSelectedStep) +
+                            delta, bottomBarTexture5 != null
+                                ? StudioProductionButtonLayouts()[selectedIndex]
+                                    .ButtonContent
+                                : rects[selectedIndex]);
+                        SetBottomBarContentOffset(
+                            bottomBarLayoutSelectedStep, adjusted, true);
+                    }
+                    input.Use();
+                    return true;
+                }
+            }
+
+            if (input.type == EventType.MouseDown && input.button == 0)
+            {
+                for (var index = 0; index < steps.Length; index++)
+                {
+                    if (!rects[index].Contains(pointer)) continue;
+                    bottomBarLayoutSelectedStep = steps[index];
+                    bottomBarLayoutDragging = true;
+                    bottomBarLayoutDragStartMouse = pointer;
+                    bottomBarLayoutDragStartOffset =
+                        BottomBarContentOffset(steps[index]);
+                    input.Use();
+                    return true;
+                }
+                bottomBarLayoutSelectedStep = -1;
+                bottomBarLayoutDragging = false;
+                return false;
+            }
+
+            if (input.type == EventType.MouseDrag &&
+                bottomBarLayoutDragging &&
+                bottomBarLayoutSelectedStep >= 0)
+            {
+                var selectedIndex = Array.IndexOf(steps,
+                    bottomBarLayoutSelectedStep);
+                if (selectedIndex >= 0)
+                {
+                    var content = bottomBarTexture5 != null
+                        ? StudioProductionButtonLayouts()[selectedIndex]
+                            .ButtonContent
+                        : rects[selectedIndex];
+                    var adjusted = ClampBottomBarContentOffset(
+                        bottomBarLayoutDragStartOffset + pointer -
+                        bottomBarLayoutDragStartMouse, content);
+                    SetBottomBarContentOffset(bottomBarLayoutSelectedStep,
+                        adjusted, false);
+                }
+                input.Use();
+                return true;
+            }
+
+            if (input.type == EventType.MouseUp && input.button == 0 &&
+                bottomBarLayoutDragging)
+            {
+                bottomBarLayoutDragging = false;
+                if (bottomBarLayoutSelectedStep >= 0)
+                    SetBottomBarContentOffset(bottomBarLayoutSelectedStep,
+                        BottomBarContentOffset(bottomBarLayoutSelectedStep),
+                        true);
+                input.Use();
+                return true;
+            }
+
+            // Calibration mode owns the button frames, so normal navigation
+            // can never fire while a position is being adjusted.
+            return false;
+        }
 
         if (input.type == EventType.MouseDown && input.button == 0)
         {
@@ -3723,16 +4227,70 @@ public sealed partial class ShowMeTheRapDemo
             : GUI.tooltip;
         if (string.IsNullOrEmpty(tooltip) || tooltip == TooltipResetMarker)
             return;
-        const float width = 330f;
-        var height = tooltipStyle.CalcHeight(new GUIContent(tooltip), width);
+        // All ordinary hover help uses the same vinyl nameplate as the room
+        // hotspots. Keep longer help text readable by growing the plate.
+        var content = new GUIContent(tooltip);
+        var textStyle = new GUIStyle(phoneContactNameStyle)
+        {
+            fontSize = 15,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft,
+            wordWrap = true,
+            clipping = TextClipping.Clip,
+            padding = new RectOffset(0, 0, 0, 0)
+        };
+        textStyle.normal.textColor = new Color(.94f, .92f, .91f);
+        var measureStyle = new GUIStyle(textStyle) { wordWrap = false };
+        var width = Mathf.Clamp(measureStyle.CalcSize(content).x + 78f,
+            186f, 420f);
+        var height = Mathf.Max(52f,
+            textStyle.CalcHeight(content, width - 70f) + 18f);
         var mouse = Event.current.mousePosition;
-        var x = Mathf.Clamp(mouse.x + 18f, 18f, 1180f - width - 18f);
-        var y = Mathf.Clamp(mouse.y + 18f, 18f, 760f - height - 18f);
+        var x = Mathf.Clamp(mouse.x + 24f, 25f, 1180f - width - 18f);
+        var below = mouse.y + 20f;
+        var y = Mathf.Clamp(below + height <= 742f
+                ? below : mouse.y - height - 20f,
+            18f, 760f - height - 18f);
 
-        GUI.color = acid;
-        GUI.DrawTexture(new Rect(x - 3f, y - 3f, width + 6f, height + 6f), whiteTexture);
+        DrawVinylHoverPlate(new Rect(x, y, width, height),
+            tooltip, textStyle);
+    }
+
+    private void DrawVinylHoverPlate(Rect frame, string text,
+        GUIStyle textStyle)
+    {
+        var x = frame.x;
+        var y = frame.y;
+        var width = frame.width;
+        var height = frame.height;
+        GUI.color = new Color(.025f, .018f, .032f, .55f);
+        GUI.DrawTexture(new Rect(x + 3f, y + 5f,
+            width, height), whiteTexture);
+        GUI.color = new Color(.36f, .34f, .37f, .94f);
+        GUI.DrawTexture(frame, whiteTexture);
+        GUI.color = new Color(.065f, .058f, .072f, .96f);
+        GUI.DrawTexture(new Rect(x + 2f, y + 2f,
+            width - 4f, height - 4f), whiteTexture);
+        GUI.color = new Color(.13f, .12f, .15f, .5f);
+        GUI.DrawTexture(new Rect(x + 5f, y + 5f,
+            width - 10f, 2f), whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(new Rect(x, y, width, height), tooltip, tooltipStyle);
+
+        if (recordStoreLauncherIconTexture == null)
+            recordStoreLauncherIconTexture =
+                LoadBundledTexture(RecordStoreLauncherIconResource);
+        if (recordStoreLauncherIconTexture != null)
+        {
+            var discSize = Mathf.Min(62f, height + 10f);
+            GUI.DrawTexture(new Rect(x - 15f,
+                    y + (height - discSize) * .5f,
+                    discSize, discSize), recordStoreLauncherIconTexture,
+                ScaleMode.StretchToFill, true);
+        }
+
+        GUI.Label(new Rect(x + 58f, y + 6f,
+            width - 70f, height - 12f), text, textStyle);
+        GUI.color = Color.white;
     }
 
     private static Texture2D MakeTexture(Color color)

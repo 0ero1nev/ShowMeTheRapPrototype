@@ -97,8 +97,9 @@ public sealed partial class ShowMeTheRapDemo
         }
         else if (bottomBarTexture5 != null)
         {
-            // Highlight the skinned bar's own slot window for this step.
-            target = StudioProductionSlotRects()[productionIndex];
+            // Highlight the skinned button frame; content alignment remains
+            // independently tied to the measured black-screen bounds.
+            target = StudioProductionButtonFrameRects()[productionIndex];
         }
         else
         {

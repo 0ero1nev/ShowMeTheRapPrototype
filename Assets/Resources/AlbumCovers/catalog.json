@@ -1,5 +1,5 @@
 {
-  "version": "underground-atlas-v1",
+  "version": "underground-atlas-v3",
   "size": 512,
   "tagBoost": 2.5,
   "inheritanceChance": 0.8,
@@ -1719,6 +1719,102 @@
       "tags": [
         "hyperpop"
       ],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "manga_girl_awkward",
+      "category": "subject",
+      "resource": "AlbumCovers/AnimeManga/MangaGirlAwkward",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "tags": ["anime", "manga", "emo", "internet", "pixel"],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "manga_girl_side_eye",
+      "category": "subject",
+      "resource": "AlbumCovers/AnimeManga/MangaGirlSideEye",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "tags": ["anime", "manga", "emo", "internet", "pixel"],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "manga_girl_shocked",
+      "category": "subject",
+      "resource": "AlbumCovers/AnimeManga/MangaGirlShocked",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "tags": ["anime", "manga", "hyperpop", "internet", "pixel"],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "manga_girl_tired",
+      "category": "subject",
+      "resource": "AlbumCovers/AnimeManga/MangaGirlTired",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "tags": ["anime", "manga", "emo", "lonely", "pixel"],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "manga_girl_smirk",
+      "category": "subject",
+      "resource": "AlbumCovers/AnimeManga/MangaGirlSmirk",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "tags": ["anime", "manga", "hyperpop", "internet", "pixel"],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "manga_girl_tearful",
+      "category": "subject",
+      "resource": "AlbumCovers/AnimeManga/MangaGirlTearful",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "tags": ["anime", "manga", "emo", "lonely", "pixel"],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "manga_girl_confused",
+      "category": "subject",
+      "resource": "AlbumCovers/AnimeManga/MangaGirlConfused",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "tags": ["anime", "manga", "experimental", "internet", "pixel"],
+      "cutout": true,
+      "weight": 1
+    },
+    {
+      "id": "manga_girl_angry",
+      "category": "subject",
+      "resource": "AlbumCovers/AnimeManga/MangaGirlAngry",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256,
+      "tags": ["anime", "manga", "rage", "aggressive", "pixel"],
       "cutout": true,
       "weight": 1
     }

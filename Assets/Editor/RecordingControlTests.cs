@@ -281,7 +281,41 @@ public sealed class RecordingControlTests
             "first line\nsecond line\nthird line\nfourth line");
 
         Assert.AreEqual(
-            "first line\nsecond line\nthird line\nfourth line", selected);
+            "first line second line third line fourth line", selected);
+    }
+
+    [Test]
+    public void ChineseTranscriptIsNormalizedToSimplifiedCharacters()
+    {
+        Set("gameLanguageIndex", 0);
+
+        var cleaned = (string)Call("NormalizeRecognizedTranscript",
+            "我覺得特別愛你，為什麼你會落淚？");
+
+        Assert.AreEqual("我觉得特别爱你，为什么你会落泪？", cleaned);
+    }
+
+    [Test]
+    public void FreestyleStillUsesTheSelectedChineseRecognitionLanguage()
+    {
+        Set("gameLanguageIndex", 0);
+        Set("transcriptionUsesLyricGuide", false);
+
+        Assert.AreEqual("Chinese", (string)Call("QwenLanguageName"));
+        StringAssert.Contains("简体中文", (string)Call("BuildQwenPrompt"));
+    }
+
+    [Test]
+    public void CompatibilityTranscriptCannotReplaceSubstantialLiveQwenText()
+    {
+        Set("gameLanguageIndex", 0);
+        var selected = (string)Call("SelectMostCompleteTakeTranscript",
+            "我覺得特別愛你為什麼你會蘿淚我答應不再蘿淚",
+            "我真的特别爱你，为什么你会落泪？答应我不再流泪。");
+
+        Assert.AreEqual(
+            "我真的特别爱你，为什么你会落泪？答应我不再流泪。",
+            selected);
     }
 
     [Test]

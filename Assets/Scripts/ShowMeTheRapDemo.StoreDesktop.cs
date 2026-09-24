@@ -13,6 +13,7 @@ public sealed partial class ShowMeTheRapDemo
     private const int StoreDesktopCategoryEffects = 5;
     private const int StoreDesktopCategoryGear = 6;
     private const int StoreDesktopCategoryOwned = 7;
+    private const int StoreDesktopCategoryFood = 8;
     private const int StoreDesktopWaveformBars = 42;
     private const int StoreDesktopWaveformSampleCount = 1024;
     private static readonly string[] StoreDesktopCoverTemplateResources =
@@ -128,9 +129,14 @@ public sealed partial class ShowMeTheRapDemo
 
         ReleaseDesktopFill(ReleaseDesktopRect(18f, 70f, 1564f, 48f),
             new Color(.87f, .85f, .89f));
+        var foodSelected = storeCategory == StoreDesktopCategoryFood ||
+                           IsStoreFoodIndex(storeSelectedItem);
         ReleaseDesktopLabel(ReleaseDesktopRect(35f, 73f, 700f, 39f),
-            SettingsText("目录(C)　试听(P)　购买(B)　帮助(H)",
-                "CATALOG(C)   PREVIEW(P)   BUY(B)   HELP(H)"),
+            foodSelected
+                ? SettingsText("目录(C)　购买(B)　帮助(H)",
+                    "CATALOG(C)   BUY(B)   HELP(H)")
+                : SettingsText("目录(C)　试听(P)　购买(B)　帮助(H)",
+                    "CATALOG(C)   PREVIEW(P)   BUY(B)   HELP(H)"),
             releaseDesktopSmall);
     }
 
@@ -214,12 +220,15 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText("音色", "SOUNDS"),
             SettingsText("效果器", "EFFECTS"),
             SettingsText("行头", "GEAR"),
-            SettingsText("已拥有", "OWNED")
+            SettingsText("已拥有", "OWNED"),
+            SettingsText("食物", "FOOD")
         };
         for (var category = 0; category < labels.Length; category++)
         {
+            if (category == StoreDesktopCategoryFood && !StoreFoodUnlocked())
+                continue;
             var count = StoreDesktopCategoryCount(catalog, category);
-            var row = ReleaseDesktopRect(48f, 246f + category * 38f, 276f, 34f);
+            var row = ReleaseDesktopRect(48f, 246f + category * 34f, 276f, 31f);
             var label = $"{labels[category]}   {count}";
             DrawStoreDesktopCategoryRow(row, label,
                 category == storeCategory,
@@ -263,6 +272,8 @@ public sealed partial class ShowMeTheRapDemo
         GUI.enabled = enabled;
         if (UiButton(rect, GUIContent.none, GUIStyle.none))
         {
+            if (category == StoreDesktopCategoryFood)
+                StopStoreMixerBeatPreview();
             storeCategory = category;
             storePage = 0;
             storeSelectedItem = -1;
@@ -323,6 +334,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStoreDesktopProductCard(Rect rect, int storeIndex)
     {
+        if (IsStoreFoodIndex(storeIndex))
+        {
+            DrawStoreFoodCard(rect, storeIndex - storeNames.Length);
+            return;
+        }
         var selected = storeIndex == storeSelectedItem;
         var hovered = rect.Contains(Event.current.mousePosition);
         var owned = storePurchased[storeIndex];
@@ -443,6 +459,11 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawStoreDesktopPreview(int storeIndex)
     {
+        if (IsStoreFoodIndex(storeIndex))
+        {
+            DrawStoreFoodPreview(storeIndex - storeNames.Length);
+            return;
+        }
         var panel = StoreDesktopPreviewPanelRect();
         ReleaseDesktopPanel(panel, new Color(.80f, .78f, .85f),
             new Color(.34f, .27f, .43f));
@@ -519,7 +540,9 @@ public sealed partial class ShowMeTheRapDemo
         detailsRect.y = descriptionRect.yMax +
             ReleaseDesktopRect(0f, 0f, 0f, 8f).height;
 
-        if (StoreDesktopCanPreview(storeIndex))
+        if (IsStoreMelodyInstrument(storeIndex))
+            DrawStoreDesktopTimbreGrade(detailsRect, storeIndex);
+        else if (StoreDesktopCanPreview(storeIndex))
             DrawStoreDesktopVibeTopThree(detailsRect, storeIndex);
         else
         {
@@ -573,23 +596,20 @@ public sealed partial class ShowMeTheRapDemo
         var profile = StoreDesktopVibeProfile(storeIndex);
         var scaleX = rect.width / 326f;
         var scaleY = rect.height / 113f;
-        var headerHeight = 22f * scaleY;
-        ReleaseDesktopFill(new Rect(rect.x, rect.y, rect.width, headerHeight),
-            new Color(.20f, .10f, .38f));
-        var headerStyle = new GUIStyle(releaseDesktopTiny)
-        {
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleLeft
-        };
+        // Store entries are source materials, not finished songs, so they do
+        // not receive a genre label. Only show the material's Vibe profile.
         ReleaseDesktopLabel(new Rect(rect.x + 9f * scaleX, rect.y,
-                rect.width - 18f * scaleX, headerHeight),
-            SettingsText("VIBE 最高三项 · 强度 / 100",
-                "TOP 3 VIBES · SCORE / 100"), headerStyle, Color.white);
+                rect.width - 18f * scaleX,
+                14f * scaleY), SettingsText("VIBE", "VIBE"),
+            new GUIStyle(releaseDesktopTiny)
+            {
+                alignment = TextAnchor.MiddleLeft
+            }, new Color(.60f, .52f, .72f));
 
         if (profile == null)
         {
-            ReleaseDesktopLabel(new Rect(rect.x, rect.y + 25f * scaleY,
-                    rect.width, 80f * scaleY),
+            ReleaseDesktopLabel(new Rect(rect.x, rect.y + 20f * scaleY,
+                    rect.width, 85f * scaleY),
                 SettingsText("此商品没有音频 Vibe 数据", "NO AUDIO VIBE DATA"),
                 releaseDesktopTiny, new Color(.38f, .32f, .45f));
             return;
@@ -600,8 +620,8 @@ public sealed partial class ShowMeTheRapDemo
         {
             var value = StoreDesktopVibeValue(profile, top[rank]);
             var row = new Rect(rect.x,
-                rect.y + (25f + rank * 29f) * scaleY,
-                rect.width, 26f * scaleY);
+                rect.y + (20f + rank * 25f) * scaleY,
+                rect.width, 22f * scaleY);
             ReleaseDesktopPanel(row, new Color(.70f, .65f, .79f),
                 new Color(.29f, .17f, .47f));
             ReleaseDesktopFill(new Rect(row.x + 2f * scaleX,
@@ -629,8 +649,53 @@ public sealed partial class ShowMeTheRapDemo
         }
     }
 
-    private VibeProfile StoreDesktopVibeProfile(int storeIndex)
+    // Melody timbres show only their quality grade — the hidden vibe
+    // identity is deliberately not revealed as numbers (V2/V3 timbre
+    // rework: the grade is the player-facing truth).
+    private void DrawStoreDesktopTimbreGrade(Rect rect, int storeIndex)
     {
+        var instrumentIndex = StoreMelodyInstrumentIndex(storeIndex);
+        var quality = instrumentIndex >= 0 &&
+                      instrumentIndex < melodyInstrumentTimbres.Length
+            ? melodyInstrumentTimbres[instrumentIndex].timbreQuality
+            : 55;
+        var grade = MelodyTimbreVibePolicy.GradeFor(quality);
+        var gradeLabel = grade == MelodyTimbreGrade.Premium
+            ? SettingsText("高级音色", "PREMIUM TIMBRE")
+            : grade == MelodyTimbreGrade.Quality
+                ? SettingsText("不错音色", "GOOD TIMBRE")
+                : SettingsText("普通音色", "STANDARD TIMBRE");
+
+        var headerHeight = ReleaseDesktopRect(0f, 0f, 0f, 22f).height;
+        ReleaseDesktopFill(new Rect(rect.x, rect.y, rect.width, headerHeight),
+            new Color(.20f, .10f, .38f));
+        var headerStyle = new GUIStyle(releaseDesktopTiny)
+        {
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        ReleaseDesktopLabel(new Rect(rect.x + 9f,
+                rect.y, rect.width - 18f, headerHeight),
+            SettingsText("音色等级", "TIMBRE GRADE"), headerStyle,
+            Color.white);
+
+        var row = new Rect(rect.x, rect.y + headerHeight + 6f,
+            rect.width - 0f,
+            ReleaseDesktopRect(0f, 0f, 0f, 30f).height);
+        row.x += 9f;
+        row.width -= 18f;
+        ReleaseDesktopPanel(row, new Color(.70f, .65f, .79f),
+            new Color(.29f, .17f, .47f));
+        var gradeStyle = new GUIStyle(releaseDesktopTiny)
+        {
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        gradeStyle.normal.textColor = Color.white;
+        ReleaseDesktopLabel(row, gradeLabel, gradeStyle, Color.white);
+    }
+
+    private VibeProfile StoreDesktopVibeProfile(int storeIndex)    {
         if (!StoreDesktopCanPreview(storeIndex)) return null;
 
         var musicFileId = StoreDesktopVibeMusicFileId(storeIndex);
@@ -681,7 +746,12 @@ public sealed partial class ShowMeTheRapDemo
         var resolved = VibeProfileResolver.ResolveMaterialVibe(material,
             classification, material.displayName, out confidence,
             out existingDna);
-        return StoreDesktopMergeVibeProfiles(catalogProfile, resolved);
+        var preview = StoreDesktopMergeVibeProfiles(catalogProfile, resolved);
+        return StoreDesktopHasCreativeMeta(storeIndex)
+            ? StoreVibeBalancePolicy.Balance(preview,
+                StoreDesktopStyleTag(storeIndex, true),
+                StoreDesktopMoodTag(storeIndex, true), type)
+            : preview;
     }
 
     private static VibeProfile StoreDesktopAuthoredVibeProfile(
@@ -689,8 +759,11 @@ public sealed partial class ShowMeTheRapDemo
     {
         var classification = StoreDesktopStyleTag(storeIndex, true) + " " +
                              StoreDesktopMoodTag(storeIndex, true);
-        return VibeProfileResolver.ResolveAuthoredStoreVibe(material,
+        var measured = VibeProfileResolver.ResolveAuthoredStoreVibe(material,
             classification);
+        return StoreVibeBalancePolicy.Balance(measured,
+            StoreDesktopStyleTag(storeIndex, true),
+            StoreDesktopMoodTag(storeIndex, true), material.type);
     }
 
     private MaterialVibeCatalog StoreDesktopMaterialVibeCatalog()
@@ -1037,10 +1110,16 @@ public sealed partial class ShowMeTheRapDemo
         var statusRect = StoreDesktopStatusRect();
         ReleaseDesktopPanel(statusRect, new Color(.18f, .14f, .29f),
             new Color(.61f, .54f, .73f));
+        var foodSelected = storeCategory == StoreDesktopCategoryFood ||
+                           IsStoreFoodIndex(storeSelectedItem);
         ReleaseDesktopLabel(ReleaseDesktopRect(36f, 821f, 1120f, 36f),
-            SettingsText(
-                $"READY · {catalogCount} 件商品通过音频检查 · BEAT 可先试听再购买",
-                $"READY · {catalogCount} ITEMS PASSED AUDIO CHECKS · PREVIEW BEATS BEFORE BUYING"),
+            foodSelected
+                ? SettingsText(
+                    $"READY · {catalogCount} 件商品在售 · 食物可直接购买",
+                    $"READY · {catalogCount} ITEMS FOR SALE · FOOD IS READY TO BUY")
+                : SettingsText(
+                    $"READY · {catalogCount} 件商品在售 · BEAT 可先试听再购买",
+                    $"READY · {catalogCount} ITEMS FOR SALE · PREVIEW BEATS BEFORE BUYING"),
             releaseDesktopSmall, Color.white);
         ReleaseDesktopLabel(ReleaseDesktopRect(1260f, 821f, 292f, 36f),
             SettingsText("ESC 关闭", "ESC TO CLOSE"), releaseDesktopSmall,
@@ -1074,6 +1153,9 @@ public sealed partial class ShowMeTheRapDemo
                 belongsToSecondChapter != internetStudioActive) continue;
             items.Add(index);
         }
+        if (StoreFoodUnlocked())
+            for (var foodIndex = 0; foodIndex < StoreFoodNames.Length; foodIndex++)
+                items.Add(storeNames.Length + foodIndex);
         if (!internetStudioActive)
             items.Sort((left, right) =>
             {
@@ -1360,6 +1442,17 @@ public sealed partial class ShowMeTheRapDemo
         foreach (var index in catalog)
         {
             if (!StoreDesktopItemMatchesCategory(index, storeCategory)) continue;
+            if (IsStoreFoodIndex(index))
+            {
+                var foodIndex = index - storeNames.Length;
+                if (query.Length == 0 ||
+                    StoreFoodNames[foodIndex].IndexOf(query,
+                        StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    StoreFoodNamesEnglish[foodIndex].IndexOf(query,
+                        StringComparison.OrdinalIgnoreCase) >= 0)
+                    filtered.Add(index);
+                continue;
+            }
             if (query.Length > 0 &&
                 StoreDisplayName(index).IndexOf(query,
                     StringComparison.OrdinalIgnoreCase) < 0 &&
@@ -1384,6 +1477,10 @@ public sealed partial class ShowMeTheRapDemo
     private bool StoreDesktopItemMatchesCategory(int storeIndex, int category)
     {
         if (category == StoreDesktopCategoryAll) return true;
+        if (IsStoreFoodIndex(storeIndex))
+            return category == StoreDesktopCategoryFood ||
+                   category == StoreDesktopCategoryOwned &&
+                   StoreFoodOwnedCount(storeIndex - storeNames.Length) > 0;
         if (category == StoreDesktopCategoryOwned)
             return storeIndex >= 0 && storeIndex < storePurchased.Length &&
                    storePurchased[storeIndex];
@@ -1534,7 +1631,7 @@ public sealed partial class ShowMeTheRapDemo
             case 42: return english ? "HARD HIP-HOP" : "硬派 HIP-HOP";
             case 43:
             case 44: return english ? "INDUSTRIAL TRAP" : "工业 TRAP";
-            case 47: return english ? "MELODIC HIP-HOP" : "旋律 HIP-HOP";
+            case 47: return english ? "DIGITAL HIP-HOP" : "电子 HIP-HOP";
             case 48: return english ? "ELECTRONIC HIP-HOP" : "电子 HIP-HOP";
             case 50: return english ? "HARDCORE RAP" : "HARDCORE RAP";
             case 51: return english ? "EMO RAP" : "EMO RAP";
@@ -1809,6 +1906,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void PreviewStoreDesktopItem(int storeIndex)
     {
+        if (IsStoreFoodIndex(storeIndex)) return;
         EnsureStoreBeatPreviewSource();
         var clip = LoadStoreDesktopPreviewClip(storeIndex);
         if (clip == null || storeBeatPreviewSource == null)

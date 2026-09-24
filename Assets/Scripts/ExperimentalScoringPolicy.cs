@@ -26,6 +26,26 @@ public static class ExperimentalScoringPolicy
         return Math.Min(100, normalScore + dose * AlteredBonusPerDose);
     }
 
+    /// <summary>A normal two-source Beat + Vocal mix may inherit high Chaos
+    /// from material tags and internet genes, but that is source character,
+    /// not an experimental production decision. Keep its dry baseline inside
+    /// the conventional 0-30 band, then restore only explicit broken Voice FX.
+    /// Extra sources, inserted SFX and altered-state songs keep the full Chaos
+    /// reading.</summary>
+    public static int ScoreRelease(float mixChaos, int alteredDose,
+        int directSourceCount, bool hasInsertedSfx,
+        float brokenVoiceFxChaos)
+    {
+        if (alteredDose > 0 || hasInsertedSfx || directSourceCount != 2)
+            return Score(mixChaos, alteredDose);
+
+        var explicitVoiceChaos = Clamp(brokenVoiceFxChaos, 0f, 100f);
+        var inheritedChaos = Math.Max(0f, mixChaos - explicitVoiceChaos);
+        var intentionalChaos = Math.Min(30f, inheritedChaos) +
+                               explicitVoiceChaos;
+        return Score(intentionalChaos, 0);
+    }
+
     private static float Clamp(float value, float min, float max)
     {
         if (value < min) return min;

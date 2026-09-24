@@ -44,6 +44,11 @@ public sealed class EnglishStoryLocalizationTests
             "opening.identity.action",
             "opening.identity.entered",
             "opening.boss.speech",
+            "opening.stage.page.0", "opening.stage.page.1",
+            "opening.stage.page.2", "opening.stage.page.3",
+            "opening.stage.page.4", "opening.stage.page.5",
+            "opening.stage.page.6", "opening.stage.voice",
+            "opening.stage.closer", "opening.stage.clearer",
             "beat.boss.opening_guidance",
             "contact.unknown.opening.0", "contact.unknown.merge.3",
             "contact.unknown.heartbreak.opening",
@@ -91,7 +96,12 @@ public sealed class EnglishStoryLocalizationTests
             "opening.identity.preview", "opening.identity.waiting",
             "opening.identity.registered", "opening.identity.unregistered",
             "opening.identity.action", "opening.identity.entered",
-            "opening.boss.speech"
+            "opening.boss.speech", "opening.stage.page.0",
+            "opening.stage.page.1", "opening.stage.page.2",
+            "opening.stage.page.3", "opening.stage.page.4",
+            "opening.stage.page.5", "opening.stage.page.6",
+            "opening.stage.voice", "opening.stage.closer",
+            "opening.stage.clearer"
         };
         foreach (var key in keys)
         {

@@ -54,9 +54,10 @@ public sealed class ChaosReactionGenerator
         // genre, title, comments and cover instead of each subsystem rerolling.
         profile.theme = options.forceTheme ? options.theme :
             GenerateTheme(level, features, random);
-        profile.outcome = options.forceOutcome ? options.outcome :
-            Parse<ReleaseOutcomeType>(random.PickWeighted(
-                config.OutcomeWeights(level)), ReleaseOutcomeType.Normal);
+        profile.outcome = NormalizeOutcome(options.forceOutcome
+            ? options.outcome
+            : Parse<ReleaseOutcomeType>(random.PickWeighted(
+                config.OutcomeWeights(level)), ReleaseOutcomeType.Normal));
         GenerateScores(profile, random);
         profile.coverMode = options.forceCoverMode ? options.coverMode :
             Parse<CoverInterpretationMode>(random.PickWeighted(
@@ -131,10 +132,6 @@ public sealed class ChaosReactionGenerator
                 profile.hateScore = random.Range(0f, 28f);
                 profile.confusionScore = random.Range(0f, 30f);
                 break;
-            case ReleaseOutcomeType.Ignored:
-                profile.hateScore = random.Range(0f, 35f);
-                profile.memeScore = random.Range(0f, 18f);
-                break;
             case ReleaseOutcomeType.Hated:
                 profile.hateScore = random.Range(70f, 100f);
                 profile.confusionScore = random.Range(20f, 70f);
@@ -158,6 +155,15 @@ public sealed class ChaosReactionGenerator
                 profile.confusionScore = random.Range(30f, 85f);
                 break;
         }
+    }
+
+    private static ReleaseOutcomeType NormalizeOutcome(
+        ReleaseOutcomeType outcome)
+    {
+#pragma warning disable CS0618
+        return outcome == ReleaseOutcomeType.Ignored
+            ? ReleaseOutcomeType.Normal : outcome;
+#pragma warning restore CS0618
     }
 
     private void GenerateEvents(ReleaseReactionProfile profile,

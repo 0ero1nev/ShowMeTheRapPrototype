@@ -26,9 +26,9 @@ public static class PillFxDebugMenu
     public static void RunAlteredStateTests()
     {
         var tests = new AlteredStateSystemTests();
-        tests.OneToFourPillsCreateFixedDoseLevels(1, .24f);
-        tests.OneToFourPillsCreateFixedDoseLevels(2, .50f);
-        tests.OneToFourPillsCreateFixedDoseLevels(3, .76f);
+        tests.OneToFourPillsCreateFixedDoseLevels(1, .15f);
+        tests.OneToFourPillsCreateFixedDoseLevels(2, .35f);
+        tests.OneToFourPillsCreateFixedDoseLevels(3, .65f);
         tests.OneToFourPillsCreateFixedDoseLevels(4, 1f);
         tests.AlteredStateAdvancesWithGameTimeAndSurvivesJsonRoundTrip();
         tests.CareerSaveRoundTripRestoresInventoryAndCurrentDose();

@@ -79,7 +79,15 @@ public sealed partial class ShowMeTheRapDemo
             { "graphic_wire", "线框" }, { "graphic_spiral", "螺旋" },
             { "graphic_globe", "地球" }, { "graphic_waveform", "波形" },
             { "graphic_flames", "火焰纹" },
-            { "graphic_window_frame", "窗口框" }
+            { "graphic_window_frame", "窗口框" },
+            { "manga_girl_awkward", "漫画女孩·尴尬" },
+            { "manga_girl_side_eye", "漫画女孩·侧目" },
+            { "manga_girl_shocked", "漫画女孩·震惊" },
+            { "manga_girl_tired", "漫画女孩·疲惫" },
+            { "manga_girl_smirk", "漫画女孩·冷笑" },
+            { "manga_girl_tearful", "漫画女孩·落泪" },
+            { "manga_girl_confused", "漫画女孩·困惑" },
+            { "manga_girl_angry", "漫画女孩·压怒" }
         };
 
     private static readonly string[] RecordStoreCoverFontIds =
@@ -468,6 +476,15 @@ public sealed partial class ShowMeTheRapDemo
             SettingsText("翻转", "FLIP"),
             SettingsText("删除", "DELETE")
         };
+        var controlStyle = new GUIStyle(buttonStyle)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            // The shared button style reserves 12 px above and below its
+            // label. These compact 46 px controls need the full height for
+            // the font line, otherwise the lower glyph pixels are clipped.
+            padding = new RectOffset(12, 12, 0, 0),
+            margin = new RectOffset(0, 0, 0, 0)
+        };
         for (var index = 0; index < controls.Length; index++)
         {
             var rect = new Rect(side.x + 20f + index * 138f,
@@ -476,7 +493,7 @@ public sealed partial class ShowMeTheRapDemo
                 (index != 3 || selected.category != "text");
             var enabled = GUI.enabled;
             GUI.enabled = enabled && allowed;
-            if (UiButton(rect, controls[index], buttonStyle))
+            if (UiButton(rect, controls[index], controlStyle))
                 ApplyRecordStoreCoverLayerCommand(index);
             GUI.enabled = enabled;
         }
@@ -728,18 +745,22 @@ public sealed partial class ShowMeTheRapDemo
             JsonUtility.ToJson(source));
     }
 
-    private void PersistRecordStoreAlbumCover(AlbumCoverData cover)
+    private Texture2D PersistRecordStoreAlbumCover(AlbumCoverData cover)
     {
-        if (cover == null) return;
+        if (cover == null) return null;
         try
         {
-            CoverService().Get(cover, MusicLibraryDirectory(),
+            // Return the exact freshly-rendered artwork as well as persisting
+            // it, so the pressing reveal cannot fall back to a stale editor
+            // preview when MAKE ALBUM was clicked between repaint events.
+            return CoverService().Get(cover, MusicLibraryDirectory(),
                 !suppressCareerSaveForTitleReload, true);
         }
         catch (Exception exception)
         {
             Debug.LogWarning("Record-store album cover could not be saved: " +
                              exception.Message);
+            return null;
         }
     }
 

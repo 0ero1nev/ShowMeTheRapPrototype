@@ -52,6 +52,10 @@ public sealed class CatVocalizerMixerTests
         Assert.IsFalse(file.tags.Contains("internet"));
         Assert.AreEqual(3, CallStatic<int>("MixDesktopFileCategory",
             MusicFileType.SFX));
+        Assert.AreEqual(6, CallStatic<int>("MixDesktopFileIconForFile", file),
+            "Vocalizer products should use the dedicated effect-pedal icon.");
+        Assert.AreEqual("VOCAL FX",
+            CallStatic<string>("MusicFileDescriptor", file));
         Assert.IsTrue(CallStatic<bool>("IsProtectedStoreMixerFile", file));
     }
 

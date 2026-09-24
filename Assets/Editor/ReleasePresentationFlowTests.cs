@@ -1117,6 +1117,52 @@ public sealed class ReleaseVocalEvidenceTests
     }
 
     [Test]
+    public void HotReloadCapturePreservesTheAnalyzedTake()
+    {
+        // Regression: every editor script recompile fired the hot-reload
+        // workspace capture, which re-ran the take analysis with the
+        // notebook session fields already cleared by the domain reload —
+        // wiping the saved draft and overwriting the fused lyric vibe with
+        // the performance-only fallback the player saw in the naming modal.
+        var take = File("capture", MusicFileType.Vocal);
+        take.lyricDraft = Draft;
+        take.vibeManualOverride = true;
+        take.vibeProfile = new VibeProfile { emotional = 78f };
+        Set("stage", System.Enum.Parse(typeof(ShowMeTheRapDemo).GetField("stage", Private).FieldType, "Record"));
+        Set("currentVocalMusicFileId", take.id);
+        Set("vocalClip", take.clip);
+        Set("lyrics", ""); Set("transcribedLyrics", "");
+        // Live-workspace scores measured during the reload — garbage for an
+        // already analyzed take.
+        Set("recordingEmotionScore", 90); Set("recordingEnergyScore", 95);
+        Set("recordingFlowScore", 90);
+        Call("CaptureCurrentVocalMusicFilePreservingTake");
+        Assert.AreEqual(Draft, take.lyricDraft);
+        Assert.AreEqual(78f, take.vibeProfile.emotional);
+        Assert.IsTrue(take.vibeManualOverride);
+    }
+
+    [Test]
+    public void ReRecordAfterReloadFallsBackToTheSavedTranscript()
+    {
+        // Worst case: an older build already wiped the saved draft. The
+        // local recognition of what was actually sung is the last line of
+        // defense for the take's words.
+        Set("stage", System.Enum.Parse(typeof(ShowMeTheRapDemo).GetField("stage", Private).FieldType, "Record"));
+        var source = File("capture", MusicFileType.Vocal);
+        Set("vocalClip", source.clip);
+        Set("lyrics", ""); Set("transcribedLyrics", "");
+        Call("CaptureCurrentVocalMusicFile");
+        var captured = Library.Find(file => file.id == Get<string>("currentVocalMusicFileId"));
+        captured.lyricDraft = "";
+        captured.lyricTranscript = "我覺得特別愛你為什麼你會蘿泪";
+        Set("currentVocalMusicFileId", captured.id);
+        Call("CaptureCurrentVocalMusicFile");
+        Assert.AreEqual("我覺得特別愛你為什麼你會蘿泪", captured.lyricDraft,
+            "the saved transcript is the last-resort draft source");
+    }
+
+    [Test]
     public void FreeReleaseUsesChosenMasterEvidenceThroughSettlement()
     {
         var vocal = File("voice", MusicFileType.Vocal); vocal.lyricDraft = Draft;
@@ -1130,6 +1176,31 @@ public sealed class ReleaseVocalEvidenceTests
             "A free release cannot score an unrecognized notebook draft as performed lyrics.");
         StringAssert.DoesNotContain("人声都没有", Get<string>("releaseBossReview"));
         Assert.AreEqual(1, Get<int>("releaseCount"));
+    }
+
+    [Test]
+    public void ReleasedSingle_KeepsItsRatingForTheHoverCard()
+    {
+        // After release the final rating freezes onto the master and
+        // survives the library JSON round trip, so the mixing-desktop hover
+        // card can show the grade next to the genre.
+        var vocal = File("voice", MusicFileType.Vocal); vocal.lyricDraft = Draft;
+        var master = Mix("master", vocal, File("beat", MusicFileType.Beat));
+        master.lyricDraft = Draft;
+        Select(master);
+        Set("releaseRouteSelection", 1); Set("freeSessionMode", true);
+        Assert.IsTrue((bool)Call("GenerateRelease"));
+
+        Assert.IsTrue(master.hasBeenReleased);
+        Assert.That(master.releasedRating, Is.InRange(20, 100));
+        var grade = EnglishReleaseReviewPolicy.GradeForRating(
+            master.releasedRating);
+        StringAssert.IsMatch("[SABCD]", grade);
+
+        var restored = JsonUtility.FromJson<MusicFileData>(
+            JsonUtility.ToJson(master));
+        Assert.AreEqual(master.releasedRating, restored.releasedRating,
+            "the released rating must persist with the library");
     }
 
     [Test]

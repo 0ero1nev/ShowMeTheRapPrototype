@@ -130,7 +130,29 @@ public sealed class BeatProductionScoringPolicyTests
     }
 
     [Test]
-    public void GeneratedPatternMatrixPrintsEveryV3Dimension()
+    public void EmptySerializedGridFallsBackToAudibleBeatAnalysis()
+    {
+        var clip = CreatePulseBeat("store_loop", 125f, false);
+        var withoutGrid = BeatProductionScoringPolicy.Analyze(new[]
+        {
+            Beat("without_grid", clip, 125f, "C")
+        });
+        var withEmptyGrid = BeatProductionScoringPolicy.Analyze(new[]
+        {
+            Beat("with_empty_grid", clip, 125f, "C", NewPattern())
+        });
+
+        Assert.AreEqual(withoutGrid.total, withEmptyGrid.total);
+        Assert.AreEqual(withoutGrid.rhythm, withEmptyGrid.rhythm);
+        Assert.AreEqual(withoutGrid.patternStructure,
+            withEmptyGrid.patternStructure);
+        Assert.AreEqual(withoutGrid.arrangement,
+            withEmptyGrid.arrangement);
+        Assert.IsFalse(withEmptyGrid.usedPatternEvents);
+    }
+
+    [Test]
+    public void GeneratedPatternMatrixPrintsEveryCurrentDimension()
     {
         var scenarios = BuildPatternScenarios();
         foreach (var scenario in scenarios)

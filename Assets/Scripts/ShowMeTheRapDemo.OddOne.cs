@@ -104,8 +104,10 @@ public sealed partial class ShowMeTheRapDemo
         var tiny = new GUIStyle(smallStyle)
         {
             fontSize = 10,
+            alignment = TextAnchor.MiddleLeft,
             clipping = TextClipping.Clip,
             wordWrap = false,
+            padding = new RectOffset(0, 0, 0, 0),
             normal = { textColor = muted }
         };
         GUI.Label(new Rect(panel.x + 16f, panel.y + 12f, panel.width - 32f, 28f),

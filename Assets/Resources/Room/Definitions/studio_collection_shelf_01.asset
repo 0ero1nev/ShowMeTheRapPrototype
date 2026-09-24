@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: "\u4E09\u5C42\u6536\u85CF\u67B6"
   category: Shelf
   prefab: {fileID: 4345573259724475179, guid: 028574b3213e64eebbedd13d3a3f393c, type: 3}
-  sprite: {fileID: 21300000, guid: 8be4d34476d5c4256bc0598f820a2a4a, type: 3}
+  sprite: {fileID: 21300000, guid: 7f4bce87bb2f4e8b9a64a4936072e1d3, type: 3}
   slotType: 8
   unlockCondition: 
   price: 0

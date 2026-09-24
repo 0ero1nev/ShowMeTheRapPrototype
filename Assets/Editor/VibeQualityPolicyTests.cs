@@ -209,17 +209,17 @@ public sealed class VibeQualityPolicyTests
     public void Identity_FollowsBands()
     {
         Assert.That(VibeQualityPolicy.IdentityForClarity(85f),
-            Is.EqualTo(10f).Within(.01f));
+            Is.EqualTo(12f).Within(.01f));
         Assert.That(VibeQualityPolicy.IdentityForClarity(75f),
-            Is.EqualTo(6f).Within(.01f));
+            Is.EqualTo(10f).Within(.01f));
         Assert.That(VibeQualityPolicy.IdentityForClarity(65f),
-            Is.EqualTo(3f).Within(.01f));
+            Is.EqualTo(6.67f).Within(.05f));
         Assert.That(VibeQualityPolicy.IdentityForClarity(50f),
             Is.EqualTo(0f).Within(.01f));
         Assert.That(VibeQualityPolicy.IdentityForClarity(40f),
-            Is.EqualTo(-2f).Within(.05f));
+            Is.EqualTo(-3f).Within(.05f));
         Assert.That(VibeQualityPolicy.IdentityForClarity(20f),
-            Is.EqualTo(-5f).Within(.01f));
+            Is.EqualTo(-6f).Within(.01f));
 
         // Continuous: no adjacent clarity value may jump the identity.
         // The steepest transition (clarity 78→81, +6→+10) ramps at ~1.33
@@ -228,7 +228,7 @@ public sealed class VibeQualityPolicyTests
         for (var clarity = 1f; clarity <= 100f; clarity += 1f)
         {
             var current = VibeQualityPolicy.IdentityForClarity(clarity);
-            Assert.That(Mathf.Abs(current - previous), Is.LessThan(1.4f));
+            Assert.That(Mathf.Abs(current - previous), Is.LessThan(1.5f));
             previous = current;
         }
     }
@@ -236,28 +236,28 @@ public sealed class VibeQualityPolicyTests
     [Test]
     public void GenreStrength_FollowsQualityBands()
     {
-        Assert.AreEqual(-5, VibeQualityPolicy.GenreStrengthForQuality(0f));
-        Assert.AreEqual(-5, VibeQualityPolicy.GenreStrengthForQuality(39.9f));
+        Assert.AreEqual(-6, VibeQualityPolicy.GenreStrengthForQuality(0f));
+        Assert.AreEqual(-6, VibeQualityPolicy.GenreStrengthForQuality(39.9f));
         Assert.AreEqual(0, VibeQualityPolicy.GenreStrengthForQuality(40f));
         Assert.AreEqual(0, VibeQualityPolicy.GenreStrengthForQuality(59f));
-        Assert.AreEqual(5, VibeQualityPolicy.GenreStrengthForQuality(60f));
-        Assert.AreEqual(5, VibeQualityPolicy.GenreStrengthForQuality(74f));
-        Assert.AreEqual(10, VibeQualityPolicy.GenreStrengthForQuality(75f));
-        Assert.AreEqual(10, VibeQualityPolicy.GenreStrengthForQuality(89f));
-        Assert.AreEqual(15, VibeQualityPolicy.GenreStrengthForQuality(90f));
+        Assert.AreEqual(10, VibeQualityPolicy.GenreStrengthForQuality(60f));
+        Assert.AreEqual(10, VibeQualityPolicy.GenreStrengthForQuality(74f));
+        Assert.AreEqual(15, VibeQualityPolicy.GenreStrengthForQuality(75f));
+        Assert.AreEqual(15, VibeQualityPolicy.GenreStrengthForQuality(89f));
+        Assert.AreEqual(18, VibeQualityPolicy.GenreStrengthForQuality(90f));
     }
 
     [Test]
     public void ReleaseModifier_ClearDirectionEarnsIdentityAndStrength()
     {
         // The player's "strong persona" case: Emotional 85 / Dreamy 75 /
-        // Dark 60, rest low. EmoRap quality 77 -> +10 strength, clarity
-        // ~77 -> +6 identity.
+        // Dark 60, rest low. EmoRap quality 77 -> +15 strength, clarity
+        // ~77 -> +10 identity.
         var result = VibeQualityPolicy.EvaluateReleaseModifier(
             Profile(85f, 75f, 60f, 15f, 10f, 18f, 10f, 12f), 20f);
         Assert.That(result.identityScore, Is.GreaterThanOrEqualTo(6f));
         Assert.AreEqual(SongGenre.EmoRap, result.genre);
-        Assert.AreEqual(10, result.genreStrengthScore);
+        Assert.AreEqual(15, result.genreStrengthScore);
         Assert.That(result.modifier,
             Is.GreaterThanOrEqualTo(15f),
             "a clear, mature style must move the rating far more than ±6");
@@ -268,11 +268,11 @@ public sealed class VibeQualityPolicyTests
             Profile(45f, 15f, 15f, 45f, 12f, 10f, 40f, 42f), 20f);
         Assert.That(flat.identityScore, Is.LessThanOrEqualTo(0f));
         Assert.AreEqual(SongGenre.Undefined, flat.genre);
-        Assert.AreEqual(-5, flat.genreStrengthScore);
+        Assert.AreEqual(-6, flat.genreStrengthScore);
         Assert.That(flat.modifier, Is.LessThanOrEqualTo(-5f));
 
         // Total bounds.
-        Assert.That(result.modifier, Is.LessThanOrEqualTo(25f));
+        Assert.That(result.modifier, Is.LessThanOrEqualTo(30f));
         Assert.That(flat.modifier,
             Is.GreaterThanOrEqualTo(VibeQualityPolicy.ModifierMinimum));
     }

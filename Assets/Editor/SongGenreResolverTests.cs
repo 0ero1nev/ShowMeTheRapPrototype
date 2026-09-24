@@ -47,6 +47,19 @@ public sealed class SongGenreResolverTests
         // 90×.50 + 75×.30 + 60×.20 = 79.5 beats Rage's 78 — the catchier
         // digital song reads Hyperpop, the edgier one reads Rage.
         Assert.AreEqual(SongQualityTier.Quality, result.qualityTier);
+        Assert.AreEqual(SongGenre.Undefined, result.secondaryGenre,
+            "Rage grades the same three axes and must not repeat as a label.");
+    }
+
+    [Test]
+    public void ScreenshotHyperpopProfile_DoesNotDuplicateRageInfluence()
+    {
+        var result = SongGenreResolver.Resolve(
+            Profile(0f, 0f, 0f, 61f, 0f, 88f, 52f, 0f));
+
+        Assert.AreEqual(SongGenre.Hyperpop, result.genre);
+        Assert.That(result.genreScore, Is.EqualTo(64.6f).Within(.05f));
+        Assert.AreEqual(SongGenre.Undefined, result.secondaryGenre);
     }
 
     [Test]

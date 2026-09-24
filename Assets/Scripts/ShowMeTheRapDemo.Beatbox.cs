@@ -1342,6 +1342,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var alignmentTotal = 0f;
         var firstHalfNotes = 0;
         var mirroredHalfNotes = 0;
+        var drumEvidence = CollectDrumEvidence();
         for (var pitch = 0; pitch < 5; pitch++)
         for (var start = 0; start < 16; start++)
         {
@@ -1394,8 +1395,65 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             pitchRange = noteCount > 1 ? (maxPitch - minPitch) / 4f : 0f,
             pitchShares = shares,
             hasTimbreAttributes = true,
-            timbreAttributes = ActiveMelodyTimbreAttributes()
+            timbreAttributes = ActiveMelodyTimbreAttributes(),
+            kickHits = drumEvidence.kick,
+            snareHits = drumEvidence.snare,
+            hatHits = drumEvidence.hat,
+            backbeatZonesCovered = drumEvidence.zones,
+            dominantTrackShare = drumEvidence.dominantShare,
+            snareSpacingStability = drumEvidence.snareStability
         });
+    }
+
+    private (int kick, int snare, int hat, int zones, float dominantShare,
+        int activeSteps, float snareStability) CollectDrumEvidence()
+    {
+        int kick = 0, snare = 0, hat = 0, zones = 0, active = 0;
+        var zone1 = false;
+        var zone2 = false;
+        var trackHits = new int[3];
+        var snareSteps = new List<int>();
+        for (var step = 0; step < 16; step++)
+        {
+            var anyHit = false;
+            for (var track = 0; track < 3; track++)
+            {
+                if (!pattern[track, step]) continue;
+                anyHit = true;
+                trackHits[track]++;
+                if (track == 0) kick++;
+                else if (track == 1)
+                {
+                    snare++;
+                    snareSteps.Add(step);
+                    // Backbeat zones: steps 5-8 and 13-16 in UI numbering.
+                    if (step >= 4 && step <= 7) zone1 = true;
+                    if (step >= 12) zone2 = true;
+                }
+                else hat++;
+            }
+            if (anyHit) active++;
+        }
+        zones = (zone1 ? 1 : 0) + (zone2 ? 1 : 0);
+        var total = kick + snare + hat;
+        var share = total > 0 ? trackHits.Max() / (float)total : 0f;
+        // Snare spacing regularity: the share of consecutive snare gaps
+        // sharing the most common interval. A single snare cannot be
+        // irregular, so it counts as stable.
+        float stability = 1f;
+        if (snareSteps.Count > 1)
+        {
+            var buckets = new Dictionary<int, int>();
+            for (var index = 1; index < snareSteps.Count; index++)
+            {
+                var gap = snareSteps[index] - snareSteps[index - 1];
+                buckets.TryGetValue(gap, out var count);
+                buckets[gap] = count + 1;
+            }
+            var mostCommon = buckets.Values.Max();
+            stability = mostCommon / (float)(snareSteps.Count - 1);
+        }
+        return (kick, snare, hat, zones, share, active, stability);
     }
 
     private SoundTimbreAttributes ActiveMelodyTimbreAttributes()
@@ -1415,6 +1473,152 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         melodyGrooveScore = current.groove;
         melodyEmotionScore = current.emotion;
         melodyCatchyScore = current.catchy;
+        SyncMelodyCraftScore(current);
+        SyncMelodyMaterialVibe(current);
+    }
+
+    // Fuse the active timbre's hidden vibe with the live DNA expression
+    // gates. This is the editor-side preview of the evidence the saved beat
+    // will contribute to BeatVibeResolver.
+    private void SyncMelodyMaterialVibe(MelodyAttributes direction)
+    {
+        var timbre = ActiveMelodyTimbreAttributes();
+        melodyMaterialVibeResult = MelodyTimbreVibePolicy.Evaluate(
+            timbre.timbreVibe, direction.groove, direction.emotion,
+            direction.catchy);
+        if (MelodyTimbreVibePolicy.DebugLoggingEnabled)
+            Debug.Log(MelodyTimbreVibePolicy.BuildDebugReport(
+                timbre.grade, timbre.timbreVibe, direction.groove,
+                direction.emotion, direction.catchy,
+                melodyMaterialVibeResult, null));
+    }
+
+    // Craft shares the grid evidence CalculateMelodyAttributes already
+    // walks, but judges completion (how controlled the attempt is) instead
+    // of direction (what the melody is). It is editor feedback only: the
+    // result never touches musicDNA, ratings, vibes or task gates.
+    private void SyncMelodyCraftScore(MelodyAttributes direction)
+    {
+        var input = CalculateMelodyCraftInput(direction);
+        var craft = MelodyCraftPolicy.Evaluate(input);
+        melodyCraftResult = craft;
+        melodyCraftScore = craft.score;
+        if (MelodyCraftPolicy.DebugLoggingEnabled)
+            Debug.Log(MelodyCraftPolicy.BuildDebugReport(input, craft,
+                direction.groove, direction.emotion, direction.catchy));
+    }
+
+    private MelodyCraftInput CalculateMelodyCraftInput(
+        MelodyAttributes direction)
+    {
+        var input = new MelodyCraftInput
+        {
+            directionGroove = direction.groove,
+            directionEmotion = direction.emotion,
+            directionCatchy = direction.catchy,
+            timbreQuality = ActiveMelodyTimbreAttributes().timbreQuality
+        };
+        var drumEvidence = CollectDrumEvidence();
+        input.kickHits = drumEvidence.kick;
+        input.snareHits = drumEvidence.snare;
+        input.hatHits = drumEvidence.hat;
+        input.backbeatZonesCovered = drumEvidence.zones;
+        input.dominantTrackShare = drumEvidence.dominantShare;
+        input.drumActiveSteps = drumEvidence.activeSteps;
+        input.snareSpacingStability = drumEvidence.snareStability;
+        var pitchCounts = new int[5];
+        var occupied = new bool[16];
+        var minPitch = 4;
+        var maxPitch = 0;
+        var exactHits = 0;
+        var nearHits = 0;
+        var offBeats = 0;
+        var offBeatOffsetBuckets = new int[16];
+        var firstHalfNotes = 0;
+        var mirroredHalfNotes = 0;
+        var secondHalfNotes = 0;
+        var secondHalfMirrored = 0;
+
+        for (var pitch = 0; pitch < 5; pitch++)
+        for (var start = 0; start < 16; start++)
+        {
+            var length = melodyLaneLengths[pitch, start];
+            if (length <= 0) continue;
+            input.noteCount++;
+            pitchCounts[pitch]++;
+            minPitch = Mathf.Min(minPitch, pitch);
+            maxPitch = Mathf.Max(maxPitch, pitch);
+            for (var step = start;
+                 step < Mathf.Min(16, start + length); step++)
+                occupied[step] = true;
+
+            var exact = false;
+            var near = false;
+            for (var drum = 0; drum < 3; drum++)
+            {
+                exact |= pattern[drum, start];
+                if (start > 0) near |= pattern[drum, start - 1];
+                if (start < 15) near |= pattern[drum, start + 1];
+            }
+            if (exact) exactHits++;
+            else if (near) nearHits++;
+            else
+            {
+                offBeats++;
+                var nearest = 16;
+                for (var step = 0; step < 16; step++)
+                {
+                    var drumHit = pattern[0, step] || pattern[1, step] ||
+                                  pattern[2, step];
+                    if (!drumHit) continue;
+                    nearest = Mathf.Min(nearest, Mathf.Abs(start - step));
+                }
+                if (nearest > 0 && nearest < 16)
+                    offBeatOffsetBuckets[nearest]++;
+            }
+
+            if (start < 8)
+            {
+                firstHalfNotes++;
+                if (melodyLaneLengths[pitch, start + 8] == length)
+                    mirroredHalfNotes++;
+            }
+            else if (start < 16)
+            {
+                secondHalfNotes++;
+                if (melodyLaneLengths[pitch, start - 8] == length)
+                    secondHalfMirrored++;
+            }
+        }
+
+        input.occupiedSteps = 0;
+        for (var step = 0; step < occupied.Length; step++)
+            if (occupied[step]) input.occupiedSteps++;
+        for (var pitch = 0; pitch < 5; pitch++)
+            if (pitchCounts[pitch] > 0) input.uniquePitchCount++;
+        input.exactHitNotes = exactHits;
+        input.nearHitNotes = nearHits;
+        input.offBeatNotes = offBeats;
+        if (offBeats > 0)
+        {
+            var mostCommonOffset = 0;
+            for (var bucket = 1; bucket < offBeatOffsetBuckets.Length;
+                 bucket++)
+                mostCommonOffset = Mathf.Max(mostCommonOffset,
+                    offBeatOffsetBuckets[bucket]);
+            input.offBeatStability = mostCommonOffset / (float)offBeats;
+        }
+        input.repeatedPitchScore = input.noteCount > 1
+            ? (pitchCounts.Max() - 1f) / (input.noteCount - 1f) : 0f;
+        input.mirroredScore = firstHalfNotes > 0
+            ? mirroredHalfNotes / (float)firstHalfNotes : 0f;
+        input.pitchSpan = input.noteCount > 1 ? (maxPitch - minPitch) / 4f
+            : 0f;
+        input.pitchShares = new float[5];
+        for (var pitch = 0; pitch < 5; pitch++)
+            input.pitchShares[pitch] = pitchCounts[pitch] /
+                (float)Mathf.Max(1, input.noteCount);
+        return input;
     }
 
     private bool ApplyMelodyAttributeEditFeedback(int step, int pitch)
@@ -1422,10 +1626,12 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var beforeGroove = melodyGrooveScore;
         var beforeEmotion = melodyEmotionScore;
         var beforeCatchy = melodyCatchyScore;
+        var beforeCraft = melodyCraftScore;
         var current = CalculateMelodyAttributes();
         melodyGrooveScore = current.groove;
         melodyEmotionScore = current.emotion;
         melodyCatchyScore = current.catchy;
+        SyncMelodyCraftScore(current);
         melodyGrooveDelta = current.groove - beforeGroove;
         melodyEmotionDelta = current.emotion - beforeEmotion;
         melodyCatchyDelta = current.catchy - beforeCatchy;
@@ -1463,6 +1669,79 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "THAT NOTE SITS RIGHT IN THE POCKET.");
             milestone = true;
         }
+        else
+        {
+            // Edit-result feedback: react to what this edit changed (craft
+            // and direction deltas). Milestones outrank it; at craft 80+
+            // the boss speaks half as often and only on bigger moves.
+            var feedback = MelodyEditFeedbackPolicy.Evaluate(
+                beforeCraft, melodyCraftScore,
+                beforeGroove, beforeEmotion, beforeCatchy,
+                current.groove, current.emotion, current.catchy);
+            if (feedback.speak)
+            {
+                var highCraft = melodyCraftScore >=
+                                MelodyEditFeedbackPolicy.HighCraftThreshold;
+                var allowed = !highCraft || !melodyEditFeedbackSkipToggle;
+                melodyEditFeedbackSkipToggle =
+                    highCraft && !melodyEditFeedbackSkipToggle;
+                if (allowed)
+                {
+                    bossLine = MelodyEditFeedbackLine(feedback);
+                    if (!string.IsNullOrEmpty(bossLine))
+                        SetBeatBossFeedback(bossLine);
+                }
+            }
+
+            // Melody coach: pick ONE concrete grid target matching the
+            // current weakness and mark it visually. The coach copy replaces
+            // the delta line — a specific move outranks a stat comment. The
+            // hint never edits anything; the player still makes the change.
+            ScanMelodyCoachGrid(out var longestStart, out var longestPitch,
+                out var longestLength, out var latestStart,
+                out var latestPitch, out var noteCount,
+                out var uniquePitchCount, out var firstFreeStep);
+            var crowded = melodyCraftResult.evaluated &&
+                          melodyCraftResult.tooDense;
+            var sparse = melodyCraftResult.evaluated && !crowded &&
+                         melodyCraftResult.tooSparse;
+            var flat = melodyCraftResult.evaluated && !crowded && !sparse &&
+                       uniquePitchCount == 1 && noteCount >= 6;
+            var hint = MelodyCoachPolicy.Suggest(crowded, sparse, flat,
+                longestStart, longestPitch, longestLength,
+                latestStart, latestPitch, firstFreeStep);
+            melodyCoachHint = hint;
+            melodyCoachHintUntil = hint == null
+                ? 0f
+                : Time.unscaledTime +
+                  MelodyCoachPolicy.CoachHintDurationSeconds;
+
+            // V3 boss behavior: below 80 the boss names the current
+            // bottleneck (falling back to the grid-target copy); at 80+ he
+            // stops giving answers and only reacts to big deltas.
+            if (melodyCraftScore < MelodyEditFeedbackPolicy
+                    .HighCraftThreshold)
+            {
+                var bottleneckLine = MelodyBottleneckCopy(
+                    melodyCraftResult.primaryBottleneck);
+                if (!string.IsNullOrEmpty(bottleneckLine))
+                {
+                    bossLine = bottleneckLine;
+                    SetBeatBossFeedback(bottleneckLine);
+                }
+                else if (hint != null)
+                {
+                    bossLine = MelodyCoachCopy(hint);
+                    SetBeatBossFeedback(bossLine);
+                }
+            }
+            else if (hint != null)
+            {
+                // 80+: still mark the target visually, but keep the boss
+                // quiet about solutions.
+                bossLine = "";
+            }
+        }
 
         if (milestone)
         {
@@ -1479,6 +1758,189 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 LargestMelodyDeltaValue() >= 0 ? 1 : -1);
         }
         return milestone;
+    }
+
+    // Grid scan for the melody coach: the longest note (shorten target),
+    // the latest note (move-pitch target), totals, and the first free step
+    // (add target).
+    private void ScanMelodyCoachGrid(out int longestStart,
+        out int longestPitch, out int longestLength, out int latestStart,
+        out int latestPitch, out int noteCount, out int uniquePitchCount,
+        out int firstFreeStep)
+    {
+        longestStart = -1;
+        longestPitch = -1;
+        longestLength = 0;
+        latestStart = -1;
+        latestPitch = -1;
+        noteCount = 0;
+        firstFreeStep = -1;
+        var latestEnd = -1;
+        var laneUsed = new bool[5];
+        for (var pitch = 0; pitch < 5; pitch++)
+        for (var step = 0; step < 16; step++)
+        {
+            var length = melodyLaneLengths[pitch, step];
+            if (length <= 0) continue;
+            noteCount++;
+            laneUsed[pitch] = true;
+            if (length > longestLength)
+            {
+                longestLength = length;
+                longestStart = step;
+                longestPitch = pitch;
+            }
+            if (step + length - 1 > latestEnd)
+            {
+                latestEnd = step + length - 1;
+                latestStart = step;
+                latestPitch = pitch;
+            }
+        }
+        uniquePitchCount = laneUsed.Count(used => used);
+        for (var step = 0; step < 16 && firstFreeStep < 0; step++)
+            if (!MelodyStartsAtStep(step)) firstFreeStep = step;
+    }
+
+    // V3: translate the current craft bottleneck into one short, concrete
+    // production note. No formulas, no grid coordinates the player cannot
+    // see — just what sounds wrong and the direction to try.
+    private string MelodyBottleneckCopy(CraftBottleneck bottleneck)
+    {
+        switch (bottleneck)
+        {
+            case CraftBottleneck.HatTooDense:
+                return SettingsText("踩镲有点太满了，后半段删一两颗试试。",
+                    "The hats are a little too full. Try dropping one or " +
+                    "two from the second half.");
+            case CraftBottleneck.KickTooDense:
+                return SettingsText("Kick 有点挤，先空出几个位置。",
+                    "The kicks are crowded. Free up a few spots first.");
+            case CraftBottleneck.RhythmTooRigid:
+                return SettingsText(
+                    "现在旋律几乎全跟着鼓走。错开一两颗，可能会更活。",
+                    "Almost every note locks to the drums. Push one or " +
+                    "two off the grid — it might breathe more.");
+            case CraftBottleneck.DrumMelodyCrowded:
+                return SettingsText("鼓和旋律都在抢位置。先让其中一边空一点。",
+                    "The drums and melody are fighting for space. Clear " +
+                    "one of them out first.");
+            case CraftBottleneck.DevelopmentWeak:
+                return SettingsText("前后有点太像了，后半段改一两颗试试。",
+                    "Both halves sound too similar. Change a note or two " +
+                    "in the second half.");
+            case CraftBottleneck.SnareSupportWeak:
+                return SettingsText("军鼓的支撑有点散，试着让落点更有规律。",
+                    "The snare support feels scattered. Try to land it " +
+                    "with a steadier pattern.");
+            case CraftBottleneck.MelodyStructure:
+                return SettingsText("主题还不明显，试着重复一个短句。",
+                    "The theme isn't clear yet. Try repeating a short phrase.");
+            case CraftBottleneck.TooSparse:
+                return SettingsText("旋律有点空，可以再补几个音。",
+                    "A little empty. Try adding a few more notes.");
+            case CraftBottleneck.TooRepetitive:
+                return SettingsText("重复有点太机械，试着改几个音。",
+                    "A bit too mechanical. Try changing a few notes.");
+            default:
+                return "";
+        }
+    }
+
+    private string MelodyCoachCopy(MelodyCoachHint hint)
+    {
+        // Melody coordinates always pair the step with the pitch-lane name
+        // (matching the grid's left labels 5高/4次高/3标准/2次低/1低), so
+        // the player can locate the cell in the 2D grid immediately.
+        var stepText = $"第 {hint.step + 1} 格";
+        var stepEn = $"step {hint.step + 1}";
+        var lane = MelodyCoachLaneName(hint.pitch);
+        switch (hint.action)
+        {
+            case MelodyCoachAction.Shorten:
+                return SettingsText(
+                    $"这里有点挤。{stepText}的{lane}这颗收短两格，听听看。",
+                    $"It's getting crowded here. Trim the {lane} on " +
+                    $"{stepEn} by two steps and hear what happens.");
+            case MelodyCoachAction.Add:
+                return SettingsText(
+                    $"这里还有空间。{stepText}的{lane}可以补一个两格长音。",
+                    $"There's room here. Add a 2-step {lane} on {stepEn}.");
+            case MelodyCoachAction.MovePitch:
+                var target = MelodyCoachLaneName(hint.pitch);
+                var source = MelodyCoachLaneName(hint.fromPitch);
+                return SettingsText(
+                    $"旋律有点平。把{stepText}的{source}移到{target}，听听差别。",
+                    $"The melody is flat. Move the {source} on {stepEn} " +
+                    $"over to {target} and hear the difference.");
+            case MelodyCoachAction.Remove:
+                return SettingsText(
+                    $"{stepText}的{lane}这颗可以删。",
+                    $"The {lane} on {stepEn} can go. Remove it.");
+            default:
+                return SettingsText(
+                    $"{stepText}的{lane}这颗再拉长一格。",
+                    $"The {lane} on {stepEn} could hold one more step.");
+        }
+    }
+
+    private string MelodyCoachLaneName(int pitch)
+    {
+        if (UsesEnglishContent())
+        {
+            var english = new[] { "DEEP", "DARK", "STEADY", "BRIGHT", "AIRY" };
+            return english[Mathf.Clamp(pitch, 0, english.Length - 1)];
+        }
+        var names = new[] { "低音", "次低音", "标准音", "次高音", "高音" };
+        return names[Mathf.Clamp(pitch, 0, names.Length - 1)];
+    }
+
+    // Direction names for feedback copy. A falling axis is never framed as
+    // a mistake — falling while another rises is a direction shift.
+    private string MelodyEditFeedbackLine(
+        MelodyEditFeedbackPolicy.Result feedback)
+    {
+        var axis = feedback.directionAxis switch
+        {
+            0 => SettingsText("律动", "groove"),
+            1 => SettingsText("情绪", "emotion"),
+            _ => SettingsText("记忆点", "memorability")
+        };
+        if (feedback.craftChanged && feedback.directionChanged)
+        {
+            if (feedback.craftImproved && feedback.directionRising)
+                return SettingsText(
+                    $"这一下顺多了，而且{axis}明显出来了。想往{axis}型做，可以继续这个方向。",
+                    $"That works better, and the {axis} really comes through. " +
+                    $"If you're going for {axis}, keep this up.");
+            if (!feedback.craftImproved && feedback.directionRising)
+                return SettingsText(
+                    $"{axis}是出来了，不过结构散了一点。" +
+                    $"想走{axis}型的话方向没错，再收一下。",
+                    $"The {axis} is there, but it's looser now. Right idea " +
+                    $"for a {axis} feel — just tighten it.");
+            if (feedback.craftImproved)
+                return SettingsText(
+                    $"更完整了，{axis}倒是淡了一些。",
+                    $"Tighter overall, though the {axis} faded a little.");
+            return SettingsText(
+                $"有点散了，{axis}也淡了一些。",
+                $"It's looser now, and the {axis} faded too.");
+        }
+        if (feedback.craftChanged)
+            return feedback.craftImproved
+                ? SettingsText("这次修改让旋律更完整了。",
+                    "That edit made it more complete.")
+                : SettingsText("这次修改让旋律有点散了。",
+                    "That edit loosened it up a bit.");
+        if (feedback.directionRising)
+            return SettingsText(
+                $"这次修改让旋律更偏{axis}了。想往{axis}做，可以继续这种处理。",
+                $"This pushes it toward {axis}. If that's the direction " +
+                "you want, keep going like this.");
+        return SettingsText(
+            $"这次修改让旋律离{axis}远了一些。",
+            $"This one moves it away from {axis} a little.");
     }
 
     private string MelodyMilestoneScoreText()
@@ -1544,6 +2006,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         melodyGrooveScore = 0;
         melodyEmotionScore = 0;
         melodyCatchyScore = 0;
+        melodyCraftScore = -1;
+        melodyCraftResult = default;
         melodyGrooveDelta = 0;
         melodyEmotionDelta = 0;
         melodyCatchyDelta = 0;
@@ -1626,8 +2090,74 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private string ArrangementStepLabel(int step)
     {
         step = Mathf.Clamp(step, 0, 15);
-        return SettingsText($"第 {step / 4 + 1} 拍第 {step % 4 + 1} 格",
-            $"BEAT {step / 4 + 1}.{step % 4 + 1}");
+        // The editor grid shows steps 1-16; never describe positions in
+        // beats, the player UI has no beat numbering.
+        return SettingsText($"第 {step + 1} 格", $"STEP {step + 1}");
+    }
+
+    // Concrete drum suggestions mark the target pad on the drum grid so the
+    // player can find the cell without hunting for it.
+    private void SetDrumCoachHighlight(int track, int step)
+    {
+        if (track < 0 || track > 2 || step < 0 || step > 15) return;
+        drumCoachTrack = track;
+        drumCoachStep = step;
+        drumCoachHintUntil = Time.unscaledTime +
+            MelodyCoachPolicy.CoachHintDurationSeconds;
+    }
+
+    /// <summary>
+    /// Previews how one drum hit (added or removed) moves the craft score's
+    /// drum side. The boss must never recommend a drum edit that the craft
+    /// curve will immediately punish — that contradiction ("do this" then
+    /// the bar drops) is exactly what destroys trust in the coach.
+    /// </summary>
+    private float PreviewDrumEditCraftDelta(int track, bool add)
+    {
+        var evidence = CollectDrumEvidence();
+        return PreviewDrumEditCraftDelta(track, add, evidence.kick,
+            evidence.snare, evidence.hat, evidence.zones,
+            evidence.activeSteps);
+    }
+
+    private static float DrumSideCraftScore(int kick, int snare, int hat,
+        int zones, int activeSteps, float snareStability, int melodyOccupied,
+        bool grooveLed)
+    {
+        var total = kick + snare + hat;
+        var share = total > 0
+            ? Mathf.Max(kick, Mathf.Max(snare, hat)) / (float)total : 0f;
+        var components = MelodyAttributePolicy.DrumGrooveComponents(
+            kick, snare, hat, zones, share, snareStability);
+        var pattern = 100f * (.30f * components.kick +
+                               .30f * components.backbeat +
+                               .25f * components.hatMotion +
+                               .15f * components.balance);
+        var crowdingSum = activeSteps / 16f + melodyOccupied / 16f -
+                          (grooveLed ? .12f : 0f);
+        var crowding = MelodyAttributePolicy.AnchorCurve(crowdingSum,
+            new[] { new Vector2(0f, 0f), new Vector2(.95f, 0f),
+                new Vector2(1.25f, .12f), new Vector2(1.50f, .35f),
+                new Vector2(2f, .70f) });
+        return pattern * .22f + (1f - crowding) * .18f * .45f * 100f;
+    }
+
+    private static float PreviewDrumEditCraftDelta(int track, bool add,
+        int kick, int snare, int hat, int zones, int activeSteps)
+    {
+        // Melody occupancy and snare spacing stay constant; zones are
+        // conservative (an added snare may not land in a backbeat zone).
+        var stability = .9f;
+        var occupied = 8; // representative mid melody; crowding slope only
+        var before = DrumSideCraftScore(kick, snare, hat, zones,
+            activeSteps, stability, occupied, false);
+        if (track == 0) kick += add ? 1 : -1;
+        else if (track == 1) snare += add ? 1 : -1;
+        else hat += add ? 1 : -1;
+        activeSteps = Mathf.Clamp(activeSteps + (add ? 1 : -1), 0, 16);
+        var after = DrumSideCraftScore(kick, snare, hat, zones,
+            activeSteps, stability, occupied, false);
+        return after - before;
     }
 
     private static string ArrangementTrackName(int track)
@@ -1659,8 +2189,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return SettingsText("少 Kick。先加一颗。",
                 "NO KICK. ADD ONE.");
         if (result.snareCount == 0)
-            return SettingsText("少 Snare。第二拍或第四拍加一颗。",
-                "NO SNARE. ADD ONE ON BEAT TWO OR FOUR.");
+            return SettingsText("少 Snare。试试在第 5 格或第 13 格加一颗。",
+                "NO SNARE. TRY ADDING ONE ON STEP 5 OR 13.");
         if (result.hatCount == 0)
             return SettingsText("少 Hi-Hat。先加两颗。",
                 "NO HI-HAT. ADD TWO HITS.");
@@ -1689,8 +2219,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "STILL EMPTY. START WITH ONE KICK.");
         else if (result.grooveStyle == "BOOM BAP")
             comment.comment = SettingsText(
-                "二四拍的 Snare 对。这个可以留。",
-                "THE SNARE IS RIGHT ON TWO AND FOUR. KEEP IT.");
+                "Snare 落在第 5 格和第 13 格。这个可以留。",
+                "THE SNARE LANDS ON STEPS 5 AND 13. KEEP IT.");
         else if (result.grooveStyle == "TRAP")
             comment.comment = SettingsText(
                 "Hi-Hat 够快，Trap 方向对。先别加。",
@@ -1765,8 +2295,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     "鼓已经录了，Melody 还是空的。",
                     "THE DRUM LOOP IS RECORDED. THE MELODY IS EMPTY.");
                 comment.advice = SettingsText(
-                    "先在第 1 拍第 1 格的 STEADY 画一个 2 格长音符。",
-                    "DRAW ONE 2-STEP STEADY NOTE AT BEAT 1.1.");
+                    "先在第 1 格的 STEADY 画一个 2 格长音符。",
+                    "DRAW ONE 2-STEP STEADY NOTE AT STEP 1.");
+                melodyCoachHint = new MelodyCoachHint
+                {
+                    action = MelodyCoachAction.Add,
+                    pitch = 2,
+                    step = 0,
+                    length = 2
+                };
+                melodyCoachHintUntil = Time.unscaledTime +
+                    MelodyCoachPolicy.CoachHintDurationSeconds;
             }
             return comment;
         }
@@ -1804,9 +2343,13 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     "MOVE THIS KICK BY ONE STEP.")
                 : unsupportedStep >= 0 && early
                 ? SettingsText(
-                    $"下一步只做一件事：在{ArrangementStepLabel(unsupportedStep)}再加 1 颗 Kick。",
+                    $"节奏还缺点锚。在{ArrangementStepLabel(unsupportedStep)}再加一颗 Kick。",
                     $"NEXT, ADD EXACTLY ONE KICK AT {ArrangementStepLabel(unsupportedStep)}.")
                 : "";
+            if (!string.IsNullOrEmpty(comment.advice) &&
+                unsupportedStep >= 0 && early && beat.density < .34f &&
+                PreviewDrumEditCraftDelta(0, true) >= 0f)
+                SetDrumCoachHighlight(0, unsupportedStep);
             return comment;
         }
 
@@ -1823,13 +2366,21 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 : SettingsText("这颗 Snare 正好接在旋律后面。可以留。",
                     "THIS SNARE FOLLOWS THE MELODY. KEEP IT.");
             var target = step < 8 ? 4 : 12;
-            comment.advice = clashes && step != target
-                ? SettingsText($"把它移到{ArrangementStepLabel(target)}，只移动这一颗。",
-                    $"MOVE ONLY THIS SNARE TO {ArrangementStepLabel(target)}.")
-                : unsupportedStep >= 0 && early
-                    ? SettingsText($"在{ArrangementStepLabel(unsupportedStep)}加 1 颗 Kick。",
-                        $"ADD ONE KICK AT {ArrangementStepLabel(unsupportedStep)}.")
-                    : "";
+            if (clashes && step != target)
+            {
+                comment.advice = SettingsText(
+                    $"把它移到{ArrangementStepLabel(target)}，只移动这一颗。",
+                    $"MOVE ONLY THIS SNARE TO {ArrangementStepLabel(target)}.");
+                SetDrumCoachHighlight(1, target);
+            }
+            else if (unsupportedStep >= 0 && early)
+            {
+                comment.advice = SettingsText(
+                    $"在{ArrangementStepLabel(unsupportedStep)}加 1 颗 Kick。",
+                    $"ADD ONE KICK AT {ArrangementStepLabel(unsupportedStep)}.");
+                SetDrumCoachHighlight(0, unsupportedStep);
+            }
+            else comment.advice = "";
             return comment;
         }
 
@@ -1845,10 +2396,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     "THE HI-HAT IS TOO DENSE TO HEAR THE MELODY SHAPE.")
                 : SettingsText("这颗 Hi-Hat 可以留。",
                     "KEEP THIS HI-HAT.");
-            comment.advice = crowded
-                ? SettingsText($"先删掉{ArrangementStepLabel(step)}这 1 颗 Hi-Hat。",
-                    $"REMOVE ONLY THE HI-HAT AT {ArrangementStepLabel(step)}.")
-                : "";
+            if (crowded && PreviewDrumEditCraftDelta(2, false) >= 0f)
+            {
+                comment.advice = SettingsText(
+                    $"先删掉{ArrangementStepLabel(step)}这 1 颗 Hi-Hat。",
+                    $"REMOVE ONLY THE HI-HAT AT {ArrangementStepLabel(step)}.");
+                SetDrumCoachHighlight(2, step);
+            }
+            else comment.advice = "";
             return comment;
         }
 
@@ -1859,8 +2414,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             comment.comment = SettingsText(
                 $"删掉{ArrangementStepLabel(step)}的 {ArrangementTrackName(track)} 后，旋律更清楚。",
                 $"THE MELODY IS CLEARER WITHOUT THE {ArrangementTrackName(track).ToUpperInvariant()} AT {ArrangementStepLabel(step)}.");
-            comment.advice = SettingsText("别补回去。",
-                "DON'T PUT IT BACK.");
+            SetDrumCoachHighlight(track, step);
+            // A prohibition alone leaves the player without a next move;
+            // append the current best concrete suggestion.
+            comment.advice = SettingsText("别补回去。", "DON'T PUT IT BACK.") +
+                " " + BuildBeatSuggestion(beat);
             return comment;
         }
 
@@ -1868,9 +2426,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         {
             SetArrangementResponse("MELODY RESPONSE", "↔ NEEDS ANCHOR",
                 "ADD ONE KICK", 0);
-            comment.advice = SettingsText(
-                $"{ArrangementStepLabel(unsupportedStep)}少一颗 Kick。加上。",
-                $"ADD ONE KICK AT {ArrangementStepLabel(unsupportedStep)}.");
+            if (PreviewDrumEditCraftDelta(0, true) >= 0f)
+            {
+                comment.advice = SettingsText(
+                    $"{ArrangementStepLabel(unsupportedStep)}少一颗 Kick。加上。",
+                    $"ADD ONE KICK AT {ArrangementStepLabel(unsupportedStep)}.");
+                SetDrumCoachHighlight(0, unsupportedStep);
+            }
+            else comment.advice = "";
         }
         else
         {
@@ -1892,8 +2455,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             comment.comment = SettingsText("Melody 删空了。",
                 "THE MELODY IS EMPTY.");
             comment.advice = SettingsText(
-                "在第 1 拍第 1 格的 STEADY 加一个 2 格长音符。",
-                "ADD ONE 2-STEP STEADY NOTE AT BEAT 1.1.");
+                "在第 1 格的 STEADY 加一个 2 格长音符。",
+                "ADD ONE 2-STEP STEADY NOTE AT STEP 1.");
+            melodyCoachHint = new MelodyCoachHint
+            {
+                action = MelodyCoachAction.Add,
+                pitch = 2,
+                step = 0,
+                length = 2
+            };
+            melodyCoachHintUntil = Time.unscaledTime +
+                MelodyCoachPolicy.CoachHintDurationSeconds;
             return comment;
         }
 
@@ -1903,8 +2475,40 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "DRUMS ARE CLEARER", 1);
             comment.comment = SettingsText("这颗音删得对。",
                 "REMOVING THIS NOTE WORKS.");
-            comment.advice = SettingsText("别补回去。",
-                "DON'T PUT IT BACK.");
+            // Point at the next free step so "don't re-add" comes with a
+            // clear alternative instead of a dead end.
+            var freeStep = -1;
+            for (var s = 0; s < 16; s++)
+            {
+                if (s == step || MelodyStartsAtStep(s)) continue;
+                freeStep = s;
+                break;
+            }
+            comment.advice = SettingsText("别补回去。", "DON'T PUT IT BACK.");
+            if (freeStep >= 0)
+            {
+                // Coordinates carry the pitch-lane name and the ghost cell
+                // is highlighted on the grid, so the suggestion is directly
+                // locatable in the 2D melody grid.
+                var fillLane = MelodyCoachLaneName(2);
+                comment.advice += " " + SettingsText(
+                    $"想让旋律更满，第 {freeStep + 1} 格的{fillLane}可以补一个两格长音。",
+                    $"Want it fuller? ADD ONE 2-STEP {fillLane.ToUpperInvariant()} AT STEP {freeStep + 1}.");
+                melodyCoachHint = new MelodyCoachHint
+                {
+                    action = MelodyCoachAction.Add,
+                    pitch = 2,
+                    step = freeStep,
+                    length = 2
+                };
+                melodyCoachHintUntil = Time.unscaledTime +
+                    MelodyCoachPolicy.CoachHintDurationSeconds;
+            }
+            else
+            {
+                comment.advice += " " + SettingsText("16 格已经排满，别再加了。",
+                    "THE GRID IS FULL. DON'T ADD MORE.");
+            }
             return comment;
         }
 
@@ -1915,10 +2519,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "DRUMS ARE TOO BUSY", -1);
             comment.comment = SettingsText("旋律太亮，鼓也太满。",
                 "THE MELODY IS BRIGHT AND THE DRUMS ARE TOO BUSY.");
-            if (FindDrumHitToRemove(out var removeTrack, out var removeStep))
+            if (FindDrumHitToRemove(out var removeTrack, out var removeStep) &&
+                PreviewDrumEditCraftDelta(removeTrack, false) >= 0f)
+            {
                 comment.advice = SettingsText(
                     $"先删掉{ArrangementStepLabel(removeStep)}的 1 颗 {ArrangementTrackName(removeTrack)}，其他位置别动。",
                     $"REMOVE ONLY THE {ArrangementTrackName(removeTrack).ToUpperInvariant()} AT {ArrangementStepLabel(removeStep)}.");
+                SetDrumCoachHighlight(removeTrack, removeStep);
+            }
             else
                 comment.advice = SettingsText("先别加鼓，播放一圈听旋律的亮度。",
                     "DO NOT ADD DRUMS YET; PLAY ONE LOOP AND HEAR THE BRIGHTNESS.");
@@ -1931,9 +2539,30 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "MELODY IS TOO BUSY", -1);
             comment.comment = SettingsText("旋律太满，鼓点听不清。",
                 "THE MELODY IS TOO BUSY. THE DRUM HITS ARE HARD TO HEAR.");
-            comment.advice = SettingsText(
-                $"先缩短{ArrangementStepLabel(step)}这个音符 2 格，不要再加新音符。",
-                $"SHORTEN THE NOTE AT {ArrangementStepLabel(step)} BY 2 STEPS; ADD NOTHING ELSE.");
+            // Shorten the LONGEST note (the one crowding the grid most),
+            // named by pitch lane and highlighted on the grid.
+            ScanMelodyCoachGrid(out var longestStart, out var longestPitch,
+                out var longestLength, out _, out _, out _, out _, out _);
+            if (longestStart >= 0 && longestLength >= 3)
+            {
+                var lane = MelodyCoachLaneName(longestPitch);
+                comment.advice = SettingsText(
+                    $"旋律太满。第 {longestStart + 1} 格的{lane}这颗收短两格，先别再加新音符。",
+                    $"THE MELODY IS TOO BUSY. TRIM THE {lane.ToUpperInvariant()} ON " +
+                    $"STEP {longestStart + 1} BY 2 STEPS AND ADD NOTHING ELSE.");
+                melodyCoachHint = new MelodyCoachHint
+                {
+                    action = MelodyCoachAction.Shorten,
+                    pitch = longestPitch,
+                    step = longestStart,
+                    length = Mathf.Max(1, longestLength - 2)
+                };
+                melodyCoachHintUntil = Time.unscaledTime +
+                    MelodyCoachPolicy.CoachHintDurationSeconds;
+            }
+            else
+                comment.advice = SettingsText("旋律太满，先别再加新音符。",
+                    "THE MELODY IS TOO BUSY. ADD NOTHING ELSE.");
             return comment;
         }
 
@@ -1957,10 +2586,14 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "KICK AND MELODY FEEL HEAVY", -1);
             comment.comment = SettingsText("下面糊了。",
                 "THE LOW END IS MUDDY.");
-            if (FindDrumHitToRemove(out var removeTrack, out var removeStep))
+            if (FindDrumHitToRemove(out var removeTrack, out var removeStep) &&
+                PreviewDrumEditCraftDelta(removeTrack, false) >= 0f)
+            {
                 comment.advice = SettingsText(
                     $"先删掉{ArrangementStepLabel(removeStep)}的 1 颗 {ArrangementTrackName(removeTrack)}。",
                     $"REMOVE ONE {ArrangementTrackName(removeTrack).ToUpperInvariant()} AT {ArrangementStepLabel(removeStep)}.");
+                SetDrumCoachHighlight(removeTrack, removeStep);
+            }
             return comment;
         }
 
@@ -1983,6 +2616,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (beatboxMode || melodyPadMode) return;
         arrangementEditCount++;
+        // Any drum edit supersedes the current drum coaching highlight.
+        drumCoachTrack = -1;
+        drumCoachStep = -1;
+        drumCoachHintUntil = 0f;
         // Drum edits can change how tightly existing melody starts lock to
         // the pocket, so keep Melody Groove evidence current as well.
         SyncMelodyAttributeScores();
@@ -1998,6 +2635,10 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     {
         if (beatboxMode || melodyPadMode) return;
         arrangementEditCount++;
+        // Any melody edit supersedes the current coaching target; the
+        // feedback pass below either marks a new one or leaves it cleared.
+        melodyCoachHint = null;
+        melodyCoachHintUntil = 0f;
         var milestone = ApplyMelodyAttributeEditFeedback(step, pitch);
         var melody = AnalyzeMelody();
         // Attribute feedback is immediate on every edit. The boss speaks only
@@ -2066,8 +2707,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     "dense_loop");
             else if (loopFeature == BossBeatFeature.StrongBackbeat)
                 SetBeatReactionFeature(request, loopFeature.ToString(), "PraiseSpecificPocket",
-                    SettingsText("第 2 拍和第 4 拍的 Snare",
-                        "SNARE ON BEATS 2 AND 4"), "Snare",
+                    SettingsText("第 5 格和第 13 格的 Snare",
+                        "SNARE ON STEPS 5 AND 13"), "Snare",
                     "snare lands on both backbeats", "backbeat");
             else if (loopFeature == BossBeatFeature.SyncopatedKick)
                 SetBeatReactionFeature(request, loopFeature.ToString(), "NoticeSpecificRhythm",
@@ -2175,9 +2816,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "ConnectBeatAndMelody", request.focus, stepLabel,
                 "melody hits the drum timing but has little pitch expression",
                 "groove_without_emotion");
+            // The just-edited note is the concrete target: name it and mark
+            // the destination lane on the grid.
+            var moveTarget = MelodyCoachPolicy.NeighbourLane(pitch);
             request.fallback = SettingsText(
-                "鼓和旋律拍点对，但旋律太平。把一颗音换成 DARK 或 AIRY。",
-                "THE DRUM AND MELODY TIMING MATCH, BUT THE MELODY IS FLAT. CHANGE ONE NOTE TO DARK OR AIRY.");
+                $"鼓和旋律拍点对，但旋律太平。把第 {step + 1} 格的{BeatMelodyPitchName(pitch)}移到{MelodyCoachLaneName(moveTarget)}。",
+                $"THE DRUM AND MELODY TIMING MATCH, BUT THE MELODY IS FLAT. " +
+                $"MOVE THE {BeatMelodyPitchName(pitch).ToUpperInvariant()} ON STEP {step + 1} " +
+                $"OVER TO {MelodyCoachLaneName(moveTarget).ToUpperInvariant()}.");
+            melodyCoachHint = new MelodyCoachHint
+            {
+                action = MelodyCoachAction.MovePitch,
+                pitch = moveTarget,
+                fromPitch = pitch,
+                step = step,
+                length = Mathf.Max(1, melodyLaneLengths[pitch, step])
+            };
+            melodyCoachHintUntil = Time.unscaledTime +
+                MelodyCoachPolicy.CoachHintDurationSeconds;
         }
         else if (melodyEmotionScore >= 75 && melodyGrooveScore < 55)
         {
@@ -2185,9 +2841,25 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                 "ConnectBeatAndMelody", request.focus, stepLabel,
                 "pitch movement is expressive but note starts miss drum support",
                 "emotion_without_pocket");
-            request.fallback = SettingsText(
-                "旋律变化可以，拍点偏了。把一颗音移到最近的 Kick。",
-                "THE MELODY CHANGES WORK, BUT THE TIMING IS OFF. MOVE ONE NOTE TO THE NEAREST KICK.");
+            // Name the nearest Kick column so "move it" has a destination.
+            var nearestKick = -1;
+            var nearestDistance = 16;
+            for (var kickStep = 0; kickStep < 16; kickStep++)
+            {
+                if (!pattern[0, kickStep]) continue;
+                var distance = Mathf.Abs(kickStep - step);
+                if (distance >= nearestDistance) continue;
+                nearestDistance = distance;
+                nearestKick = kickStep;
+            }
+            request.fallback = nearestKick >= 0
+                ? SettingsText(
+                    $"旋律变化可以，拍点偏了。把第 {step + 1} 格的{BeatMelodyPitchName(pitch)}挪到第 {nearestKick + 1} 格，正对 Kick。",
+                    $"THE MELODY CHANGES WORK, BUT THE TIMING IS OFF. MOVE THE " +
+                    $"{BeatMelodyPitchName(pitch).ToUpperInvariant()} ON STEP {step + 1} TO STEP {nearestKick + 1}, RIGHT ON THE KICK.")
+                : SettingsText(
+                    "旋律变化可以，拍点偏了。把音符挪到 Kick 上。",
+                    "THE MELODY CHANGES WORK, BUT THE TIMING IS OFF. MOVE A NOTE ONTO A KICK.");
         }
         else if (melodyCatchyScore >= 80)
         {
@@ -2732,6 +3404,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         var portrait = BeatPlateRect(49f, 123f, 146f, 148f);
         var feedback = BeatPlateRect(207f, 123f, 625f, 148f);
         var bpm = BeatPlateRect(851f, 123f, 333f, 148f);
+        // Keep all four header instruments on the same top and bottom rails.
+        // The DNA content uses a compact four-row layout inside this chassis.
         var patternReadout = BeatPlateRect(1209f, 123f, 406f, 148f);
 
         var recordingActive = beatboxMode || melodyPadMode;

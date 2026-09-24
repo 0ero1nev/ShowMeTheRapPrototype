@@ -1302,9 +1302,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     }
 
     // Vibe release modifier: two judgments on the raw final vibe —
-    // Identity (does the song have a clear direction, −5…+10) and Genre
-    // Strength (how mature the identified genre's expression is, −5…+15),
-    // totaling −10…+25. It never mutates the vibe profile — the genre
+    // Identity (does the song have a clear direction, −6…+12) and Genre
+    // Strength (how mature the identified genre's expression is, −6…+18),
+    // totaling −12…+30. It never mutates the vibe profile — the genre
     // resolver and comment system keep reading the raw values — and it
     // runs before Task DNA, the vocal ceiling and the chaos policy, so
     // none of those gates can be bypassed by good vibes.
@@ -1362,8 +1362,17 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int ReleaseExperimentalScore()
     {
         var master = SelectedReleaseMusicFile();
-        return ExperimentalScoringPolicy.Score(currentReleaseMixChaos,
-            SongAlteredStateLevel(master));
+        var dose = SongAlteredStateLevel(master);
+        var directSourceCount = master?.parentIds?.Count ?? 0;
+        var insertedSfx = master?.tags != null &&
+                          master.tags.Contains("inserted-sfx");
+        var brokenVoiceFxChaos = master?.voiceFx?.enabled == true
+            ? HyperVocalEffect.ChaosContribution(
+                master.voiceFx.textureMacro, hyperVocalChaosWeight)
+            : 0f;
+        return ExperimentalScoringPolicy.ScoreRelease(
+            currentReleaseMixChaos, dose, directSourceCount, insertedSfx,
+            brokenVoiceFxChaos);
     }
 
     private bool IsProducerCollabRelease()
@@ -2065,18 +2074,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         releaseDesktopCommentAutoScrollPending = false;
         var takeKind = AnalyzeVocalTake(out _, out _);
         releaseCommentTarget = TargetReleaseCommentCount();
-        // A published master owns one immutable internet reaction snapshot.
-        // If present, use it verbatim instead of rerolling authored/AI pools.
+        TraceReleaseCommentHeader();
+        // A deliberately experimental master may own an immutable internet
+        // reaction snapshot. Preserve it; a short snapshot is completed by
+        // the grade-aware listener feed below.
         if (TryPopulateChaosReactionComments())
         {
-            // Altered mixes are usually chaotic enough to use an immutable
-            // reaction snapshot. That snapshot is the ordinary feed, not a
-            // replacement for authored event reactions. Keep dose-specific
-            // posts on this early-return path as well.
+            // A snapshot that already meets the public response target is the
+            // complete ordinary feed. Keep dose-specific event posts on this
+            // early-return path as well.
             AddDrugReleaseComments();
             return;
         }
-        TraceReleaseCommentHeader();
         // A FEAT release should open with the collaborator's response. Adding
         // it before ordinary topic discussion keeps the final feed at the
         // requested target instead of silently appending a hidden extra post.
@@ -4617,7 +4626,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
 
         if (kickHits == 0) return "这段循环没有Kick。加一颗。";
-        if (snareHits == 0) return "这段循环没有Snare。二拍或四拍加一颗。";
+        if (snareHits == 0) return "这段循环没有Snare。试试在第 5 格或第 13 格加一颗。";
         if (hatHits == 0) return "这段循环没有Hi-Hat。加几颗。";
         if (bassTrackUnlocked && bassHits == 0)
             return "低音轨是空的。加一个音。";
@@ -7624,6 +7633,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // the mix itself is not under control.
         rating = ReleaseChaosRatingPolicy.Apply(rating,
             currentReleaseMixChaos);
+        // The score distribution has a large 75-point cluster. Promote only
+        // technically strong borderline masters so S remains near 10% rather
+        // than jumping from 4% at 76 to 16% at a flat 75 threshold.
+        rating = EnglishReleaseReviewPolicy.ApplyBorderlineSPromotion(rating,
+            alchemyMix?.mixQuality ?? 0f);
         if (VibeQualityPolicy.DebugLoggingEnabled)
             Debug.Log($"[RELEASE RATING]\nFINAL: {rating}\nGRADE: " +
                 $"{(ReleaseOverallGradeAvailable ? EnglishReleaseReviewPolicy.GradeForRating(rating) : "--")}" +
@@ -7755,6 +7769,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         if (alchemyMix != null)
         {
             alchemyMix.hasBeenReleased = true;
+            // Freeze the final rating onto the master: the mixing-desktop
+            // hover card shows it next to the genre after release.
+            alchemyMix.releasedRating = rating;
             modularRoomController?.RecordReleasedSong(alchemyMix.id);
             studioReleaseShelfOffset = 0;
             SaveFirstChapterMusicLibrary();

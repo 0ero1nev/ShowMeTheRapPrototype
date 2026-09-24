@@ -11,9 +11,9 @@ public sealed class AlteredStateSystemTests
                                          BindingFlags.Static |
                                          BindingFlags.NonPublic;
 
-    [TestCase(1, .24f)]
-    [TestCase(2, .50f)]
-    [TestCase(3, .76f)]
+    [TestCase(1, .15f)]
+    [TestCase(2, .35f)]
+    [TestCase(3, .65f)]
     [TestCase(4, 1f)]
     public void OneToFourPillsCreateFixedDoseLevels(int dose,
         float expectedIntensity)
@@ -77,6 +77,88 @@ public sealed class AlteredStateSystemTests
         Assert.IsTrue(Call<bool>(demo, "UsePills", 2));
         Assert.AreEqual(1, Inventory(demo).ownedCount);
         Assert.AreEqual(2, Call<int>(demo, "CurrentPillFxLevel"));
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void FoodCanBeTakenWithoutBaseDrugAndOnlySelectedItemsAreConsumed()
+    {
+        var host = CreateDemo(out var demo);
+        var food = Get<int[]>(demo, "storeFoodInventory");
+        food[0] = 2;
+        food[1] = 1;
+
+        Assert.IsTrue(Call<bool>(demo, "TryTakeFoodMix", 0,
+            new[] { true, false, false, false, false }));
+        Assert.AreEqual(1, food[0]);
+        Assert.AreEqual(1, food[1]);
+        Assert.IsFalse(Get<bool>(demo, "pillEffectActive"));
+        Assert.IsTrue(Call<bool>(demo, "FoodMixActive"));
+        CollectionAssert.AreEqual(new[] { true, false, false, false, false },
+            Get<bool[]>(demo, "activeFoodMix"));
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void SedativeCanBeTakenAloneWithoutUsingTheContactDrug()
+    {
+        var host = CreateDemo(out var demo);
+        Set(demo, "drugInventory", new DrugInventory { ownedCount = 2 });
+        var food = Get<int[]>(demo, "storeFoodInventory");
+        food[4] = 1;
+
+        Assert.IsTrue(Call<bool>(demo, "TryTakeFoodMix", 0,
+            new[] { false, false, false, false, true }));
+        Assert.AreEqual(2, Inventory(demo).ownedCount);
+        Assert.AreEqual(0, food[4]);
+        Assert.AreEqual(0, Call<int>(demo, "CurrentPillFxLevel"));
+        Assert.IsTrue(Get<bool[]>(demo, "activeFoodMix")[4]);
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void MixedDoseConsumesPillsAndIngredientsWithoutScalingIngredients()
+    {
+        var host = CreateDemo(out var demo);
+        Set(demo, "drugInventory", new DrugInventory { ownedCount = 3 });
+        var food = Get<int[]>(demo, "storeFoodInventory");
+        food[1] = 1;
+        food[2] = 1;
+        food[4] = 1;
+
+        Assert.IsTrue(Call<bool>(demo, "TryTakeFoodMix", 2,
+            new[] { false, true, true, false, true }));
+        Assert.AreEqual(1, Inventory(demo).ownedCount);
+        Assert.AreEqual(2, Call<int>(demo, "CurrentPillFxLevel"));
+        Assert.AreEqual(.35f, PlayerAlteredState.IntensityForDose(2));
+        Assert.AreEqual(0, food[1]);
+        Assert.AreEqual(0, food[2]);
+        Assert.AreEqual(0, food[4]);
+        CollectionAssert.AreEqual(new[] { false, true, true, false, true },
+            Get<bool[]>(demo, "activeFoodMix"));
+        Object.DestroyImmediate(host);
+    }
+
+    [Test]
+    public void ActiveFoodMixAndRemainingStockSurviveSaveRoundTrip()
+    {
+        var host = CreateDemo(out var demo);
+        Set(demo, "drugInventory", new DrugInventory { ownedCount = 2 });
+        Get<int[]>(demo, "storeFoodInventory")[3] = 2;
+        Assert.IsTrue(Call<bool>(demo, "TryTakeFoodMix", 1,
+            new[] { false, false, false, true, false }));
+        var save = Call<object>(demo, "BuildCareerSaveData", false);
+        var restored = JsonUtility.FromJson(JsonUtility.ToJson(save),
+            save.GetType());
+
+        CallVoid(demo, "CompletePillEffectSession");
+        Get<int[]>(demo, "storeFoodInventory")[3] = 0;
+        CallVoid(demo, "ApplyCareerSaveData", restored);
+
+        Assert.AreEqual(1, Inventory(demo).ownedCount);
+        Assert.AreEqual(1, Get<int[]>(demo, "storeFoodInventory")[3]);
+        Assert.IsTrue(Get<bool[]>(demo, "activeFoodMix")[3]);
+        Assert.IsTrue(Call<bool>(demo, "FoodMixActive"));
         Object.DestroyImmediate(host);
     }
 

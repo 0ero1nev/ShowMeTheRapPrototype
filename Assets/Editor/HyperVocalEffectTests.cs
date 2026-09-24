@@ -528,9 +528,12 @@ public sealed class HyperVocalEffectTests
     [Test]
     public void ChaosMappingIsExposedAndWeighted()
     {
-        Assert.AreEqual(0f, HyperVocalEffect.ChaosContribution(.4f, 30f));
+        Assert.AreEqual(0f, HyperVocalEffect.ChaosContribution(
+            HyperVocalEffect.DefaultTextureMacro, 30f));
+        Assert.AreEqual(0f,
+            HyperVocalEffect.ChaosContribution(.65f, 30f));
         Assert.That(HyperVocalEffect.ChaosContribution(.7f, 30f),
-            Is.EqualTo(15f).Within(.001f));
+            Is.EqualTo(30f * (.05f / .35f)).Within(.001f));
         Assert.AreEqual(30f, HyperVocalEffect.ChaosContribution(1f, 30f));
     }
 

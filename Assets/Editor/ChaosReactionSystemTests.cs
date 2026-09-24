@@ -74,24 +74,36 @@ public sealed class ChaosReactionSystemTests
     }
 
     [Test]
-    public void OutcomeChangesCommentVolumeWithoutChangingChaosLevel()
+    public void RetiredIgnoredOutcomeFallsBackToNormal()
     {
         var features = DogPoisonFeatures();
         var ignored = ForcedPoisonOptions(91);
         ignored.forceOutcome = true;
+#pragma warning disable CS0618
         ignored.outcome = ReleaseOutcomeType.Ignored;
-        var meme = ForcedPoisonOptions(91);
-        meme.forceOutcome = true;
-        meme.outcome = ReleaseOutcomeType.Meme;
+#pragma warning restore CS0618
+        var normal = ForcedPoisonOptions(91);
+        normal.forceOutcome = true;
+        normal.outcome = ReleaseOutcomeType.Normal;
 
-        var quiet = manager.RegenerateWithSeed("ignored", features, 8,
+        var retired = manager.RegenerateWithSeed("ignored", features, 8,
             true, 91, ignored);
-        var loud = manager.RegenerateWithSeed("meme", features, 8,
-            true, 91, meme);
+        var baseline = manager.RegenerateWithSeed("normal", features, 8,
+            true, 91, normal);
 
-        Assert.AreEqual(quiet.chaosLevel, loud.chaosLevel);
-        Assert.Less(quiet.comments.Count, loud.comments.Count);
-        Assert.GreaterOrEqual(loud.memeScore, 75f);
+        Assert.AreEqual(ReleaseOutcomeType.Normal, retired.outcome);
+        Assert.AreEqual(baseline.comments.Count, retired.comments.Count);
+    }
+
+    [Test]
+    public void ConfigurationDoesNotContainRetiredIgnoredOutcome()
+    {
+        var config = ChaosReactionConfigLoader.Load();
+
+        Assert.IsFalse(config.outcomes.SelectMany(table => table.weights)
+            .Any(weight => weight.id == "Ignored"));
+        Assert.IsFalse(config.outcomeModifiers
+            .Any(modifier => modifier.outcome == "Ignored"));
     }
 
     [Test]

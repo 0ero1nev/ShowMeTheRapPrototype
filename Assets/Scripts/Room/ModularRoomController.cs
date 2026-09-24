@@ -253,7 +253,12 @@ public sealed class ModularRoomController : MonoBehaviour
             internetItems.Add(ResolveInternetReleaseShelfDisplay());
             internetItems.Add(ResolveInternetSfxShelfDisplay());
             internetItems.Add(ResolveSfxSamplerDevicePlacement(true));
-            internetItems.Add(ResolveInternetComputerScreenOverlay());
+            // The chapter-two desk no longer contains the computer set.
+            // Keep its old placement keys load-compatible, but do not expose
+            // the former animated screen overlay without a computer body.
+            if (internetDecorations.ContainsKey(
+                    InternetComputerPlacementKey))
+                internetItems.Add(ResolveInternetComputerScreenOverlay());
             internetItems.Sort((left, right) =>
                 left.sortingOrder.CompareTo(right.sortingOrder));
             return internetItems.ToArray();
@@ -935,20 +940,18 @@ public sealed class ModularRoomController : MonoBehaviour
             "Room/Furniture/Chapter2/studio_equipment_rack_tall_01",
             new Vector2(1325f, 620f), .28f, 5);
         AddInternetDecoration(InternetCollectionShelfPlacementKey,
-            "studio_collection_shelf_01",
-            "Room/Furniture/studio_collection_shelf_01",
+            "studio_collection_shelf_chapter2_right_01",
+            "Room/Furniture/Chapter2/" +
+            "studio_collection_shelf_chapter2_right_01",
             new Vector2(330f, 515f), .62f, 6);
 
+        // Chapter two keeps only the display and its stand. Its keyboard,
+        // tower and both monitor speakers are intentionally absent; chapter
+        // one continues using its original independent equipment assets.
         AddInternetDecoration(InternetComputerPlacementKey,
             "computer_ultrawide_pro_01",
-            "Room/Equipment/computer_ultrawide_pro_01",
+            "Room/Equipment/computer_ultrawide_monitor_only_01",
             new Vector2(735f, 500f), .16f, 20);
-        AddInternetDecoration(InternetSpeakerLeftPlacementKey,
-            "speaker_monitor_01", "Room/Equipment/speaker_monitor_01",
-            new Vector2(590f, 520f), .128f, 18);
-        AddInternetDecoration(InternetSpeakerRightPlacementKey,
-            "speaker_monitor_01", "Room/Equipment/speaker_monitor_01",
-            new Vector2(875f, 520f), .128f, 18);
         AddInternetDecoration(InternetMidiPlacementKey,
             "midi_small_01", "Room/Equipment/midi_small_01",
             new Vector2(925f, 575f), .12f, 30);
@@ -1013,7 +1016,8 @@ public sealed class ModularRoomController : MonoBehaviour
             "Room/Equipment/speaker_monitor_01", 1);
         AddRuntimeDefinition("studio_collection_shelf_01", "三层收藏架",
             "Collection Shelf", RoomEquipmentSlotType.Shelf,
-            "Room/Furniture/studio_collection_shelf_01", 1);
+            "Room/Furniture/Chapter1/" +
+            "studio_collection_shelf_chapter1_right_01", 1);
     }
 
     private void AddRuntimeDefinition(string id, string displayName,

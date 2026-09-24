@@ -99,6 +99,7 @@ public sealed partial class ShowMeTheRapDemo
         DrawPhoneInsetPanel(header, new Color(.027f, .022f, .038f), false, false);
         if (DrawPhoneActionButton(new Rect(header.x + 8f, header.y + 11f, 48f, 52f), "<"))
         {
+            foodMixDialogOpen = false;
             phoneAppPage = 1;
             phoneScroll = Vector2.zero;
             return;
@@ -109,6 +110,12 @@ public sealed partial class ShowMeTheRapDemo
             "？？？", phoneContactNameStyle);
         GUI.Label(new Rect(header.x + 135f, header.y + 42f, 180f, 20f),
             SettingsText("未知联系人", "UNKNOWN CONTACT"), phoneNavStyle);
+
+        if (pillSellerDialogueStep >= 2 && foodMixDialogOpen)
+        {
+            DrawFoodMixDialog(phone, contentX, contentWidth);
+            return;
+        }
 
         var conversation = BuildPillSellerConversation();
         DrawPhoneBranchTranscript(phone, contentX, contentWidth, conversation,
@@ -164,14 +171,14 @@ public sealed partial class ShowMeTheRapDemo
         var panel = new Rect(contentX, phone.y + 475f, contentWidth, 142f);
         DrawPhoneInsetPanel(panel, new Color(.055f, .027f, .074f), false,
             false);
-        GUI.color = pillEffectActive ? acid : beatLavender;
+        GUI.color = pillEffectActive || FoodMixActive() ? acid : beatLavender;
         GUI.Label(new Rect(panel.x + 12f, panel.y + 7f,
                 panel.width - 24f, 23f),
-            pillEffectActive
-                ? SettingsText($"持有 ×{drugInventory.ownedCount} · 药效中",
-                    $"OWNED ×{drugInventory.ownedCount} · EFFECT ACTIVE")
-                : SettingsText($"持有 ×{drugInventory.ownedCount}",
-                    $"OWNED ×{drugInventory.ownedCount}"), phoneNavStyle);
+            pillEffectActive || FoodMixActive()
+                ? SettingsText($"基础药物 ×{drugInventory.ownedCount} · 药效中",
+                    $"BASE DRUG ×{drugInventory.ownedCount} · EFFECT ACTIVE")
+                : SettingsText($"基础药物 ×{drugInventory.ownedCount}",
+                    $"BASE DRUG ×{drugInventory.ownedCount}"), phoneNavStyle);
         GUI.color = Color.white;
 
         if (DrawPhoneActionButton(new Rect(panel.x + 12f, panel.y + 34f,
@@ -201,11 +208,12 @@ public sealed partial class ShowMeTheRapDemo
                 selectedPillUseCount + 1);
 
         var wasEnabled = GUI.enabled;
-        GUI.enabled = wasEnabled && !pillEffectActive &&
-                      drugInventory.ownedCount > 0;
+        GUI.enabled = wasEnabled && !pillEffectActive && !FoodMixActive() &&
+                      (drugInventory.ownedCount > 0 ||
+                       AnyFoodMixIngredientOwned());
         if (DrawPhoneActionButton(PillInventoryTakeButtonRect(panel),
                 PillInventoryTakeButtonLabel()))
-            UsePills(selectedPillUseCount);
+            OpenFoodMixDialog();
         GUI.enabled = wasEnabled;
 
         if (pillSellerPaymentRejected)
@@ -464,6 +472,7 @@ public sealed partial class ShowMeTheRapDemo
     {
         if (!pillEffectActive && !playerAlteredState.IsActive) return;
         CleanupHallucination();
+        ClearFoodMix();
         playerAlteredState.Clear(economyGameClock.CurrentGameDay);
         pillEffectActive = false;
         pillMixesRemaining = 0;
@@ -481,6 +490,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void UpdateAlteredStateLifecycle()
     {
+        UpdateFoodMixLifecycle();
         if (pillBlackoutActive)
         {
             var elapsed = Time.unscaledTime - pillBlackoutStartedAt;
@@ -498,6 +508,7 @@ public sealed partial class ShowMeTheRapDemo
         pillEffectActive = true;
         if (!playerAlteredState.Advance(economyGameClock.CurrentGameDay)) return;
         pillEffectActive = false;
+        ClearFoodMix();
         CleanupHallucination();
         CancelRecordStoreAlteredDialogue();
         pillVisualFX.BeginRecovery(.8f);
@@ -507,6 +518,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void BeginPillBlackout()
     {
+        ClearFoodMix();
         CleanupHallucination();
         playerAlteredState.Clear(economyGameClock.CurrentGameDay);
         pillEffectActive = false;
@@ -681,6 +693,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void DrawGlobalPillVisualFx(float canvasWidth, float canvasHeight)
     {
+        pillVisualFX.SetFoodMix(activeFoodMix, FoodMixActive());
         pillVisualFX.Draw(whiteTexture, new Rect(0f, 0f, canvasWidth, canvasHeight),
             Event.current.mousePosition, stage == Stage.Mix);
         DrawPillMixConsumptionNotice(canvasWidth);

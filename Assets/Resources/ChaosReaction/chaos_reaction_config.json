@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "minimumComments": 2,
   "maximumComments": 30,
   "recentMemoryLimit": 16,
@@ -18,12 +18,12 @@
     { "level": "CultEvent", "maxChaos": 100, "noneThemeChance": 0.00, "fakeGenreChance": 0.50, "titleCorruptionChance": 0.35, "threadChance": 0.45, "themeReferenceMin": 0.40, "themeReferenceMax": 0.60 }
   ],
   "outcomes": [
-    { "level": "Clean", "weights": [{"id":"Normal","weight":80},{"id":"Ignored","weight":15},{"id":"Hated","weight":1},{"id":"Confusing","weight":1},{"id":"IronicHit","weight":2},{"id":"Meme","weight":1},{"id":"Cult","weight":0}] },
-    { "level": "Off", "weights": [{"id":"Normal","weight":60},{"id":"Ignored","weight":15},{"id":"Hated","weight":10},{"id":"Confusing","weight":10},{"id":"IronicHit","weight":5},{"id":"Meme","weight":0},{"id":"Cult","weight":0}] },
-    { "level": "Weird", "weights": [{"id":"Normal","weight":25},{"id":"Ignored","weight":20},{"id":"Hated","weight":20},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":10},{"id":"Meme","weight":5},{"id":"Cult","weight":0}] },
-    { "level": "Cursed", "weights": [{"id":"Normal","weight":0},{"id":"Ignored","weight":20},{"id":"Hated","weight":25},{"id":"Confusing","weight":25},{"id":"IronicHit","weight":18},{"id":"Meme","weight":10},{"id":"Cult","weight":2}] },
-    { "level": "InternetPoison", "weights": [{"id":"Normal","weight":0},{"id":"Ignored","weight":15},{"id":"Hated","weight":25},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":20},{"id":"Meme","weight":17},{"id":"Cult","weight":3}] },
-    { "level": "CultEvent", "weights": [{"id":"Normal","weight":0},{"id":"Ignored","weight":10},{"id":"Hated","weight":20},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":22},{"id":"Meme","weight":23},{"id":"Cult","weight":5}] }
+    { "level": "Clean", "weights": [{"id":"Normal","weight":80},{"id":"Hated","weight":1},{"id":"Confusing","weight":1},{"id":"IronicHit","weight":2},{"id":"Meme","weight":1},{"id":"Cult","weight":0}] },
+    { "level": "Off", "weights": [{"id":"Normal","weight":60},{"id":"Hated","weight":10},{"id":"Confusing","weight":10},{"id":"IronicHit","weight":5},{"id":"Meme","weight":0},{"id":"Cult","weight":0}] },
+    { "level": "Weird", "weights": [{"id":"Normal","weight":25},{"id":"Hated","weight":20},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":10},{"id":"Meme","weight":5},{"id":"Cult","weight":0}] },
+    { "level": "Cursed", "weights": [{"id":"Normal","weight":0},{"id":"Hated","weight":25},{"id":"Confusing","weight":25},{"id":"IronicHit","weight":18},{"id":"Meme","weight":10},{"id":"Cult","weight":2}] },
+    { "level": "InternetPoison", "weights": [{"id":"Normal","weight":0},{"id":"Hated","weight":25},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":20},{"id":"Meme","weight":17},{"id":"Cult","weight":3}] },
+    { "level": "CultEvent", "weights": [{"id":"Normal","weight":0},{"id":"Hated","weight":20},{"id":"Confusing","weight":20},{"id":"IronicHit","weight":22},{"id":"Meme","weight":23},{"id":"Cult","weight":5}] }
   ],
   "archetypes": [
     { "level": "Clean", "weights": [{"id":"MusicReview","weight":55},{"id":"NormalUser","weight":20},{"id":"Confused","weight":5},{"id":"Hater","weight":10},{"id":"IronicFan","weight":5},{"id":"MemeUser","weight":2},{"id":"Pretentious","weight":2},{"id":"ArgumentStarter","weight":1}] },
@@ -43,7 +43,6 @@
   ],
   "outcomeModifiers": [
     { "outcome": "Normal", "commentMultiplier": 1.0, "archetypeMultipliers": [] },
-    { "outcome": "Ignored", "commentMultiplier": 0.3, "archetypeMultipliers": [{"id":"NormalUser","weight":1.4}] },
     { "outcome": "Hated", "commentMultiplier": 1.2, "archetypeMultipliers": [{"id":"Hater","weight":2.0}] },
     { "outcome": "Confusing", "commentMultiplier": 1.1, "archetypeMultipliers": [{"id":"Confused","weight":2.0},{"id":"ArgumentStarter","weight":1.3}] },
     { "outcome": "IronicHit", "commentMultiplier": 1.5, "archetypeMultipliers": [{"id":"IronicFan","weight":1.8},{"id":"MemeUser","weight":1.4}] },

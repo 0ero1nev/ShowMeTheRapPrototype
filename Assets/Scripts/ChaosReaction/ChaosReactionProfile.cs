@@ -61,6 +61,9 @@ public enum CoverInterpretationMode
 public enum ReleaseOutcomeType
 {
     Normal,
+    // Retained at value 1 only so older serialized profiles remain readable.
+    // Generation and loading migrate this retired outcome to Normal.
+    [Obsolete("Ignored reactions were removed; use Normal.")]
     Ignored,
     Hated,
     Confusing,

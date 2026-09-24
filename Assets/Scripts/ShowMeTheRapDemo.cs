@@ -160,6 +160,24 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int melodyGrooveScore;
     private int melodyEmotionScore;
     private int melodyCatchyScore;
+    // Craft: editor-only completion feedback. -1 means "not yet judgeable".
+    private int melodyCraftScore = -1;
+    private MelodyCraftPolicy.Result melodyCraftResult;
+    // Live melody-timbre vibe expression (editor preview of what the saved
+    // beat will carry into the vibe blend).
+    private MelodyTimbreVibePolicy.Result melodyMaterialVibeResult;
+    // Edit-result feedback: at craft 80+ the boss alternates between
+    // qualifying edits instead of commenting on every one.
+    private bool melodyEditFeedbackSkipToggle;
+    // Melody coach: one concrete, visually-marked grid target. Cleared on
+    // any melody edit or timeout; never auto-executes the suggestion.
+    private MelodyCoachHint melodyCoachHint;
+    private float melodyCoachHintUntil;
+    // Drum coach: highlighted pad cell for concrete drum suggestions
+    // (track = 0 Kick / 1 Snare / 2 Hi-Hat).
+    private int drumCoachTrack = -1;
+    private int drumCoachStep = -1;
+    private float drumCoachHintUntil;
     private int melodyGrooveDelta;
     private int melodyEmotionDelta;
     private int melodyCatchyDelta;
@@ -452,6 +470,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private const int UnknownContactIndex = 8;
     private const int InternetChallengeContactIndex = 10;
     private const int PillSellerContactIndex = 12;
+    private const int LivehouseContactIndex = 13;
     private string[] dissWeakPointLabels =
     {
         "RUSTY KID 天天炫耀限量金链，但批发网站出现了同款。",
@@ -745,19 +764,40 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     };
     // Every selectable timbre owns explicit 0-100 musical attributes. The
     // custom slot is analyzed at recording/load time and kept separately.
+    // Every selectable timbre owns explicit 0-100 musical attributes plus a
+    // hidden 8-dim vibe identity (emotional, dreamy, dark, energetic,
+    // aggressive, catchy, digital, oldSchool). Strong lanes respect the
+    // grade bands: standard ~60-75, quality ~70-85, premium ~85-95, and no
+    // timbre is strong everywhere. The custom slot is analyzed at
+    // recording/load time and kept separately.
+    private static readonly float[][] MelodyInstrumentTimbreVibes =
+    {
+        new[] {52f, 62f, 30f, 38f, 10f, 45f, 12f, 68f},  // jazz piano
+        new[] {55f, 66f, 28f, 32f, 8f, 48f, 10f, 58f},   // electric piano
+        new[] {70f, 68f, 35f, 26f, 6f, 40f, 8f, 45f},    // hulusi
+        new[] {30f, 22f, 40f, 68f, 72f, 42f, 10f, 38f},  // electric guitar
+        new[] {35f, 74f, 30f, 55f, 20f, 60f, 78f, 15f},  // Neon Dust
+        new[] {18f, 15f, 12f, 60f, 25f, 72f, 70f, 20f},  // OIIA meme sample
+        new[] {50f, 50f, 50f, 50f, 50f, 50f, 50f, 50f},  // custom placeholder
+        new[] {40f, 76f, 20f, 45f, 8f, 80f, 25f, 30f},   // tiny bell
+        new[] {45f, 88f, 18f, 55f, 10f, 92f, 40f, 22f},  // Astra cutest bell
+        new[] {35f, 55f, 25f, 60f, 15f, 87f, 90f, 60f},  // Astra 1995 bell
+        new[] {90f, 60f, 55f, 40f, 20f, 86f, 15f, 30f}   // fah vocal
+    };
+
     private readonly SoundTimbreAttributes[] melodyInstrumentTimbres =
     {
-        new SoundTimbreAttributes(52, 86, 62, 0),   // sampled jazz piano
-        new SoundTimbreAttributes(60, 78, 68, 0),   // sampled electric piano
-        new SoundTimbreAttributes(42, 90, 68, 8),   // hulusi
-        new SoundTimbreAttributes(68, 64, 58, 0),   // electric guitar
-        new SoundTimbreAttributes(48, 80, 68, 15),  // Neon Dust
-        new SoundTimbreAttributes(38, 48, 92, 100), // OIIA meme sample
-        new SoundTimbreAttributes(50, 50, 50, 0),   // custom slot placeholder
-        new SoundTimbreAttributes(58, 86, 80, 0),   // tiny bell sample
-        new SoundTimbreAttributes(72, 84, 88, 0),   // Astra cutest bell preset
-        new SoundTimbreAttributes(66, 76, 92, 0),   // Astra 1995 startup bell
-        new SoundTimbreAttributes(44, 70, 90, 100)  // fah vocal sample
+        new SoundTimbreAttributes(52, 86, 62, 0, 54, MelodyInstrumentTimbreVibes[0]),   // sampled jazz piano
+        new SoundTimbreAttributes(60, 78, 68, 0, 52, MelodyInstrumentTimbreVibes[1]),   // sampled electric piano
+        new SoundTimbreAttributes(42, 90, 68, 8, 56, MelodyInstrumentTimbreVibes[2]),   // hulusi
+        new SoundTimbreAttributes(68, 64, 58, 0, 58, MelodyInstrumentTimbreVibes[3]),   // electric guitar
+        new SoundTimbreAttributes(48, 80, 68, 15, 68, MelodyInstrumentTimbreVibes[4]),  // Neon Dust
+        new SoundTimbreAttributes(38, 48, 92, 100, 45, MelodyInstrumentTimbreVibes[5]), // OIIA meme sample
+        new SoundTimbreAttributes(50, 50, 50, 0, 55, MelodyInstrumentTimbreVibes[6]),   // custom slot placeholder
+        new SoundTimbreAttributes(58, 86, 80, 0, 72, MelodyInstrumentTimbreVibes[7]),   // tiny bell sample
+        new SoundTimbreAttributes(72, 84, 88, 0, 84, MelodyInstrumentTimbreVibes[8]),   // Astra cutest bell preset
+        new SoundTimbreAttributes(66, 76, 92, 0, 80, MelodyInstrumentTimbreVibes[9]),   // Astra 1995 startup bell
+        new SoundTimbreAttributes(44, 70, 90, 100, 78, MelodyInstrumentTimbreVibes[10]) // fah vocal sample
     };
     private const int OiiaCatMelodyInstrument = 5;
     private const float OiiaCatSampleRoot = 220f;
@@ -1671,6 +1711,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
     private int dissOpponentProfileIndex;
     private int dissLastOpponentProfileIndex = -1;
     private bool dissOpponentProfilePrepared;
+    private const int FirstStoryDissOpponentProfileIndex = 0;
     private static readonly string[] DissOpponentNames =
         { "RUSTY KID", "VANTA VEE", "STATIC GHOST" };
     private static readonly string[] DissOpponentTagsChinese =
@@ -2046,7 +2087,9 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private void OnDestroy()
     {
+        DisposeBpmRhythmPrototype();
         DisposeRecordStoreHallucinationResources();
+        recordStorePressingPanel?.Dispose();
         StopLivehousePerformance();
         StopSfxSamplerPreview();
         StopStitchPreview();
@@ -2115,6 +2158,18 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             Destroy(dissEnemyNoteImpactFramesTexture);
         if (studioLampGlowTexture != null)
             Destroy(studioLampGlowTexture);
+        if (livehouseSongPickerVinylTexture != null)
+            Destroy(livehouseSongPickerVinylTexture);
+        if (livehouseNowStickerTexture != null)
+            Destroy(livehouseNowStickerTexture);
+        if (livehousePerformButtonTextureOwned &&
+            livehousePerformButtonTexture != null)
+            Destroy(livehousePerformButtonTexture);
+        if (recordStoreShelfFootPadTexture != null)
+            Destroy(recordStoreShelfFootPadTexture);
+        if (recordStoreShelfContactShadowTexture != null)
+            Destroy(recordStoreShelfContactShadowTexture);
+        DisposeStudioEnvironmentResources();
         if (careerCityLockMaskTexture != null)
             Destroy(careerCityLockMaskTexture);
         if (producerFeatArchiveBeatClip != null)
@@ -2124,6 +2179,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         DisposeViralSongCardTextures();
         DisposeViralFeedbackAudio();
         DisposeAlbumCovers();
+        DisposeFirstPersonSmokingPrototype();
         StopMicrophoneInput();
     }
 
@@ -2132,6 +2188,16 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // Display switching must remain available before every modal/page
         // early-return so players never have to quit just to reach the desktop.
         if (HandleDisplayModeShortcut()) return;
+        if (bpmRhythmPrototypeOpen)
+        {
+            UpdateBpmRhythmPrototype();
+            return;
+        }
+        UpdateWindowGlassShardFx();
+        // Finished masters are copied out of Unity's AudioClip incrementally,
+        // including while the naming modal is open, so long songs never block
+        // the frame that reveals that modal.
+        UpdateMixAlchemyResultWriteCapture();
         UpdatePillAudioFxLifecycle();
         UpdateRecordStoreHallucinationLifecycle();
         UpdateFeyaStudioVisitEntryBoundary();
@@ -2157,6 +2223,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
             return;
         }
         UpdateEconomyGameClock();
+        if (UpdateFirstPersonSmokingExperience()) return;
         UpdateAlteredStateLifecycle();
         UpdateRecordStoreWeeklySettlement();
 #if UNITY_EDITOR
@@ -2202,11 +2269,15 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         }
         if (recordStoreOpen)
         {
+            UpdateRecordStoreSigningPenLoop();
             UpdateRecordStoreMarketingAudio();
             UpdateRecordStoreCustomers();
             if (Input.GetKeyDown(KeyCode.Escape))
             {
-                if (recordStorePage != RecordStorePageFloor)
+                if (recordStorePressingPanel != null &&
+                    recordStorePressingPanel.IsOpen)
+                    recordStorePressingPanel.Close();
+                else if (recordStorePage != RecordStorePageFloor)
                     BackFromRecordStorePage();
                 else
                     CloseRecordStore();
@@ -2531,6 +2602,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private int PendingPhoneMessageContact()
     {
+        if (livehouseInviteUnread) return LivehouseContactIndex;
         if (PillSellerHasUnread()) return PillSellerContactIndex;
         // The opening contract's verdict is now a boss DM. Keep it ahead of
         // later chapter-one contacts so the reward must be resolved first.
@@ -2581,7 +2653,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
     private bool AnyPhoneMessageUnread()
     {
-        return PillSellerHasUnread() || emoBoyRequest.unread || novaRadioStory.unread ||
+        return livehouseInviteUnread || PillSellerHasUnread() ||
+               emoBoyRequest.unread || novaRadioStory.unread ||
                InternetChallengeContactHasUnread() ||
                firstReleasePhoneReviewUnread || dreamReviewUnread ||
                anonymousContactUnread ||
@@ -2642,6 +2715,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         EnsureBundledVisualResources();
         InitStyles();
         UpdatePillVisualFxLifecycle();
+        if (bpmRhythmPrototypeOpen)
+        {
+            DrawBpmRhythmPrototype();
+            return;
+        }
         if (pillBlackoutActive)
         {
             DrawGlobalPillVisualFx(Screen.width, Screen.height);
@@ -2658,7 +2736,8 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         ReopenReturningClientDebugConversationIfReady();
 #endif
         var studioHub = !showingPrologue && stage == Stage.Brief &&
-                        !livehouseActive && !recordStoreOpen;
+                        !livehouseActive && !recordStoreOpen &&
+                        !livehouseFirstExitDialoguePending;
         if (studioHub && recordStoreOwnerEventPending && !phoneOpen &&
             !recordStoreOwnerEventActive && !feyaStudioVisitDialogueActive)
             TryBeginRecordStoreOwnerIntroduction();
@@ -2699,6 +2778,20 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
         // this marker during the same pass.
         GUI.Label(new Rect(-2048f, -2048f, 5276f, 4856f),
             new GUIContent("", TooltipResetMarker), GUIStyle.none);
+
+        if (firstPersonSmokingActive)
+        {
+            DrawFirstPersonSmokingExperience(1180f, canvasHeight);
+            GUI.matrix = oldMatrix;
+            return;
+        }
+
+        if (livehouseFirstExitDialoguePending)
+        {
+            DrawLivehouseFirstExitDialogue();
+            GUI.matrix = oldMatrix;
+            return;
+        }
 
         if (viralChallengeOpen)
         {
@@ -2889,6 +2982,11 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
                     DrawStudioSurveyLauncher();
                     DrawLivehouseLauncher();
                     DrawRecordStoreLauncher();
+                    DrawBpmRhythmDebugLauncher(true);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    DrawFirstPersonSmokingDebugLauncher();
+                    DrawOpeningSequenceDebugLauncher();
+#endif
                 }
             }
         }
@@ -3033,6 +3131,7 @@ public sealed partial class ShowMeTheRapDemo : MonoBehaviour
 
         DrawGlobalPillVisualFx(1180f, canvasHeight);
         GUI.matrix = oldMatrix;
+        DrawOpeningSequenceOverlay();
         }
         finally
         {

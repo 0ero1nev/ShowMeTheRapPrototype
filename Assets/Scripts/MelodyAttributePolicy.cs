@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 
 [Serializable]
 public struct MelodyAttributes
@@ -15,24 +16,46 @@ public struct MelodyAttributes
     }
 }
 
+public enum MelodyTimbreGrade
+{
+    Standard,  // 普通
+    Quality,   // 不错
+    Premium    // 高级
+}
+
 [Serializable]
 public struct SoundTimbreAttributes
 {
     // All four fields use a 0-100 scale. 50 is neutral for the three musical
     // traits, while meme is an additive novelty signal with 0 as its default.
+    // TimbreQuality is the single continuous quality truth; the visible
+    // grade is derived from it and never stored separately. Quality no
+    // longer feeds Melody Craft — it gates how strong the timbre's hidden
+    // vibe strengths can be.
     public int rhythm;
     public int emotion;
     public int memorability;
     public int meme;
+    public int timbreQuality;
+    // Hidden 8-dim vibe identity (order matches VibeProfile.ToArray):
+    // emotional, dreamy, dark, energetic, aggressive, catchy, digital,
+    // oldSchool. Authored per timbre — premium timbres get 2-3 strong
+    // lanes inside their grade band, never all eight high.
+    public float[] timbreVibe;
 
     public SoundTimbreAttributes(int rhythm, int emotion, int memorability,
-        int meme)
+        int meme, int timbreQuality = 55, float[] timbreVibe = null)
     {
         this.rhythm = ClampScore(rhythm);
         this.emotion = ClampScore(emotion);
         this.memorability = ClampScore(memorability);
         this.meme = ClampScore(meme);
+        this.timbreQuality = ClampScore(timbreQuality);
+        this.timbreVibe = timbreVibe;
     }
+
+    public MelodyTimbreGrade grade => MelodyTimbreVibePolicy.GradeFor(
+        timbreQuality);
 
     private static int ClampScore(int value)
     {
@@ -77,9 +100,37 @@ public static class SoundTimbreAttributePolicy
                            contrast * 18f + unusual * 12f;
         var meme = (shortness * .30f + transient * .25f +
                     contrast * .25f + unusual * .20f) * 100f - 25f;
+        // Player-sampled timbres earn quality from the same evidence: tonal
+        // clarity and dynamics read as production value. Range 35-85 — a
+        // homemade sample never outruns authored premium gear.
+        var quality = 42f + tonal * 22f + contrast * 18f + transient * 8f;
+
+        // Hidden vibe identity from the same evidence: tonal clarity reads
+        // emotional/dreamy, transients read energetic, acoustic oddity
+        // reads digital, punchy shortness reads catchy. Strong lanes cap by
+        // the derived grade band so a homemade sample never outclasses
+        // authored premium timbres.
+        var grade = MelodyTimbreVibePolicy.GradeFor(
+            Mathf.RoundToInt(quality));
+        var strongCap = grade == MelodyTimbreGrade.Premium ? 85f
+            : grade == MelodyTimbreGrade.Quality ? 70f : 60f;
+        var vibe = new[]
+        {
+            35f + tonal * 35f,                            // emotional
+            30f + tonal * 28f + (1f - complexity) * 12f,  // dreamy
+            20f + (1f - tonal) * 22f,                     // dark
+            25f + transient * 40f,                        // energetic
+            15f + contrast * 20f + (1f - tonal) * 15f,    // aggressive
+            30f + shortness * 25f + contrast * 20f,       // catchy
+            15f + unusual * 40f,                          // digital
+            18f + (1f - complexity) * 18f                 // oldSchool
+        };
+        for (var index = 0; index < vibe.Length; index++)
+            vibe[index] = Mathf.Min(vibe[index], strongCap);
 
         return new SoundTimbreAttributes(ClampScore(rhythm),
-            ClampScore(emotion), ClampScore(memorability), ClampScore(meme));
+            ClampScore(emotion), ClampScore(memorability), ClampScore(meme),
+            ClampScore(quality), vibe);
     }
 
     private static float Clamp01(float value)
@@ -105,6 +156,14 @@ public sealed class MelodyAttributeInput
     public float[] pitchShares = new float[5];
     public bool hasTimbreAttributes;
     public SoundTimbreAttributes timbreAttributes;
+    // Drum-pattern evidence for the Groove direction (all counts over the
+    // 16-step grid; zeros leave Groove unchanged).
+    public int kickHits;
+    public int snareHits;
+    public int hatHits;
+    public int backbeatZonesCovered; // 0-2 (steps 4-7 / 12-15)
+    public float dominantTrackShare; // 0-1 share of the busiest drum track
+    public float snareSpacingStability; // 0-1 regularity of snare spacing
 }
 
 /// <summary>
@@ -163,6 +222,14 @@ public static class MelodyAttributePolicy
         // Starts near drum hits tighten the pocket without inventing emotion.
         groove += alignment * 15f;
 
+        // Drum-pattern evidence: rhythm anchor, backbeat support, hat motion
+        // and track balance. Bands, not checkboxes — a single kick parked on
+        // step 1 earns little; a spread pattern earns the full ~15.
+        groove += DrumGrooveEvidence(input.kickHits, input.snareHits,
+            input.hatHits, input.backbeatZonesCovered,
+            input.dominantTrackShare,
+            input.snareSpacingStability) * 15f;
+
         // Repetition makes a hook easier to remember, at the cost of nuance.
         groove += repetition * 5f;
         emotion -= repetition * 5f;
@@ -190,6 +257,92 @@ public static class MelodyAttributePolicy
     private static float Clamp01(float value)
     {
         return Math.Max(0f, Math.Min(1f, value));
+    }
+
+    private static float Band(float value, float zeroLow, float fullLow,
+        float fullHigh, float zeroHigh)
+    {
+        if (value <= zeroLow || value >= zeroHigh) return 0f;
+        if (value < fullLow) return (value - zeroLow) / (fullLow - zeroLow);
+        return value <= fullHigh
+            ? 1f
+            : 1f - (value - fullHigh) / (zeroHigh - fullHigh);
+    }
+
+    /// <summary>
+    /// 0-1 groove evidence from the drum pattern itself. Every axis is a
+    /// continuous curve — no density threshold zeroes a track out. Classic
+    /// backbeat placement is the easy path to full support, but a regular
+    /// non-classic snare pattern earns nearly as much through its spacing
+    /// consistency; only scattered, unpredictable snares score low.
+    /// </summary>
+    public static float DrumGrooveEvidence(int kickHits, int snareHits,
+        int hatHits, int backbeatZonesCovered, float dominantTrackShare,
+        float snareSpacingStability)
+    {
+        var c = DrumGrooveComponents(kickHits, snareHits, hatHits,
+            backbeatZonesCovered, dominantTrackShare, snareSpacingStability);
+        return .30f * c.kick + .30f * c.backbeat + .25f * c.hatMotion +
+               .15f * c.balance;
+    }
+
+    /// <summary>Individual drum-groove axes for callers that need to explain
+    /// (bottleneck) rather than just aggregate.</summary>
+    public static (float kick, float backbeat, float hatMotion,
+        float balance) DrumGrooveComponents(int kickHits, int snareHits,
+        int hatHits, int backbeatZonesCovered, float dominantTrackShare,
+        float snareSpacingStability)
+    {
+        if (kickHits + snareHits + hatHits <= 0)
+            return (0f, 0f, 0f, 0f);
+        var kick = AnchorCurve(kickHits, KickDensityAnchors);
+        var classicBackbeat = Band(backbeatZonesCovered,
+            .4f, .9f, 2.4f, 3.4f);
+        var spacing = Clamp01(snareSpacingStability);
+        var backbeat = Mathf.Max(classicBackbeat, .85f * spacing);
+        var hatMotion = AnchorCurve(hatHits, HatMotionAnchors);
+        var balance = Clamp01((.85f - dominantTrackShare) / .35f);
+        return (kick, Clamp01(backbeat), hatMotion, balance);
+    }
+
+    // Anchors deliberately have no flat plateau in the working range: every
+    // single kick/hat added or removed moves the curve, so drum edits stay
+    // perceptible in craft without reintroducing cliffs (adjacent counts
+    // differ by only a few points).
+    private static readonly Vector2[] KickDensityAnchors =
+    {
+        new Vector2(0f, 0f), new Vector2(1f, .30f), new Vector2(2f, .55f),
+        new Vector2(3f, .72f), new Vector2(4f, .85f), new Vector2(5f, .93f),
+        new Vector2(6f, 1f), new Vector2(9f, .95f), new Vector2(10f, .88f),
+        new Vector2(11f, .78f), new Vector2(12f, .68f),
+        new Vector2(16f, .45f)
+    };
+
+    private static readonly Vector2[] HatMotionAnchors =
+    {
+        new Vector2(0f, 0f), new Vector2(1f, .45f), new Vector2(2f, .75f),
+        new Vector2(3f, .84f), new Vector2(4f, .92f), new Vector2(6f, 1f),
+        new Vector2(9f, 1f), new Vector2(10f, .98f), new Vector2(11f, .95f),
+        new Vector2(12f, .90f), new Vector2(13f, .82f),
+        new Vector2(14f, .72f), new Vector2(15f, .60f),
+        new Vector2(16f, .48f)
+    };
+
+    /// <summary>Piecewise-linear interpolation over sorted anchors.</summary>
+    public static float AnchorCurve(float value, Vector2[] anchors)
+    {
+        if (value <= anchors[0].x) return anchors[0].y;
+        for (var index = 1; index < anchors.Length; index++)
+        {
+            if (value <= anchors[index].x)
+            {
+                var low = anchors[index - 1];
+                var high = anchors[index];
+                var t = (value - low.x) / Mathf.Max(.0001f, high.x - low.x);
+                return Mathf.Lerp(low.y, high.y, t);
+            }
+        }
+        return anchors[anchors.Length - 1].y;
     }
 
     private static int ClampScore(float value)

@@ -206,23 +206,16 @@ public sealed class LivePerformanceManagerTests
     }
 
     [Test]
-    public void ProfessionalAndLegendaryStagesRequireReputationAndStory()
+    public void CurrentReleaseCapsUpgradesAtLevelOne()
     {
         var data = new LivehouseData { stageLevel = 1 };
         var cash = 20000;
         Assert.IsFalse(LivehouseUpgradeManager.BuyUpgrade(
-            LivehouseUpgradeType.Stage, data, ref cash, 199, true,
-            out var fanFailure));
-        Assert.AreEqual(LivehouseUpgradeFailure.NotEnoughFans, fanFailure);
-
-        Assert.IsTrue(LivehouseUpgradeManager.BuyUpgrade(
-            LivehouseUpgradeType.Stage, data, ref cash, 200, true,
-            out _));
-        Assert.IsFalse(LivehouseUpgradeManager.BuyUpgrade(
-            LivehouseUpgradeType.Stage, data, ref cash, 5000, false,
-            out var storyFailure));
-        Assert.AreEqual(LivehouseUpgradeFailure.StoryLocked, storyFailure);
-        Assert.AreEqual(2, data.stageLevel);
+            LivehouseUpgradeType.Stage, data, ref cash, 5000, true,
+            out var failure));
+        Assert.AreEqual(LivehouseUpgradeFailure.MaxLevel, failure);
+        Assert.AreEqual(1, data.stageLevel);
+        Assert.AreEqual(20000, cash);
     }
 
     [Test]

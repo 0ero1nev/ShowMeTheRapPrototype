@@ -1916,9 +1916,7 @@ public sealed partial class ShowMeTheRapDemo
             {
                 audio = wavPath,
                 language = QwenLanguageName(),
-                prompt = transcriptionUsesLyricGuide
-                    ? BuildWhisperPrompt()
-                    : "",
+                prompt = BuildQwenPrompt(),
                 max_new_tokens = liveRequest ? 256 : 1024
             };
             File.WriteAllText(temporaryRequestPath,
@@ -1932,7 +1930,13 @@ public sealed partial class ShowMeTheRapDemo
         }
 
         var startedAt = Time.realtimeSinceStartup;
-        var timeout = liveRequest ? 18f : 8f;
+        // Full takes need more time than the rolling 5.5 second live windows.
+        // The old eight-second limit caused a healthy recognizer to time out
+        // and switch models immediately after STOP.
+        var fullTakeSeconds = vocalClip != null ? vocalClip.length : 30f;
+        var timeout = liveRequest
+            ? 18f
+            : Mathf.Clamp(10f + fullTakeSeconds * .75f, 20f, 60f);
         while (!File.Exists(responsePath) &&
                Time.realtimeSinceStartup - startedAt < timeout)
         {
@@ -1965,7 +1969,7 @@ public sealed partial class ShowMeTheRapDemo
             }
             catch { }
         }
-        completed(succeeded, transcript);
+        completed(succeeded, NormalizeRecognizedTranscript(transcript));
     }
 
     private IEnumerator TranscribeLiveSnapshot(AudioClip snapshot, int generation)
@@ -2143,7 +2147,7 @@ public sealed partial class ShowMeTheRapDemo
 
     private void ApplyLiveHypothesis(string incoming)
     {
-        incoming = CleanTranscript(incoming);
+        incoming = NormalizeRecognizedTranscript(incoming);
         if (!IsUsefulTranscript(incoming))
             return;
 
@@ -3570,9 +3574,17 @@ public sealed partial class ShowMeTheRapDemo
 
         var highAccuracySucceeded = false;
         var highAccuracyTranscript = "";
-        // Never queue a final request behind the last live slice. Use the
-        // warmed Qwen model only when it is ready and idle; otherwise switch
-        // immediately to the lightweight compatibility recognizer.
+        // STOP can arrive while the last live window is still finishing. Give
+        // it a short drain period so the full take keeps using the warmed
+        // high-accuracy recognizer instead of racing into Whisper.
+        StartQwenLiveServer();
+        var qwenDrainDeadline = Time.realtimeSinceStartup + 8f;
+        while ((qwenLiveServerProcess != null || qwenLiveServerStarting) &&
+               !QwenLiveServerCanAcceptFinalRequest() &&
+               Time.realtimeSinceStartup < qwenDrainDeadline &&
+               generation == transcriptionGeneration)
+            yield return null;
+
         if (QwenLiveServerCanAcceptFinalRequest())
         {
             yield return StartCoroutine(TranscribeWithPersistentQwenRoutine(
@@ -3592,11 +3604,11 @@ public sealed partial class ShowMeTheRapDemo
         }
         if (highAccuracySucceeded &&
             IsUsefulTranscriptForCurrentTake(highAccuracyTranscript, false))
-            transcribedLyrics = SelectMostCompleteTakeTranscript(
+            transcribedLyrics = SelectHighAccuracyTakeTranscript(
                 highAccuracyTranscript, liveTranscript);
 
         var whisperExecutable = ResolveWhisperCliPath();
-        var whisperModel = ResolveLiveWhisperModel();
+        var whisperModel = ResolveFinalWhisperModel();
         var canUseCompatibilityRecognition =
             !string.IsNullOrWhiteSpace(whisperExecutable) && File.Exists(whisperModel);
         if (string.IsNullOrWhiteSpace(transcribedLyrics) &&
@@ -3614,7 +3626,7 @@ public sealed partial class ShowMeTheRapDemo
                 }));
             if (highAccuracySucceeded &&
                 IsUsefulTranscriptForCurrentTake(highAccuracyTranscript, false))
-                transcribedLyrics = SelectMostCompleteTakeTranscript(
+                transcribedLyrics = SelectHighAccuracyTakeTranscript(
                     highAccuracyTranscript, liveTranscript);
         }
         if (string.IsNullOrWhiteSpace(transcribedLyrics) && !canUseCompatibilityRecognition)
@@ -3782,11 +3794,15 @@ public sealed partial class ShowMeTheRapDemo
         try
         {
             var model = ResolveBundledQwenModel();
+            var qwenPrompt = BuildQwenPrompt();
             var startInfo = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = pythonExecutable,
                 Arguments = $"-u {QuoteProcessArgument(scriptPath)} " +
                             $"{QuoteProcessArgument(wavPath)} --language {QwenLanguageName()} " +
+                            (string.IsNullOrWhiteSpace(qwenPrompt)
+                                ? ""
+                                : $"--prompt {QuoteProcessArgument(qwenPrompt)} ") +
                             $"--output {QuoteProcessArgument(outputPath)} --max-new-tokens 1024" +
                             (string.IsNullOrWhiteSpace(model)
                                 ? "" : $" --model {QuoteProcessArgument(model)}"),
@@ -3832,7 +3848,8 @@ public sealed partial class ShowMeTheRapDemo
             {
                 var payload = JsonUtility.FromJson<LocalTranscriptPayload>(
                     File.ReadAllText(outputPath));
-                transcript = payload?.text ?? "";
+                transcript = NormalizeRecognizedTranscript(
+                    payload?.text ?? "");
             }
             catch { }
         }
@@ -3871,21 +3888,56 @@ public sealed partial class ShowMeTheRapDemo
 
     private void PromoteLiveTranscriptFallback()
     {
+        if (!string.IsNullOrWhiteSpace(transcribedLyrics))
+            return;
         if (string.IsNullOrWhiteSpace(liveTranscript) ||
             !IsUsefulTranscriptForCurrentTake(liveTranscript, false))
             return;
-        transcribedLyrics = SelectMostCompleteTakeTranscript(
-            transcribedLyrics, liveTranscript);
+        transcribedLyrics = NormalizeRecognizedTranscript(liveTranscript);
     }
 
-    private static string SelectMostCompleteTakeTranscript(
+    private string SelectHighAccuracyTakeTranscript(
         string finalTranscript, string liveFallback)
     {
+        finalTranscript = NormalizeRecognizedTranscript(finalTranscript);
+        liveFallback = NormalizeRecognizedTranscript(liveFallback);
+        if (string.IsNullOrWhiteSpace(finalTranscript)) return liveFallback;
+        if (string.IsNullOrWhiteSpace(liveFallback)) return finalTranscript;
+
+        // Prefer the full-take Qwen result. Retain live text only when the
+        // supposedly final response is clearly a truncated suffix.
+        return MeaningfulTranscriptLength(finalTranscript) * 2 <
+               MeaningfulTranscriptLength(liveFallback)
+            ? liveFallback
+            : finalTranscript;
+    }
+
+    private string SelectMostCompleteTakeTranscript(
+        string finalTranscript, string liveFallback)
+    {
+        finalTranscript = NormalizeRecognizedTranscript(finalTranscript);
+        liveFallback = NormalizeRecognizedTranscript(liveFallback);
+        if (string.IsNullOrWhiteSpace(finalTranscript)) return liveFallback;
+        if (string.IsNullOrWhiteSpace(liveFallback)) return finalTranscript;
+
         // A recognizer can return a valid but truncated suffix. Treat the live
         // session as a completeness fallback and keep whichever hypothesis
-        // contains more of the performance. MergeLiveTranscript also handles
-        // clear suffix/prefix overlap without duplicating words.
+        // contains more of the performance. Do not let a lower-quality
+        // compatibility result replace a substantial live Qwen transcript
+        // merely because it contains a few more characters.
+        var finalLength = MeaningfulTranscriptLength(finalTranscript);
+        var liveLength = MeaningfulTranscriptLength(liveFallback);
+        if (liveLength >= 8 && liveLength * 2 >= finalLength)
+            return liveFallback;
         return MergeLiveTranscript(liveFallback, finalTranscript);
+    }
+
+    private static int MeaningfulTranscriptLength(string transcript)
+    {
+        var length = 0;
+        foreach (var character in transcript ?? "")
+            if (char.IsLetterOrDigit(character)) length++;
+        return length;
     }
 
     private void TerminateProcessInBackground(System.Diagnostics.Process process)
@@ -3954,6 +4006,63 @@ public sealed partial class ShowMeTheRapDemo
         while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
         return cleaned;
     }
+
+    private string NormalizeRecognizedTranscript(string raw)
+    {
+        var cleaned = CleanTranscript(raw);
+        var language = WhisperLanguageCode();
+        if (language != "zh" &&
+            (language != "auto" || CurrentUiLanguage() != GameUiLanguage.Chinese))
+            return cleaned;
+        if (string.IsNullOrEmpty(cleaned)) return cleaned;
+
+        var characters = cleaned.ToCharArray();
+        for (var index = 0; index < characters.Length; index++)
+            if (TraditionalTranscriptCharacters.TryGetValue(
+                    characters[index], out var simplified))
+                characters[index] = simplified;
+        return new string(characters);
+    }
+
+    // Conversational characters commonly emitted by local ASR. Keeping this
+    // deterministic avoids a platform-specific OpenCC runtime dependency and
+    // prevents different recognition windows from switching scripts.
+    private static readonly Dictionary<char, char>
+        TraditionalTranscriptCharacters = new Dictionary<char, char>
+        {
+            ['愛'] = '爱', ['礙'] = '碍', ['辦'] = '办', ['幫'] = '帮',
+            ['寶'] = '宝', ['報'] = '报', ['備'] = '备', ['邊'] = '边',
+            ['變'] = '变', ['別'] = '别', ['並'] = '并', ['補'] = '补',
+            ['參'] = '参', ['倉'] = '仓', ['產'] = '产', ['長'] = '长',
+            ['場'] = '场', ['車'] = '车', ['稱'] = '称', ['誠'] = '诚',
+            ['處'] = '处', ['傳'] = '传', ['創'] = '创', ['錯'] = '错',
+            ['達'] = '达', ['帶'] = '带', ['擔'] = '担', ['單'] = '单',
+            ['當'] = '当', ['點'] = '点', ['電'] = '电', ['東'] = '东',
+            ['動'] = '动', ['斷'] = '断', ['對'] = '对', ['發'] = '发',
+            ['飛'] = '飞', ['風'] = '风', ['該'] = '该', ['趕'] = '赶',
+            ['個'] = '个', ['給'] = '给', ['關'] = '关', ['觀'] = '观',
+            ['國'] = '国', ['過'] = '过', ['還'] = '还', ['學'] = '学',
+            ['號'] = '号', ['後'] = '后', ['話'] = '话', ['壞'] = '坏',
+            ['機'] = '机', ['積'] = '积', ['極'] = '极', ['價'] = '价',
+            ['間'] = '间', ['將'] = '将', ['覺'] = '觉', ['開'] = '开',
+            ['顆'] = '颗', ['庫'] = '库', ['來'] = '来', ['裡'] = '里',
+            ['離'] = '离', ['禮'] = '礼', ['連'] = '连', ['練'] = '练',
+            ['兩'] = '两', ['領'] = '领', ['留'] = '留', ['亂'] = '乱',
+            ['淚'] = '泪', ['馬'] = '马', ['買'] = '买', ['們'] = '们',
+            ['夢'] = '梦', ['麽'] = '么', ['麼'] = '么', ['難'] = '难',
+            ['腦'] = '脑', ['盤'] = '盘', ['賠'] = '赔', ['氣'] = '气',
+            ['錢'] = '钱', ['強'] = '强', ['輕'] = '轻', ['讓'] = '让',
+            ['認'] = '认', ['傷'] = '伤', ['聲'] = '声', ['實'] = '实',
+            ['時'] = '时', ['識'] = '识', ['視'] = '视', ['術'] = '术',
+            ['書'] = '书', ['說'] = '说', ['雖'] = '虽', ['隨'] = '随',
+            ['歲'] = '岁', ['聽'] = '听', ['體'] = '体', ['條'] = '条',
+            ['頭'] = '头', ['圖'] = '图', ['團'] = '团', ['為'] = '为',
+            ['問'] = '问', ['無'] = '无', ['與'] = '与', ['語'] = '语',
+            ['運'] = '运', ['張'] = '张', ['著'] = '着', ['這'] = '这',
+            ['陣'] = '阵', ['隻'] = '只', ['種'] = '种', ['專'] = '专',
+            ['裝'] = '装', ['準'] = '准', ['總'] = '总', ['會'] = '会',
+            ['特'] = '特', ['應'] = '应', ['沒'] = '没', ['蘿'] = '萝'
+        };
 
     private static bool IsUsefulTranscript(string transcript)
     {
