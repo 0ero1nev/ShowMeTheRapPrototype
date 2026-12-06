@@ -1,51 +1,86 @@
 # Show Me The Rap — Tuanjie Prototype
 
-这是一个纯单机、离线运行的玩法原型。
+A single-player, fully offline rap music production and record-label management game prototype built with Unity.
 
-当前闭环：
+Players take over AFTERBLUE RECORDS, an underground record label on the verge of bankruptcy, and build their music careers by producing beats, recording tracks, releasing music, and growing their audience.
 
-1. 三页剧情序章，介绍濒临倒闭的 AFTERBLUE RECORDS／余蓝唱片
-2. 玩家输入自己的 Rapper ID，后续发行署名与评论会引用它
-3. 随机/切换创作任务
-4. 使用四轨、16 步音序器亲手制作 Beat（Kick / Snare / Hi-hat / Melody）
-   - 任务会自动匹配 Trap、Boom Bap 或 PluggnB Pattern
-   - 商店可继续解锁 UK Drill 与 G-Funk
-   - 切换风格会同时更换 BPM、Pattern、鼓组质感、Bass 与旋律音色
-5. 输入四句歌词
-6. 使用麦克风录制（没有麦克风时可使用模拟 Take）
-7. 本地模拟节奏修正与混音
-8. 厂牌评级、模拟评论、播放量与收入结算
-9. 使用发行收入在声音商店购买鼓组、音色和制作人 Beat
-10. 再做一首
+## Gameplay Loop
 
-剧情目标：你接手了一家只剩 18% 生命值、七天后就要交租的地下厂牌。
-每次发行都会带来收入、粉丝和厂牌生命值；Demo 用一首歌展示这条成长线。
+The prototype implements an end-to-end music production and publishing loop:
 
-## 运行
+1. **Story Introduction:** A three-part narrative prologue introduces AFTERBLUE RECORDS, a struggling independent record label.
+2. **Rapper Identity:** Players create a Rapper ID used throughout music releases and audience feedback.
+3. **Creative Challenges:** Players receive randomized or selectable music production tasks.
+4. **Beat Production:** A four-track, 16-step sequencer allows players to create beats using Kick, Snare, Hi-hat, and Melody.
+5. **Genre System:** Trap, Boom Bap, and PluggnB patterns are available by default, with UK Drill and G-Funk unlockable through the in-game store.
+6. **Lyrics Writing:** Players write four lines of original rap lyrics.
+7. **Recording:** Players can record vocals through a microphone or use a simulated recording take.
+8. **Mixing Simulation:** A local rhythm-correction and mixing simulation processes the recording.
+9. **Music Release:** Each release receives a label rating, audience comments, simulated plays, revenue, and fan growth.
+10. **Progression:** Earnings can be used to unlock drum kits, instrument sounds, and producer beats.
 
-用 Unity `6000.5.7f1` 打开项目，等待导入完成，然后打开：
+## AI Integration
 
-`Assets/Scenes/ShowMeTheRapDemo.unity`
+### Local LLM Integration with Ollama
 
-点击编辑器顶部播放按钮。
+The prototype optionally integrates a locally hosted Qwen 2.5 3B model through Ollama to generate additional audience comments.
 
-代码模块和修改入口见 [`Docs/ARCHITECTURE.md`](Docs/ARCHITECTURE.md)。
+**Implementation highlights:**
 
-首次使用麦克风时，macOS 可能要求授予团结编辑器麦克风权限。
+- Uses Ollama as the local model runtime.
+- Sends lyrics and structured gameplay data to generate context-dependent audience feedback.
+- Displays predefined comments immediately while additional AI-generated comments are processed asynchronously.
+- Adds four dynamic comments based on the current music release.
+- Retains predefined comments when the local service is unavailable or a request times out.
+- Processes text and gameplay metadata only; microphone recordings are never sent to the model.
 
-## 本地动态评论
+### Running the Local AI Service
 
-如需启用扩展评论，可安装可选的本地文案服务：
+Install Ollama and download the model:
 
-`ollama pull qwen2.5:3b`
+```sh
+ollama pull qwen2.5:3b
+```
 
-游戏启动时会轻量预热本地服务。发行页先立即显示人工编写的评论，再在后台
-补充四条根据本次作品变化的动态评论。调用超时或本地服务未启动时会保留人工评论。
-本地服务只读取歌词文本和玩法数据，不读取麦克风录音文件。
+Start Ollama locally before launching the game. The game performs a lightweight model warm-up when starting.
 
-## 原型边界
+The AI comment feature is optional. The core gameplay prototype works without the local LLM service.
 
-- Beat 当前由程序实时生成，只用于验证流程。
-- 自动后期当前是演出层和固定音频处理接口。
-- 评价由结构化数据与段子模板组合，符合最终本地架构方向。
-- 玩家录音不会上传。
+## Technical Highlights
+
+- Four-track, 16-step procedural beat sequencing.
+- Genre-dependent BPM, patterns, drum textures, bass, and melody sounds.
+- Microphone recording with a simulated recording fallback.
+- Asynchronous local LLM integration.
+- Fallback handling for model service failures and request timeouts.
+- Offline-first gameplay architecture.
+
+## Running the Project
+
+**Requirements:** Unity `6000.5.7f1`
+
+1. Open the project using Unity Hub.
+2. Wait for asset importing to finish.
+3. Open `Assets/Scenes/ShowMeTheRapDemo.unity`.
+4. Press Play in the Unity Editor.
+
+On macOS, the Unity Editor may request microphone permission on first use.
+
+For implementation details and code navigation, see [Docs/ARCHITECTURE.md](Docs/ARCHITECTURE.md).
+
+## Prototype Scope and Limitations
+
+This project is a gameplay prototype. Some systems are intentionally simplified:
+
+- Beat generation is currently procedural and intended to validate the gameplay loop.
+- Automatic post-processing is currently a presentation layer built around a fixed audio-processing interface.
+- Ratings and audience feedback combine structured gameplay data with predefined text templates.
+- Player microphone recordings are processed locally and are never uploaded.
+
+## Project Information
+
+**Project Type:** Independent Game Development Prototype  
+**Engine:** Unity 6  
+**AI Runtime:** Ollama  
+**Model:** Qwen 2.5 3B  
+**Language:** C# (Unity implementation)
